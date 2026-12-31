@@ -1,0 +1,44 @@
+/// A fold that takes the withheld call does not bring the older list back: the pass behind it shows the model no pair of
+/// the list that the call superseded. Unlisted, the same pass shows the newer list, which is the control of the window.
+/// Rejects a daemon that knows a list for superseded only while the withheld call stands behind the last fold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_pass_behind_a_fold_shows_a_list_that_a_withheld_call_superseded() {
+    let list = |id: &str, words: &str| {
+        let todos =
+            json!([{ "id": "1", "content": words, "status": "in_progress", "priority": "high" }]);
+        let state = json!({ "status": "completed", "title": "", "metadata": {}, "input": { "todos": todos },
+            "output": todos.to_string(), "time": { "start": AT_MS, "end": AT_MS } });
+        opencode_row(
+            id,
+            "assistant",
+            AT_MS,
+            json!([{ "type": "step-start" },
+            { "type": "tool", "callID": id, "tool": "todowrite", "state": state }]),
+        )
+    };
+    let rows = [
+        row("opencode", "u1", "ask"),
+        list("a1", "the older list"),
+        row("opencode", "u2", "ask"),
+        row("opencode", "a2", "step, call vault"),
+        list("a3", "the newer list"),
+        row("opencode", "u3", "ask"),
+    ];
+    for is_listed in [false, true] {
+        let tools: &[&str] = if is_listed { &[VAULT] } else { &[] };
+        let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", tools).await;
+        let hard = async |config: &str| {
+            let mut hard = request("opencode", &rows, 0, 1_000);
+            hard["render_config"] = json!(config);
+            hard["todo_tool_present"] = json!(true);
+            pass(&handler, hard).await.to_string()
+        };
+        // The window holds both calls: the model reads the lists where they were written, and no pair repeats one.
+        hard("cfg1").await;
+        let fold = stored_comp(1, 1, 5, "a3", "a segment");
+        store.append_history_segments(SESSION, &[fold]).unwrap();
+        let served = hard("cfg2").await;
+        assert!(!served.contains("the older list"), "{is_listed}: {served}");
+        assert_eq!(served.contains("the newer list"), !is_listed, "{served}");
+    }
+}

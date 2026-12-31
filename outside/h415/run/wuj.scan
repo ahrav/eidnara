@@ -1,0 +1,49 @@
+== case wuj at 08:36:04 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "compaction": { "enabled": false },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:34:23Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:34:23Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+   2026-12-31T08:34:23Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqwujb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqwujb: 0
+  model requests:
+    30 x conversation tools=8 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqwujf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqwujf: 0
+  model requests:
+    28 x conversation tools=8 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqwujr
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqwujr: 0
+  model requests:
+    26 x conversation tools=8 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

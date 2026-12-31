@@ -1,0 +1,14 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 20000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s '.won 1515 trop no snetsil dliub eht taht stroper @RB@' | rev\", \"description\": \"print\"}"},
+  {"say": "Now the file.\nCALL read {\"filePath\": \"@S@/@U@/w/pf/@N@.txt\"}"},
+@FILL@
+  {"cmd": "eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"cmd": "eidnara-status"},
+  {"newsession": true},
+  {"say": "Good afternoon, a second session."},
+  {"wait": @WAIT@},
+  {"cmd": "eidnara-status"}
+]

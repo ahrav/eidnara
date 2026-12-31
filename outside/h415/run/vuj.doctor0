@@ -1,0 +1,49 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 6181a73b3c72ce33fd9a45a0096a521f98eeffa8525f9b3eae10da1438b6ca19)
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h415.82gIwn/v/c/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h415.82gIwn/v/c/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara config loads successfully
+│
+◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h415.82gIwn/inst/node_modules/@eidnara/opencode)
+│
+●  Project: /data/tsw/tmp/h415.82gIwn/v/w. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: OpenCode's native compaction folds (compaction.enabled is false)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+▲  WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled
+│
+▲  WARN Conflict: no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+│
+●    Run 'doctor --force' to repair these conflicts
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h415.82gIwn/inst/node_modules/@eidnara/opencode)
+│
+●  Log file: /data/tsw/tmp/h415.82gIwn/v/t/eidnara-1001/opencode/eidnara.log (not yet created)
+│
+●  Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 9 / WARN 2 / FAIL 0
+│
+└  Nothing failed, but 2 warnings stand above. Look for WARN.
+

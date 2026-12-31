@@ -1,0 +1,51 @@
+== case qsg at 08:14:42 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+42:[20.5s]   |   "retention": { "transient_tools": ["bash"] }, "source_capture": { "enabled": true },
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:13:50Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:13:50Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+   2026-12-31T08:13:50Z daemon: source capture memory decisions: decisions_anchored (1)
+   2026-12-31T08:14:18Z daemon: left out a transient tool's result or the answer to one: transient_source_capture
+TEXT zqqsgb
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqqsgb: 2
+  model requests:
+    5 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqqsgf
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqqsgf: 1
+  model requests:
+    3 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqqsgr
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqqsgr: 0
+  model requests:
+    1 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 

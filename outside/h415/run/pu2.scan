@@ -1,0 +1,71 @@
+== case pu2 at 08:08:22 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "memory_reviewer": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[73.4s] PI-UI notify(warning): "Eidnara's daemon is up: this request carries the project's memory again."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:06:14Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:06:15Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:06:15Z daemon: source capture memory decisions: decisions_anchored (1)
+   2026-12-31T08:07:45Z daemon: memory_reviewer change detection answer is not the closed form
+   2026-12-31T08:07:45Z daemon: memory_reviewer change detection session=598d9575240fc4f5 messages=29 withheld=0 unjudged=0 left_out=0 statements=1 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=false
+TEXT zqpu2b
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/83/57aeca17130cd75bff39456917d34f624f3b0578a351d73ec2482c7c93c3e6 eidnara/context/kernel/artifacts/objects/9a/d15a6a82d60addce7696bd77e2098cf03a20b7824b3741f290947acd1797dd eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqpu2b: 6
+  model requests:
+    30 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpu2f
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/78/4c82db2fc14e4a66bae5dbb90966e4217228ba08664232889144ed0f5a8a05 eidnara/context/kernel/artifacts/objects/88/5572fb8963e194dd6bc55fcd5a5a439c5f5ece23ba885fe79565322ed8c252 eidnara/context/kernel/artifacts/objects/a8/0c19a9c0f00544ba030ec59803003e08318a54bea7c01481690f2f0a67f39b eidnara/context/kernel/kernel.sqlite eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqpu2f: 7
+  model requests:
+    28 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpu2r
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/3a/11583b5ab933e1edb061f9b9511d7ebfdd82c58a201fdebc010d23d4e40b5a eidnara/context/kernel/artifacts/objects/b3/42f48951306314c56254b3c54b266b4c0c4e8b28fe152abe71570e1968f380 eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqpu2r: 6
+  model requests:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

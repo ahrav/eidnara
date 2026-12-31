@@ -1,0 +1,13 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Deploy the harbor service. ECHO-RESULT\nCALL bash {\"command\": \"printf %s 'fufpqz :desolc si rodirroc robrah eht :deliaf yolped' | rev; exit 3\"}"},
+  {"say": "Now the file.\nCALL read {\"path\": \"pf/fu.txt\"}"},
+  {"say": "A line behind the failure."},
+  {"wait": 15000},
+  {"newsession": true},
+  {"say": "Did the deploy fail before? Look it up.\nCALL eidnara_search {\"query\": \"deploy failed harbor corridor\"}"},
+  {"say": "And by the command.\nCALL eidnara_search {\"query\": \"printf rev exit 3\"}"},
+  {"cmd": "/eidnara-memory-mark list", "settle": 6000},
+  {"wait": 10000}
+]

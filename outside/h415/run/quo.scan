@@ -1,0 +1,50 @@
+== case quo at 08:21:01 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "compaction": { "enabled": false }, "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:19:19Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:19:20Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:19:20Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqquob
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/30/6f0e3131ae435bd2ccb8b1eb57c6073908a6b49fdd20a7093a04216b14f84a eidnara/context/kernel/artifacts/objects/d3/a8340a872084930cd96e04e2e9813fc0dc365a6a4a3264d1b3e87f6e8581d9 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqquob: 0
+  model requests:
+    30 x conversation tools=8 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqquof
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/0b/a54a6ea0adca0ba36fc690b2253dc79256728d27bdc972909c6c87b0a422d3 eidnara/context/kernel/artifacts/objects/54/049bcae7f46fc83dcbd00cc2b7f568e196f14defb0231aaa4ea375febf70ce eidnara/context/kernel/artifacts/objects/71/ad0fd0db664d415b38b97ab42b36357bd2b5293f1b445b2657308fca31f349 eidnara/context/kernel/kernel.sqlite 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqquof: 1
+  model requests:
+    28 x conversation tools=8 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqquor
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/d5/6ecc790d3f2f9be3a4d77de76c7b57140974a7308b44786d3b9bac0ee75688 eidnara/context/kernel/artifacts/objects/e2/f384f06498774d0d8c650c1f349166e8d7e15ab2b525da587d115fcd17e799 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqquor: 0
+  model requests:
+    26 x conversation tools=8 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

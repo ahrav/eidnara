@@ -1,0 +1,15 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell, before the edit. ECHO-RESULT\nCALL bash {\"command\": \"printf %s bgsqqz | rev\"}"},
+  {"wait": 3000},
+  {"sh": "/data/tsw/tmp/h415.82gIwn/rig/edit-sg.sh q"},
+  {"wait": 3000},
+  {"say": "Now the shell again, behind the edit, in the session that was open.\nCALL bash {\"command\": \"printf %s fgsqqz | rev\"}"},
+  {"cmd": "/eidnara-status"},
+  {"wait": 5000},
+  {"restart": true},
+  {"say": "Now the shell a third time, behind a new start of the harness.\nCALL bash {\"command\": \"printf %s rgsqqz | rev\"}"},
+  {"cmd": "/eidnara-status"},
+  {"wait": 15000}
+]

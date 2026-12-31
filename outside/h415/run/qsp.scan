@@ -1,0 +1,51 @@
+== case qsp at 08:28:28 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "retention": { "transient_tools": ["bash"] }, "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false }, "auto_capture": false }
+   }
+== what the session said (notices, errors):
+[6.3s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:26:46Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:26:56Z daemon: left out a transient tool's result or the answer to one: transient_source_capture
+TEXT zqqspb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqqspb: 0
+  model requests:
+    29 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqqspf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqqspf: 0
+  model requests:
+    27 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqqspr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/12/1da83c957b11e364b1b3cfdafc8054598ec942927f638df5f3d9e2000aadea eidnara/context/kernel/artifacts/objects/78/f38098ca7cad144f67e349b851f1ebc5fd5fb82dd3752016ff90e758065336 eidnara/context/store.db eidnara/context/store.db-wal 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqqspr: 6
+  model requests:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin

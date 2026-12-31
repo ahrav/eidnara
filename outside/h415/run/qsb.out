@@ -1,0 +1,91 @@
+[3.2s] PI-UI setStatus: ""
+[3.2s] PI-UI-DETAIL {}
+[3.2s] PI-UI setStatus: ""
+[3.2s] PI-UI-DETAIL {}
+[3.2s] PI-OPEN session=01a2cb23-545e-7560-91b5-e4eb267a1a78 file=/data/tsw/tmp/h415.82gIwn/q/h/.pi/agent/sessions/--data-tsw-tmp-h415.82gIwn-q-w--/2026-12-31T08-06-59-934Z_01a2cb23-545e-7560-91b5-e4eb267a1a78.jsonl
+[3.2s] YOU: Good morning. The build listens on port 4242.
+[3.3s] PI-UI setStatus: ""
+[3.3s] PI-UI-DETAIL {}
+[3.3s] PI-MSG system: 
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[6.4s] PI-UI-DETAIL {}
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.4s] PI-MSG assistant: Understood.
+[6.4s] PI-UI setStatus: ""
+[6.4s] PI-UI-DETAIL {}
+[6.6s] PI-UI setStatus: ""
+[6.6s] PI-UI-DETAIL {}
+[6.7s] PI-UI setStatus: ""
+[6.7s] PI-UI-DETAIL {}
+[15.9s] YOU: Now the shell. ECHO-RESULT
+CALL bash {"command": "printf %s bbsqqz | rev"}
+[15.9s] PI-UI setStatus: ""
+[15.9s] PI-UI-DETAIL {}
+[15.9s] PI-UI setStatus: ""
+[15.9s] PI-UI-DETAIL {}
+[16.0s] PI-UI setStatus: ""
+[16.0s] PI-UI-DETAIL {}
+[16.0s] PI-MSG assistant: <toolCall bash>
+[16.0s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqqsbb"}],"structuredContent":{"output":"zqqsbb","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[16.0s] PI-MSG assistant: The tool printed this:  zqqsbb
+[16.0s] PI-UI setStatus: ""
+[16.0s] PI-UI-DETAIL {}
+[16.1s] PI-UI setStatus: ""
+[16.1s] PI-UI-DETAIL {}
+[17.5s] YOU: Now a command that fails.
+CALL bash {"command": "printf %s fbsqqz | rev; exit 3"}
+[17.5s] PI-UI setStatus: ""
+[17.5s] PI-UI-DETAIL {}
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.6s] PI-MSG assistant: <toolCall bash>
+[17.6s] PI-TOOL bash isError=true result={"content":[{"type":"text","text":"zqqsbf\n\nCommand exited with code 3"}],"structuredContent":{"output":"zqqsbf","truncated":false,"exit_code":3,"wall_time_seconds":0},"isError":true}
+[17.6s] PI-MSG assistant: The tool printed this:  zqqsbf
+
+Command exited with code 3
+[17.6s] PI-UI setStatus: ""
+[17.6s] PI-UI-DETAIL {}
+[17.7s] PI-UI setStatus: ""
+[17.7s] PI-UI-DETAIL {}
+[19.1s] YOU: Now the file.
+CALL read {"path": "pf/sb.txt"}
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[19.1s] PI-UI setStatus: ""
+[19.1s] PI-UI-DETAIL {}
+[19.2s] PI-MSG assistant: <toolCall read>
+[19.2s] PI-TOOL read isError=false result={"content":[{"type":"text","text":"note: zqqsbr end\n"}],"structuredContent":"note: zqqsbr end\n"}
+[19.2s] PI-MSG assistant: The tool printed this:  note: zqqsbr end
+
+[19.2s] PI-UI setStatus: ""
+[19.2s] PI-UI-DETAIL {}
+[19.2s] PI-UI setStatus: ""
+[19.2s] PI-UI-DETAIL {}
+[20.7s] YOU: /eidnara-aug What did the shell print just now, and what does the file hold?
+[20.7s] PI-UI notify(info): "🔍 Preparing augmentation…"
+[20.7s] PI-UI-DETAIL {}
+[21.4s] PI-CMD disposition="handled"
+[21.4s] PI-UI setStatus: ""
+[21.4s] PI-UI-DETAIL {}
+[21.4s] PI-UI setStatus: ""
+[21.4s] PI-UI-DETAIL {}
+[21.4s] PI-MSG assistant: Understood.
+[21.4s] PI-UI setStatus: ""
+[21.4s] PI-UI-DETAIL {}
+[21.5s] PI-UI setStatus: ""
+[21.5s] PI-UI-DETAIL {}
+[51.4s] YOU: /eidnara-status
+[51.4s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 39 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h415.82gIwn/q/w\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 8:07 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 5 calls, 50 tokens read, 50 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+[51.4s] PI-UI-DETAIL {}
+[51.4s] PI-CMD disposition="handled"
+[67.4s] PI-UI setWidget: ""
+[67.4s] PI-UI-DETAIL {}
+[67.4s] PI-UI setStatus: ""
+[67.4s] PI-UI-DETAIL {}
+[67.4s] PI-UI setStatus: ""
+[67.4s] PI-UI-DETAIL {}
+[67.5s] PI-EXIT code=0 signal=null
+[67.5s] DONE

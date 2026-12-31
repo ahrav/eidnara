@@ -1,0 +1,169 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:24859
+[5.1s] OC-OPEN session=ses_d34c5542fffelR08gjMhK0etA5 port=24859
+[5.1s] YOU: Good morning. The build listens on port 4242.
+[8.8s] OC-TOAST [warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+[9.5s] OC-MSG assistant: Understood.
+[19.0s] YOU: Now the shell. ECHO-RESULT
+CALL bash {"command": "printf %s bjsrqz | rev", "description": "print"}
+[19.2s] OC-TOOL bash status=completed output="zqrsjb"
+[19.2s] OC-MSG assistant: The tool printed this: zqrsjb
+[20.7s] YOU: Now a command that fails.
+CALL bash {"command": "printf %s fjsrqz | rev; exit 3", "description": "fail"}
+[20.9s] OC-TOOL bash status=completed output="zqrsjf"
+[20.9s] OC-MSG assistant: The tool printed this: zqrsjf
+[22.4s] YOU: Now the file.
+CALL read {"filePath": "/data/tsw/tmp/h415.82gIwn/r/w/pf/sj.txt"}
+[22.5s] OC-TOOL read status=completed output="<path>/data/tsw/tmp/h415.82gIwn/r/w/pf/sj.txt</path>\n<type>file</type>\n<content>\n1: note: zqrsjr end\n\n(End of file - total 1 lines)\n</content>"
+[22.5s] OC-MSG assistant: The tool printed this: <path>/data/tsw/tmp/h415.82gIwn/r/w/pf/sj.txt</path>
+<type>file</type>
+<content>
+1: note: zqrsjr end
+
+(End of file - total 1 lines)
+</content>
+[24.0s] YOU: Line 1 of the day, about nothing in particular.
+[24.1s] OC-MSG assistant: Understood.
+[25.6s] YOU: Line 2 of the day, about nothing in particular.
+[25.6s] OC-MSG assistant: Understood.
+[27.1s] YOU: Line 3 of the day, about nothing in particular.
+[27.2s] OC-MSG assistant: Understood.
+[28.7s] YOU: Line 4 of the day, about nothing in particular.
+[28.8s] OC-MSG assistant: Understood.
+[30.3s] YOU: Line 5 of the day, about nothing in particular.
+[30.4s] OC-MSG assistant: Understood.
+[31.9s] YOU: Line 6 of the day, about nothing in particular.
+[32.0s] OC-MSG assistant: Understood.
+[33.5s] YOU: Line 7 of the day, about nothing in particular.
+[33.6s] OC-MSG assistant: Understood.
+[35.1s] YOU: Line 8 of the day, about nothing in particular.
+[35.1s] OC-MSG assistant: Understood.
+[36.6s] YOU: Line 9 of the day, about nothing in particular.
+[36.7s] OC-MSG assistant: Understood.
+[38.2s] YOU: Line 10 of the day, about nothing in particular.
+[38.3s] OC-MSG assistant: Understood.
+[39.8s] YOU: Line 11 of the day, about nothing in particular.
+[39.9s] OC-MSG assistant: Understood.
+[41.4s] YOU: Line 12 of the day, about nothing in particular.
+[41.4s] OC-MSG assistant: Understood.
+[42.9s] YOU: Line 13 of the day, about nothing in particular.
+[43.0s] OC-MSG assistant: Understood.
+[44.5s] YOU: Line 14 of the day, about nothing in particular.
+[44.6s] OC-MSG assistant: Understood.
+[46.1s] YOU: Line 15 of the day, about nothing in particular.
+[46.2s] OC-MSG assistant: Understood.
+[47.7s] YOU: Line 16 of the day, about nothing in particular.
+[47.8s] OC-MSG assistant: Understood.
+[49.3s] YOU: Line 17 of the day, about nothing in particular.
+[49.3s] OC-MSG assistant: Understood.
+[50.8s] YOU: Line 18 of the day, about nothing in particular.
+[50.9s] OC-MSG assistant: Understood.
+[52.4s] YOU: Line 19 of the day, about nothing in particular.
+[52.5s] OC-MSG assistant: Understood.
+[54.0s] YOU: Line 20 of the day, about nothing in particular.
+[54.1s] OC-MSG assistant: Understood.
+[55.6s] YOU: Line 21 of the day, about nothing in particular.
+[55.6s] OC-MSG assistant: Understood.
+[57.1s] YOU: Line 22 of the day, about nothing in particular.
+[57.2s] OC-MSG assistant: Understood.
+[58.7s] YOU: Line 23 of the day, about nothing in particular.
+[58.8s] OC-MSG assistant: Understood.
+[60.3s] YOU: Line 24 of the day, about nothing in particular.
+[60.4s] OC-MSG assistant: Understood.
+[61.9s] YOU: /eidnara-wrapup 
+[61.9s] OC-CMD-ANSWER /eidnara-wrapup: Unavailable
+
+Eidnara compaction is disabled (compaction.enabled is false). /eidnara-wrapup manages compacted history and has no effect in this mode.
+[61.9s] OC-TOAST [info] /eidnara-wrapup: Unavailable: /eidnara-wrapup was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[76.9s] YOU: A line behind the wrapup.
+[77.0s] OC-MSG assistant: Understood.
+[78.5s] YOU: /eidnara-status 
+[78.5s] OC-CMD-ANSWER Eidnara Status
+
+**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.
+
+### Module Cache
+- Usage: 3,000 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 0 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 31 received, 0 rejected
+- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h415.82gIwn/r/c/eidnara/eidnara.jsonc; session ses_d34c5542 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+
+### Fold Authority
+- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `
+- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)
+- Daemon applied (session.status): OpenCode's native compaction folds
+- User config: daemon /data/tsw/tmp/h415.82gIwn/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h415.82gIwn/r/c/eidnara/eidnara.jsonc
+- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1, SOFT+ - ×30
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h415.82gIwn/r/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 8:32 AM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 29 calls, 290 tokens read, 290 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+[78.5s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[80.5s] OC-NEW session=ses_d34c42da7ffejljxPdsjjPMTRf
+[80.5s] YOU: Good afternoon, a second session.
+[80.6s] OC-MSG assistant: Understood.
+[82.1s] YOU: /eidnara-status 
+[82.1s] OC-CMD-ANSWER Eidnara Status
+
+**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 0 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 1 received, 0 rejected
+- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h415.82gIwn/r/c/eidnara/eidnara.jsonc; session ses_d34c42da (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+
+### Fold Authority
+- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `
+- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)
+- Daemon applied (session.status): OpenCode's native compaction folds
+- User config: daemon /data/tsw/tmp/h415.82gIwn/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h415.82gIwn/r/c/eidnara/eidnara.jsonc
+- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h415.82gIwn/r/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 8:32 AM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 30 calls, 300 tokens read, 300 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+[82.1s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[107.6s] OC-EXIT code=null signal=SIGTERM
+[107.6s] DONE

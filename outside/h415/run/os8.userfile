@@ -1,0 +1,7 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "context_researcher": { "disable": true },
+  "retention": { "transient_tools": ["bash"] }, "verifier": { "enabled": true },
+  "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+  "memory": { "pasted_text": { "enabled": false } }
+}

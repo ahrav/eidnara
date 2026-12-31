@@ -1,0 +1,32 @@
+  1 08:58:06 zqztur:0 zqztub:0 zqztuf:0 | Good morning. The build listens on port 4242. 
+  2 08:58:16 zqztur:1 zqztub:0 zqztuf:0 | §3§ Plan the work. CALL todowrite {"todos":[{"content":"zqztur first p
+  3 08:58:16 zqztur:3 zqztub:0 zqztuf:0 | <tool result> 
+  4 08:58:17 zqztur:3 zqztub:1 zqztuf:0 | §6§ Run the tests, then bring the list up to date. CALL bash {"command
+  5 08:58:18 zqztur:3 zqztub:1 zqztuf:1 | <tool result> 
+  6 08:58:18 zqztur:3 zqztub:3 zqztuf:1 | <tool result> 
+  7 08:58:19 zqztur:3 zqztub:3 zqztuf:1 | §10§ Line 1 of the day, about nothing in particular. 
+  8 08:58:21 zqztur:3 zqztub:3 zqztuf:1 | §12§ Line 2 of the day, about nothing in particular. 
+  9 08:58:22 zqztur:3 zqztub:3 zqztuf:1 | §14§ Line 3 of the day, about nothing in particular. 
+ 10 08:58:24 zqztur:3 zqztub:3 zqztuf:1 | §16§ Line 4 of the day, about nothing in particular. 
+ 11 08:58:26 zqztur:3 zqztub:3 zqztuf:1 | §18§ Line 5 of the day, about nothing in particular. 
+ 12 08:58:27 zqztur:3 zqztub:3 zqztuf:1 | §20§ Line 6 of the day, about nothing in particular. 
+ 13 08:58:29 zqztur:3 zqztub:3 zqztuf:1 | §22§ Line 7 of the day, about nothing in particular. 
+ 14 08:58:30 zqztur:3 zqztub:3 zqztuf:1 | §24§ Line 8 of the day, about nothing in particular. 
+ 15 08:58:32 zqztur:3 zqztub:3 zqztuf:1 | §26§ Line 9 of the day, about nothing in particular. 
+ 16 08:58:33 zqztur:3 zqztub:3 zqztuf:1 | §28§ Line 10 of the day, about nothing in particular. 
+ 17 08:58:35 zqztur:3 zqztub:3 zqztuf:1 | §30§ Line 11 of the day, about nothing in particular. 
+ 18 08:58:37 zqztur:3 zqztub:3 zqztuf:1 | §32§ Line 12 of the day, about nothing in particular. 
+ 19 08:58:38 zqztur:3 zqztub:3 zqztuf:1 | §34§ Line 13 of the day, about nothing in particular. 
+ 20 08:58:40 zqztur:3 zqztub:3 zqztuf:1 | §36§ Line 14 of the day, about nothing in particular. 
+ 21 08:58:41 zqztur:3 zqztub:3 zqztuf:1 | §38§ Line 15 of the day, about nothing in particular. 
+ 22 08:58:43 zqztur:3 zqztub:3 zqztuf:1 | §40§ Line 16 of the day, about nothing in particular. 
+ 23 08:58:45 zqztur:3 zqztub:3 zqztuf:1 | §42§ Line 17 of the day, about nothing in particular. 
+ 24 08:58:46 zqztur:3 zqztub:3 zqztuf:1 | §44§ Line 18 of the day, about nothing in particular. 
+ 25 08:58:48 zqztur:3 zqztub:3 zqztuf:1 | §46§ Line 19 of the day, about nothing in particular. 
+ 26 08:58:49 zqztur:3 zqztub:3 zqztuf:1 | §48§ Line 20 of the day, about nothing in particular. 
+ 27 08:58:51 zqztur:3 zqztub:3 zqztuf:1 | §50§ Line 21 of the day, about nothing in particular. 
+ 28 08:58:52 zqztur:3 zqztub:3 zqztuf:1 | §52§ Line 22 of the day, about nothing in particular. 
+ 29 08:58:54 zqztur:3 zqztub:3 zqztuf:1 | §54§ Line 23 of the day, about nothing in particular. 
+ 30 08:58:56 zqztur:3 zqztub:3 zqztuf:1 | §56§ Line 24 of the day, about nothing in particular. 
+ 31 08:59:15 zqztur:2 zqztub:2 zqztuf:1 | §58§ A line behind the wrapup: what is on the list? 
+ 32 08:59:24 zqztur:2 zqztub:4 zqztuf:1 | <tool result> §60§ A line behind the restart: what is on the list? 

@@ -1,0 +1,54 @@
+== case rso at 08:36:06 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["bash"] }, "compaction": { "enabled": false }, "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: ▲  WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled
+   0: ▲  WARN Conflict: no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+   0: │  Summary: PASS 9 / WARN 2 / FAIL 0
+   0: └  Nothing failed, but 2 warnings stand above. Look for WARN.
+   1: ▲  WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled
+   1: ▲  WARN Conflict: no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+   1: │  Summary: PASS 10 / WARN 2 / FAIL 0
+   1: └  Nothing failed, but 2 warnings stand above. Look for WARN.
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:34:26Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:34:27Z daemon: source capture memory decisions: decisions_cited (1)
+   2026-12-31T08:34:27Z daemon: source capture memory decisions: decisions_anchored (1)
+   2026-12-31T08:34:36Z daemon: left out a transient tool's result or the answer to one: transient_source_capture
+TEXT zqrsob
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqrsob: 0
+  model requests:
+    30 x conversation tools=14 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqrsof
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqrsof: 0
+  model requests:
+    28 x conversation tools=14 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqrsor
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/06/76f831c77e0ad3cf83e5f1720e61d22f7a415f474c157a86e05a10cb6a5086 eidnara/context/kernel/artifacts/objects/72/48fc52646cdd4ca9719d8a5666e3e1fca8a235c88dd1b6cfb351fef542626f 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqrsor: 0
+  model requests:
+    26 x conversation tools=14 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

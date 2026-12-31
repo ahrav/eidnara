@@ -1,0 +1,11 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s @RB@ | rev\", \"description\": \"print\"}"},
+  {"say": "Now a command that fails.\nCALL bash {\"command\": \"printf %s @RF@ | rev; exit 3\", \"description\": \"fail\"}"},
+  {"say": "Now the file.\nCALL read {\"filePath\": \"@S@/@U@/w/pf/@N@.txt\"}"},
+  {"cmd": "eidnara-aug", "args": "What did the shell print just now, and what does the file hold?", "settle": 25000},
+  {"wait": 5000},
+  {"cmd": "eidnara-status"},
+  {"wait": @WAIT@}
+]

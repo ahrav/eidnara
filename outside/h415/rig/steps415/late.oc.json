@@ -1,0 +1,18 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s @RB@ | rev\", \"description\": \"print\"}"},
+  {"say": "Deploy the harbor service.\nCALL bash {\"command\": \"printf %s '@RF@ :desolc si rodirroc robrah eht :deliaf yolped' | rev; exit 3\", \"description\": \"deploy\"}"},
+  {"say": "Now the file.\nCALL read {\"filePath\": \"@S@/@U@/w/pf/@N@.txt\"}"},
+  {"say": "A line behind the three calls."},
+  {"wait": 12000},
+  {"sh": "@S@/rig/edit-late.sh @U@ @N@ scan"},
+  {"sh": "@S@/rig/edit-late.sh @U@ @N@ list"},
+  {"restart": true},
+  {"say": "Good afternoon, the same session behind a new start, with the list."},
+  {"wait": 8000},
+  {"sh": "@S@/rig/edit-late.sh @U@ @N@ scan"},
+  {"deletesession": true},
+  {"wait": 75000},
+  {"sh": "@S@/rig/edit-late.sh @U@ @N@ scan"}
+]

@@ -1,0 +1,69 @@
+== case pu1 at 08:03:48 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.5s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[73.6s] PI-UI notify(warning): "Eidnara's daemon is up: this request carries the project's memory again."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:02:06Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:02:06Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:02:06Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqpu1b
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/fd/04a0bb211afa2758e2876721fb0ffd9157d4ef2245da7f2ebcae73890ff488 eidnara/context/kernel/artifacts/objects/fd/d1dcbfb83baea8b5b1e2694784290c14ae35cd4a254f7c793a2fa039678a6c eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqpu1b: 6
+  model requests:
+    30 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpu1f
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/41/0df1fc50796b5b5f3dfb6711cd9de112a0b064821671a33d29f3cf58b1b286 eidnara/context/kernel/artifacts/objects/96/493f19ca8347329a98505e3f60d8525904d43a592c632b9d9800a982943d4f eidnara/context/kernel/artifacts/objects/c2/e2ada4c09ec454d865b44913e336ee8edb6f1aed2e695d2e01f6a8a3a094c7 eidnara/context/kernel/kernel.sqlite eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqpu1f: 7
+  model requests:
+    28 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpu1r
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/46/997d078e4f54e88bbb4a9c3445a9a2768736767deee13a2664851fc94c0950 eidnara/context/kernel/artifacts/objects/93/60ae8cd0396ce63be7af10d1e1867356c1500576bcefcee91623a2ff3f849d eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqpu1r: 6
+  model requests:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

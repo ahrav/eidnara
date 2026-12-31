@@ -1,0 +1,17 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Plan the work.\nCALL todowrite {\"todos\":[{\"content\":\"@B@ first task: wire the harbor gate\",\"status\":\"in_progress\"},{\"content\":\"@F@ second task: paint the mill door\",\"status\":\"pending\"}]}"},
+  {"cmd": "/todos"},
+  {"say": "Now the file.\nCALL read {\"path\": \"pf/@N@.txt\"}"},
+@FILL@
+  {"answers": ["yes"]},
+  {"cmd": "/eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup: what is on the list?"},
+  {"cmd": "/todos"},
+  {"restart": true},
+  {"cmd": "/todos"},
+  {"say": "A line behind the restart: what is on the list?"},
+  {"cmd": "/eidnara-status"},
+  {"wait": @WAIT@}
+]

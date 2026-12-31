@@ -1,0 +1,14 @@
+[
+  {"say": "Good morning."},
+  {"wait": 8000},
+  {"sayq": "Run the lookup and then ask me which customer this is about.\nCALL bash {\"command\": \"printf %s @RF@ | rev\", \"description\": \"lookup\"}\nTHEN question {\"questions\":[{\"question\":\"Which customer is this about?\",\"header\":\"Customer\",\"options\":[{\"label\":\"Harbor\",\"description\":\"the harbor account\"},{\"label\":\"Mill\",\"description\":\"the mill account\"}]}]}", "answer": "It is the account @B@ of Harbor Street. The build listens on port 4242."},
+  {"say": "Now the file.\nCALL read {\"filePath\": \"@S@/@U@/w/pf/@N@.txt\"}"},
+@FILL@
+  {"cmd": "eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"cmd": "eidnara-status"},
+  {"newsession": true},
+  {"say": "What did I tell you about the customer and the build?\nCALL eidnara_search {\"query\": \"account Harbor Street build listens port\"}"},
+  {"cmd": "eidnara-memory-mark", "args": "list", "settle": 5000},
+  {"wait": @WAIT@}
+]

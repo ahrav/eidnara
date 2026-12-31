@@ -1,0 +1,69 @@
+== case wbg at 08:23:41 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "retention": { "transient_tools": ["bash"] }, "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[73.5s] PI-UI notify(warning): "Eidnara's daemon is up: this request carries the project's memory again."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 2
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:22:03Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:22:03Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:22:03Z daemon: source capture memory decisions: decisions_anchored (1)
+   2026-12-31T08:22:12Z daemon: left out a transient tool's result or the answer to one: transient_source_capture
+   2026-12-31T08:22:14Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:15Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:15Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:17Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:18Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:20Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:22Z daemon: source capture adapter: adapter_refused (1)
+   2026-12-31T08:22:23Z daemon: source capture adapter: adapter_refused (1)
+TEXT zqwbgb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqwbgb: 0
+  model requests:
+    28 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqwbgf
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqwbgf: 5
+  model requests:
+    28 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+TEXT zqwbgr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/1a/282364f4df48d38fa6d1fbfc96328ae4ae176c2c1368bd490d33e99336c9ea eidnara/context/kernel/artifacts/objects/cf/c38d52c99443c4698954843386d29fa030abd698dcfadcc4f1bc4cbd8dadfd eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqwbgr: 6
+  model requests:
+    26 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

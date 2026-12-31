@@ -1,0 +1,52 @@
+== case pfu at 08:31:37 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[39.7s] PI-UI notify(info): "## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h415.82gIwn/p/w, page 1 of 1.\n\n- mem_4ce360ca9dd6f181fc6a1aed24eb306f\n  block: User stated: The build listens on port 4242.\n- mem_1b68ed7a470c8644fb209bfb42f8c39d\n  not in block: Tool failure recorded from the result of bash at 2026-12-31T08:30:54.182Z: the harness mar…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 4
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:30:45Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:30:46Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:30:46Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqpfub
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 0
+  rows:
+    rows with zqpfub: 0
+  model requests:
+    none
+TEXT zqpfuf
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/05/e3cfa85bddd9f69df06173f63050613f995d213b3544b4fd8ac09b96a4f0b4 eidnara/context/kernel/artifacts/objects/60/4ce2571e66e78c06a0d9739e33de2b92038cac31fb10cab54b20b208b84ec7 eidnara/context/kernel/artifacts/objects/71/9007781d8b5f73b3a636c085ddcc4e75264b017cc23194e2bb257163e56203 eidnara/context/kernel/artifacts/objects/b5/e0dece2a0ff36423048aaa86d0da7f919bd30f3d2ad08324d84bd15a5a22d3 eidnara/context/kernel/artifacts/objects/f8/3dfa532a0de31b1545439ac8d8aac18b7125089c80f9ee8c95c9060acc1d7a eidnara/context/kernel/kernel.sqlite eidnara/context/kernel/kernel.sqlite-wal eidnara/context/store.db eidnara/context/store.db-wal 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db tags.source_bytes: 4 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqpfuf: 5
+  model requests:
+    7 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpfur
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/2f/a00f1889e27edd6341045ae912fa61be548495e321a76fe96055900d698874 eidnara/context/kernel/artifacts/objects/f5/437a65bcdc011d3ea5c632be4c3e1b3bb39aea7a10f4efc868e56856c661de eidnara/context/store.db eidnara/context/store.db-wal 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqpfur: 2
+  model requests:
+    2 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

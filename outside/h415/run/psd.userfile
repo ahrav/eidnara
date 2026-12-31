@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "retention": { "transient_tools": ["bash"] }, "source_capture": { "enabled": true }, "memory_reviewer": { "enabled": true, "review": "memory", "apply": "apply" }, "contradiction_candidates": { "enabled": true }, "verifier": { "enabled": true }, "keep_subagents": true, "terse_text_compression": { "enabled": true, "min_chars": 100 },
+  "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+  "memory": { "pasted_text": { "enabled": true }, "statement_reading": { "enabled": true, "changes": true } }
+}

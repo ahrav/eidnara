@@ -1,0 +1,53 @@
+== case plt at 08:37:24 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.5s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[130.2s] PI-UI notify(info): "## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h415.82gIwn/p/w, page 1 of 1.\n\n- mem_da10d99686776c78a1d43c96c4e421f5\n  block: User stated: The build listens on port 4242.\n- mem_aa52422e44a9ec41c90b5268a71cfbed\n  not in block: Tool failure recorded from the result of bash at 2026-12-31T08:34:32.778Z: the harness mar…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+[180.6s] PI-UI notify(info): "## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h415.82gIwn/p/w, page 1 of 1.\n\n- mem_da10d99686776c78a1d43c96c4e421f5\n  block: User stated: The build listens on port 4242.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+117:[46.2s] PI-UI input: "Pi has no file any more at:\n1. /data/tsw/tmp/h415.82gIwn/p/h/.pi/agent/sessions/--data-tsw-tmp-h415.82gIwn-p-w--/2026-12-31T08-34-15-292Z_01a2cb3c-487c-70bc-8df0-6fe62e656ffb.jsonl\nThe session's id is 01a2cb3c-487c-70bc-8df0-6fe62e656ffb.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session an
+118:[46.2s] PI-UI-DETAIL {"placeholder":"yes","title":"Pi has no file any more at:\n1. /data/tsw/tmp/h415.82gIwn/p/h/.pi/agent/sessions/--data-tsw-tmp-h415.82gIwn-p-w--/2026-12-31T08-34-15-292Z_01a2cb3c-487c-70bc-8df0-6fe62e656ffb.jsonl\nThe session's id is 01a2cb3c-487c-70bc-8df0-6fe62e656ffb.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: 
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:34:21Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:34:22Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:34:22Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqpltb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 0
+  rows:
+    rows with zqpltb: 0
+  model requests:
+    6 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpltf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 0
+  rows:
+    rows with zqpltf: 0
+  model requests:
+    4 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqpltr
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 0
+  rows:
+    rows with zqpltr: 0
+  model requests:
+    2 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

@@ -1,0 +1,14 @@
+[
+  {"say": "Good morning."},
+  {"wait": 8000},
+  {"sayq": "Ask me which customer this is about. ECHO-RESULT\nCALL question {\"questions\":[{\"question\":\"Which customer is this about?\",\"header\":\"Customer\",\"options\":[{\"label\":\"Harbor\",\"description\":\"the harbor account\"},{\"label\":\"Mill\",\"description\":\"the mill account\"}]}]}", "answer": "It is the account @B@ of Harbor Street. The build listens on port 4242."},
+  {"say": "For the record, the second account is @F@. The build listens on port 4242."},
+  {"say": "Now the file.\nCALL read {\"filePath\": \"@S@/@U@/w/pf/@N@.txt\"}"},
+@FILL@
+  {"cmd": "eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"cmd": "eidnara-status"},
+  {"newsession": true},
+  {"say": "Good afternoon, a second session."},
+  {"wait": @WAIT@}
+]

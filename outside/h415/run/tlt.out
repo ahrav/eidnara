@@ -1,0 +1,48 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:26223
+[5.1s] OC-OPEN session=ses_d34c044e0ffeSV8QWvQDXExBHO port=26223
+[5.1s] YOU: Good morning. The build listens on port 4242.
+[9.2s] OC-MSG assistant: Understood.
+[18.7s] YOU: Now the shell. ECHO-RESULT
+CALL bash {"command": "printf %s btltqz | rev", "description": "print"}
+[18.9s] OC-TOOL bash status=completed output="zqtltb"
+[18.9s] OC-MSG assistant: The tool printed this:  zqtltb
+[20.4s] YOU: Deploy the harbor service.
+CALL bash {"command": "printf %s 'ftltqz :desolc si rodirroc robrah eht :deliaf yolped' | rev; exit 3", "description": "deploy"}
+[20.6s] OC-TOOL bash status=completed output="deploy failed: the harbor corridor is closed: zqtltf"
+[20.6s] OC-MSG assistant: The tool printed this:  deploy failed: the harbor corridor is closed: zqtltf
+[22.1s] YOU: Now the file.
+CALL read {"filePath": "/data/tsw/tmp/h415.82gIwn/t/w/pf/lt.txt"}
+[22.2s] OC-TOOL read status=completed output="<path>/data/tsw/tmp/h415.82gIwn/t/w/pf/lt.txt</path>\n<type>file</type>\n<content>\n1: note: zqtltr end\n\n(End of file - total 1 lines)\n</content>"
+[22.2s] OC-MSG assistant: The tool printed this:  <path>/data/tsw/tmp/h415.82gIwn/t/w/pf/lt.txt</path>
+<type>file</type>
+<content>
+1: note: zqtltr end
+
+(End of file - total 1 lines)
+</content>
+[23.8s] YOU: A line behind the three calls.
+[23.8s] OC-MSG assistant: Understood.
+[37.3s] SHELL: /data/tsw/tmp/h415.82gIwn/rig/edit-late.sh t lt scan
+[38.1s]   | COUNT zqtltb files:       2 ARTIFACT       1 store.db       1 store.db-wal  | rows: store.db tags.source_bytes: 2 row(s);rows with zqtltb: 2;
+[38.1s]   | COUNT zqtltf files:       2 ARTIFACT       1 store.db       1 store.db-wal  | rows: store.db tags.source_bytes: 2 row(s);rows with zqtltf: 2;
+[38.1s]   | COUNT zqtltr files:       2 ARTIFACT       1 store.db       1 store.db-wal  | rows: store.db tags.source_bytes: 2 row(s);rows with zqtltr: 2;
+[38.1s] SHELL: /data/tsw/tmp/h415.82gIwn/rig/edit-late.sh t lt list
+[38.1s]   | the list written at 08:38:34 UTC
+[39.7s] OC-EXIT code=null signal=SIGTERM
+[40.2s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[40.3s] OC-SERVE opencode server listening on http://127.0.0.1:21059
+[44.6s] OC-OPEN session=ses_d34c044e0ffeSV8QWvQDXExBHO port=21059
+[44.6s] YOU: Good afternoon, the same session behind a new start, with the list.
+[45.8s] OC-MSG assistant: Understood.
+[55.3s] SHELL: /data/tsw/tmp/h415.82gIwn/rig/edit-late.sh t lt scan
+[56.0s]   | COUNT zqtltb files:       2 ARTIFACT       1 store.db       1 store.db-wal  | rows: store.db tags.source_bytes: 2 row(s);rows with zqtltb: 2;
+[56.0s]   | COUNT zqtltf files:       2 ARTIFACT       1 store.db       1 store.db-wal  | rows: store.db tags.source_bytes: 2 row(s);rows with zqtltf: 2;
+[56.0s]   | COUNT zqtltr files:       2 ARTIFACT       1 store.db       1 store.db-wal  | rows: store.db tags.source_bytes: 2 row(s);rows with zqtltr: 2;
+[56.0s] OC-DELETE true
+[131.0s] SHELL: /data/tsw/tmp/h415.82gIwn/rig/edit-late.sh t lt scan
+[131.8s]   | COUNT zqtltb files: none | rows: rows with zqtltb: 0;
+[131.8s]   | COUNT zqtltf files: none | rows: rows with zqtltf: 0;
+[131.8s]   | COUNT zqtltr files: none | rows: rows with zqtltr: 0;
+[135.3s] OC-EXIT code=null signal=SIGTERM
+[135.3s] DONE

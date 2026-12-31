@@ -1,0 +1,55 @@
+== case ruo at 08:37:59 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "compaction": { "enabled": false }, "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: ▲  WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled
+   0: ▲  WARN Conflict: no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+   0: │  Summary: PASS 9 / WARN 2 / FAIL 0
+   0: └  Nothing failed, but 2 warnings stand above. Look for WARN.
+   1: ▲  WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled
+   1: ▲  WARN Conflict: no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+   1: │  Summary: PASS 10 / WARN 2 / FAIL 0
+   1: └  Nothing failed, but 2 warnings stand above. Look for WARN.
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:36:19Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:36:20Z daemon: source capture memory decisions: decisions_cited (1)
+   2026-12-31T08:36:20Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqruob
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/7d/be84dfd7bf999915f9ea5d0a1856f58f217c37b2dd7d36f3c74289bcf9a58d eidnara/context/kernel/artifacts/objects/87/d4e5c134e1d73a0f7768619dea1efef6f44138201708e39a0670779fc5ed1f 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqruob: 0
+  model requests:
+    30 x conversation tools=14 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqruof
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/84/80a7c603eb894747f8c840050717861cc2a6434f66c01edcf0caca8773a9a6 eidnara/context/kernel/artifacts/objects/d6/9691b9222aebe8ead580d5f94abba1738097388047dc937eacdb3d158b1b0d 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqruof: 0
+  model requests:
+    28 x conversation tools=14 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqruor
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/95/1fb12fd2d308a9d732088010a06909828c2cbff7247aad3268618cd26c56aa eidnara/context/kernel/artifacts/objects/b2/91ee4c66085417fe6d39b9792254bd1671f072aa86ab3bbf1256060352bbff 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqruor: 0
+  model requests:
+    26 x conversation tools=14 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

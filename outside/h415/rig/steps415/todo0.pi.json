@@ -1,0 +1,16 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Run the tests, then write the plan.\nCALL bash {\"command\": \"printf %s @RF@ | rev\"}\nTHEN todowrite {\"todos\":[{\"content\":\"wire the harbor gate\",\"status\":\"completed\"},{\"content\":\"@B@ only plan: paint the mill door\",\"status\":\"in_progress\"},{\"content\":\"oil the lock\",\"status\":\"pending\"}]}"},
+  {"cmd": "/todos"},
+@FILL@
+  {"answers": ["yes"]},
+  {"cmd": "/eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup: what is on the list?"},
+  {"cmd": "/todos"},
+  {"restart": true},
+  {"cmd": "/todos"},
+  {"say": "A line behind the restart: what is on the list?"},
+  {"cmd": "/eidnara-status"},
+  {"wait": @WAIT@}
+]

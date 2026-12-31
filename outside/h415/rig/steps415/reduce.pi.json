@@ -1,0 +1,14 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s @RB@ | rev\"}"},
+  {"say": "Now a command that fails.\nCALL bash {\"command\": \"printf %s @RF@ | rev; exit 3\"}"},
+  {"say": "Now the file.\nCALL read {\"path\": \"pf/@N@.txt\"}"},
+  {"say": "Drop what is spent.\nCALL eidnara_reduce {\"drop\": \"4,5,7,8,10\"}"},
+@FILL@
+  {"answers": ["yes"]},
+  {"cmd": "/eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"cmd": "/eidnara-status"},
+  {"wait": @WAIT@}
+]

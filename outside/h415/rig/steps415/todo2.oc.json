@@ -1,0 +1,17 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Plan the work.\nCALL todowrite {\"todos\":[{\"content\":\"@R@ first plan: wire the harbor gate\",\"status\":\"in_progress\",\"priority\":\"medium\",\"id\":\"1\"},{\"content\":\"paint the mill door\",\"status\":\"pending\",\"priority\":\"medium\",\"id\":\"2\"}]}"},
+  {"todos": true},
+  {"say": "Run the tests, then bring the list up to date.\nCALL bash {\"command\": \"printf %s @RF@ | rev\", \"description\": \"tests\"}\nTHEN todowrite {\"todos\":[{\"content\":\"wire the harbor gate\",\"status\":\"completed\",\"priority\":\"medium\",\"id\":\"1\"},{\"content\":\"@B@ second plan: paint the mill door\",\"status\":\"in_progress\",\"priority\":\"medium\",\"id\":\"2\"},{\"content\":\"oil the lock\",\"status\":\"pending\",\"priority\":\"medium\",\"id\":\"3\"}]}"},
+  {"todos": true},
+@FILL@
+  {"cmd": "eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup: what is on the list?"},
+  {"todos": true},
+  {"restart": true},
+  {"todos": true},
+  {"say": "A line behind the restart: what is on the list?"},
+  {"cmd": "eidnara-status"},
+  {"wait": @WAIT@}
+]

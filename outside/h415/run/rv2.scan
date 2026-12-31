@@ -1,0 +1,68 @@
+== case rv2 at 08:25:20 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[62.0s] OC-TOAST [info] Eidnara Wrapup: Starting wrapup…
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 2
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 10 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 11 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:23:39Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:23:50Z daemon: source capture memory decisions: decisions_cited (1)
+   2026-12-31T08:23:50Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqrv2b
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/8c/5ff13727294bff1a19418afa93a628bff05ddba67cac032fc79353555b9ea9 eidnara/context/kernel/artifacts/objects/ad/0fd39dbdc97b1e140c29c4907444f9aae82e20944ad522a227b7f14d62fcba eidnara/context/kernel/artifacts/objects/fe/8940cb9aac49cd1bb7a5f7c5d8be3e870ea26a3ac9fe7ca99c74a3474037df eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 3
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqrv2b: 6
+  model requests:
+    29 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqrv2f
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/6f/5d0532b5fc5fbebaadd81e16e9adf390ff2c85bede2fba164ac90f03f5ab99 eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqrv2f: 5
+  model requests:
+    28 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqrv2r
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/d7/bcd5f4ad166cdbbb525c348dc99a35094d155018c6520301cf163c6fbf4ac1 eidnara/context/kernel/artifacts/objects/fd/853f933122586c40c55891afe51cf61ae0f2aeb6cede20381152abf474d94a eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqrv2r: 6
+  model requests:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

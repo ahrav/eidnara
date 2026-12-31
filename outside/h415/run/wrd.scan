@@ -1,0 +1,56 @@
+== case wrd at 08:41:31 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "retention": { "transient_tools": ["bash"] }, "source_capture": { "enabled": true },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.5s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[75.2s] PI-UI notify(warning): "Eidnara's daemon is up: this request carries the project's memory again."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 4
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T08:40:03Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T08:40:04Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+   2026-12-31T08:40:04Z daemon: source capture memory decisions: decisions_anchored (1)
+   2026-12-31T08:40:13Z daemon: left out a transient tool's result or the answer to one: transient_source_capture
+   2026-12-31T08:40:15Z daemon: left out a transient tool's result or the answer to one: transient_failed_command
+TEXT zqwrdb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqwrdb: 0
+  model requests:
+    31 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqwrdf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqwrdf: 0
+  model requests:
+    29 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqwrdr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/85/9b99b7756cbb3db79bb052b78226bc09ac55476a7c2c595d9061524c737f52 eidnara/context/kernel/artifacts/objects/cb/12fc0f3d8e7750cac2a7637a10378bf4448c1cdf1555e0812713be3af61873 eidnara/context/store.db eidnara/context/store.db-wal 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    rows with zqwrdr: 6
+  model requests:
+    28 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
