@@ -335,6 +335,25 @@ describe("eval:compare", () => {
         );
     });
 
+    // Rejects a look by `git status` alone, which prints nothing here, and one for the first of the two flags alone.
+    it.each([
+        "--assume-unchanged",
+        "--skip-worktree",
+    ])("takes a checkout for clean in no run where git leaves out a tracked file by %s", async (flag) => {
+        const file = "crates/eval-core/fault-cases.tsv";
+        given.git("update-index", flag, file);
+        writeFileSync(join(given.repo, file), "# An edited registry.\n");
+        expect(given.git("status", "--porcelain")).toBe("");
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard).toEqual([
+            `eval:compare: a run of record needs a clean checkout; \`git status\` leaves out ${file}, which \`git update-index\` flagged. Nothing was started.`,
+        ]);
+        expectUntouched();
+        expect(await command()).toBe(0);
+        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifest.checkout.clean).toBe(false);
+    });
+
     it.each([
         "pi",
         "opencode",

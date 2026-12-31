@@ -128,7 +128,17 @@ function checkoutOf(repo: string): { commit: string; clean: boolean } {
     const changes = git(repo, "status", "--porcelain", "--untracked-files=normal");
     if (head.status !== 0 || changes.status !== 0)
         fail(`${repo} is not read as a checkout: ${head.stderr}${changes.stderr}`);
-    return { commit: head.stdout.trim(), clean: changes.stdout === "" };
+    const clean = changes.stdout === "" && flaggedFile(repo) === undefined;
+    return { commit: head.stdout.trim(), clean };
+}
+
+/** The first tracked file of `repo` that a flag of `git update-index` keeps out of `git status`, however it was edited. */
+function flaggedFile(repo: string): string | undefined {
+    const files = git(repo, "ls-files", "-v");
+    if (files.status !== 0) fail(`${repo} is not read as a checkout: ${files.stderr}`);
+    // A lower-case letter is `--assume-unchanged`, and `S` is `--skip-worktree`.
+    const flagged = files.stdout.split("\n").find((line) => /^[a-zS] /.test(line));
+    return flagged?.slice(2);
 }
 
 const refuse = (lack: string) => fail(`a run of record needs ${lack}. Nothing was started.`);
@@ -141,6 +151,11 @@ function checkRecord(asked: Asked, harnesses: files.HarnessFile[], isClean: bool
     if (!asked.payloadManifest)
         refuse(
             "`--payload-manifest`, the path of a built payload's manifest, for the production search route",
+        );
+    const flagged = flaggedFile(repo);
+    if (flagged !== undefined)
+        refuse(
+            `a clean checkout; \`git status\` leaves out ${flagged}, which \`git update-index\` flagged`,
         );
     if (!isClean) refuse("a clean checkout; `git status` shows changes");
     for (const [i, path] of asked.harnesses.entries()) {
