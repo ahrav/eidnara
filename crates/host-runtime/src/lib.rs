@@ -80,6 +80,7 @@ pub use handler::{
     RouteClass, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget, RunnerQuestion,
     StreamClosed, TargetKind,
 };
+pub use handler::{MemoryOff, MemoryOffCause, MemoryOffTier};
 pub use instance::{
     CONNECTION_FILE_NAME, InstanceError, MANAGED_DIR_NAME, RUNTIME_DIR_NAME, data_dir_path,
     managed_dir_path, open_or_create_owner_only_dir, runtime_dir_path, secure_runtime_dir,

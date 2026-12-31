@@ -61,6 +61,11 @@ pub trait CompositeComponent: Send + Sync + 'static {
         None
     }
 
+    /// [`crate::handler::HostHandler::memory_off`] by the component that serves the memory.
+    fn memory_off(&self, _route: RouteHandle) -> Option<crate::MemoryOff> {
+        None
+    }
+
     fn bind(
         &self,
         route: RouteHandle,
@@ -313,6 +318,11 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
         Some(Box::new(move || {
             questions.into_iter().find_map(|ask| ask())
         }))
+    }
+
+    /// The primary component alone has a memory, and it holds no route of another target.
+    fn memory_off(&self, route: RouteHandle) -> Option<crate::MemoryOff> {
+        self.primary.memory_off(route)
     }
 
     async fn bind(

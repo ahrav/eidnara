@@ -1,5 +1,6 @@
 import { readAddressDifferences, readCredentialDifferences } from "./credential-differences";
 import { MODEL_EXECUTION_PROVIDERS } from "./credential-fingerprint";
+import { type RouteMemoryOff, readMemoryOff } from "./memory-off";
 import type { AddressDifferences, CredentialDifferences, ModelExecutionProvider } from "./types";
 
 /** What the host answers about a route beside its handle. The route is bound whatever it says. */
@@ -12,6 +13,8 @@ export interface RouteAnswer {
     readonly harnessUnavailable?: string;
     /** How what the route states of its harness's addresses stands to what the host keeps; absent where it compared none. */
     readonly addressDifferences?: AddressDifferences;
+    /** Absent where no file turned the route's memory off at its open, which does not say that memory is on. */
+    readonly memoryOff?: RouteMemoryOff;
 }
 
 /** The form of the contract's `harness_unavailable` subreasons, so that one of a later host is read as well. */
@@ -29,6 +32,7 @@ export function readRouteAnswer(
     const credentialDifferences = readCredentialDifferences(differences);
     const addressDifferences = readAddressDifferences(answer.address_differences);
     const reason = answer.harness_unavailable;
+    const memoryOff = readMemoryOff(answer.memory_off);
     const isKeyless = (provider: string) =>
         !Object.hasOwn(claims, provider) && !Object.hasOwn(Object(differences), provider);
     return {
@@ -42,5 +46,6 @@ export function readRouteAnswer(
         ...(typeof reason === "string" && SUBREASON.test(reason)
             ? { harnessUnavailable: reason }
             : {}),
+        ...(memoryOff && { memoryOff }),
     };
 }

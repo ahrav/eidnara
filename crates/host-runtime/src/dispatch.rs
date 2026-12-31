@@ -1448,6 +1448,7 @@ pub async fn open_route<H: HostHandler>(
                     handle.epoch,
                     differences,
                     harness_unavailable,
+                    crate::panic_boundary::redact_sync(|| shared.handler.memory_off(handle)),
                 );
                 if emit_frame(
                     &shared.egress_budget,

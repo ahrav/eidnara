@@ -16165,6 +16165,12 @@ impl CompositeComponent for Handler {
         }
     }
 
+    fn memory_off(&self, route: RouteHandle) -> Option<host_runtime::MemoryOff> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let route = bindings.by_route.get(&route)?;
+        route.binding.config.memory_off.clone()
+    }
+
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
         self.bind_compared(route, identity, || None).await
     }
@@ -34030,6 +34036,7 @@ mod tests {
             compaction_enabled: true,
             compaction_edits: false,
             memory_enabled: true,
+            memory_off: None,
             opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: false,

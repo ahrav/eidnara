@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use host_runtime::{
     BindOutcome, CancellationToken, CompositeComponent, HealthReport, HealthStatus, HostConfig,
-    HostError, HostHandler, HostInit, InitError, ManifestSnapshot, PrimaryComponent, RequestCtx,
-    RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, RunnerQuestion, SecondaryComponent,
-    ShutdownError, StaticComposite,
+    HostError, HostHandler, HostInit, InitError, ManifestSnapshot, MemoryOff, MemoryOffCause,
+    MemoryOffTier, PrimaryComponent, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity,
+    RouteTarget, RunnerQuestion, SecondaryComponent, ShutdownError, StaticComposite,
 };
 
 use support::raw_client;
@@ -102,6 +102,8 @@ struct FakeComponent {
     /// The harness that this component knows to have no runner, with the reason.
     without_runner: Option<(&'static str, &'static str)>,
     runner_question: Arc<Stall>,
+    /// What this component says of each route that it bound.
+    memory_off: Option<MemoryOff>,
     dropped: Option<Arc<LockAtDrop>>,
     disabled: Arc<AtomicBool>,
     health: Arc<Mutex<HealthReport>>,
@@ -119,6 +121,7 @@ impl FakeComponent {
             role,
             without_runner: None,
             runner_question: Arc::default(),
+            memory_off: None,
             dropped: None,
             disabled: Arc::new(AtomicBool::new(false)),
             health: Arc::new(Mutex::new(HealthReport::ok())),
@@ -191,6 +194,11 @@ impl CompositeComponent for FakeComponent {
             stall.pass();
             reason.filter(|_| !stall.is_brought.load(Ordering::SeqCst))
         }))
+    }
+
+    fn memory_off(&self, route: RouteHandle) -> Option<MemoryOff> {
+        let is_bound = self.events().contains(&Ev::Bind(route));
+        self.memory_off.clone().filter(|_| is_bound)
     }
 
     async fn bind(&self, route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
@@ -462,6 +470,39 @@ async fn a_route_answer_says_that_the_host_has_no_runner_for_its_harness() {
         drop(client);
         host.shutdown().await.expect("graceful");
     }
+}
+
+/// The answer to an accepted `route.open` of the Context target names the file that turned the route's memory off, and one
+/// of another target never does. Rejects a question ahead of the bind, a member that another component can add, and one
+/// that is lost on the way to the wire.
+#[tokio::test]
+async fn a_route_answer_names_the_file_that_turned_its_memory_off() {
+    let (mut primary, mut secondary, tertiary) = fake_trio();
+    let off = |tier, file: &str| MemoryOff {
+        cause: MemoryOffCause::Switch,
+        tier,
+        file: file.to_owned(),
+    };
+    primary.memory_off = Some(off(MemoryOffTier::User, "eidnara.json"));
+    secondary.memory_off = Some(off(MemoryOffTier::Project, "eidnara.jsonc"));
+    let composite = StaticComposite::new(primary, secondary, tertiary).expect("distinct ids");
+    let host = support::CompositeTestHost::start(composite, |_config| {}).await;
+    let mut client = host.client().await;
+    let named = serde_json::json!({"cause": "switch", "tier": "user", "file": "eidnara.json"});
+    for (kind, module, expected) in [
+        ("tool_provider", "context", Some(named)),
+        ("management_surface", "local_embeddings", None),
+        ("management_surface", "model_execution", None),
+    ] {
+        let none = serde_json::Map::new();
+        let answer = client
+            .route_open_answer(kind, module, ROOT, "opencode", "first", none)
+            .await
+            .expect("the route binds with its memory off too");
+        assert_eq!(answer.get("memory_off"), expected.as_ref(), "{module}");
+    }
+    drop(client);
+    host.shutdown().await.expect("graceful");
 }
 
 /// Opens a route of Pi, or of another `harness`, whatever the question about its runner does.

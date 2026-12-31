@@ -3,7 +3,8 @@ use std::time::Duration;
 use daemon::kernel_route_fixtures::route_identity;
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
-    BindOutcome, CompositeComponent, HealthStatus, HostInit, PrimaryComponent, RouteHandle,
+    BindOutcome, CompositeComponent, HealthStatus, HostInit, MemoryOff, MemoryOffCause,
+    MemoryOffTier, PrimaryComponent, RouteHandle,
 };
 use memory_store::MemoryStore;
 use storage::StorageDescriptor;
@@ -85,6 +86,43 @@ async fn host_lifecycle_uses_full_route_handles() {
         .unwrap();
     reopened.shutdown().await.unwrap();
     assert!(PrimaryComponent::activate(&reopened).await.is_err());
+}
+
+/// What the daemon says of a bound route's memory is what the load at that route's open found. Rejects one that reads the
+/// file as it is now, and one that keeps its word for the project.
+#[tokio::test]
+async fn a_bound_route_names_the_file_that_turned_its_memory_off() {
+    let project = tempfile::tempdir().unwrap();
+    let tier = project.path().join(".eidnara");
+    std::fs::create_dir(&tier).unwrap();
+    let handler = Handler::new().without_user_tier_for_test();
+    let route = |channel| RouteHandle { channel, epoch: 1 };
+    let unread = MemoryOff {
+        cause: MemoryOffCause::UnreadFile,
+        tier: MemoryOffTier::Project,
+        file: "eidnara.jsonc".to_owned(),
+    };
+    for (channel, text, expected) in [(1, "[]", Some(&unread)), (2, "{}", None)] {
+        std::fs::write(tier.join("eidnara.jsonc"), text).unwrap();
+        let identity = route_identity(project.path(), "opencode", text);
+        assert_eq!(
+            handler.memory_off(route(channel)),
+            None,
+            "ahead of the bind"
+        );
+        let outcome = handler.bind(route(channel), identity).await;
+        assert!(matches!(outcome, BindOutcome::Accept));
+        assert_eq!(
+            handler.memory_off(route(channel)).as_ref(),
+            expected,
+            "{text}"
+        );
+    }
+    assert_eq!(
+        handler.memory_off(route(1)),
+        Some(unread),
+        "the first route"
+    );
 }
 
 #[tokio::test]

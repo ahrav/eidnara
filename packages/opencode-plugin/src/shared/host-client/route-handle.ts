@@ -1,3 +1,4 @@
+import type { RouteMemoryOff } from "./memory-off";
 import type { RouteAnswer } from "./route-answer";
 import type { AddressDifferences, CredentialDifferences, ModelExecutionProvider } from "./types";
 
@@ -17,6 +18,8 @@ export class RouteHandle implements RouteAnswer {
     readonly harnessUnavailable?: string;
     /** The host's comparison of what the route states of its harness's addresses with what it keeps; absent if it compared none. */
     readonly addressDifferences?: AddressDifferences;
+    /** The file that turned the route's memory off at its open; absent where the host named none. */
+    readonly memoryOff?: RouteMemoryOff;
 
     constructor(channel: number, epoch: number, answer: RouteAnswer = {}) {
         if (!Number.isInteger(channel) || channel <= 0 || channel > 0xffff) {
@@ -28,6 +31,7 @@ export class RouteHandle implements RouteAnswer {
         this.channel = channel;
         this.epoch = epoch;
         const { credentialDifferences, keyless, harnessUnavailable, addressDifferences } = answer;
+        if (answer.memoryOff) this.memoryOff = answer.memoryOff;
         if (credentialDifferences) this.credentialDifferences = credentialDifferences;
         if (keyless) this.keyless = keyless;
         if (addressDifferences) this.addressDifferences = addressDifferences;

@@ -186,6 +186,35 @@ pub struct RouteDifferences {
     pub addresses: AddressDifferences,
 }
 
+/// What turns a route's memory off. The first of several is the one that a route's answer names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryOffCause {
+    /// The file gives no JSON object or cannot be looked up, and no object admitted from it stands in for it.
+    UnreadFile,
+    /// The file, or an earlier version that stands in for it, turns `memory.enabled` off.
+    Switch,
+}
+
+/// Whose configuration file it is, in the order in which a route's answer names one of several with one cause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryOffTier {
+    User,
+    Project,
+    /// The project tier at the root of the checkout that holds the bound project.
+    CheckoutRoot,
+}
+
+/// The configuration file that turns a route's memory off. The least of several is the one that a route's answer names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+pub struct MemoryOff {
+    pub cause: MemoryOffCause,
+    pub tier: MemoryOffTier,
+    /// The file's name, without a directory.
+    pub file: String,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum BindOutcome {
     Accept,
@@ -849,6 +878,12 @@ pub trait HostHandler: Send + Sync + 'static {
     /// harness, for the answer to its `route.open`. `None` where the host has a runner, and for a harness that it does not
     /// know. This is asked on a worker for each route, so it reads no file.
     fn harness_unavailable(&self, _identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        None
+    }
+
+    /// The configuration file that turned the memory of the bound `route` off at its open, for the answer to that open.
+    /// `None` where no file did, and for a route that has no memory.
+    fn memory_off(&self, _route: RouteHandle) -> Option<MemoryOff> {
         None
     }
 

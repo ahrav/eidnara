@@ -49,6 +49,7 @@ export {
     type WireInteger,
 } from "./exact-json";
 export { ReceiveLease, type ReceiveReleaseOutcome } from "./frame-channel";
+export type { RouteMemoryOff } from "./memory-off";
 export {
     checkedProcessDaemon,
     closeProcessHostClients,

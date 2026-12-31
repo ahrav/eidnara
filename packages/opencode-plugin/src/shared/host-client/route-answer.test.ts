@@ -27,6 +27,41 @@ test("a host's word for a missing runner is read in the form of the contract's, 
     });
 });
 
+test("the file that turned a route's memory off is read, also with a word of a later host, and no value of another form is", () => {
+    const user = { cause: "switch", tier: "user", file: "eidnara.json" };
+    const read = { cause: "switch", tier: "user", unread: false, shownPath: "eidnara.json" };
+    for (const [memory_off, memoryOff] of [
+        [user, read],
+        [
+            { cause: "unread_file", tier: "project", file: "eidnara.jsonc" },
+            { cause: "unread_file", tier: "project", unread: true, shownPath: "eidnara.jsonc" },
+        ],
+        [
+            { ...user, tier: "checkout_root" },
+            { ...read, tier: "checkout_root" },
+        ],
+        [
+            { ...user, cause: "a_later_cause" },
+            { ...read, cause: "other" },
+        ],
+        [
+            { ...user, tier: "a_later_tier" },
+            { ...read, tier: undefined },
+        ],
+        [
+            { ...user, file: "a\u001b[2J/b" },
+            { ...read, shownPath: "a??2J?b" },
+        ],
+    ] as const) {
+        const answer = readRouteAnswer({ memory_off });
+        expect(answer).toStrictEqual({ memoryOff });
+        expect(new RouteHandle(7, 1, answer).memoryOff).toStrictEqual(memoryOff);
+    }
+    const { file: _, ...withoutFile } = user;
+    for (const other of [undefined, null, true, "switch", [], withoutFile, { ...user, tier: 1 }])
+        expect(readRouteAnswer({ memory_off: other })).toStrictEqual({});
+});
+
 test("the words for a route's addresses are read beside those for its credentials, and a later one is left out", () => {
     const address_differences = {
         anthropic: "absent_on_route",

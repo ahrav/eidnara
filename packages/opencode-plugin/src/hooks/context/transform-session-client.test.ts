@@ -5084,6 +5084,7 @@ const CLIENT_MODULES = [
     "shared/host-client/exact-json.ts",
     "shared/host-client/frame-channel.ts",
     "shared/host-client/index.ts",
+    "shared/host-client/memory-off.ts",
     "shared/host-client/owner.ts",
     "shared/host-client/protocol.ts",
     "shared/host-client/provider-address-form.ts",

@@ -49,6 +49,7 @@ use host_runtime::model_execution::subprocess::canonical_provider;
 use host_runtime::{
     AddressDifference, CredentialDifference, CredentialDifferences, RouteDifferences,
 };
+use host_runtime::{MemoryOff, MemoryOffCause, MemoryOffTier};
 use serde_json::Value;
 
 use crate::metered_decode::RAW_VALUE_TOKEN;
@@ -265,6 +266,8 @@ pub struct DaemonConfig {
     /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
     pub compaction_edits: bool,
     pub memory_enabled: bool,
+    /// The file that turned `memory_enabled` off, for the answer to a route's open. An archived project's files say what they say.
+    pub memory_off: Option<MemoryOff>,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
@@ -364,6 +367,7 @@ impl Default for DaemonConfig {
             compaction_enabled: true,
             compaction_edits: false,
             memory_enabled: true,
+            memory_off: None,
             opt_out_missing: false,
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
@@ -737,6 +741,21 @@ impl TierConfig {
         self.gives_no_object() && !stands_in
     }
 
+    /// The file by which this tier, as a load read it, turns memory off. `held` is the admitted document behind a refused file. A file whose own opt-out is known is no unread one, and an admitted opt-out counts where no file that may hold another is in its place.
+    fn memory_off(&self, tier: MemoryOffTier, held: Option<&Self>) -> Option<MemoryOff> {
+        let says_off = self.turns_memory_off();
+        if !says_off && self.may_hold_an_opt_out(held) {
+            return Some(named(MemoryOffCause::UnreadFile, tier, &self.path));
+        }
+        let document = (says_off.then_some(self)).or(held.filter(|held| held.turns_memory_off()))?;
+        // The only value of a file that could not be read is the opt-out of the `eidnara.json` beside it.
+        let path = match document.warning {
+            Some(_) => &document.path.with_extension("json"),
+            None => &document.path,
+        };
+        Some(named(MemoryOffCause::Switch, tier, path))
+    }
+
     /// The log's line on this tier as the user's file: its state, and what follows for memory. `held` is the admitted document behind a refused file, and `None` for a file that is accepted.
     fn user_line(&self, held: Option<&Self>) -> String {
         let own_off = self.may_hold_an_opt_out(held) || self.turns_memory_off();
@@ -761,6 +780,18 @@ impl TierConfig {
         };
         format!("daemon: the user's configuration file {path} {state}{by} {follows}")
     }
+}
+
+fn named(cause: MemoryOffCause, tier: MemoryOffTier, path: &Path) -> MemoryOff {
+    let file = path.file_name().unwrap_or_default().display().to_string();
+    MemoryOff { cause, tier, file }
+}
+
+/// The word on a tier's `eidnara.jsonc`, for the tests.
+#[cfg(test)]
+fn by_jsonc(cause: MemoryOffCause, tier: MemoryOffTier) -> MemoryOff {
+    let file = "eidnara.jsonc".to_owned();
+    MemoryOff { cause, tier, file }
 }
 
 /// One tier as a load read it, with the file's identity from before the read.
@@ -1078,6 +1109,7 @@ impl MergedConfig {
             compaction_enabled: _,
             compaction_edits: _,
             memory_enabled: _,
+            memory_off,
             opt_out_missing: _,
             memory_auto_inject: _,
             memory_numbered_block: _,
@@ -1133,6 +1165,9 @@ impl MergedConfig {
                 .map(|path| allocation(path.as_str().len()))
                 .sum::<usize>()
             + transient_tools.heap_bytes()
+            + memory_off
+                .as_ref()
+                .map_or(0, |off| allocation(off.file.capacity()))
             + optional(memory_classifier_review_user_memories_schedule)
             + optional(&memory_reviewer.model)
             + optional(&memory_reviewer.stage1_model)
@@ -1176,8 +1211,8 @@ impl ConfigCache {
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
-        // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
-        let (mut missing, mut opt_out_gone) = (false, false);
+        // Whether the load's last read of a tier missed the file of a held opt-out, the file of an opt-out that it missed and that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
+        let (mut missing, mut opt_out_gone) = (false, None);
         let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
         // The user's list for a file that is missing, and the file that was found where an admitted document stands in.
         let (mut kept_list, mut found) = (None, None);
@@ -1201,7 +1236,8 @@ impl ConfigCache {
                     continue;
                 }
                 missing |= missed || missed_before.iter().any(|path| user.misses(path));
-                opt_out_gone |= admitting.misses_given_up(&given_up, user, looked);
+                let gone = admitting.misses_given_up(&given_up, user, looked);
+                opt_out_gone = gone.map(|path| (MemoryOffTier::User, path));
             }
             let line = admitting.user_line.clone();
             admitting.admit_user(load, user.as_ref());
@@ -1251,7 +1287,8 @@ impl ConfigCache {
                 continue;
             }
             missing |= missed_before.iter().any(|path| project.1.misses(path));
-            opt_out_gone |= cache.misses_given_up(&given_up, &project.1, looked);
+            let gone = cache.misses_given_up(&given_up, &project.1, looked);
+            opt_out_gone = opt_out_gone.or(gone.map(|path| (MemoryOffTier::Project, path)));
             let absent = project.1.is_absent();
             let merged = cache.merge_load(load, user, Some((project_root, project)), checkout);
             // An absence that the cache holds orders the loads of its root by its own entry.
@@ -1262,8 +1299,12 @@ impl ConfigCache {
             break merged;
         };
         // The file of an opt-out that a load gave up may be aside for an instant, so the opt-out holds for the loads of that save gap. A whole file in its place or over it is the tier's own, and the load answers that.
-        if opt_out_gone && effective.memory_enabled {
-            Arc::make_mut(&mut effective).memory_enabled = false;
+        if let Some((tier, path)) = opt_out_gone
+            && effective.memory_enabled
+        {
+            let effective = Arc::make_mut(&mut effective);
+            effective.memory_enabled = false;
+            effective.memory_off = Some(named(MemoryOffCause::Switch, tier, &path));
             missing = true;
         }
         if let Some(found) = found {
@@ -1326,13 +1367,13 @@ impl ConfigCache {
         }
     }
 
-    /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file with an object in it ends it. A miss of a file that this load gave up is marked here, for the other loads. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
+    /// The file that `read`, whose lookup began and ended at `looked`, misses, of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file with an object in it ends it. A miss of a file that this load gave up is marked here, for the other loads. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
     fn misses_given_up(
         &mut self,
         given_up: &[PathBuf],
         read: &TierConfig,
         (began, ended): (Instant, Instant),
-    ) -> bool {
+    ) -> Option<PathBuf> {
         self.given_up.retain(|(path, missed)| {
             let whole = read.value.is_some() && !read.gives_no_object();
             let found = began >= *missed && read.path == *path && whole;
@@ -1341,9 +1382,10 @@ impl ConfigCache {
         });
         let gone = given_up.iter().filter(|path| read.misses(path));
         self.given_up.extend(gone.map(|path| (path.clone(), ended)));
-        self.given_up.iter().any(|(path, missed)| {
+        let missing = self.given_up.iter().find(|(path, missed)| {
             read.misses(path) && began.saturating_duration_since(*missed) < REMOVAL_WAIT
-        })
+        });
+        missing.map(|(path, _)| path.clone())
     }
 
     /// The key is user-tier only, so the merge names no project and its result holds for every
@@ -1656,11 +1698,17 @@ impl ConfigCache {
             .and_then(|tier| switch_at(tier, ConfigKey::AutoSearchEnabled.pointer()))
             .unwrap_or(false);
         let mut clauses = Vec::new();
+        let mut turned_off_by = Vec::new();
         for (name, tier, rejections, held) in [
             ("user", &self.user, &user_rejections, user_held),
             ("project", &self.project, &project_rejections, project_held),
         ] {
             let unread = !rejections.is_empty() && tier.may_hold_an_opt_out(held.as_deref());
+            let stands_in = held.as_deref().filter(|_| !rejections.is_empty());
+            turned_off_by.extend(match name {
+                "user" => user_path.and_then(|_| tier.memory_off(MemoryOffTier::User, stands_in)),
+                _ => tier.memory_off(MemoryOffTier::Project, stands_in),
+            });
             // A project turns the user's search hint on again, whatever the user's file says or hides.
             let searches = name == "user" && project_searches;
             // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-outs.
@@ -1747,6 +1795,7 @@ impl ConfigCache {
         // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
         if checkout_identity.is_some() {
             let tier = &self.checkout;
+            turned_off_by.extend(tier.memory_off(MemoryOffTier::CheckoutRoot, None));
             let (says, _) = merge_tiers_with_warnings(None, tier.value.as_ref());
             let turned_off = if tier.gives_no_object() {
                 Some("gives no JSON object and may hold an opt-out; memory is off")
@@ -1764,6 +1813,7 @@ impl ConfigCache {
                 ));
             }
         }
+        effective.memory_off = turned_off_by.into_iter().min();
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
             warnings.extend(tier.warning.iter().cloned());
@@ -6943,6 +6993,8 @@ mod fold_authority_parity {
                 },
                 DaemonConfig {
                     memory_enabled: gives_object,
+                    memory_off: (!gives_object)
+                        .then(|| by_jsonc(MemoryOffCause::UnreadFile, MemoryOffTier::User)),
                     auto_promote: gives_object,
                     memory_auto_capture: gives_object,
                     auto_search: AutoSearchConfig {
@@ -7683,6 +7735,11 @@ mod memory_switch {
                 assert_eq!(told, [warning.as_str()], "{text}");
                 let expected = DaemonConfig {
                     memory_enabled: *on,
+                    memory_off: (!on).then(|| {
+                        let tier =
+                            [MemoryOffTier::Project, MemoryOffTier::User][usize::from(user_tier)];
+                        by_jsonc(MemoryOffCause::Switch, tier)
+                    }),
                     auto_promote: *promotes,
                     user_config_path: config.user_config_path.clone(),
                     ..without.clone()
@@ -7744,8 +7801,11 @@ mod memory_switch {
                     format!(r#"{{ "enabled": {value}, "memory": {{ "enabled": true }} }}"#),
                 ] {
                     let (config, told) = read_alone(user_tier, &text);
+                    let tier =
+                        [MemoryOffTier::Project, MemoryOffTier::User][usize::from(user_tier)];
                     let off = DaemonConfig {
                         memory_enabled: false,
+                        memory_off: Some(by_jsonc(MemoryOffCause::Switch, tier)),
                         ..without.clone()
                     };
                     assert_eq!(same(config), off, "{text}");
@@ -7791,6 +7851,7 @@ mod memory_switch {
         write_tier(project.path().join(".eidnara"), Some(PRODUCT_OFF), 1_000);
         let off = DaemonConfig {
             memory_enabled: false,
+            memory_off: Some(by_jsonc(MemoryOffCause::Switch, MemoryOffTier::Project)),
             ..(*without).clone()
         };
         assert_eq!(*load().0, off);
@@ -8217,6 +8278,7 @@ mod memory_switch {
         let (read, warnings) =
             ConfigCache::default().effective_for_env(home.to_str(), None, project);
         assert_eq!(read, config, "the warnings are of another reading");
+        assert_eq!(config.memory_off.is_none(), config.memory_enabled);
         (config, warnings)
     }
 
@@ -9275,6 +9337,17 @@ mod memory_switch {
 
             let expected = DaemonConfig {
                 memory_enabled: own && !matches!(told, Some(ROOT_TURNS_OFF | ROOT_UNREAD)),
+                memory_off: match told {
+                    Some(ROOT_TURNS_OFF) => Some(by_jsonc(
+                        MemoryOffCause::Switch,
+                        MemoryOffTier::CheckoutRoot,
+                    )),
+                    Some(ROOT_UNREAD) => Some(by_jsonc(
+                        MemoryOffCause::UnreadFile,
+                        MemoryOffTier::CheckoutRoot,
+                    )),
+                    _ => (!own).then(|| by_jsonc(MemoryOffCause::Switch, MemoryOffTier::Project)),
+                },
                 memory_auto_capture: own
                     && ![
                         NO_CAPTURE,
@@ -9292,6 +9365,185 @@ mod memory_switch {
                 Vec::from_iter(told),
                 "{at_the_root} above {below:?}"
             );
+        }
+    }
+
+    /// The file that a load names for memory that is off, over each step's files on top of the ones before it, by the wire document's Section 7.2: an unread file ahead of a switch, and of two with one cause the user's, then the project's. A file whose own `false` is known is a switch, also where it was refused, and a held version is named by the file that it was read from. Rejects a cause of the first tier that has one, an unread file for each refused one, and a held document's opt-out under the refused file's name.
+    #[test]
+    fn a_load_names_the_file_that_turns_memory_off() {
+        use MemoryOffCause::{Switch, UnreadFile};
+        use MemoryOffTier::{CheckoutRoot, Project, User};
+        const UNREAD: &str = "{";
+        type Files = [(MemoryOffTier, &'static str, &'static str)];
+        type Named = Option<(MemoryOffCause, MemoryOffTier, &'static str)>;
+        let rows: [(&str, &[&Files], Named); 19] = [
+            (
+                "no switch",
+                &[&[
+                    (User, "eidnara.jsonc", "{}"),
+                    (Project, "eidnara.jsonc", ON),
+                ]],
+                None,
+            ),
+            (
+                "the user's switch",
+                &[&[(User, "eidnara.jsonc", OFF)]],
+                Some((Switch, User, "eidnara.jsonc")),
+            ),
+            (
+                "the project's switch",
+                &[&[(Project, "eidnara.json", OFF)]],
+                Some((Switch, Project, "eidnara.json")),
+            ),
+            (
+                "the user's file unread",
+                &[&[(User, "eidnara.jsonc", UNREAD)]],
+                Some((UnreadFile, User, "eidnara.jsonc")),
+            ),
+            (
+                "the project's file unread",
+                &[&[(Project, "eidnara.jsonc", UNREAD)]],
+                Some((UnreadFile, Project, "eidnara.jsonc")),
+            ),
+            (
+                "an unread file behind a version with memory on",
+                &[
+                    &[(Project, "eidnara.jsonc", "{}")],
+                    &[(Project, "eidnara.jsonc", UNREAD)],
+                ],
+                None,
+            ),
+            (
+                "an unread file behind a version that turns memory off",
+                &[
+                    &[(Project, "eidnara.jsonc", OFF)],
+                    &[(Project, "eidnara.jsonc", UNREAD)],
+                ],
+                Some((Switch, Project, "eidnara.jsonc")),
+            ),
+            (
+                "both files unread",
+                &[&[
+                    (User, "eidnara.jsonc", UNREAD),
+                    (Project, "eidnara.jsonc", UNREAD),
+                ]],
+                Some((UnreadFile, User, "eidnara.jsonc")),
+            ),
+            (
+                "the user's switch beside the project's unread file",
+                &[&[
+                    (User, "eidnara.jsonc", OFF),
+                    (Project, "eidnara.jsonc", UNREAD),
+                ]],
+                Some((UnreadFile, Project, "eidnara.jsonc")),
+            ),
+            (
+                "the user's switch beside the project's refused one",
+                &[&[
+                    (User, "eidnara.jsonc", OFF),
+                    (Project, "eidnara.jsonc", OFF_REJECTED),
+                ]],
+                Some((Switch, User, "eidnara.jsonc")),
+            ),
+            (
+                "a file that cannot be looked up beside one that says false",
+                &[&[(User, "eidnara.json", OFF), (User, "eidnara.jsonc", "link")]],
+                Some((Switch, User, "eidnara.json")),
+            ),
+            (
+                "a held eidnara.json that says false behind a refused eidnara.jsonc",
+                &[
+                    &[(User, "eidnara.json", OFF)],
+                    &[(User, "eidnara.jsonc", REJECTED)],
+                ],
+                Some((Switch, User, "eidnara.json")),
+            ),
+            (
+                "a held eidnara.json that says false behind an unread eidnara.jsonc",
+                &[
+                    &[(User, "eidnara.json", OFF)],
+                    &[(User, "eidnara.jsonc", UNREAD)],
+                ],
+                Some((UnreadFile, User, "eidnara.jsonc")),
+            ),
+            (
+                "an unread eidnara.jsonc behind an eidnara.json with memory on",
+                &[
+                    &[(User, "eidnara.json", "{}")],
+                    &[(User, "eidnara.jsonc", UNREAD)],
+                ],
+                Some((UnreadFile, User, "eidnara.jsonc")),
+            ),
+            (
+                "a refused file's own switch behind a version with memory on",
+                &[
+                    &[(Project, "eidnara.jsonc", "{}")],
+                    &[(Project, "eidnara.jsonc", OFF_REJECTED)],
+                ],
+                Some((Switch, Project, "eidnara.jsonc")),
+            ),
+            (
+                "the project's switch beside a user's unread file whose earlier version stands in",
+                &[
+                    &[(User, "eidnara.jsonc", "{}")],
+                    &[
+                        (User, "eidnara.jsonc", UNREAD),
+                        (Project, "eidnara.jsonc", OFF),
+                    ],
+                ],
+                Some((Switch, Project, "eidnara.jsonc")),
+            ),
+            (
+                "the checkout's switch",
+                &[&[(CheckoutRoot, "eidnara.jsonc", OFF)]],
+                Some((Switch, CheckoutRoot, "eidnara.jsonc")),
+            ),
+            (
+                "the project's switch below the checkout's",
+                &[&[
+                    (Project, "eidnara.jsonc", OFF),
+                    (CheckoutRoot, "eidnara.jsonc", OFF),
+                ]],
+                Some((Switch, Project, "eidnara.jsonc")),
+            ),
+            (
+                "the checkout's unread file above the user's switch",
+                &[&[
+                    (User, "eidnara.jsonc", OFF),
+                    (CheckoutRoot, "eidnara.jsonc", UNREAD),
+                ]],
+                Some((UnreadFile, CheckoutRoot, "eidnara.jsonc")),
+            ),
+        ];
+        for (row, steps, named) in rows {
+            let nested = Nested::new();
+            let cache = Mutex::default();
+            let reader = reader_of(nested.home.join("eidnara/eidnara"));
+            let mut config = Arc::default();
+            for files in steps {
+                for (tier, name, text) in *files {
+                    let dir = match tier {
+                        User => nested.home.join("eidnara"),
+                        Project => nested.project.join(".eidnara"),
+                        CheckoutRoot => nested.checkout.join(".eidnara"),
+                    };
+                    std::fs::create_dir_all(&dir).unwrap();
+                    if *text == "link" {
+                        std::fs::write(dir.join("plain"), "").unwrap();
+                        std::os::unix::fs::symlink(dir.join("plain/target"), dir.join(name))
+                            .unwrap();
+                    } else {
+                        std::fs::write(dir.join(name), text).unwrap();
+                    }
+                }
+                config = ConfigCache::effective_for_project(&cache, &reader, &nested.project);
+            }
+            let named = named.map(|(cause, tier, file)| {
+                let file = file.to_owned();
+                MemoryOff { cause, tier, file }
+            });
+            assert_eq!(config.memory_off, named, "{row}");
+            assert_eq!(config.memory_enabled, named.is_none(), "{row}");
         }
     }
 
@@ -13438,6 +13690,13 @@ mod interleaved_loads {
             let config = fixture.load_discovered();
             assert!(!config.memory_enabled, "{row}: in the wait");
             assert!(config.opt_out_missing, "{row}: in the wait");
+            let name = file.file_name().unwrap().to_str().unwrap();
+            let named = MemoryOff {
+                cause: MemoryOffCause::Switch,
+                tier: [MemoryOffTier::Project, MemoryOffTier::User][usize::from(user_tier)],
+                file: name.to_owned(),
+            };
+            assert_eq!(config.memory_off, Some(named), "{row}: in the wait");
         }
     }
 
@@ -13481,7 +13740,8 @@ mod interleaved_loads {
                 Vec::new()
             };
             let looked = (start + began, start + ended);
-            assert_eq!(cache.misses_given_up(&own, read, looked), misses, "{row}");
+            let gone = cache.misses_given_up(&own, read, looked);
+            assert_eq!(gone, misses.then(|| file.clone()), "{row}");
             assert_eq!(cache.given_up.len(), marks, "{row}");
         }
     }
