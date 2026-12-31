@@ -6,6 +6,8 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
+**Read with `OUTSIDE-use-the-record-knew` (added 00:30 UTC on 31 December):** D35 of `docs/DECISIONS.md` says of the fold only that "The summarizer's lift evidence reads neither" an answer nor a comment; I found no entry on the form of the transcript's line, which is this request's matter.
+
 Seat h378 (use, usability; O5.3). Build: `origin/main` at `7230f256684e4a1f01f15a846439f82458538857`, made and installed by the README's Install steps, OpenCode 1.19.6, x86_64, the campaign's scripted provider (no request left the machine for a model). The fold is the person's own: `/eidnara-wrapup 2`, as README line 123 gives it.
 
 **The case in which the statement is not met.** The statement's second half: a user instruction stays distinct from untrusted tool output. In the transcript from which a fold's summary is written, a rule that the person typed as a message has the tag `U:`, and a rule that the person typed into OpenCode's answer box (README lines 14-15: it "count[s] as your words too") stands inside an `A:` line as a tool call's output. A line that a program printed stands there in the same form, and where the agent described its `bash` call with the one word `question`, in the same form to the byte apart from the texts themselves.

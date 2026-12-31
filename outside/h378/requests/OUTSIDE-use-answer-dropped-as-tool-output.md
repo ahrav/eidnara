@@ -6,6 +6,8 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
+**Read with `OUTSIDE-use-the-record-knew` (added 00:30 UTC on 31 December):** D29 of `docs/DECISIONS.md` names this as a known limit ("An answer the user typed into the host's question tool is a tool result: a drop of it still applies [...] although only the user could give it again") and guards it by a sentence of guidance to the model. I had not read that entry when I filed this. What follows measures the limit on an install and from the person's seat; the prototype of the last paragraph is the seat's own.
+
 Seat h378 (use, usability; O5.3). Build: `origin/main` at `7230f256684e4a1f01f15a846439f82458538857`, made and installed by the README's Install steps (five tarballs, `npm install` in a directory of its own), OpenCode 1.19.6, x86_64. The provider is the campaign's scripted peer (`packages/e2e-tests/src/bedrock-peer`) with the two additions of seat h351 (it keeps each request's body; a script can answer with a tool call). No request left the machine for a model. The person's answer is given as OpenCode's own clients give it: `POST /question/<id>/reply` with `{"answers":[["..."]]}`.
 
 **The case in which the statement is not met.** The statement's second half: a user instruction stays distinct from untrusted tool output. In OpenCode a person's instruction can arrive inside a tool's result: the README (lines 14-15) says "an answer that you type when the agent asks you something [...] count as your words too". Memory capture keeps to that (see the request `OUTSIDE-use-table-1`). The history edit does not: to `eidnara_reduce` and to the pass that applies it, the typed answer is a tool's result like any other.

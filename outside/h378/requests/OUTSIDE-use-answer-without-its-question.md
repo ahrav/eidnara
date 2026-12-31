@@ -6,6 +6,8 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
+**Read with `OUTSIDE-use-the-record-knew` (added 00:30 UTC on 31 December):** D35 of `docs/DECISIONS.md` names this as a known limit ("an answer that needs its question to make sense, such as \"always\", is judged without it") and rejects the question beside the answer, as the agent's text. I had not read that entry when I filed this. The first change that I ask for below is that rejected alternative; what is left is the README's sentence and `show`'s line.
+
 Seat h378 (use, usability; O5.3). Build: `origin/main` at `7230f256684e4a1f01f15a846439f82458538857`, made and installed by the README's Install steps, OpenCode 1.19.6, x86_64, the campaign's scripted provider (no request left the machine for a model). The person answers as OpenCode's own clients do, `POST /question/<id>/reply`.
 
 **Where the documented path misleads.** README lines 14-15: "In OpenCode, an answer that you type when the agent asks you something and a comment that you write on a line count as your words too". They do: every typed answer of the walk became a memory that can enter the block (table in `OUTSIDE-use-table-1`). But an answer box is where a person writes short: the question is on the screen. The reader of memory is given the answer alone, with no word of the question, and the stored memory is by rule a quotation from that one message. So the next session opens with the answer's words under `User stated:` and nothing that says what they answer.
