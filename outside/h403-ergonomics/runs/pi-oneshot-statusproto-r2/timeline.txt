@@ -1,0 +1,14 @@
+06:44:58.500 cell pi-oneshot-statusproto-r2 up; 8 runs; an extraction is answered after 4000 ms
+06:45:04.309 run 1: prompt to exit 06:44:59.292 to 06:45:04.286, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       1 "answered" 
+06:45:10.603 run 2: prompt to exit 06:45:05.602 to 06:45:10.579, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       2 "answered" 
+06:45:16.888 run 3: prompt to exit 06:45:11.899 to 06:45:16.866, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       3 "answered" 
+06:45:23.179 run 4: prompt to exit 06:45:18.187 to 06:45:23.155, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       4 "answered" 
+06:45:29.470 run 5: prompt to exit 06:45:24.475 to 06:45:29.447, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       5 "answered" 
+06:45:35.761 run 6: prompt to exit 06:45:30.767 to 06:45:35.738, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       6 "answered" 
+06:45:42.063 run 7: prompt to exit 06:45:37.061 to 06:45:42.039, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       7 "answered" 
+06:45:48.364 run 8: prompt to exit 06:45:43.364 to 06:45:48.340, exit {"code":0,"signal":null}; what the run told the program beside its turn: ; stderr lines: 0; extraction requests at the supplier so far:       8 "answered" 
+06:45:48.949 behind the 8 runs: capture status of the last session: {"completed":16,"failed":0,"pending":0,"prepared":0,"state":"available"}
+06:45:49.730 a session opened and left open for 40 s
+06:46:29.782 /eidnara-status in the open session: - Memories: 8 (unavailable:no_required_consumer)|**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.| ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:44 AM|- Sorting of memories, for the whole project: 3 calls, 1,471 tokens read, 23 output tokens, with the model's reasoning.|- Reading of messages for memory, as reported by harnesses, for the whole project: 8 calls, 24,299 tokens read, 624 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness t
+06:46:29.853 extraction requests at the supplier in all:       8 "answered" ; distinct request bodies among them: 8; stated input tokens of all: 24299
+down pi-oneshot-statusproto-r2

@@ -57,7 +57,7 @@ Moment `S` (the sorting) is in both cell scripts, and `oc-cell.sh` has the act `
 session). `oc-abortown3.sh` with `NOWATCH=1 LIMIT=5000 HOLD=60000` sends no cancel and lets the person's limit end
 each extraction.
 
-## The four product commits on this branch
+## The five product commits on this branch
 
 `1ab5a19d69` adds two cases to `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts` that fail
 at the default branch's tip, and `3ff9afd2fc` is a prototype in `memory-capture-native.ts` under which they pass.
@@ -70,7 +70,13 @@ the default branch's tip, and `7ad9dca0d7` is a prototype in `features/context/c
 `OUTSIDE-use-aug-no-cancel-for-a-program`, its OpenCode half; `aug-test-at-tip.txt` and
 `aug-test-with-prototype.txt` are the test file's output on each side.
 
-Which build a cell ran on. Pi's cells all ran on the tip's build. OpenCode loads the plugin's `dist`, which was built
+`054dde2571` is a prototype of one line in `packages/pi-plugin/src/index.ts`, with no test: Pi's status key
+`eidnara-capture` says "Memory capture: reading" while an extraction is at the model. It belongs to the finding
+`OUTSIDE-use-one-prompt-runs-cut-their-own-extraction`. The cells `pi-oneshot-statusproto`, `-statusproto-r2`
+(`WAITCLEAR=1`, a client that waits for the clear) and `pi-oneshot-statusproto-nowait` ran on Pi's `dist` built with
+it, from 06:44 to 06:47 UTC; every other Pi cell ran on the tip's build.
+
+Which build a cell ran on. Pi's cells ran on the tip's build but for the three named above. OpenCode loads the plugin's `dist`, which was built
 from the tip at 04:40 UTC, from the prototype at 05:30 UTC, and from the tip's source again at 06:06 UTC (and once more from
 both prototypes from 06:37 to 06:42 UTC, for the three cells named `-augproto`). So the
 OpenCode cells started between 05:30 and 06:06 ran with the prototype in the plugin: those in which the change can
