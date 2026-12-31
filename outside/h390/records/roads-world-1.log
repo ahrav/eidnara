@@ -1,0 +1,14 @@
+03:52:21Z
+70b5c2d3c88cfccda83cedfd2f95c5bf9c25f5d7
+bun test v1.3.14 (0d9b296a)
+
+../../outside/h390/rig/comparison-world.test.ts:
+(pass) h390: the comparison's own world through the roads > asks the probes on a standard installation [11400.43ms]
+(pass) h390: the comparison's own world through the roads > asks the probes once search admission is installed and the projection has caught up [75680.02ms]
+
+ 2 pass
+ 0 fail
+ 4259 expect() calls
+Ran 2 tests across 1 file. [108.28s]
+exit=0
+03:54:09Z
