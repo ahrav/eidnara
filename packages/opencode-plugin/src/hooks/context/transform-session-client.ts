@@ -1288,7 +1288,7 @@ export type TransformPassOutcome =
           readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
           readonly sessionStateUnsupported?: true;
-          /** The daemon refused the pass with `session_unresolved`, and this is its message. */
+          /** The daemon refused the pass, or the discovery ahead of it, with `session_unresolved`, and this is its message. */
           readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
@@ -2368,7 +2368,8 @@ export function createTransformSessionClient(
         /**
          * Walks `transform.boundary` newest first to an anchor the host holds; an empty
          * page sends `null`. Budget (from the pass start, so a rerun gets what is left), timeout, a
-         * malformed or repeated page, or a daemon without the method declines, never `null`.
+         * malformed or repeated page, or a daemon without the method declines, never `null`. The daemon's
+         * refusal of the session is thrown as it came.
          */
         const discover = async (
             projectRoot: string,
@@ -2406,6 +2407,8 @@ export function createTransformSessionClient(
                     });
                 } catch (error) {
                     assertCurrentPass();
+                    // The daemon refuses the session to this route, so the pass ends as one that it refuses.
+                    if (isHostCallError(error) && error.code === "session_unresolved") throw error;
                     const failed = new PassDeclined(
                         sessionId,
                         "discovery_declined",
@@ -2521,8 +2524,9 @@ export function createTransformSessionClient(
                     const isDeclined =
                         error instanceof PassDeclined && error.reason === "discovery_declined";
                     // What was served last can go out again from where it began, so the pass goes on to the
-                    // capture that shows whether it still fits, and ends behind it.
-                    const last = isDeclined ? lastServedAt() : undefined;
+                    // capture that shows whether it still fits, and ends behind it. `discover` throws one error of the
+                    // daemon as it is, its refusal of the session.
+                    const last = isDeclined || isHostCallError(error) ? lastServedAt() : undefined;
                     if (!last) throw error;
                     ended = { error };
                     ({ boundary, index: boundaryIndex } = last);

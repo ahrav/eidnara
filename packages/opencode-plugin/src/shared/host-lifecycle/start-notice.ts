@@ -198,7 +198,7 @@ export const SESSION_STATE_UNSUPPORTED_NOTICE =
 /**
  * Shown once, with the daemon's message behind it, in a session whose pass the daemon refused with `session_unresolved`.
  * It says what becomes of the session, and the message says why and what to do. The refusal is of a session id that
- * another project root holds, so these words name no other project, root or path.
+ * another project root or another person holds, so these words name no other project, root, path or person.
  */
 export const SESSION_UNRESOLVED_NOTICE =
     "Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and " +

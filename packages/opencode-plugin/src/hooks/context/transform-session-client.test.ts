@@ -896,6 +896,48 @@ describe("transform session client over plain data", () => {
         });
     });
 
+    // Rejects a client that wraps the daemon's refusal as a declined discovery, one that names each terminal error of a
+    // discovery so, one that sends a pass behind it, and one that lets go of what it served last.
+    it("ends a pass whose discovery the daemon refuses as one that it refuses, and declines behind any other error", async () => {
+        const told = "not open on this route";
+        for (const [code, unresolved, failureCount] of [
+            ["session_unresolved", { sessionUnresolved: told }, 2],
+            ["store_unavailable", {}, 0],
+        ] as const) {
+            const refused: Reply = () => {
+                throw new HostCallError("terminal", told, code);
+            };
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [refused, () => ({ anchors: [ENDS[1]] }), refused],
+                // The host holds no message of the fold that the daemon names, so the next pass discovers.
+                transform: [foldReply({ mid: "m0", sequence: 2 })],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const declined = { kind: "declined", ...unresolved } as const;
+            const first = await pass(client, admission, host);
+            expect(first).toEqual({ ...declined, servedLastApplied: false });
+            expect(host.published).toEqual([]);
+            expect(transport.calls.map(({ method }) => method)).toEqual(["transform.boundary"]);
+
+            expect((await pass(client, admission, host)).kind).toBe("applied");
+            const [applied = []] = host.published;
+            host.values.push({ id: "m7", text: "message 7" });
+            const last = await pass(client, admission, host);
+            expect(last).toEqual({ ...declined, servedLastApplied: true });
+            expect(host.published.at(-1)).toEqual([...applied, host.values[6]]);
+            expect(transport.calls.map(({ method }) => method)).toEqual([
+                "transform.boundary",
+                "transform.boundary",
+                "transform",
+                "transform.boundary",
+            ]);
+            expect(client.state("ses")).toMatchObject({ failureCount });
+            expect(admission.chargedBytes).toBe(0);
+        }
+    });
+
     it("serves what it served last behind a fold while the daemon does not answer to a request from the first message on", async () => {
         const host = plainHost(6);
         const transport = fakeTransport({
