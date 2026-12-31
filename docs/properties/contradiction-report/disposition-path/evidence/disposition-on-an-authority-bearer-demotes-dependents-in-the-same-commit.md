@@ -34,11 +34,16 @@ on it (investigation log).
   after the write, `demote_dependents_if_authority_lost(bearer, reason)`
   runs (`:1220-1222`).
 - `subject_grants_authority` is `subject_is_accepted_decision &&
-  validate_approval(subject)` (`:1251-1262`).
+  chain_rows_valid(subject)`
+  (`crates/kernel/src/admission.rs#subject_grants_authority`).
 - `demote_dependents_if_authority_lost` returns `(0, 0)` while
-  `validate_approval(subject)` still holds, else runs
-  `demote_authority_dependents` (`:1267-1281`).
-- `validate_approval` walks `authority_chain_cte` and requires
+  `chain_rows_valid(subject)` still holds, else runs
+  `demote_authority_dependents`
+  (`crates/kernel/src/admission.rs#demote_dependents_if_authority_lost`).
+- Since #2606 both gates ask `chain_rows_valid`, the stored rows alone;
+  `validate_approval` asks it and then for the class that the approval's
+  project gave the cited bytes, which starts no cascade.
+- `chain_rows_valid` walks `authority_chain_cte` and requires
   `approval_qualifies_predicate` on each member, whose `approval_row_
   fields` demand `disposition='active'`, `effective_maturity IN
   ('approved','enforced')` (`:951-964`). A disposition that writes
