@@ -663,9 +663,11 @@ on whatever root, and no mark of the person's own is on any. Ahead of the Kernel
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
 own earlier write has ended the waiting messages that it took, with the scan rows of their
 text and prepared answers, the sources are retired and the use-outcome records
-marked. A repeat on that route is refused ahead of either step while the other
-lineage or mark stands. Evidence whose descriptor's
-commit failed has none and stays until its retention ends. In one open store
+marked. A repeat on that route is refused ahead of either step for as long as the
+session has lineage on another root and none on the route's own, or, where the
+route names a person, holds marks and none of that person's on any root.
+Evidence whose descriptor's commit failed has none and stays until its retention
+ends. In one open store
 whose pass has read the commit that ended an artifact, with no other file
 waiting, no writer in the way and its shard readable, the first pass behind the
 end of the last live evidence, pin, reservation and consumer lag takes its file.
@@ -746,12 +748,12 @@ whose waiting messages stand behind a listing that did not start;
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`);
 `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`);
-`a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`
-(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`);
+`a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`
+(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`);
 `a_delete_whose_read_fails_takes_no_row_of_the_session`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`);
-`a_delete_that_nothing_overtakes_is_served_as_before`
-(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`);
+`a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`);
 `a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`
 (`crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`);
 `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`
