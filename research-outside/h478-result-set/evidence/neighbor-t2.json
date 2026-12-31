@@ -23,23 +23,23 @@
  "an erase of a record of another workspace": {
   "status": 1,
   "printed": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
-  "unchanged": false,
+  "unchanged": true,
   "equal": true
  },
  "a delete of another workspace's memory": {
   "status": 0,
   "printed": "{\"joined\":[],\"state\":\"done\"}",
-  "unchanged": false,
+  "unchanged": true,
   "equal": true
  },
  "an archive of another workspace": {
   "status": 0,
-  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T21:21:09Z\"}",
+  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T21:27:44Z\"}",
   "unchanged": true,
   "equal": true
  },
  "a wait of 15 s behind the operator's acts": {
-  "ms": 15002,
+  "ms": 15003,
   "unchanged": true,
   "equal": true
  },
@@ -54,12 +54,12 @@
   "whole_answer_with_other_results": 20
  },
  "a wait of 15 s behind the workspace's own puts": {
-  "ms": 15005,
+  "ms": 15004,
   "unchanged": false,
   "equal": true
  },
  "a second wait of 15 s": {
-  "ms": 15002,
+  "ms": 15003,
   "unchanged": true,
   "equal": true
  }

@@ -1,0 +1,212 @@
+[
+ {
+  "root": "c-n100000",
+  "query": "harbor",
+  "limit": 1,
+  "held": 1,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 10.821621499999992,
+   "least": 9.466991000000036,
+   "most": 12.040931
+  },
+  "new_find_bytes": 428,
+  "reads_ms": {
+   "median": 0.5585320000000138,
+   "least": 0.454195000000027,
+   "most": 0.9743409999999812
+  },
+  "reads_bytes": 783,
+  "expected_ms": null,
+  "expected_bytes": null,
+  "expected_unchanged": null,
+  "no_term_find_ms": {
+   "median": 0.0419805000000224,
+   "least": 0.03290999999995847,
+   "most": 0.16483199999998988
+  },
+  "no_term_find_bytes": 276
+ },
+ {
+  "root": "c-n100000",
+  "query": "harbor",
+  "limit": 10,
+  "held": 10,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 11.55868449999997,
+   "least": 10.010425999999939,
+   "most": 12.595035999999936
+  },
+  "new_find_bytes": 1754,
+  "reads_ms": {
+   "median": 4.378306000000123,
+   "least": 4.221967999999833,
+   "most": 5.109897999999816
+  },
+  "reads_bytes": 7878,
+  "expected_ms": null,
+  "expected_bytes": null,
+  "expected_unchanged": null,
+  "no_term_find_ms": {
+   "median": 0.03662599999995564,
+   "least": 0.0322400000000016,
+   "most": 0.047739999999976135
+  },
+  "no_term_find_bytes": 279
+ },
+ {
+  "root": "c-n100000",
+  "query": "harbor",
+  "limit": 32,
+  "held": 32,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 13.016987000000086,
+   "least": 11.546093999999812,
+   "most": 13.379215000000158
+  },
+  "new_find_bytes": 4990,
+  "reads_ms": {
+   "median": 13.836350499999412,
+   "least": 13.42452600000047,
+   "most": 14.11260300000049
+  },
+  "reads_bytes": 25308,
+  "expected_ms": null,
+  "expected_bytes": null,
+  "expected_unchanged": null,
+  "no_term_find_ms": {
+   "median": 0.04124100000001363,
+   "least": 0.035530000000107975,
+   "most": 0.09737100000006649
+  },
+  "no_term_find_bytes": 281
+ },
+ {
+  "root": "c-n100000",
+  "query": "lighthouse",
+  "limit": 1,
+  "held": 1,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 30.442988499999956,
+   "least": 29.80059799999981,
+   "most": 31.34825200000023
+  },
+  "new_find_bytes": 436,
+  "reads_ms": {
+   "median": 0.5830420000000913,
+   "least": 0.5124759999998787,
+   "most": 0.9783909999996467
+  },
+  "reads_bytes": 811,
+  "expected_ms": null,
+  "expected_bytes": null,
+  "expected_unchanged": null,
+  "no_term_find_ms": {
+   "median": 0.04261499999984153,
+   "least": 0.03431000000000495,
+   "most": 0.08700099999987287
+  },
+  "no_term_find_bytes": 280
+ },
+ {
+  "root": "c-n100000",
+  "query": "lighthouse",
+  "limit": 10,
+  "held": 10,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 125.55891849999989,
+   "least": 119.8711629999998,
+   "most": 129.21474200000011
+  },
+  "new_find_bytes": 1760,
+  "reads_ms": {
+   "median": 4.632693999998537,
+   "least": 4.350381999999627,
+   "most": 5.231479999999465
+  },
+  "reads_bytes": 8130,
+  "expected_ms": null,
+  "expected_bytes": null,
+  "expected_unchanged": null,
+  "no_term_find_ms": {
+   "median": 0.03996599999982209,
+   "least": 0.03620099999989179,
+   "most": 0.05900100000008024
+  },
+  "no_term_find_bytes": 281
+ },
+ {
+  "root": "c-n100000",
+  "query": "lighthouse",
+  "limit": 32,
+  "held": 10,
+  "report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "rounds": 30,
+  "new_find_ms": {
+   "median": 125.06480849999934,
+   "least": 118.69390899999962,
+   "most": 294.88865799999985
+  },
+  "new_find_bytes": 1760,
+  "reads_ms": {
+   "median": 4.731174999999894,
+   "least": 3.660132999999405,
+   "most": 5.719448000000739
+  },
+  "reads_bytes": 8130,
+  "expected_ms": null,
+  "expected_bytes": null,
+  "expected_unchanged": null,
+  "no_term_find_ms": {
+   "median": 0.043510999999398337,
+   "least": 0.03834999999980937,
+   "most": 0.10164099999929022
+  },
+  "no_term_find_bytes": 281
+ }
+]

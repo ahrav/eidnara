@@ -27,6 +27,7 @@
    }
   ],
   "verdict": "equal",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -92,6 +93,7 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -157,6 +159,7 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -222,6 +225,7 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -287,6 +291,7 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -352,11 +357,12 @@
    }
   ],
   "verdict": "told, and other records than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
     "outcome": "changed",
-    "key": "mem_b59fc284c52e3e8a0a1b418dd53c12b9",
+    "key": "mem_be2f986353e6e583fbed96e4538aaed1",
     "revision": 2
    },
    {
@@ -423,6 +429,7 @@
    }
   ],
   "verdict": "told, and another order than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -444,7 +451,7 @@
    {
     "request_id": "r4",
     "outcome": "changed",
-    "key": "mem_3b197f09eaa408a1f160f4b59f95d61a",
+    "key": "mem_d75feea177d1ca71f1759fdcaee599dc",
     "revision": 2
    },
    {
@@ -494,6 +501,7 @@
    }
   ],
   "verdict": "told, and equal behind the rule",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -546,6 +554,7 @@
    }
   ],
   "verdict": "told, and equal behind the rule",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -598,6 +607,7 @@
    }
   ],
   "verdict": "equal",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -632,6 +642,97 @@
      "scope": "workspace",
      "author": "p-1"
     }
+   }
+  ]
+ },
+ {
+  "row": "l",
+  "change": "an operator's erase of a held record (`workspace erase-record`)",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "content"
+  ],
+  "reads": 2,
+  "goes_on_with": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find": [
+   "M3@1",
+   "M2@1"
+  ],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "operator_said": [
+   "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 1)"
+  ],
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "content",
+    "revision": 1,
+    "content": {
+     "category": "FACT",
+     "summary": "ferries leave the harbor hourly",
+     "rationale": ""
+    },
+    "provenance": {
+     "source_kind": "assistant",
+     "lineage": "eidnara_memory",
+     "label": "inferred",
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ]
+ },
+ {
+  "row": "m",
+  "change": "an operator's delete of the workspace's memory (`workspace delete-memory`)",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "missing"
+  ],
+  "reads": 2,
+  "goes_on_with": [],
+  "new_find": [],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "operator_said": [
+   "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} eidnara-host workspace: run the same command again in a few seconds; the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 1)"
+  ],
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "missing"
    }
   ]
  },
@@ -663,6 +764,7 @@
    }
   ],
   "verdict": "equal",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -701,6 +803,42 @@
   ]
  },
  {
+  "row": "n",
+  "change": "an operator's archive of the workspace (`workspace archive`)",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "missing"
+  ],
+  "reads": 2,
+  "goes_on_with": [],
+  "new_find": [],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "operator_said": [
+   "{\"state\":\"archived\",\"at\":\"2026-12-31T21:27:19Z\"} eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 0)"
+  ],
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "missing"
+   }
+  ]
+ },
+ {
   "row": "k",
   "change": "the passing of a held rejected approach's `Expires at`",
   "held": [
@@ -728,6 +866,7 @@
    }
   ],
   "verdict": "not told, and other records than a new Find",
+  "operator_said": [],
   "read_answers": [
    {
     "request_id": "r3",
@@ -735,7 +874,7 @@
     "revision": 1,
     "content": {
      "category": "REJECTED_APPROACH",
-     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798749017752",
+     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798752442301",
      "rationale": ""
     },
     "provenance": {

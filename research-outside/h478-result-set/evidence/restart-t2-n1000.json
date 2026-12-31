@@ -1,0 +1,11 @@
+{
+ "root": "c-n1000",
+ "on a new gateway, the daemon as it was": "unchanged",
+ "restart": {
+  "stop": 0,
+  "start": 0
+ },
+ "on a new gateway behind a stop and a start of the daemon": "a whole answer, equal results",
+ "once more": "unchanged",
+ "behind a wait of 15 s": "unchanged"
+}

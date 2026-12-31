@@ -112,7 +112,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_8e77a4aa3d13660259ae3335afb7d36c",
+     "key": "mem_3886b7e616968c30999c38b1d4857709",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -122,7 +122,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_62c72d07da28a7548354aca5d83a7c94",
+     "key": "mem_f7cc5212b11e55244b08017f9fb9f4ab",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -212,7 +212,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_fb4c8a23f256cadc28a7f950cd4f1632",
+     "key": "mem_0fb5be0578c82721747ebedbaa3d5e79",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -222,7 +222,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_cf3d3b165c50aa98d5a0bd7541088780",
+     "key": "mem_d9566a1fa32d09f0681ea1f11cbebaae",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -312,7 +312,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_8e80f0375ec78e9c02454de03a502d2f",
+     "key": "mem_56bb65997dfabba07ac138e05bab6e26",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -322,7 +322,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_36f6be488d563b773147fd6c8181298a",
+     "key": "mem_08fd1d844e42bd19176765dad027125e",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -412,7 +412,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_51ce969a6c25ea30033960f5f9e06dba",
+     "key": "mem_919a7a6ca0454a19713e2f2aeb0cf9c0",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -422,7 +422,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_2edb774ae9b243b22657d2b0ff7bb14e",
+     "key": "mem_5399c954badbddb47963120badf74a62",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -512,7 +512,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_a44899a3ab840f08fbf0d24cac56d128",
+     "key": "mem_cc3008d0c649d39e01ac8e7b82d63517",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -522,7 +522,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_769b3535e05fcb92e6c217f93aa011d3",
+     "key": "mem_505514296c9c2a5c9e482f713844007d",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -544,7 +544,7 @@
    {
     "request_id": "r3",
     "outcome": "changed",
-    "key": "mem_b6505494c2ccb04dc9ef8660f7ff396e",
+    "key": "mem_6b1876413bf7706fada65b11d7ff56dc",
     "revision": 2
    },
    {
@@ -618,7 +618,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_ac30192a319de2597e4c4980af3ad651",
+     "key": "mem_7dd4c18251332830c9cf0442f5d84353",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -628,7 +628,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_b6a596e451ca7695a07f1b0eea965a0c",
+     "key": "mem_98145d1c898589d1206cc02c49e672f1",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -667,7 +667,7 @@
    {
     "request_id": "r4",
     "outcome": "changed",
-    "key": "mem_ac30192a319de2597e4c4980af3ad651",
+    "key": "mem_7dd4c18251332830c9cf0442f5d84353",
     "revision": 2
    },
    {
@@ -724,7 +724,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_a092ddd596230a674f4a7f7c068b2c9a",
+     "key": "mem_92ffb3f4d9e43dda1faea04597200167",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -734,7 +734,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_a1e3b738232309de5fe9245320385e08",
+     "key": "mem_50b9fd055541a6e93b81a87de7f97fd4",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -811,7 +811,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_973cca5519f0c36e6d4cf832c058e1e3",
+     "key": "mem_a8a73ecf9af02b6808596b39c78681a7",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -821,7 +821,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_76638d063e8c244fcc22852e5bf35b15",
+     "key": "mem_5d14566c5092fbeb9f31c75863e8d9eb",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -898,7 +898,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_4a27aff99e888349d673c0b65db4bf48",
+     "key": "mem_24cafb1ccbd934f60e3ed3c43c331534",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -908,7 +908,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_4920424b800093284cd883dbd7797966",
+     "key": "mem_550e88ab2bfaf077ce0a12b9b5a5aead",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1000,7 +1000,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_7b2e04e15015af7004a9863e80ffafe0",
+     "key": "mem_b0bb0bb0bc07b66b789caf526744349e",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1010,7 +1010,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_ccbfd92ae93de88e610d7294e25ba27e",
+     "key": "mem_9398db36f408e10644c5a3f4c5480645",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1136,7 +1136,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_8440eb6353e252ec07a1a38136a49bea",
+     "key": "mem_c7c6c2a1e4b081094a3e79e485c4f68a",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1146,7 +1146,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_4e08cbaf6f53af12832398b5cc8c2eff",
+     "key": "mem_4afc480a5b33927c144886e7b913d5ed",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1202,6 +1202,54 @@
   ]
  },
  {
+  "row": "n",
+  "change": "an operator's archive of the workspace (`workspace archive`)",
+  "held": [
+   "M4@1",
+   "M3@1"
+  ],
+  "words": [
+   "missing",
+   "missing"
+  ],
+  "reads": 2,
+  "goes_on_with": [],
+  "new_find": [],
+  "new_find_report": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "verdict": "told, and equal behind the rule",
+  "operator_said": [
+   "{\"state\":\"archived\",\"at\":\"2026-12-31T21:26:35Z\"} eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 0)"
+  ],
+  "expected_state": "the new result",
+  "expected_answer": {
+   "request_id": "f6",
+   "results": [],
+   "sources": [
+    {
+     "source": "memory",
+     "outcome": "complete",
+     "freshness": "current"
+    }
+   ]
+  },
+  "read_answers": [
+   {
+    "request_id": "r3",
+    "outcome": "missing"
+   },
+   {
+    "request_id": "r4",
+    "outcome": "missing"
+   }
+  ]
+ },
+ {
   "row": "k",
   "change": "the passing of a held rejected approach's `Expires at`",
   "held": [
@@ -1236,7 +1284,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_5593705fa963b3482ccf130db716cda2",
+     "key": "mem_f9c1b939d143f3aa766da6d31ce9b21b",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1246,7 +1294,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_9f3f29e4f0664c7aeb0b1b884f841d4d",
+     "key": "mem_4742666c4b577d8663a7ef0fcea65620",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1262,7 +1310,7 @@
      "freshness": "current"
     }
    ],
-   "state": "1944b8b689dc1a9804e6bf63ef3fa906"
+   "state": "1944b8b689dc1a90622a23bcda23aca3"
   },
   "read_answers": [
    {
@@ -1271,7 +1319,7 @@
     "revision": 1,
     "content": {
      "category": "REJECTED_APPROACH",
-     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798752016490",
+     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798752397582",
      "rationale": ""
     },
     "provenance": {

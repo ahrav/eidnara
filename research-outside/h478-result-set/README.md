@@ -17,7 +17,8 @@ host. The tip is `ea0815e01d`; the prototype's first form is commit `26772454ce`
 One daemon a data root by `eidnara-host start --payload-dir <development payload>`; every gateway is the process
 `eidnara-host gateway` bound at version 2. No model and no harness take part.
 
-**The prototype** (`crates/`, 322 lines added and 17 removed in 8 files, comments among them).
+**The prototype** (`crates/`, 330 lines added and 17 removed in 8 source files, comments among them, and 7 lines in 5
+test files).
 
 - A Find may carry `expected_state`, a string of at most 128 bytes; the empty string asks for the word alone. Its
   found answer then carries `state`, the word of the state it searched.
