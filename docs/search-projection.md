@@ -372,7 +372,10 @@ An exact proof records egress
 eligibility only. Surface
 permission and claim state come from claim classification at use, so a
 quarantined or stale claim object can hold an exact proof and still be hidden
-or stale on every surface.
+or stale on every surface. `retrieval.query` leaves a rejected approach out in
+the same way once the portable contract's rule calls it expired at the instant
+the request arrived: its row stays in the index and takes no place in the
+answer.
 
 ## Exact routing on `retrieval.query`
 
@@ -482,8 +485,10 @@ bytes equal the last bytes the gate decoded reuses that decode's verdict.
 `SearchLifecycleOwner::disable` closes admission before any write, persists the
 disabled intent, and reconciles the old consumer within the manifest's cleanup
 envelope. `SearchLifecycleOwner::request` with `Transition::AuthorizedRecovery`
-and an authorization reference reopens a Disabled record. Restart and elapsed
-time grant no authorization.
+and an authorization reference reopens a Disabled record. The authorization
+reference is the operator's own label for the recovery; nothing checks it beyond
+its form: 1 to 128 ASCII letters, digits, `-`, `_`, `.` or `:`. Restart and
+elapsed time grant no authorization.
 
 The operator drives these through `eidnara-host search`, which sends the
 `search.lifecycle.*` methods of context application protocol 4 (Section 7.8 of
@@ -496,6 +501,11 @@ The operator drives these through `eidnara-host search`, which sends the
 | `eidnara-host search disable` | Closes admission and reconciles the consumer. |
 | `eidnara-host search recover --authorization <ref>` | Records an authorized recovery of a Disabled record. |
 | `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then settles the disable's record. |
+
+A rebuild answers `not_current` over every record but a current one and an
+operator's rebuild that is already recorded; a disabled one is reopened by
+`search recover`. A disable keeps the selected family's file, with its text,
+until a recovery builds a new one, and an erase stays `pending` until then.
 
 A consumer a commit left behind its tip stays registered after a disable. The
 audited abandonment is the operator action that releases it.
