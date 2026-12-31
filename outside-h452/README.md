@@ -42,7 +42,8 @@ that runs Bun.
   the records, `scores.json`, `work.json`, `report.md`), `table.tsv`, `table.md`, `check-states.txt`, `learn.txt`, and
   `generated-xs/` (the generated pair of seed 7, tier `xs`: labels, digests, the reader's truth, the report and scores of
   its trial with OpenCode, and its plan with the prototype; its workflow of 875 kB and its records of 8 MB are made again
-  by `gen.ts` and `run.ts`).
+  by `gen.ts` and `run.ts`), and `generated-xs-changed/` (the same pair with one turn added by hand to its aged project, a
+  later change of one decision: the plan at the default branch and with the prototype, and the report of its trial).
 - `results-oc/`: the base and four slips with OpenCode and all four means.
 - `results-prototype/`: the plan of each state with the prototype, and `check-states.txt`.
 - `requests/`: the seat's requests as filed.

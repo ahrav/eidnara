@@ -1,0 +1,6 @@
+cell h452-own-opencode, fresh: none, keyed
+cell h452-own-opencode, aged: none, keyed
+fresh: 3 sessions, 62 turns an arm, 16 of them probes
+aged: 6 sessions, 81 turns an arm, 16 of them probes
+pair: behind any earlier value, the aged project does not show the values of task-013 turn for turn as the fresh one does
+h452 run: eval:compare ended with status 1

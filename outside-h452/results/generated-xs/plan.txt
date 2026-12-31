@@ -1,0 +1,5 @@
+cell h452-own-opencode, fresh: none, keyed
+cell h452-own-opencode, aged: none, keyed
+fresh: 3 sessions, 62 turns an arm, 16 of them probes
+aged: 6 sessions, 80 turns an arm, 16 of them probes
+h452 run: eval:compare ended with status 0
