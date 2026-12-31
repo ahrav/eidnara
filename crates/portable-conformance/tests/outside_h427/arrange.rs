@@ -416,3 +416,10 @@ pub fn last_verdict(report: &Report) -> (String, bool) {
 
 pub const PLACES: &str =
     "dir\tprovider\tplace\tfiles\tverdicts_not_as_at_place_0\truns_whose_padding_did_not_pass\n";
+
+/// Version 2's directory, or the directory that `H427_V2_DIR` names in its place: a copy whose files were changed, to
+/// see what a change of the files does to the arrangements.
+pub fn second_dir() -> std::path::PathBuf {
+    let named = std::env::var_os("H427_V2_DIR").map(std::path::PathBuf::from);
+    named.unwrap_or_else(portable_conformance::fixtures_version_2_dir)
+}

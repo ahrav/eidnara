@@ -59,7 +59,7 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_the_scripted_provider() {
     let seeds: u64 = (std::env::var("H427_SEEDS").ok())
         .map_or(20, |seeds| seeds.parse().expect("a count of seeds"));
     let release = filed(&fixtures_dir());
-    let second = filed(&fixtures_version_2_dir());
+    let second = filed(&arrange::second_dir());
     let both: Vec<Filed> = second.iter().chain(&release).cloned().collect();
     let dirs = [
         ("fixtures", release),
@@ -195,7 +195,7 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_the_pinned_build() {
     let mut notes = String::from(arrange::NOTES);
     let dirs = [
         ("fixtures", filed(&fixtures_dir())),
-        ("fixtures-version-2", filed(&fixtures_version_2_dir())),
+        ("fixtures-version-2", filed(&arrange::second_dir())),
     ];
     for (dir, cases) in dirs {
         let jobs = arrangements(&cases, seeds);

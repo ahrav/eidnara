@@ -123,7 +123,7 @@ fn out(phase: &str) -> Option<PathBuf> {
 fn dirs() -> [(&'static str, Vec<Filed>); 2] {
     [
         ("fixtures", filed(&fixtures_dir())),
-        ("fixtures-version-2", filed(&fixtures_version_2_dir())),
+        ("fixtures-version-2", filed(&arrange::second_dir())),
     ]
 }
 
