@@ -585,7 +585,10 @@ impl Site {
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
         let ids = (object_id, &*format!("dec-{object_id}"));
         let answer = self.plugin_insert(root, object_id, ids, summary).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_eq!(
+            answer["state"]["kind"], "available",
+            "{object_id}: {answer}"
+        );
     }
 
     /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
@@ -610,7 +613,8 @@ impl Site {
     }
 
     /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
-    /// erase that answers `pending` is applied, and the same request under the same key settles it.
+    /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record.
     pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) {
         let erase =
             json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
@@ -621,6 +625,7 @@ impl Site {
             if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
                 break erased;
             }
+            tokio::time::sleep(Duration::from_millis(250)).await;
         };
         let done = json!({"state": "done", "joined": []});
         assert_eq!(erased["erase"], done, "{key}: {erased}");
@@ -679,9 +684,13 @@ impl Site {
         let page = ingest_page_request(root, PLUGIN_SESSION, upload, 0, bytes);
         let finish = ingest_finish_request(root, PLUGIN_SESSION, upload);
         let [begun, staged, finished] = self.plugin_calls(root, [begin, page, finish]).await;
-        for answer in [begun, staged] {
-            assert_eq!(answer["state"]["kind"], "available", "{upload}: {answer}");
-        }
+        let state = json!({"kind": "available"});
+        let fresh = json!({"state": state, "upload_id": upload, "page_bytes_max": 16_777_216});
+        assert_eq!(begun, fresh, "{upload}: the begin");
+        let whole = json!({
+            "state": state, "upload_id": upload, "received_pages": 1, "received_bytes": bytes.len(),
+        });
+        assert_eq!(staged, whole, "{upload}: the page");
         finished
     }
 
@@ -701,7 +710,11 @@ impl Site {
                 assert_eq!(answer["state"]["kind"], "available", "{owner}: {answer}");
             }
             answers.push(decided["decision"].clone());
-            answers.push(judged["verdicts"][0]["verdict"].clone());
+            let verdict = match judged["verdicts"].as_array().map(Vec::as_slice) {
+                Some([verdict]) if verdict["object_id"] == owner => &verdict["verdict"],
+                _ => panic!("{owner}: not its verdict alone: {judged}"),
+            };
+            answers.push(verdict.clone());
         }
         Value::Array(answers)
     }
@@ -716,7 +729,11 @@ impl Site {
         });
         let reads = self.plugin_calls(root, requests).await;
         let rows = reads.iter().map(|read| {
-            assert_eq!(read["state"]["kind"], "available", "{object_id}: {read}");
+            assert_eq!(
+                (&read["state"]["kind"], &read["truncated"]),
+                (&json!("available"), &json!(false)),
+                "{object_id}: {read}"
+            );
             match read["rows"].as_array().map(Vec::as_slice) {
                 Some([]) => Value::Null,
                 Some([row]) if row["object"]["object_id"] == object_id => {
@@ -2101,12 +2118,27 @@ fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
     );
 }
 
-/// The outcome of a Read of the first revision of `key`, with the content's summary or `null`.
-pub fn outcome(process: &mut Process, handle: &str, key: &str) -> Value {
+/// The keys that a Find of `query` answers, held as [`found`] holds them, and the whole answers to it and to a Read of the
+/// first revision of `key`, each less its request's id.
+pub fn replies(
+    process: &mut Process,
+    handle: &str,
+    query: &str,
+    key: &str,
+) -> (BTreeSet<String>, [Value; 2]) {
+    let find = searched(process, handle, &["memory"], query);
+    let listed = keys(&find);
     let id = fresh_id();
-    let answer = process.exchange(&read(&id, handle, key, 1));
-    assert_eq!(answer["request_id"], id, "{key}: {answer}");
-    json!([answer["outcome"], answer["content"]["summary"]])
+    let read = process.exchange(&read(&id, handle, key, 1));
+    assert_eq!(read["request_id"], id, "{key}: {read}");
+    let answers = [find, read].map(|mut answer| {
+        answer
+            .as_object_mut()
+            .expect("an answer")
+            .remove("request_id");
+        answer
+    });
+    (listed, answers)
 }
 
 pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {

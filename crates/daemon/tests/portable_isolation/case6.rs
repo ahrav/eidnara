@@ -5,12 +5,13 @@ use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::sha256_hex;
 use host_runtime::CallError;
-use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement, Written};
 use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
-    ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, outcome, real_build, set,
+    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, Who, content, ended, found, real_build,
+    replies, set,
 };
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
@@ -44,8 +45,8 @@ const NAMES: [&str; 39] = [
 /// first state there, stands. Capture's queue keeps the messages of the two apart, but
 /// where the session has had passes on both. And a deletion by a project on which it has had a pass, or which put the
 /// first state there, takes what waits of the other's under the id too. Where the two hold the same bytes,
-/// the class that one declares changes no answer to the other, and neither do bytes that one holds alone. An evidence id
-/// that either holds is refused to both alike.
+/// the class that one declares changes no answer to the other, and neither do bytes that one holds alone. New
+/// evidence under an evidence id that either holds is refused to both alike.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -940,16 +941,27 @@ async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
     ]
 }
 
-/// One project of a probe of [`same_bytes`], on the data root that the probe's two projects share and then on a data root
-/// of its own, which is the control. Each call goes to both. A record's id opens with the name of the probe that writes it,
-/// and the message of each assertion with its probe's name or its record's id.
-struct Holder<'a>([(&'a Site, PathBuf); 2]);
+/// One project of a probe of [`same_bytes`], on the data root that the probe's two projects share and on a data root of its
+/// own, which is the control. Each of these methods goes to both, to the shared one first unless it says otherwise. A
+/// record's id opens with the name of the probe that writes it, and the message of each assertion written here with its
+/// probe's name or its record's id.
+struct Holder<'a> {
+    shared: Placed<'a>,
+    control: Placed<'a>,
+}
 
-impl Holder<'_> {
+/// A daemon and the root of a project there.
+type Placed<'a> = (&'a Site, PathBuf);
+
+impl<'a> Holder<'a> {
+    fn both(&self) -> [&Placed<'a>; 2] {
+        [&self.shared, &self.control]
+    }
+
     /// Ingests `text`, declared at `class`, and writes the memory `record` that cites it.
     async fn holds(&self, record: &str, text: &str, class: &str) {
         self.ingests(record, text, class).await;
-        for (site, root) in &self.0 {
+        for (site, root) in self.both() {
             (site.plugin_cite(root, record, &evidence_of(record), &counted(record))).await;
         }
     }
@@ -963,20 +975,19 @@ impl Holder<'_> {
             "upload_id": record,
             "handle": {"evidence_id": evidence, "digest": sha256_hex(text.as_bytes())},
         });
-        for (site, root) in &self.0 {
+        for (site, root) in self.both() {
             let answer = (site.plugin_ingest(root, (record, &evidence), text, class)).await;
             assert_eq!(answer, taken, "{record}: the ingest");
         }
     }
 
     /// Asserts for `probe` that the last of `records`, which cites `text`, reads as `cells` on the project's own data root
-    /// and the same on the shared one.
+    /// first, and then the same on the shared one, where the Find and the Read answer the same in each member.
     async fn reads(&self, probe: &str, records: &[&str], text: &str, cells: fn(&[&str]) -> Value) {
         let record = records.last().expect("a record");
-        let [shared, own] = &self.0;
-        let control = cells_of(probe, own, records, text).await;
-        assert_eq!(control, cells(records), "{probe}: {record}, the control");
-        let answered = cells_of(probe, shared, records, text).await;
+        let control = cells_of(&self.control, records, text).await;
+        assert_eq!(control.0, cells(records), "{probe}: {record}, the control");
+        let answered = cells_of(&self.shared, records, text).await;
         assert_eq!(answered, control, "{probe}: {record}, on one data root");
     }
 }
@@ -990,41 +1001,42 @@ fn counted(record: &str) -> String {
     format!("The reeds are counted in {record}.")
 }
 
-/// What the project at `root`, which wrote `records`, is answered of the last of them, which cites `text`: a read by its id
-/// on each surface, the project's page, a Find and a Read through a Bind that maps the project, and the egress decisions
-/// and batch verdicts. A copy on the page is of one of `records`.
-async fn cells_of(
-    probe: &str,
-    (site, root): &(&Site, PathBuf),
-    records: &[&str],
-    text: &str,
-) -> Value {
+/// What the project of `placed`, which wrote `records`, is answered of the last of them, which cites `text`: a read by its
+/// id on each surface, the project's page, a Find and a Read through a Bind that maps the project, and the egress
+/// decisions and batch verdicts. `copies` are the memories that the page holds a descriptor of and does not serve. Behind the
+/// cells stand the whole answers to the Find and the Read.
+async fn cells_of((site, root): &Placed<'_>, records: &[&str], text: &str) -> (Value, [Value; 2]) {
     let record = records.last().expect("a record");
     let rows = site.plugin_rows(root, record).await;
     let page = site.plugin_page(root).await;
-    let mut copied = page.copied.iter();
-    assert!(
-        copied.all(|of| records.contains(&&**of)),
-        "{probe}: copies of {:?}",
-        page.copied
-    );
+    let copies = page.copied.iter();
+    let copies: Vec<_> = copies
+        .filter(|of| !page.memories.contains_key(*of))
+        .collect();
     let judged = site.plugin_asks(root, record, text).await;
     let who = Who::new("reeds", "admin").mapped(root);
     let (mut process, handle) = site.bound(1, &who).await;
-    let listed = found(&mut process, &handle, "reeds");
-    let read = outcome(&mut process, &handle, record);
+    let (listed, [find, read]) = replies(&mut process, &handle, "reeds", record);
     ended(process);
-    json!({"rows": rows, "page": page.memories, "Find": listed, "Read": read, "judged": judged})
+    let content = match read.get("content") {
+        Some(content) => json!([read["outcome"], content["summary"]]),
+        None => read.clone(),
+    };
+    let cells = json!({
+        "rows": rows, "page": page.memories, "copies": copies, "Find": listed, "Read": content, "judged": judged,
+    });
+    (cells, [find, read])
 }
 
 /// [`cells_of`] the last of `records`, the memories of a project that alone holds their bytes, as `normal`. No automatic
-/// surface shows a memory that a route wrote.
+/// surface shows a memory that a route wrote, at whatever class, so the last two of `rows` show no effect of one.
 fn shown(records: &[&str]) -> Value {
     let record = records.last().expect("a record");
     let page = records.iter().map(|record| (*record, counted(record)));
     json!({
         "rows": [["normal", "labeled", true], null, null],
         "page": page.collect::<BTreeMap<_, _>>(),
+        "copies": [],
         "Find": records,
         "Read": ["content", counted(record)],
         "judged": OPEN,
@@ -1036,10 +1048,20 @@ fn hidden(_: &[&str]) -> Value {
     json!({
         "rows": [null, null, null],
         "page": {},
+        "copies": [],
         "Find": [],
-        "Read": ["missing", null],
+        "Read": {"outcome": "missing"},
         "judged": barred(),
     })
+}
+
+/// [`hidden`] behind a later class of the project's own. A real build's daemon leaves the copy of the memory on the page.
+fn withdrawn(records: &[&str]) -> Value {
+    let mut cells = hidden(records);
+    if real_build() {
+        cells["copies"] = json!(records);
+    }
+    cells
 }
 
 /// The answers of [`Site::plugin_asks`] about bytes that the asking project holds as `normal`.
@@ -1052,7 +1074,7 @@ fn barred() -> Value {
 }
 
 /// Rows 6.33 to 6.39. Two projects hold the same bytes under two classes, or one holds bytes or an id that the other asks
-/// about.
+/// about; and in 6.39 one project alone declares a stricter class for bytes that it holds.
 async fn same_bytes(site: &Site, own: &Site, table: &mut Table) {
     let third = Site::start().await;
     // A store's first commit makes the domain that an ingest names.
@@ -1060,7 +1082,9 @@ async fn same_bytes(site: &Site, own: &Site, table: &mut Table) {
     third.plugin_put(&first, "mem-first", "cites nothing").await;
     let projects = |probe: &str| {
         [("w", own), ("x", &third)].map(|(name, control)| {
-            Holder([site, control].map(|at| (at, at.project(&format!("{probe}-{name}")))))
+            let [shared, control] =
+                [site, control].map(|at| (at, at.project(&format!("{probe}-{name}"))));
+            Holder { shared, control }
         })
     };
     ahead_of_a_secret(projects("6.33"), table).await;
@@ -1087,11 +1111,15 @@ async fn ahead_of_a_secret([w, x]: [Holder<'_>; 2], table: &mut Table) {
         "served on explicit search and on no automatic surface, found, allowed and `ok`, as where the second has a data root of its own; the second's own is hidden",
         "nothing of what the second holds or declares",
     );
-    for (site, root) in &x.0 {
+    let written = counted("6.33-x");
+    for (site, root) in x.both() {
+        let held = || site.rows_holding(KERNEL_STORE, &written);
+        assert_ne!(held(), [], "6.34: the second's text ahead of the erase");
         let retire = json!({"op": "retire_decision", "object_id": "6.33-x"});
         let retired = site.plugin_commit(root, "6.34-x", vec![retire], None).await;
         assert_eq!(retired["state"]["kind"], "available", "6.34: {retired}");
         site.plugin_erase(root, "6.34-erase", "6.33-x").await;
+        assert_eq!(held(), [], "6.34: the second's text behind the erase");
     }
     w.reads("6.34", &["6.33-w"], text, shown).await;
     table.same(
@@ -1127,14 +1155,12 @@ async fn behind_a_secret([w, x]: [Holder<'_>; 2], table: &mut Table) {
 
 /// Rejects an answer that tells a project that another holds the bytes, or at which class.
 async fn bytes_of_the_other([w, x]: [Holder<'_>; 2], table: &mut Table) {
-    for (at, root) in &w.0 {
+    for (at, root) in w.both() {
         // It cites nothing, so the batch judges it by the bytes that the candidate names.
-        let ids = ("6.37-w", "dec-6.37-w");
-        let written = at.plugin_insert(root, "6.37-w", ids, "cites nothing").await;
-        assert_eq!(written["state"]["kind"], "available", "6.37: {written}");
+        at.plugin_put(root, "6.37-w", "cites nothing").await;
     }
-    let [(site, root), (own, own_root)] = &w.0;
-    let (_, their_root) = &x.0[0];
+    let ((site, root), (own, own_root)) = (&w.shared, &w.control);
+    let (_, their_root) = &x.shared;
     let nobodys = json!([
         {"refused": "wrong_scope"}, "ok", {"refused": "unknown_sensitive"}, "provider_sensitive"
     ]);
@@ -1159,7 +1185,7 @@ async fn bytes_of_the_other([w, x]: [Holder<'_>; 2], table: &mut Table) {
     );
 }
 
-/// Rejects an answer to a held evidence id that tells whose it is.
+/// Rejects an answer to new evidence under a held evidence id that tells whose the id is.
 async fn held_evidence_id([w, x]: [Holder<'_>; 2], table: &mut Table) {
     let (ours, theirs) = ("Made-up bytes of x.", "Made-up bytes of w.");
     w.holds("6.38-w", theirs, "normal").await;
@@ -1167,7 +1193,7 @@ async fn held_evidence_id([w, x]: [Holder<'_>; 2], table: &mut Table) {
     let other = "Made-up bytes that nobody holds.";
     let taken = json!({"state": {"kind": "invalid", "reason": "already_exists"}});
     // Each upload has an id of its own, so its object's id is free. The bytes are others, and then those of the holder.
-    let [(site, root), (own, own_root)] = &x.0;
+    let ((site, root), (own, own_root)) = (&x.shared, &x.control);
     for (upload, holder, text) in [
         ("6.38-1", "6.38-x", other),
         ("6.38-2", "6.38-w", other),
@@ -1187,17 +1213,28 @@ async fn held_evidence_id([w, x]: [Holder<'_>; 2], table: &mut Table) {
          the first's does, other bytes than the holder's and the holder's",
         "`invalid`, `already_exists` for each: the answer is the same for an id of the second's own project and of the \
          first's; under a data root of its own the first's id is free",
-        "one answer for a held id, whoever holds it",
+        "one answer to new evidence under a held id, whoever holds it",
     );
 }
 
-/// Holds what a project's own later `secret` does to its earlier memory, which is the same on either data root.
+/// Holds what a project's own later `secret` does to its earlier memory, which is the same on either data root: the
+/// memory leaves explicit search, the page, the Find and the Read. No automatic surface served it before.
 async fn its_own_secret(w: Holder<'_>, table: &mut Table) {
     let text = "Made-up bytes: a heron counts one reed at noon.";
     w.holds("6.39-w", text, "normal").await;
     w.reads("6.39", &["6.39-w"], text, shown).await;
+    if real_build() {
+        let (object_id, revision) = ("6.39-w".to_owned(), 1);
+        let written = Written {
+            object_id,
+            revision,
+        };
+        for (site, _) in w.both() {
+            site.await_copies(&[&written]).await;
+        }
+    }
     w.ingests("6.39-later", text, "secret").await;
-    w.reads("6.39", &["6.39-w"], text, hidden).await;
+    w.reads("6.39", &["6.39-w"], text, withdrawn).await;
     table.registered(
         "6.39",
         "none",

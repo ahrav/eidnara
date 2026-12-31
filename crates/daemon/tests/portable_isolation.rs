@@ -21,7 +21,7 @@
 //! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
 //! 6.11 to 6.21, 6.26 to 6.29 and 6.30 to 6.32 also write, import and delete the state of sessions, and those of 1.23
 //! and 6.26 to 6.29 hand in typed messages, which wait in capture's queue and become no memory here. Those of
-//! 6.33 to 6.39 ingest the bytes that their memories cite, and that of 6.34 retires and erases a memory.
+//! 6.33 and 6.35 to 6.39 ingest bytes as evidence, and that of 6.34 retires and erases a memory of 6.33.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
