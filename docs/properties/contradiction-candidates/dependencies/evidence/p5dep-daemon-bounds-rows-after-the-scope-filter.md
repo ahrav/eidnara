@@ -147,13 +147,13 @@ holds every payload it reads instead of the payloads within its budget.
 ## Timing windows and dependencies
 
 `read_visible_page` follows its row read with two Kernel reads at the same
-`known_as_of` (`visible.known_as_of`, `read.rs:1266`, `:1327`), so the size map
+`known_as_of` (`visible.known_as_of` in `crates/daemon/src/kernel_routes/read.rs#within_caps`), so the size map
 and the decision rows describe the same snapshot. The decision rows are read
 after the cut, so a decision retired between the two reads at a later commit
 is still read at the earlier snapshot. `newest_page` reads one chunk or more
-at one `requested` snapshot (`read.rs:440-443`, `:463`), each chunk in its
+at one `requested` snapshot (`crates/daemon/src/kernel_routes/read.rs#newest_page`), each chunk in its
 own read transaction, and then reads by id at the same `requested`
-(`read.rs:549`) the decisions whose stored payload it cannot serve as stored.
+(`crates/daemon/src/kernel_routes/read.rs#try_page`) the decisions whose stored payload it cannot serve as stored.
 A decision retired at a later commit between two of those reads is still
 read at `requested`. One that an erase retired there is not served where the
 later statement reads its payload: that statement tells it by the row as it

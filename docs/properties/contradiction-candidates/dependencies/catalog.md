@@ -318,14 +318,14 @@ Open questions:
 ### p5dep-daemon-bounds-rows-after-the-scope-filter
 
 Type: safety
-Reachability: default-production - `kernel.read` (`read.rs:1774-1800`) serves a
-request with `object_ids` through `read_visible_page` (`read.rs:1311`), a
-request with `matching` through `matching_page` (`read.rs:1032`), which reads
+Reachability: default-production - `kernel.read` (`crates/daemon/src/kernel_routes/read.rs#handle_kernel_read`) serves a
+request with `object_ids` through `read_visible_page` (`crates/daemon/src/kernel_routes/read.rs#read_visible_page`), a
+request with `matching` through `matching_page` (`crates/daemon/src/kernel_routes/read.rs#matching_page`), which reads
 the candidates of the Kernel's walk by id through `read_visible_page` under
 the rows and payload bytes its page has left, or, for a page that ranks its rows ahead of
 its reads (`ranked_rows`), under a cap of the ids it names and the whole byte budget, and a request with neither
-through `newest_page` (`read.rs:489`); `read_visible`
-(`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
+through `newest_page` (`crates/daemon/src/kernel_routes/read.rs#newest_page`); `read_visible`
+(`crates/daemon/src/kernel_routes/read.rs#read_visible`) and `read_visible_within` (`crates/daemon/src/kernel_routes/read.rs#read_visible_within`) put the capture
 read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs#render_pool`) on `read_visible_page`.
 Status: active
@@ -339,7 +339,7 @@ constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/lib.rs#memory_classifier_run_task_refuses_a_pool_over_the_kernel_read_budget_as_too_large` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
-`kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
+`kernel.read`, and the daemon `ScopeFilter` (`crates/daemon/src/kernel_routes/project.rs#ScopeFilter`, built in `crates/daemon/src/kernel_routes/read.rs#try_page` and `crates/daemon/src/kernel_routes/read.rs#selected_rows`),
 both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
 `(created_commit_seq desc, object_id)`, leave out each erased row ahead of the row and byte
 caps, set `truncated` when any other row was dropped, cut
@@ -371,10 +371,10 @@ set of its attempt, where an attempt is one pass that ends in the returned page 
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
-runs after SQL (`read.rs:505-506`, `:1287-1297`); a bound applied before the filter would
+runs after SQL (`crates/daemon/src/kernel_routes/read.rs#try_page`, `crates/daemon/src/kernel_routes/read.rs#selected_rows`); a bound applied before the filter would
 under-serve. `newest_page` reads the next chunk until a row passes the
 filter beyond the cap, the byte cut applies, or a chunk reports the
-surface exhausted (`read.rs:546-597`). An erase between a page's chunk and its read by id, or between the sizes and the
+surface exhausted (`crates/daemon/src/kernel_routes/read.rs#try_page`). An erase between a page's chunk and its read by id, or between the sizes and the
 texts of `read_visible_page`, is found by the later statement.
 Required faults and enabling state: more than 8192 same-project visible rows;
 decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`, and on `newest_page` rows, observations
@@ -382,7 +382,10 @@ among them, whose stored text sums past it; a decision
 row deleted out of band to force `CorruptCanonicalRow`; an erase committed behind the commit that is read, and one that lands
 between two statements of one read.
 Confidence: high - [evidence](evidence/p5dep-daemon-bounds-rows-after-the-scope-filter.md).
-Read `read.rs:489-623`, `:919-1003`, `:1032-1170`, `:1237-1302`, and `:1311-1428`.
+Read `crates/daemon/src/kernel_routes/read.rs#newest_page`, `crates/daemon/src/kernel_routes/read.rs#try_page`,
+`crates/daemon/src/kernel_routes/read.rs#ranked_rows`, `crates/daemon/src/kernel_routes/read.rs#matching_page`,
+`crates/daemon/src/kernel_routes/read.rs#selected_rows`, `crates/daemon/src/kernel_routes/read.rs#read_visible_page`, and
+`crates/daemon/src/kernel_routes/read.rs#within_caps`.
 Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`,
 `bounded_selection_matches_a_full_sort_and_truncate`,
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
