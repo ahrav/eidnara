@@ -3228,3 +3228,40 @@ async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
     let scored = scored();
     assert!(scored.contains(&"object-hers".to_owned()), "{scored:?}");
 }
+
+/// What the memory review takes for a project stays when the review is turned off, so
+/// `contradiction_candidates.enabled` alone then answers a page, and for a project that the review never took up it
+/// answers none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_candidate_switch_alone_serves_a_project_that_the_review_once_took_up() {
+    const REVIEW: &str = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer" } }"#;
+    const SWITCH: &str = r#"{ "contradiction_candidates": { "enabled": true } }"#;
+    let (handler, store, dir, project) = candidate_handler(candidate_config(false, false)).await;
+    let binding = kernel_routes::ProjectBinding::new(&project);
+    seed(
+        &kernel_of(&handler),
+        &binding,
+        &[("one", TOPIC, EventKind::Other)],
+    );
+    let user = dir.path().join("eidnara.jsonc");
+    for (step, text, kind) in [
+        ("the switch alone, ahead of the review", SWITCH, "terminal"),
+        ("the review with a model", REVIEW, "page"),
+        ("both off again", "{}", "terminal"),
+        ("the switch alone, behind the review", SWITCH, "page"),
+    ] {
+        std::fs::write(&user, text).unwrap();
+        let config = crate::config::ConfigCache::default().effective_for_paths(&user, &project);
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = config.clone();
+        handler.bind_route(test_route(7), bound);
+        // The listing of a pass, which takes the project up where the review is on.
+        memory_reviewer::worker::module_projects(&store, &handler.bindings, Some(&config));
+        let request = candidates_request(&project, json!({ "decision_object_id": "object-one" }));
+        let answer = route_call(&handler, request).await.unwrap();
+        assert_eq!(answer["kind"], kind, "{step}: {answer}");
+        if kind == "terminal" {
+            assert_eq!(answer["terminal"], "disabled", "{step}");
+        }
+    }
+}

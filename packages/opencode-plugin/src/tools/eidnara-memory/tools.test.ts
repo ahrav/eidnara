@@ -1966,20 +1966,10 @@ describe("eidnara_memory candidates", () => {
         const configHome = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = "/xdg";
         try {
-            const off = await h.execute({ action: "candidates", objectId: "m" });
-            expect(off).toStartWith(
-                "Contradiction candidates are off in the daemon for this project.",
+            // The whole answer. Rejects one that leaves out a condition of the daemon's: either key, a project that the review has taken up, and source capture, without which the first key brings nothing new. It rejects one that leaves out a project's own no as well.
+            expect(await h.execute({ action: "candidates", objectId: "m" })).toBe(
+                "Contradiction candidates are off for this project. The daemon serves them only while memory is on, contradiction_candidates.enabled or memory_reviewer.enabled is true in the user's own configuration file, most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names, and the memory review has taken up the project, which a pass of it does where memory_reviewer.enabled is true, a model is named for it or for the summarizer, and a session has opened. contradiction_candidates.enabled alone brings no new candidates: they are written only where source_capture.enabled is true as well, which memory_reviewer.enabled also sets, and served only for a project that the review has taken up. Only the user changes these settings, and a session opened after that goes by them: tell the user so and go on without candidates. A project's own file that says memory_reviewer.enabled: false takes away those that the review alone turned on.",
             );
-            // The daemon reports `disabled`, so the message presents possible causes for disabled contradiction candidates.
-            for (const cause of [
-                "only while memory is on",
-                "contradiction_candidates.enabled or memory_reviewer.enabled is true",
-                "most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names.",
-                "Only the user turns them on, and a session opened after that has them.",
-                "A project's own file that says memory_reviewer.enabled: false takes away those that the review alone turned on.",
-                "Where neither is the cause, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.",
-            ])
-                expect(off).toContain(cause);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;

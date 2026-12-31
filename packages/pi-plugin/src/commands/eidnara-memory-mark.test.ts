@@ -51,6 +51,8 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
+        /** Whether the plugin hands in what is said. */
+        offersCapture?: boolean;
         /** What the daemon answers to `session.status`. */
         status?: unknown;
         /** Runs as that call comes. */
@@ -129,6 +131,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        offersCapture: () => options.offersCapture ?? true,
         autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
@@ -1205,6 +1208,15 @@ describe("Pi /eidnara-memory-mark", () => {
             expect((await h.run("list")).text).toContain(
                 `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\n${between}Memory extraction waits for a summarizer model.\nTo store a rule`,
             );
+        }
+    });
+
+    it("tells a refused session with no memory that it is refused only where the plugin hands its messages in", async () => {
+        for (const offersCapture of [true, false]) {
+            const h = harness({ status: { capture: "refused" }, offersCapture });
+            const { text = "" } = await h.run("list");
+            expect(text.includes("Capture is refused for this session: ")).toBe(offersCapture);
+            expect(text.includes("To store a rule, state it")).toBe(!offersCapture);
         }
     });
 

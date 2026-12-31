@@ -239,6 +239,9 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
         assert!(Instant::now() < deadline, "{metrics}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // The list of projects is not that store's part alone.
+    assert!(handler.memory_store_for_test().is_some());
+    assert!(handler.projects(deadline).await.is_none());
     let route = RouteHandle {
         channel: 3,
         epoch: 1,

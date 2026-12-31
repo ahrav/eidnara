@@ -86,7 +86,7 @@ export function defaultUserConfigFile(): string | undefined {
     return base === undefined || homeFault() ? undefined : findTierFile(base);
 }
 
-const defaultDependencies: ReviewCommandDependencies = {
+export const defaultDependencies = {
     connect: async (connectionFile) => {
         const { HostClient } = await import("@eidnara/opencode/shared/host-client");
         return HostClient.connect({ connectionFile, ...hostClientOptions() });
@@ -97,7 +97,7 @@ const defaultDependencies: ReviewCommandDependencies = {
     env: process.env,
     stdout: (line) => console.log(line),
     stderr: (line) => console.error(line),
-};
+} satisfies ReviewCommandDependencies;
 
 export type ReviewArgs =
     | {
@@ -393,16 +393,24 @@ function statusLines(status: ReviewStatus, sessionReview: string): string[] {
 }
 
 /** Only closed codes and error names reach the terminal; a message may carry peer text. */
-function failureText(command: string, error: unknown): string {
+export function failureText(subject: string, error: unknown): string {
     if (isHostCallError(error)) {
         const code = error.code === undefined ? "" : ` (${printableLine(error.code, 64)})`;
-        return `Review ${command} failed: ${error.kind}${code}.`;
+        return `${subject} failed: ${error.kind}${code}.`;
     }
     const { name, code } = (error ?? {}) as { name?: unknown; code?: unknown };
     if (name === "ConnectionFileError" && code === "not_found") {
-        return `Review ${command} failed: the daemon connection file is absent; start the daemon first.`;
+        return `${subject} failed: the daemon connection file is absent; start the daemon first.`;
     }
-    return `Review ${command} failed before a response could be formed (${printableLine(typeof name === "string" ? name : "error", 64)}).`;
+    return `${subject} failed before a response could be formed (${printableLine(typeof name === "string" ? name : "error", 64)}).`;
+}
+
+export function rootFailureText(subject: string, reason: "data_dir_insecure" | "no_data_dir") {
+    const cause =
+        reason === "data_dir_insecure"
+            ? "the data directory is insecure"
+            : "no data directory could be resolved";
+    return `${subject} failed: ${cause}.`;
 }
 
 export async function runReviewCommand(
@@ -414,13 +422,10 @@ export async function runReviewCommand(
         dependencies.stderr(parsed);
         return 2;
     }
+    const subject = `Review ${parsed.command}`;
     const root = resolveLifecycleDataRoot(dependencies.env);
     if (!root.ok) {
-        const reason =
-            root.reason === "data_dir_insecure"
-                ? "the data directory is insecure"
-                : "no data directory could be resolved";
-        dependencies.stderr(`Review ${parsed.command} failed: ${reason}.`);
+        dependencies.stderr(rootFailureText(subject, root.reason));
         return 1;
     }
     let projectRoot: string | null = null;
@@ -438,7 +443,7 @@ export async function runReviewCommand(
     try {
         connection = await dependencies.connect(connectionFilePath(root.root));
     } catch (error) {
-        dependencies.stderr(failureText(parsed.command, error));
+        dependencies.stderr(failureText(subject, error));
         return 1;
     }
     try {
@@ -446,7 +451,7 @@ export async function runReviewCommand(
         dependencies.stdout(rendered.text);
         return rendered.ok ? 0 : 1;
     } catch (error) {
-        dependencies.stderr(failureText(parsed.command, error));
+        dependencies.stderr(failureText(subject, error));
         return 1;
     } finally {
         await connection.closeAsync().catch(() => {});

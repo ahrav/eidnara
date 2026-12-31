@@ -8972,7 +8972,7 @@ impl MemoryStore {
     /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
     /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
     /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
-    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it.
+    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it. The read of a plan count is no such statement: a source whose dispatches it cannot read gets none.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
         let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
             if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
@@ -20851,7 +20851,8 @@ fn update_note_cas_tx(
     } else {
         current_condition
     };
-    let next_status = if remaining_condition.is_some() {
+    // Evaluators take conditional notes alone, so nothing would bring a session note back from `pending`.
+    let next_status = if current.type_name == "smart" && remaining_condition.is_some() {
         "pending"
     } else {
         current.status.as_str()
