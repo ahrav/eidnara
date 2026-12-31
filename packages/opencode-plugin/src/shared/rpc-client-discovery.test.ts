@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { EidnaraRpcClient } from "./rpc-client";
-import { rpcPortFilePath } from "./rpc-utils";
+import { legacyRpcPortFilePath, rpcPortFilePath } from "./rpc-utils";
 
 interface TestServer {
     port: number;
@@ -244,5 +244,31 @@ describe("EidnaraRpcClient discovery", () => {
 
         const client = new EidnaraRpcClient(storageDir, directory);
         expect(await client.call<{ value: string }>("value")).toEqual({ value: "healthy" });
+    });
+
+    test("a client that is bound to one server calls no other, whatever file names it", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-bound";
+        const { pid } = process;
+        const own = await startRpcServer(() => ({ value: "own" }), { pid, instanceId: "own" });
+        const other = await startRpcServer(() => ({ value: "other" }), {
+            pid,
+            instanceId: "other",
+        });
+        const old = await startRpcServer(() => ({ value: "old" }));
+        const now = Date.now();
+        writePortFileForPid(storageDir, directory, own.port, pid, now, "own");
+        writePortFileForPid(storageDir, directory, other.port, pid, now + 10_000, "other");
+        const legacy = legacyRpcPortFilePath(storageDir, directory);
+        writeFileSync(legacy, JSON.stringify({ port: old.port, pid, started_at: now + 20_000 }));
+        const value = (instanceId?: string) =>
+            new EidnaraRpcClient(storageDir, directory, { instanceId, retryDelayMs: 5 }).call(
+                "value",
+            );
+
+        expect(await value()).toEqual({ value: "old" });
+        expect(await value("own")).toEqual({ value: "own" });
+        await closeServer(own);
+        await expect(value("own")).rejects.toThrow("Eidnara RPC server not available");
     });
 });

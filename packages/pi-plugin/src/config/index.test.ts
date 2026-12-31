@@ -1179,6 +1179,56 @@ describe("loadPiConfig", () => {
         );
     });
 
+    // Rejects a later load that goes by the user's file of now alone, one that keeps memory off for a file that names nobody,
+    // and one that names the file of now in the place of the start's.
+    it("turns every memory switch off behind a start that did not read the user's file, where the file names a person by now", () => {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-project-");
+        withHome(home);
+        const file = writeUserConfig(home, '{ "memory": {');
+        const { unreadUserFile: unreadAtStart } = loadPiConfig({ cwd });
+        expect(unreadAtStart).toBe(file);
+        const user = { tier: "user", shownPath: file, unread: true };
+        const off = '{ "memory": { "enabled": false } }';
+        const project = { tier: "project", shownPath: writeProjectConfig(cwd, off) };
+        const loads = () => loadPiConfig({ cwd, unreadAtStart });
+        const unrepaired = loads();
+        const named = '{ "principal": "alice", "memory": { "auto_search": { "enabled": true } } }';
+        writeUserConfig(home, named);
+        const repaired = loads();
+        writeUserConfig(home, "{}");
+        const unnamed = loads();
+        rmSync(file);
+        const gone = loads();
+        writeConfig(file.slice(0, -1), named);
+        for (const { config } of [unrepaired, repaired, loads()]) {
+            expect(config.memory).toEqual(MEMORY_OFF);
+            expect(config.memoryOffSources).toEqual([user, project] as never);
+        }
+        // The project's file alone says no then, to memory and not to what is captured beside it.
+        for (const { config } of [unnamed, gone]) {
+            expect(config.memory).toEqual({ ...MEMORY, enabled: false, auto_search: AUTO_SEARCH });
+            expect(config.memoryOffSources).toEqual([project] as never);
+        }
+        rmSync(file.slice(0, -1));
+        // A start that found no file, one that read a no in it, and one that did not read the project's file alone name none.
+        const start = () => loadPiConfig({ cwd }).unreadUserFile;
+        expect(start()).toBeUndefined();
+        writeUserConfig(home, off);
+        expect(start()).toBeUndefined();
+        writeProjectConfig(cwd, "{");
+        expect(start()).toBeUndefined();
+        // A file that parses once its token is replaced counts as unread, and gives the start its person where it names one.
+        writeConfig(join(home, ".config", "eidnara", "ms"), "4000");
+        writeUserConfig(home, '{ "toast_duration_ms": {file:./ms} }');
+        expect(start()).toBe(file);
+        writeUserConfig(home, '{ "principal": "alice", "toast_duration_ms": {file:./ms} }');
+        expect(start()).toBeUndefined();
+        // A home that no path leads to is one whose file is not read.
+        process.env.XDG_CONFIG_HOME = `${home}/gone/../.config`;
+        expect(start()).toBe("$XDG_CONFIG_HOME/eidnara/eidnara.jsonc");
+    });
+
     describe("project memory switches", () => {
         type Switches = { enabled: boolean; auto_promote: boolean };
         const switches = (enabled: boolean, auto_promote: boolean): Switches => ({
@@ -2907,6 +2957,7 @@ describe("transient-tools fixture", () => {
     interface TransientToolsRow {
         name: string;
         user: string;
+        transient?: string[];
         cause?: string;
         plugins_refuse?: true;
     }
@@ -2938,7 +2989,10 @@ describe("transient-tools fixture", () => {
                 expect(() => loadPiConfigDetailed({ cwd }), row.name).toThrow(/transient_tool/);
                 continue;
             }
-            const { config, warnings } = loadPiConfigDetailed({ cwd });
+            const { config, warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
+            // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            expect(withholdsResults, row.name).toBe(isWithheld);
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
             expect(warnings.join(), row.name).not.toContain("tool.txt");
@@ -2956,9 +3010,17 @@ describe("transient-tools fixture", () => {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             withHome(makeTempRoot("eidnara-pi-home-"));
             writeProjectConfig(cwd, `{ "retention": { "transient_tools": ${list} } }`);
-            expect(loadPiConfigDetailed({ cwd }).warnings, list).toEqual([
+            const { warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
+            expect(withholdsResults, list).toBe(false);
+            expect(warnings, list).toEqual([
                 "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
             ]);
         }
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, '{ "retention": { "transient_tools": ["vault"] } }');
+        writeProjectConfig(cwd, '{ "retention": { "transient_tools": [] } }');
+        expect(loadPiConfigDetailed({ cwd }).withholdsResults).toBe(true);
     });
 });
