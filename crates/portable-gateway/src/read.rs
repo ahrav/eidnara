@@ -42,7 +42,7 @@ pub(crate) async fn read<D: Daemon>(
 /// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
 /// head's row at another revision than the lookup it follows names, since one id has one stored revision. So does a
 /// row the contract serves with the labeled mark where that lookup gave no caution ([`at_revision`]).
-async fn answer<D: Daemon>(
+pub(crate) async fn answer<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,

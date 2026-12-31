@@ -20,8 +20,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms,
-    rank_counted,
+    MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, ReadOutcome, ReadRequest, ScannedRow, Scope,
+    TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -509,6 +509,24 @@ impl Memory {
             is_undecided: false,
         })
     }
+
+    /// The memory of a row of `source` that [`Row::ranks`] and that a page of a mark served, where it has not expired at
+    /// `unix_ms`: no term is asked of it, and each stands by its commit alone.
+    fn made<R>(row: Row, source: &Source<'_, R>, unix_ms: u64) -> Option<Self> {
+        let revision = u64::try_from(row.object.source_revision).ok()?;
+        let mut decision = row.decision?;
+        if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
+            return None;
+        }
+        Some(Self {
+            matched: 1,
+            recency: row.object.created_commit_seq,
+            object_id: row.object.object_id,
+            revision,
+            attribution: source.take_attribution(&row.scope_id, &mut decision.payload),
+            is_undecided: false,
+        })
+    }
 }
 
 /// The best `limit` of `rows`, in rank order, each ranked by the memory and the id that `ranked` gives of it.
@@ -944,6 +962,112 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranke
         Ranked::Candidate(matched, _) => (Reverse(*matched), Reverse(None)),
     });
     list
+}
+
+/// What opens a query that carries a mark, and parts the mark's revision from its key.
+const MARK: char = '\u{1e}';
+
+/// A mark: a key and a revision of the Find's first source of memory that the caller holds (a prototype of the outside
+/// seat h447). A Find whose query carries one matches no term: it names the records that were made behind the mark.
+pub(crate) struct Mark<'a> {
+    key: &'a str,
+    revision: u64,
+}
+
+impl<'a> Mark<'a> {
+    /// The mark that `query` carries: the record separator U+001E, the word `since`, the separator, the revision in
+    /// digits, the separator, and the key, whole to the query's end. The prototype sends it inside the query so that no
+    /// request form, client or decoder changes; a build that served it would give it a member of its own.
+    pub(crate) fn of(query: &'a str) -> Option<Self> {
+        let rest = query.strip_prefix(MARK)?.strip_prefix("since")?;
+        let (revision, key) = rest.strip_prefix(MARK)?.split_once(MARK)?;
+        let digits = !revision.is_empty() && revision.bytes().all(|byte| byte.is_ascii_digit());
+        let revision = revision.parse().ok().filter(|_| digits)?;
+        let fits = revision <= MAX_REVISION && (KEY_BYTES.0..=KEY_BYTES.1).contains(&key.len());
+        fits.then_some(Self { key, revision })
+    }
+}
+
+/// What a Find that carries `mark` answers: the records of the first of `sources` that were made behind the mark, the
+/// newest first, within the request's limit, each under its key, at its revision and with its label as [`keys`]
+/// gives them. A record that was made since is one whose served row a commit made behind the commit that made the
+/// mark's revision: a record stated since, and a record corrected since, the mark's own among them. A record that was
+/// retired since is none, and neither is one whose label alone changed.
+///
+/// The mark stands only where a Read of it answers `content` or `changed`, so a key that Read answers `missing`, one
+/// never written, one retired and one hidden from the binding alike, names nothing: the source answers `unavailable`,
+/// as it does where the daemon does not know the mark. Every source behind the first answers `unavailable`, and so do
+/// the candidates. The page is read from the newest row down to the mark and no further, so what it costs follows what
+/// was made since. A page that the daemon cuts answers `partial` with `scan_bound`; a source that answers `complete`
+/// with fewer results than the limit names every record made since.
+pub(crate) async fn since<D: Daemon>(
+    daemon: &D,
+    sources: &[Source<'_, D::Route>],
+    clock: &Clock,
+    met: &Met,
+    query: &Query<'_>,
+    mark: &Mark<'_>,
+) -> Searched {
+    let mut answer = Searched {
+        results: Vec::new(),
+        coverages: vec![Coverage::Unavailable; sources.len()],
+        of_candidates: Coverage::Unavailable,
+    };
+    let deadline_ms = query.request.deadline_ms;
+    let Some(source) = sources.first() else {
+        return answer;
+    };
+    let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
+        return answer;
+    };
+    let held = ReadRequest {
+        request_id: String::new(),
+        handle: String::new(),
+        source: source.name.to_owned(),
+        key: mark.key.to_owned(),
+        revision: mark.revision,
+        deadline_ms,
+    };
+    let read = crate::read::answer(daemon, source, &budget, &held).await;
+    if !matches!(
+        read,
+        Some(ReadOutcome::Content { .. } | ReadOutcome::Changed { .. })
+    ) {
+        return answer;
+    }
+    let rows = Rows::Since {
+        object_id: mark.key,
+        revision: mark.revision,
+    };
+    let Ok(Some(page)) = page(daemon, source, &budget, rows).await else {
+        return answer;
+    };
+    if page.is_empty_at(0) {
+        return answer;
+    }
+    let (snapshot, is_cut) = (page.known_as_of, page.truncated);
+    let made = (page.rows.into_iter())
+        .filter(Row::ranks)
+        .filter_map(|row| Memory::made(row, source, query.received.unix_ms));
+    let kept: Vec<(usize, Memory)> = made.take(query.limit()).enumerate().collect();
+    let mut longest = Duration::ZERO;
+    let reserve = (&mut longest, 0);
+    let Ok((keyed, gap, _)) = keys(daemon, source, &budget, query, kept, snapshot, reserve).await
+    else {
+        return answer;
+    };
+    let gap = gap.or(is_cut.then_some(Gap::ScanBound));
+    answer.coverages[0] = coverage(gap, budget.left().is_zero());
+    answer.results = (keyed.into_iter())
+        .map(|keyed| FindResult {
+            source: source.name.to_owned(),
+            key: keyed.first_id,
+            revision: keyed.memory.revision,
+            label: keyed.caution,
+            provenance: keyed.memory.attribution,
+        })
+        .collect();
+    answer
 }
 
 /// The best rows of each of `sources`, each beside its source's position, laid in the order of `sources` and in one

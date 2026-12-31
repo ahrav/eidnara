@@ -282,6 +282,9 @@ pub enum Rows<'a> {
         ids: &'a [&'a str],
         as_of: Option<u64>,
     },
+    /// The rows at the tip that were made behind the commit that made `revision` of the record of `object_id`, newest
+    /// first: the page of a mark (a prototype of the outside seat h447).
+    Since { object_id: &'a str, revision: u64 },
 }
 
 impl Rows<'_> {
@@ -440,6 +443,12 @@ impl Daemon for Wire {
                 if let Some(as_of) = as_of {
                     body["as_of"] = json!(as_of);
                 }
+            }
+            Rows::Since {
+                object_id,
+                revision,
+            } => {
+                body["since"] = json!({"object_id": object_id, "revision": revision});
             }
         }
         route.call(&body, limit).await

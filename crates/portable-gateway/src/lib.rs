@@ -1019,16 +1019,33 @@ impl<D: Daemon> Gateway<D> {
         let has_candidates =
             asks_host_records && (version == CONTRACT_VERSION || request.candidates.is_some());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
-        let searched = find::search(
-            &self.daemon,
-            &memories,
-            has_candidates,
-            &self.clock,
-            &self.met,
-            &find::Query::new(request, received, orders_by_key),
-            self.scan_bound,
-        )
-        .await;
+        let query = find::Query::new(request, received, orders_by_key);
+        // A query that carries a mark names what was made behind it, and matches nothing (outside seat h447).
+        let searched = match find::Mark::of(&request.query) {
+            Some(mark) => {
+                find::since(
+                    &self.daemon,
+                    &memories,
+                    &self.clock,
+                    &self.met,
+                    &query,
+                    &mark,
+                )
+                .await
+            }
+            None => {
+                find::search(
+                    &self.daemon,
+                    &memories,
+                    has_candidates,
+                    &self.clock,
+                    &self.met,
+                    &query,
+                    self.scan_bound,
+                )
+                .await
+            }
+        };
         let reports = (request.sources.iter()).map(|source| {
             let position = memories.iter().position(|memory| memory.name == source);
             let coverage = match position {
