@@ -102,7 +102,7 @@ fn batch_keys(daemon: &KernelDaemon) -> (i64, i64) {
 
 /// Takes the Kernel store's one write lock as soon as `reached` holds, as behind the first batch and ahead of the last, so
 /// that the daemon stands between two of its commits.
-fn hold_behind(root: &Path, reached: impl Fn() -> bool) -> Connection {
+pub fn hold_behind(root: &Path, reached: impl Fn() -> bool) -> Connection {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !reached() {
         assert!(Instant::now() < deadline, "not reached");

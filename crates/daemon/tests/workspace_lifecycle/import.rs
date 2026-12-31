@@ -1,6 +1,7 @@
 //! The operator's command `eidnara-host workspace import`: what of an exported file stands under another data root behind
 //! it, for whom, and what is refused. The scene's 15 memories are those of `export`.
 
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
@@ -10,10 +11,11 @@ use daemon::kernel_route_fixtures::{
 };
 use host_runtime::{RouteTarget, TargetKind};
 use portable_gateway::unmapped_root;
+use rustix::process::Signal;
 use serde_json::{Value, json};
 
 use super::command::{Scripted, printed};
-use super::delete::put;
+use super::delete::{hold_behind, put};
 use super::export::*;
 use super::files::{commit, send, send_as, start};
 use super::scene::*;
@@ -21,7 +23,7 @@ use super::show::{put_for, stored};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess, bind, ended, find, gateway_command, handle_of, private_dir, read, show_command,
-    text, workspace_command,
+    text, workspace_command, workspace_command_with,
 };
 use super::workspaces::{missing, parsed, rows};
 
@@ -109,7 +111,7 @@ fn exported(root: &Path, named: &[&str], to: &Path) -> String {
 }
 
 /// The file of an export whose revisions are `lines`, with a last line that holds.
-fn whole(lines: &[String]) -> String {
+pub fn whole(lines: &[String]) -> String {
     let head = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}".to_owned();
     let ahead = [&[head], lines].concat().join("\n") + "\n";
     let digest = sha256_hex(ahead.as_bytes());
@@ -818,6 +820,40 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     for daemon in daemons {
         daemon.shutdown();
     }
+}
+
+/// A signal that comes behind the first stored lines of a file ends the import in its line, with nothing on standard output
+/// and some of the lines stored. The same command then stores the others, and the store holds as many memories as the file
+/// has lines. It rejects an import that sends a stored line under a new key or stores it under another id, and one that
+/// takes a part for the whole.
+#[tokio::test]
+async fn an_import_that_a_signal_ended_is_done_by_the_same_command_with_each_line_once() {
+    const LINES: usize = 300;
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let lines = (0..LINES).map(|number| line(&format!("memory-{number}"), 1, "", "live", ""));
+    std::fs::write(&roots.file, whole(&lines.collect::<Vec<_>>())).unwrap();
+    let kept = || count(&roots.to, "SELECT count(*) FROM decisions");
+    let from = roots.file.to_str().unwrap();
+    let args = [&NAMED[..], &["--operator", OPERATOR, "--from", from]].concat();
+    let taken = ["--default-signal=INT"];
+    let mut command = workspace_command_with(&taken, &roots.to, "import", &args);
+    let command = command.spawn().expect("the command starts");
+    let writer = hold_behind(&roots.to, || kept() > 0);
+    let part = kept();
+    send_signal(&command, Signal::INT);
+    let (end, stdout, stderr) = waited(&roots.to, command);
+    let said = "eidnara-host workspace: SIGINT ended the import, which may have stored a part of the file; run the same command again\n";
+    let ended = (end.signal(), stdout.as_str(), stderr.as_str());
+    assert_eq!(ended, (Some(2), "", said), "{end}");
+    let all = i64::try_from(LINES).unwrap();
+    assert!((1..all).contains(&part), "{part} lines");
+    drop(writer);
+
+    let again = import_in(&roots.to, &roots.file, &[]);
+    assert_eq!(again, done([LINES, LINES, 0], 0));
+    assert_eq!(kept(), all);
+    daemon.shutdown();
 }
 
 /// The workspace holds a memory of its own under the id of the file's correction, and its reader marked it as stale, so

@@ -1204,7 +1204,15 @@ async fn a_signal_ahead_of_the_answer_ends_each_act_in_a_line_of_its_own() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let whole = ["--workspace", "workspace-a", "--operator", OPERATOR];
     let one = [&whole[..], &["--key", "note"]].concat();
+    let file = root.join("memories");
+    std::fs::write(&file, super::import::whole(&[])).unwrap();
+    let from = [&whole[..], &["--from", file.to_str().unwrap()]].concat();
     for (act, args, said) in [
+        (
+            "import",
+            &from[..],
+            "the import, which may have stored a part of the file; run the same command again",
+        ),
         (
             "erase-record",
             &one[..],

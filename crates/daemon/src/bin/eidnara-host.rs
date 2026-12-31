@@ -15,9 +15,8 @@
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. Where SIGINT, SIGTERM or SIGHUP comes while one of these
-//! four waits for the daemon's answer, its line on standard error names the signal, and the process then ends by it; one
-//! that stands ignored at the start changes nothing.
-//! `workspace show` prints one with the numbers that the
+//! four or `workspace import` waits for the daemon, its line on standard error names the signal, and the process then ends
+//! by it; a signal that stands ignored at the start changes nothing. `workspace show` prints one with the numbers that the
 //! daemon counted, zeros among them, and exits 0 only where that line was printed. `workspace export` prints one and exits 0
 //! where its file stands whole. `workspace import` prints one where every line of the file that it carries is stored, and
 //! exits 0 only where that line was printed.
@@ -1170,7 +1169,7 @@ fn ignored_signals(status: &str) -> u64 {
         .unwrap_or(1)
 }
 
-/// The answer to `send`, an act's one request. Where SIGINT, SIGTERM or SIGHUP comes first, the act may have been applied:
+/// What `send`, the requests of an act, gives. Where SIGINT, SIGTERM or SIGHUP comes first, the act may have been applied:
 /// the command's line then says that the signal ended `what`, and the process ends by that signal, as without this wait.
 /// So a shell's loop over such commands ends with it, which an exit with a status of the command's own lets go on. A
 /// signal that stands ignored at the start is not taken. The send runs on the runtime's own threads, so a signal also ends
@@ -1388,15 +1387,14 @@ const EXPORTED: &str = "the file holds this workspace's memories and nothing of 
 /// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
 /// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
 /// on standard error, which says what is stored, and the status 1.
-fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
+fn import_workspace(import: portable_gateway::WorkspaceImport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let imported = runtime.inner.block_on(import.send(&config));
-        runtime.inner.shutdown_background();
-        let imported = imported?;
+        let send = async move { import.send(&config).await };
+        let imported = unless_signalled(runtime, send, IMPORT_SIGNALLED)?;
         print_line(&imported).map_err(|error| {
             let kind = error.kind();
             format!("the import is done, and its line was not printed: {kind}")
@@ -1418,6 +1416,8 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     }
 }
 
+const IMPORT_SIGNALLED: &str =
+    "the import, which may have stored a part of the file; run the same command again";
 const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred";
 const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
 
@@ -4124,7 +4124,7 @@ fn real_main() -> i32 {
         Command::Memory(order) => order_memory(order),
         Command::ShowWorkspace(show) => show_workspace(&show),
         Command::ExportWorkspace(export) => export_workspace(&export),
-        Command::ImportWorkspace(import) => import_workspace(&import),
+        Command::ImportWorkspace(import) => import_workspace(import),
         Command::BuildProfile => {
             println!(
                 "{}",
