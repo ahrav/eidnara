@@ -145,10 +145,11 @@ fn the_time_of_a_directory_in_one_piece_and_in_shards_on_a_real_build() {
     let workers = number("H427_WORKERS", 32);
     let chunk = number("H427_CHUNK", 8);
     let mut table = String::from(
-        "dir\tarrangement\tround\tjobs\tworkers\twall_s\tsum_of_runs_s\tverdicts_not_as_in_piece_1\tleft\n",
+        "dir\tarrangement\tround\tjobs\tworkers\twall_s\tsum_of_runs_s\tverdicts_not_as_in_piece_1\tmerged_report_and_piece_1\tleft\n",
     );
     for (dir, cases) in dirs() {
         let mut first: Option<BTreeMap<String, String>> = None;
+        let mut piece: Option<String> = None;
         let pieces: [(&str, Vec<Vec<Filed>>, usize); 3] = [
             ("one piece", vec![cases.clone()], 1),
             (
@@ -167,13 +168,25 @@ fn the_time_of_a_directory_in_one_piece_and_in_shards_on_a_real_build() {
                 let (ran, wall) = pooled(jobs, *workers, once);
                 let verdicts = merged(jobs, &ran);
                 let whole = first.get_or_insert_with(|| verdicts.clone());
+                let merged = arrange::merged_report(&ran);
+                let text = serde_json::to_string_pretty(&merged).expect("a report encodes");
+                let name = format!(
+                    "real.time.{dir}.{}.round-{round}.json",
+                    arrangement.replace(' ', "-")
+                );
+                std::fs::write(out.join(name), &text).expect("the merged report");
+                let same = if piece.get_or_insert_with(|| text.clone()) == &text {
+                    "the same bytes"
+                } else {
+                    "other bytes"
+                };
                 let differ = (verdicts.iter())
                     .filter(|(file, verdict)| whole[*file] != **verdict)
                     .count();
                 let sum: Duration = ran.iter().map(|one| one.total).sum();
                 let left: Vec<&str> = ran.iter().filter_map(|one| one.left.as_deref()).collect();
                 table += &format!(
-                    "{dir}\t{arrangement}\t{round}\t{}\t{}\t{}\t{}\t{differ}\t{}\n",
+                    "{dir}\t{arrangement}\t{round}\t{}\t{}\t{}\t{}\t{differ}\t{same}\t{}\n",
                     jobs.len(),
                     workers.min(&jobs.len()),
                     seconds(wall),

@@ -351,3 +351,48 @@ pub fn run_set(provider: &mut dyn portable_conformance::Provider, cases: &[Filed
         portable_conformance::run(provider, &cases, HOST_REVISION)
     }
 }
+
+/// One report of the runs that together ran a directory's cases, each case once and in the directory's order: what a
+/// run in one piece reports, as far as the shards' reports hold it. What they do not hold: a capability that a Bind of
+/// another shard listed (`listed_but_not_served`), and a rule between two cases of two shards.
+pub fn merged_report(ran: &[Once]) -> Report {
+    use portable_conformance::CaseResult;
+    let first = &ran[0].report;
+    let mut merged = Report {
+        contract_version: first.contract_version,
+        bound_versions: std::collections::BTreeSet::new(),
+        build: first.build.clone(),
+        host_revision: first.host_revision.clone(),
+        cases: Vec::new(),
+        not_served: Vec::new(),
+        listed_but_not_served: Vec::new(),
+        passed: false,
+        passed_over: Vec::new(),
+        across_cases: Vec::new(),
+    };
+    for Once { report, .. } in ran {
+        let named = |report: &Report| (report.contract_version, report.build.clone());
+        assert_eq!(named(report), named(first), "the shards ran one build");
+        assert_eq!(report.host_revision, first.host_revision);
+        merged.bound_versions.extend(&report.bound_versions);
+        merged.cases.extend(report.cases.iter().cloned());
+        merged.not_served.extend(report.not_served.iter().cloned());
+        let listed = report.listed_but_not_served.iter().cloned();
+        merged.listed_but_not_served.extend(listed);
+        for place in &report.passed_over {
+            if !merged.passed_over.contains(place) {
+                merged.passed_over.push(place.clone());
+            }
+        }
+        merged
+            .across_cases
+            .extend(report.across_cases.iter().cloned());
+    }
+    let failed =
+        |case: &portable_conformance::CaseReport| matches!(case.result, CaseResult::Fail { .. });
+    merged.passed = merged.listed_but_not_served.is_empty()
+        && merged.across_cases.is_empty()
+        && (merged.cases.iter()).any(|case| case.result == CaseResult::Pass)
+        && !merged.cases.iter().any(failed);
+    merged
+}
