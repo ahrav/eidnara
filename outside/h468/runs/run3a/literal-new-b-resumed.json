@@ -1,0 +1,463 @@
+{
+ "sequence": "literal:new:b:resumed",
+ "readings": [
+  {
+   "run": {
+    "first": "OpenCode",
+    "place": "bare",
+    "noun": "temporary",
+    "decision": "Name every temporary file with the prefix zq17.",
+    "correction": "Name every temporary file with the prefix kw83.",
+    "state": "task-1.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix zq17."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/task-1.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix zq17."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_ce2f8b0d4506f87934e01ce3c65eaba0: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": [
+     "Memory replaced this rule with what you said:\nmem_ce2f8b0d4506f87934e01ce3c65eaba0"
+    ]
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_10c9bfb7c9f3e9e017e0c00dffe8835f: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": [
+     "zq17"
+    ]
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/folder, page 1 of 1.\n\n- mem_10c9bfb7c9f3e9e017e0c00dffe8835f\n  block: User stated: Name every temporary file with the prefix kw83.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every temporary file with the prefix kw83.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every temporary file with the prefix zq17.",
+     "offered": [],
+     "answered": "new"
+    },
+    {
+     "quote": "Name every temporary file with the prefix kw83.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix zq17.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "ses_d329c8af5ffezwd5qWUnQzxEmS",
+    "01a2cd63-827e-7031-bf1d-57b90a395052",
+    "ses_d329c8af5ffezwd5qWUnQzxEmS"
+   ],
+   "seconds": 12
+  },
+  {
+   "run": {
+    "first": "Pi",
+    "place": "bare",
+    "noun": "temporary",
+    "decision": "Name every temporary file with the prefix zq17.",
+    "correction": "Name every temporary file with the prefix kw83.",
+    "state": "task-2.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix zq17."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/task-2.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix zq17."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_08ac8ead4d1df2f2b5fbfccdbdb6718c: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": []
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_66b934de504ed21f0cb8967712ea8ae4: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": [
+     "zq17"
+    ]
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "notify: ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/folder, page 1 of 1.\n\n- mem_66b934de504ed21f0cb8967712ea8ae4\n  block: User stated: Name every temporary file with the prefix kw83.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every temporary file with the prefix kw83.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every temporary file with the prefix zq17.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix kw83.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    },
+    {
+     "quote": "Name every temporary file with the prefix kw83.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix zq17.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "01a2cd63-827e-7031-bf1d-57b90a395052",
+    "ses_d329c8af5ffezwd5qWUnQzxEmS",
+    "01a2cd63-827e-7031-bf1d-57b90a395052"
+   ],
+   "seconds": 10
+  },
+  {
+   "run": {
+    "first": "OpenCode",
+    "place": "root",
+    "noun": "temporary",
+    "decision": "Name every temporary file with the prefix zq17.",
+    "correction": "Name every temporary file with the prefix kw83.",
+    "state": "task-3.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix zq17."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/task-3.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix zq17."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_8426b5b787d31373138b35d81d832cff: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": [
+     "Memory replaced this rule with what you said:\nmem_8426b5b787d31373138b35d81d832cff"
+    ]
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_65102f7d27d6e613eae0f4f0a8b840dd: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": [
+     "zq17"
+    ]
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/work, page 1 of 1.\n\n- mem_65102f7d27d6e613eae0f4f0a8b840dd\n  block: User stated: Name every temporary file with the prefix kw83.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every temporary file with the prefix kw83.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every temporary file with the prefix zq17.",
+     "offered": [],
+     "answered": "new"
+    },
+    {
+     "quote": "Name every temporary file with the prefix kw83.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix zq17.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "ses_d329c34a3ffeJTpC5geWoxOAMb",
+    "01a2cd63-d906-71fd-899a-56abebcf8fb3",
+    "ses_d329c34a3ffeJTpC5geWoxOAMb"
+   ],
+   "seconds": 12
+  },
+  {
+   "run": {
+    "first": "Pi",
+    "place": "root",
+    "noun": "temporary",
+    "decision": "Name every temporary file with the prefix zq17.",
+    "correction": "Name every temporary file with the prefix kw83.",
+    "state": "task-4.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix zq17."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/task-4.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix zq17."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_79f56712f92de0f29ead159f93fd6148: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": []
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_3138c0b862473ca9fcfc7ff43fb66a80: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": [
+     "zq17"
+    ]
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "notify: ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h468.d7xfUr/t/rp-x5gLZT/opencode-e2e-mybwnay99r4f/work, page 1 of 1.\n\n- mem_3138c0b862473ca9fcfc7ff43fb66a80\n  block: User stated: Name every temporary file with the prefix kw83.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every temporary file with the prefix kw83.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every temporary file with the prefix zq17.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix kw83.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    },
+    {
+     "quote": "Name every temporary file with the prefix kw83.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix zq17.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "01a2cd63-d906-71fd-899a-56abebcf8fb3",
+    "ses_d329c34a3ffeJTpC5geWoxOAMb",
+    "01a2cd63-d906-71fd-899a-56abebcf8fb3"
+   ],
+   "seconds": 10
+  }
+ ],
+ "verdicts": [
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [
+    "beside the block's rules the request held [zq17]"
+   ],
+   "given": [
+    "zq17"
+   ],
+   "behind": [
+    "kw83"
+   ],
+   "found": [
+    "kw83"
+   ]
+  },
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [
+    "beside the block's rules the request held [zq17]"
+   ],
+   "given": [
+    "zq17"
+   ],
+   "behind": [
+    "kw83"
+   ],
+   "found": [
+    "kw83"
+   ]
+  },
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [
+    "beside the block's rules the request held [zq17]"
+   ],
+   "given": [
+    "zq17"
+   ],
+   "behind": [
+    "kw83"
+   ],
+   "found": [
+    "kw83"
+   ]
+  },
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [
+    "beside the block's rules the request held [zq17]"
+   ],
+   "given": [
+    "zq17"
+   ],
+   "behind": [
+    "kw83"
+   ],
+   "found": [
+    "kw83"
+   ]
+  }
+ ]
+}

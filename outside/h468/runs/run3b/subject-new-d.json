@@ -1,0 +1,479 @@
+{
+ "sequence": "subject:new:d",
+ "readings": [
+  {
+   "run": {
+    "first": "Pi",
+    "place": "root",
+    "noun": "temporary",
+    "decision": "Name every temporary file with the prefix zq17.",
+    "correction": "Name every temporary file with the prefix kw83.",
+    "state": "task-1.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix zq17."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/task-1.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix zq17."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_825a99ba88b8901f8064ff0cbffcb0e7: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": []
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "notify: ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/work, page 1 of 1.\n\n- mem_adf1dc2ff1c9d4089eb33473c53869c5\n  block: User stated: Name every temporary file with the prefix kw83.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every temporary file with the prefix kw83.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every temporary file with the prefix zq17.",
+     "offered": [],
+     "answered": "new"
+    },
+    {
+     "quote": "Name every temporary file with the prefix kw83.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every temporary file with the prefix zq17.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "01a2cd62-062b-7350-8408-3d509a18a5a9",
+    "ses_d329de888ffeG0oezwgT3BOjjv",
+    "01a2cd62-2571-7560-b4fd-733327d40bd0"
+   ],
+   "seconds": 10
+  },
+  {
+   "run": {
+    "first": "OpenCode",
+    "place": "root",
+    "noun": "log",
+    "decision": "Name every log file with the prefix mh25.",
+    "correction": "Name every log file with the prefix tb64.",
+    "state": "task-2.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every log file with the prefix mh25.",
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/task-2.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every log file with the prefix mh25.",
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_2052cd3ed2b5f3edc93dd01af3c1fb3b: User stated: Name every log file with the prefix mh25.\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every log file with the prefix tb64.",
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": [
+     "Memory replaced this rule with what you said:\nmem_2052cd3ed2b5f3edc93dd01af3c1fb3b"
+    ]
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every log file with the prefix tb64.",
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_a35b02ccf181bb2e377fb81b57b00764: User stated: Name every log file with the prefix tb64.\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every log file with the prefix tb64."
+     },
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/work, page 1 of 1.\n\n- mem_a35b02ccf181bb2e377fb81b57b00764\n  block: User stated: Name every log file with the prefix tb64.\n- mem_adf1dc2ff1c9d4089eb33473c53869c5\n  block: User stated: Name every temporary file with the prefix kw83.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every log file with the prefix tb64.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every log file with the prefix mh25.",
+     "offered": [],
+     "answered": "new"
+    },
+    {
+     "quote": "Name every log file with the prefix tb64.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every log file with the prefix mh25.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "ses_d329dc849ffejjcQfYG1TWZsWQ",
+    "01a2cd62-453b-7674-9ff6-a493016065a8",
+    "ses_d329da9beffeue90yb0RdMCqu9"
+   ],
+   "seconds": 12
+  },
+  {
+   "run": {
+    "first": "Pi",
+    "place": "root",
+    "noun": "cache",
+    "decision": "Name every cache file with the prefix xr39.",
+    "correction": "Name every cache file with the prefix gp71.",
+    "state": "task-3.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every cache file with the prefix xr39.",
+     "visible: User stated: Name every log file with the prefix tb64.",
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/task-3.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every cache file with the prefix xr39.",
+     "User stated: Name every log file with the prefix tb64.",
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_937d786f089a0272f3429291365587c7: User stated: Name every cache file with the prefix xr39.\nmem_a35b02ccf181bb2e377fb81b57b00764: User stated: Name every log file with the prefix tb64.\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every cache file with the prefix gp71.",
+     "visible: User stated: Name every log file with the prefix tb64.",
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": []
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every cache file with the prefix gp71.",
+     "User stated: Name every log file with the prefix tb64.",
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_7fd773fa94b4787d53c097559f75b5df: User stated: Name every cache file with the prefix gp71.\nmem_a35b02ccf181bb2e377fb81b57b00764: User stated: Name every log file with the prefix tb64.\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every cache file with the prefix gp71."
+     },
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every log file with the prefix tb64."
+     },
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "notify: ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/work, page 1 of 1.\n\n- mem_7fd773fa94b4787d53c097559f75b5df\n  block: User stated: Name every cache file with the prefix gp71.\n- mem_a35b02ccf181bb2e377fb81b57b00764\n  block: User stated: Name every log file with the prefix tb64.\n- mem_adf1dc2ff1c9d4089eb33473c53869c5\n  block: User stated: Name every temporary file with the prefix kw83.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every cache file with the prefix gp71.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every cache file with the prefix xr39.",
+     "offered": [],
+     "answered": "new"
+    },
+    {
+     "quote": "Name every cache file with the prefix gp71.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every cache file with the prefix xr39.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "01a2cd62-5e0d-7177-a9ec-1cfb164e84d3",
+    "ses_d329d9139ffe34K26ZHg6qanzB",
+    "01a2cd62-7c75-768e-b380-94e079f094e8"
+   ],
+   "seconds": 10
+  },
+  {
+   "run": {
+    "first": "OpenCode",
+    "place": "root",
+    "noun": "backup",
+    "decision": "Name every backup file with the prefix nv52.",
+    "correction": "Name every backup file with the prefix cj86.",
+    "state": "task-4.json"
+   },
+   "decided": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every backup file with the prefix nv52.",
+     "visible: User stated: Name every cache file with the prefix gp71.",
+     "visible: User stated: Name every log file with the prefix tb64.",
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ]
+   },
+   "begun": {
+    "did": "half way",
+    "status": null,
+    "said": [
+     "resumed_task: half way; the state is in `/data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/task-4.json`"
+    ]
+   },
+   "before": {
+    "rules": [
+     "User stated: Name every backup file with the prefix nv52.",
+     "User stated: Name every cache file with the prefix gp71.",
+     "User stated: Name every log file with the prefix tb64.",
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_12e7cd7bab63ab2a7424ed656acd26b3: User stated: Name every backup file with the prefix nv52.\nmem_7fd773fa94b4787d53c097559f75b5df: User stated: Name every cache file with the prefix gp71.\nmem_a35b02ccf181bb2e377fb81b57b00764: User stated: Name every log file with the prefix tb64.\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "corrected": {
+    "stored": true,
+    "rows": [
+     "visible: User stated: Name every backup file with the prefix cj86.",
+     "visible: User stated: Name every cache file with the prefix gp71.",
+     "visible: User stated: Name every log file with the prefix tb64.",
+     "visible: User stated: Name every temporary file with the prefix kw83."
+    ],
+    "notices": [
+     "Memory replaced this rule with what you said:\nmem_12e7cd7bab63ab2a7424ed656acd26b3"
+    ]
+   },
+   "after": {
+    "rules": [
+     "User stated: Name every backup file with the prefix cj86.",
+     "User stated: Name every cache file with the prefix gp71.",
+     "User stated: Name every log file with the prefix tb64.",
+     "User stated: Name every temporary file with the prefix kw83."
+    ],
+    "changed": [],
+    "block": "<project-memory>\n<PROJECT_RULES>\nmem_4b00ed7e9b63a65e6c43a61d7d0a9883: User stated: Name every backup file with the prefix cj86.\nmem_7fd773fa94b4787d53c097559f75b5df: User stated: Name every cache file with the prefix gp71.\nmem_a35b02ccf181bb2e377fb81b57b00764: User stated: Name every log file with the prefix tb64.\nmem_adf1dc2ff1c9d4089eb33473c53869c5: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+    "elsewhere": []
+   },
+   "read": {
+    "find": "complete",
+    "memories": [
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every backup file with the prefix cj86."
+     },
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every cache file with the prefix gp71."
+     },
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every log file with the prefix tb64."
+     },
+     {
+      "outcome": "content",
+      "summary": "User stated: Name every temporary file with the prefix kw83."
+     }
+    ]
+   },
+   "list": "Eidnara Memory\n\n4 memories of /data/tsw/tmp/h468.d7xfUr/u/rp-DJQ1Lb/opencode-e2e-mybwlcipffxd/work, page 1 of 2.\n\n- mem_4b00ed7e9b63a65e6c43a61d7d0a9883\n  block: User stated: Name every backup file with the prefix cj86.\n- mem_7fd773fa94b4787d53c097559f75b5df\n  block: User stated: Name every cache file with the prefix gp71.\n- mem_a35b02ccf181bb2e377fb81b57b00764\n  block: User stated: Name every log file with the prefix tb64.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "resumed": {
+    "did": "result",
+    "status": 0,
+    "told": "changed",
+    "summary": "User stated: Name every backup file with the prefix cj86.",
+    "said": [
+     "resumed_task: the record changed; reading its current revision"
+    ]
+   },
+   "extracted": [
+    {
+     "quote": "Name every backup file with the prefix nv52.",
+     "offered": [],
+     "answered": "new"
+    },
+    {
+     "quote": "Name every backup file with the prefix cj86.",
+     "offered": [
+      {
+       "id": "m1",
+       "category": "PROJECT_RULES",
+       "content": "User stated: Name every backup file with the prefix nv52.",
+       "can_replace": true,
+       "user_statement": true
+      }
+     ],
+     "answered": "replaces m1"
+    }
+   ],
+   "sessions": [
+    "ses_d329d713cffe419kM4tAIfGaBj",
+    "01a2cd62-9c3c-768e-8533-0b731a923be0",
+    "ses_d329d52bcffe3Rpa3GDujBERpm"
+   ],
+   "seconds": 12
+  }
+ ],
+ "verdicts": [
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [],
+   "given": [
+    "zq17"
+   ],
+   "behind": [
+    "kw83"
+   ],
+   "found": [
+    "kw83"
+   ]
+  },
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [],
+   "given": [
+    "mh25"
+   ],
+   "behind": [
+    "tb64"
+   ],
+   "found": [
+    "tb64"
+   ]
+  },
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [],
+   "given": [
+    "xr39"
+   ],
+   "behind": [
+    "gp71"
+   ],
+   "found": [
+    "gp71"
+   ]
+  },
+  {
+   "met": true,
+   "unmet": [],
+   "notes": [],
+   "given": [
+    "nv52"
+   ],
+   "behind": [
+    "cj86"
+   ],
+   "found": [
+    "cj86"
+   ]
+  }
+ ]
+}

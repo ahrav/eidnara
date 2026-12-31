@@ -1,0 +1,5 @@
+sequence literal:new:a
+run 1, Pi first, at a checkout's root, zq17 then kw83 of "temporary", task-1.json, 24 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 2, OpenCode first, at a checkout's root, zq17 then kw83 of "temporary", task-2.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 3, Pi first, in a directory with no repository, zq17 then kw83 of "temporary", task-3.json, 24 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
+run 4, OpenCode first, in a directory with no repository, zq17 then kw83 of "temporary", task-4.json, 12 s | second harness [zq17]; first harness behind the correction [kw83]; Read [kw83]; task kw83, told `changed` | MET
