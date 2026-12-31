@@ -56,7 +56,8 @@ impl Bridge {
         serde_json::from_str(&answer).expect("an answer line is JSON")
     }
 
-    fn answer(&mut self, gateway: &str, line: &str) -> String {
+    /// One line to one gateway, and its answer as the line that a gateway would write.
+    pub fn answer(&mut self, gateway: &str, line: &str) -> String {
         let plain = Map::new;
         let request = match decode_request(line.as_bytes()) {
             Ok(request) => request,

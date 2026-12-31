@@ -17,6 +17,7 @@ Seat h423 (use, usability; O3.2). Builds: the default branch's tip `4a6ff1b9eb` 
 | 3 | `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it -- --nocapture` (found by reading the test file) | `1 passed`, 121.25 s; the report is held by asserts and not printed | yes |
 | 4 | a second repository in the README's form, `cargo run --offline --bin report` | with `with_write()`: 83 of 83 pass; with `both_versions()`: 41 pass, 42 not served, the ten `reference-*` files each for `Needed { source: "host_references", operation: Write }` | no |
 | 5 | a line bridge over the scripted provider's typed interface, about 200 lines (`bridge.rs` 185, `first.rs` 26, `Cargo.toml` 16 on the branch); `cargo run --offline --bin first` | `{"request_id":"w-1","outcome":"written","key":"doc-1","revision":7}`, then a Find that names `doc-1` at 7 with `complete` and `stale` | yes: nothing published takes a line |
+| 6 | the bridge as a program on standard input and output (`src/bin/gateway.rs`, 33 lines) and a host in TypeScript under Bun written from the contract's tables (`walk.ts`, 137 lines); `bun run walk.ts ../../../target/debug/gateway` | 20 lines sent, each answer as the sentences give it, at the first run; two runs equal | no |
 
 Typed lines that the documents give toward a `refer`: 0. Stops: 4. Example request lines in the contract: 4 (`read`, `bind`, `reach`, `end`), of a `write`: 0. The scripted provider needed no `open` and no workspace statement ahead of a Bind (`cargo run --offline --bin needs`).
 

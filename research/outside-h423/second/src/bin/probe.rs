@@ -252,4 +252,20 @@ fn main() {
     }
     p.find("g", &g, "harbor", &["memory", "host_references"], 4);
     p.find("g", &g, "harbor", &["host_references", "memory"], 4);
+
+    println!("I. Lines 537 and 576: an `end` of the whole binding, and a gateway that is ended with no `end`, behind a hand-in");
+    let mut p = Probe::new(None);
+    let g = p.bind("g", "team-a", "carol", &["find", "write", "end"]);
+    p.refer("g", &g, "doc-1", 1, 1, json!(["harbor"]));
+    p.say("g", json!({"end": {"request_id": "e-1", "handle": g}}));
+    p.retire("g", &g, "doc-1", 1);
+    let h = p.bind("h", "team-a", "carol", &["find", "write"]);
+    p.refer("h", &h, "doc-2", 1, 1, json!(["harbor"]));
+    println!("  (the gateway h is ended here with no `end`: its input closes)");
+    p.bridge.close("h");
+    let i = p.bind("i", "team-a", "carol", &["find", "write"]);
+    p.find("i", &i, "harbor", REFS, 5);
+    p.retire("i", &i, "doc-1", 1);
+    p.retire("i", &i, "doc-2", 1);
+    p.find("i", &i, "harbor", REFS, 5);
 }

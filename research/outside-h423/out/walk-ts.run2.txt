@@ -1,0 +1,41 @@
+alice > {"bind":{"request_id":"b-1","versions":[2],"workspace":"team-a","principal":"alice","host_session":"walk-ts","sources":["host_references"],"operations":["find","write","end"]}}
+alice < {"request_id":"b-1","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"alice"}}
+bob > {"bind":{"request_id":"b-2","versions":[2],"workspace":"team-a","principal":"bob","host_session":"walk-ts","sources":["host_references"],"operations":["find","write","end"]}}
+bob < {"request_id":"b-2","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"bob"}}
+alice > {"write":{"request_id":"w-3","handle":"@H@","source":"host_references","write_id":"walk-ts-4","deadline_ms":1000,"refer":{"key":"doc-1","revision":1,"order":1,"fields":["harbor timetable"]}}}
+alice < {"request_id":"w-3","outcome":"written","key":"doc-1","revision":1}
+bob > {"write":{"request_id":"w-5","handle":"@H@","source":"host_references","write_id":"walk-ts-6","deadline_ms":1000,"refer":{"key":"doc-1","revision":1,"order":1,"fields":["harbor timetable"]}}}
+bob < {"request_id":"w-5","outcome":"written","key":"doc-1","revision":1}
+alice > {"write":{"request_id":"w-7","handle":"@H@","source":"host_references","write_id":"walk-ts-8","deadline_ms":1000,"refer":{"key":"doc-2","revision":1,"order":1,"fields":["harbor ledger"]}}}
+alice < {"request_id":"w-7","outcome":"written","key":"doc-2","revision":1}
+alice > {"write":{"request_id":"w-9","handle":"@H@","source":"host_references","write_id":"walk-ts-10","deadline_ms":1000,"refer":{"key":"doc-3","revision":1,"order":1,"fields":["quay crane log"]}}}
+alice < {"request_id":"w-9","outcome":"written","key":"doc-3","revision":1}
+bob > {"write":{"request_id":"w-11","handle":"@H@","source":"host_references","write_id":"walk-ts-12","deadline_ms":1000,"refer":{"key":"doc-3","revision":1,"order":1,"fields":["quay crane log"]}}}
+bob < {"request_id":"w-11","outcome":"written","key":"doc-3","revision":1}
+alice > {"find":{"request_id":"f-13","handle":"@H@","query":"harbor","sources":["host_references"],"limit":32,"deadline_ms":1000}}
+alice < {"request_id":"f-13","results":[{"source":"host_references","key":"doc-1","revision":1},{"source":"host_references","key":"doc-2","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+bob > {"find":{"request_id":"f-14","handle":"@H@","query":"harbor","sources":["host_references"],"limit":32,"deadline_ms":1000}}
+bob < {"request_id":"f-14","results":[{"source":"host_references","key":"doc-1","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+alice > {"write":{"request_id":"w-15","handle":"@H@","source":"host_references","write_id":"walk-ts-16","deadline_ms":1000,"refer":{"key":"doc-1","revision":2,"order":2,"fields":["harbor timetable"]}}}
+alice < {"request_id":"w-15","outcome":"written","key":"doc-1","revision":2}
+bob > {"write":{"request_id":"w-17","handle":"@H@","source":"host_references","write_id":"walk-ts-18","deadline_ms":1000,"refer":{"key":"doc-1","revision":2,"order":2,"fields":["harbor timetable"]}}}
+bob < {"request_id":"w-17","outcome":"written","key":"doc-1","revision":2}
+alice > {"write":{"request_id":"w-19","handle":"@H@","source":"host_references","write_id":"walk-ts-20","deadline_ms":1000,"refer":{"key":"doc-3","revision":1,"order":2,"fields":["quay crane register"]}}}
+alice < {"request_id":"w-19","outcome":"written","key":"doc-3","revision":1}
+bob > {"write":{"request_id":"w-21","handle":"@H@","source":"host_references","write_id":"walk-ts-22","deadline_ms":1000,"refer":{"key":"doc-3","revision":1,"order":2,"fields":["quay crane register"]}}}
+bob < {"request_id":"w-21","outcome":"written","key":"doc-3","revision":1}
+bob > {"find":{"request_id":"f-23","handle":"@H@","query":"log","sources":["host_references"],"limit":32,"deadline_ms":1000}}
+bob < {"request_id":"f-23","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+bob > {"find":{"request_id":"f-24","handle":"@H@","query":"register","sources":["host_references"],"limit":32,"deadline_ms":1000}}
+bob < {"request_id":"f-24","results":[{"source":"host_references","key":"doc-3","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+bob > {"write":{"request_id":"w-25","handle":"@H@","source":"host_references","write_id":"walk-ts-26","deadline_ms":1000,"retire":{"key":"doc-1","revision":2}}}
+bob < {"request_id":"w-25","outcome":"written","key":"doc-1","revision":2}
+bob > {"find":{"request_id":"f-27","handle":"@H@","query":"harbor","sources":["host_references"],"limit":32,"deadline_ms":1000}}
+bob < {"request_id":"f-27","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+bob > {"write":{"request_id":"w-28","handle":"@H@","source":"host_references","write_id":"walk-ts-29","deadline_ms":1000,"retire":{"key":"doc-3","revision":1}}}
+bob < {"request_id":"w-28","outcome":"written","key":"doc-3","revision":1}
+bob > {"end":{"request_id":"e-30","handle":"@H@"}}
+bob < {"request_id":"e-30","outcome":"ended"}
+alice > {"find":{"request_id":"f-31","handle":"@H@","query":"harbor quay","sources":["host_references"],"limit":32,"deadline_ms":1000}}
+alice < {"request_id":"f-31","results":[{"source":"host_references","key":"doc-1","revision":2},{"source":"host_references","key":"doc-2","revision":1},{"source":"host_references","key":"doc-3","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+walk.ts: 20 lines sent, each answer as the contract's sentences give it; the gateway exited 0

@@ -17,6 +17,9 @@ it at the default branch's tip `4a6ff1b9eb`, walked from the chair of a host's d
   - `src/bin/day.rs`: one scripted day under three readings of the documents (`letter`, `careful`, `end-first`), with
     what stands at the provider seen from outside behind each act.
   - `src/bin/probe.rs`: single sentences of the contract sent as lines.
+  - `src/bin/gateway.rs` and `walk.ts`: the bridge as a program on standard input and output (a line is a gateway's
+    name, a tab and a request line), and a host in TypeScript under Bun, written from the contract's tables alone, that
+    walks a short day through it.
   - `src/bin/report.rs`, `scale.rs`, `needs.rs`: the suite's report for version 2's directory, the count of lines and
     gateways for R readers and N records, and what the scripted provider needs ahead of a Bind.
 - `bin/gw.sh`, `bin/fan.sh`, `bin/held.sh`: lines sent to a real gateway (the pinned build of release 1 and a debug build
@@ -39,6 +42,7 @@ CARGO_TARGET_DIR=../../../target cargo run --offline --bin day -- end-first <dir
 CARGO_TARGET_DIR=../../../target cargo run --offline --bin probe
 CARGO_TARGET_DIR=../../../target cargo run --offline --bin report
 CARGO_TARGET_DIR=../../../target cargo run --offline --bin scale 20 500
+CARGO_TARGET_DIR=../../../target cargo build --offline --bin gateway && PATH=/opt/node/line-24/bin:$PATH bun run walk.ts ../../../target/debug/gateway
 ```
 
 The day's tables and transcripts are equal run to run, byte for byte, with each handle cut to `@H@`.
