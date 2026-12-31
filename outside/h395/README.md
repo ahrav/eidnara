@@ -13,7 +13,7 @@ memory" with its two commands (#2540, 01:00 UTC). Build of the default branch at
 | `result-table.md` | every cell: who, where, what was sent or typed, the answer, the count before and behind, and the sentence that the cell holds or contradicts |
 | `records/phase-*.txt` | the cells as the runs printed them, one file a phase (A to O) |
 | `records/e2e-*.txt` | the seat's four tests in the real harnesses, run by run, at the tip and at the prototype |
-| `records/explore-*.txt` | five looks in the real harnesses: a number behind `--` in `opencode run`, the page flag there at the first prototype, a note against the rule file in Pi, a name that OpenCode reads for a second directory, and the section's two commands on a rule of the block |
+| `records/explore-*.txt` | six looks in the real harnesses: a number behind `--` in `opencode run`, the page flag there at the first prototype, a note against the rule file in Pi, a name that OpenCode reads for a second directory, the section's two commands on a rule of the block, and a name that Pi reads at `/new` |
 | `rig/env.sh`, `rig/tool.ts` | the driver, after the rigs of seats h354 and h383: the fixture daemon on a data root of the seat's own, and the plugins' own `eidnara_memory` and `eidnara_search` tool bodies and the words a person types behind `/eidnara-memory-mark`, parsed in the order of Pi's command, over the plugins' kernel client, one process a call |
 | `rig/notes40.ts`, `rig/idmatch.ts` | the forty notes of the project `ledger`, and the count of words in texts and in ids |
 | `prototype-2-stale-in-the-plugin.patch` | a remedy for the stale mark that was tried and set aside (it is no commit) |

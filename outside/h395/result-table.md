@@ -190,7 +190,7 @@ The files are in no entry of `mode-manifest.json`: they are a seat's evidence, a
 
 ## Part 5
 
-Seat h395, as in part 1. Cells of 02:57 to 03:06 UTC on 31 December.
+Seat h395, as in part 1. Cells of 02:57 to 03:10 UTC on 31 December.
 
 **A mark sent again** (project `harbor`, data root `r1`; the note "Dates are stored in UTC.", `mem_c641...`; the plugins' own command code, one process a cell; the count of `eidnara-host workspace show` stayed 12).
 
@@ -225,3 +225,14 @@ Finding `OUTSIDE-use-mark-sent-again-is-written-again`, with the second prototyp
 **For the statement, a third case beside (a) and (b) of part 4.** (c) A mark that is sent a second time from another session, from the other harness or by a second `opencode run`, is written again and answered "Applied", 4 of 4; what is served and the count of memories stay as they were, and within one session the second send writes nothing, 4 of 4. So "a retried write takes effect once" holds for the effect and not for the write where the retry comes from another session.
 
 **The sentences, added to part 4's lists.** Held: README 79 to 81 (a mark on a rule of the block asks first), S6 for a rule of the block (P4, P7), S5 for it (P2). The second prototype's unit test and the test in the real OpenCode hold the remedy of (c).
+
+**The name and the tool's schema in Pi** (real Pi 1.10.0, RPC mode, the session's agent calls the tool, a scripted model; record `explore-pi-name-read-at-new.txt`), beside cells N1 to N5 of part 1 for OpenCode:
+
+| Cell | Step | What was seen | Sentence |
+| --- | --- | --- | --- |
+| Q1 | no name set: the agent's create | "Stored for search."; the tool as the model is given it has no `forProject` in its schema or its description | holds |
+| Q2 | the person writes `"principal": "alice"` into the user file and opens a new session (`new_session`, as `/new`) | answered `success` | - |
+| Q3 | the new session: create without the word | "Kept for alice alone: ..."; the tool as the model is given it now has `forProject` in its schema, and its description names it | README 1816 to 1818 holds ("Pi reads the name ... whenever it opens another session"), and the tool follows the name |
+| Q4 | create with `forProject: true` | "Kept for the project and stored for search: ..." | R1 holds |
+
+So in Pi the name and the tool's words change together at `/new`; in OpenCode a name that is read for a second directory reaches the first directory's sessions ahead of their tool's words (N3), until the server is restarted as the README says.

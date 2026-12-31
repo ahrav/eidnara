@@ -1,0 +1,14 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tmp-h395-explore6.test.ts:
+1. no name, create: {"result":"\"tool_use_id\":\"toolu_h395_1\",\"content\":\"{\\\"action\\\":\\\"create\\\",\\\"outcome\\\":\\\"applied\\\",\\\"commitSeq\\\":1,\\\"knownAsOf\\\":1,\\\"objectId\\\":\\\"mem_5a152d74e0a815a2c37c0b4092f16156\\\",\\\"served\\\":\\\"search_only\\\",\\\"note\\\":\\\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\\\",\\\"objects\\\":[\\\"mem_5a152d74e0a815a2c37c0b4092f16156\\\"]}\",\"is_error\":false,\"cache_control\":{\"type\":\"e","schemaHasForProject":false,"descriptionNamesIt":false}
+2. new_session: {"id":"pi-e2e-2","type":"response","command":"new_session","success":true,"data":{"cancelled":false}}
+3. behind /new, create without the word: {"result":"\"tool_use_id\":\"toolu_h395_2\",\"content\":\"{\\\"action\\\":\\\"create\\\",\\\"outcome\\\":\\\"applied\\\",\\\"commitSeq\\\":3,\\\"knownAsOf\\\":3,\\\"objectId\\\":\\\"mem_fd5145e55248fbf5ce34e338befe82fd\\\",\\\"served\\\":\\\"search_only\\\",\\\"note\\\":\\\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the blo","schemaHasForProject":true,"descriptionNamesIt":true}
+4. create with forProject: true: {"result":"\"tool_use_id\":\"toolu_h395_3\",\"content\":\"{\\\"action\\\":\\\"create\\\",\\\"outcome\\\":\\\"applied\\\",\\\"commitSeq\\\":4,\\\"knownAsOf\\\":4,\\\"objectId\\\":\\\"mem_52ae5d9ef2e54291d7414b44ca06b10c\\\",\\\"served\\\":\\\"search_only\\\",\\\"note\\\":\\\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\\\",\\\"ob","schemaHasForProject":true,"descriptionNamesIt":true}
+(pass) a name that Pi reads at /new > prints each step [2085.61ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [2.96s]
+END status=0
