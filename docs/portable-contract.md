@@ -1821,6 +1821,13 @@ says so.
   named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
   on the way to the data root, is passed on the way to that link, or is passed ahead of a parent segment of a link's
   target.
+- In place of Deployment's rule for links below the data root, this build refuses a link when the launcher, the daemon
+  or a store opens a directory as its own. A link at `eidnara/context`, at its `kernel` directory or at the Kernel's
+  `artifacts` directory keeps the corresponding store from opening and need not keep the daemon from starting. Under
+  `eidnara/context` the plugins follow a directory link at `opened-pi`, `deletions`, `model-context-limits`, `notices`
+  and `rpc`; the Kernel follows one at `kernel/leases` only where the lease directory and the way to it pass its checks
+  of owner and mode. These links can lead outside the data root, and a plugin can write into another user's directory
+  there if its permissions allow it.
 - Version 2 beside version 1: the build's served versions are 1 and 2, so a Bind that it binds is of version 2 where
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
