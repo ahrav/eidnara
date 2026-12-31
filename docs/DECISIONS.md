@@ -2933,7 +2933,8 @@ exception and no precedent.
 ### D135. What the portable memory interface campaign decided behind its first release, as of its cycle 83
 
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
-  48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own.
+  48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own. D136 takes
+  the place of the sentence on a message that capture refuses (#2560).
 - Choice, beyond D24:
   - **Version 2 grows beside version 1.** A build of `main` serves both. The pinned build and each case file that
     release 1 published keep their bytes; the release's file has gained its `install` member and entries for cases
@@ -2968,3 +2969,54 @@ exception and no precedent.
   `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
   `a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool` of the daemon; `docs/evaluator.md`; #2568 for a first change
   of that arm, behind which it still took the first end of a turn.
+
+### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
+
+- State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
+  decead2c2. The campaign runs on.
+- Choice, beyond D24 and D135:
+  - **The tree keeps no test that reads a clock, prints what it measured and asserts nothing on it,** unless a check
+    runs it or a record names it. By D24 ten timing probes left and seven stay; four more measurements left with #2552.
+    Two ignored tests that read a clock stay by the rule and are named here. `threshold_size_restore_rto`
+    (`crates/kernel/tests/kernel_backup.rs`) asserts a bound on the time that the restore of a store of 1 GiB or more
+    takes, so it has a verdict. `passes_under_answers_of_no_text` (`crates/daemon/tests/fold_faults.rs`) sends passes
+    while the model answers with no text, and each pass asserts that every message is either kept or summarized; the
+    time and the counts that it prints are beside that.
+  - **What a person types under one name, in a session that is captured under another name or under none, is captured
+    under neither for at least 30 days,** also once the earlier name is set again. The store keeps a record of the
+    refused message with none of its text, and no queue of the project takes the same message while that record stands.
+    An edit of the message is a new message to capture.
+  - **A project's own file can take the project out of the memory review and can never put it in.** Only the user's
+    file turns the review on. A project's no is a pause: a session review that is under way goes on, and what is said
+    behind the no, in a session that keeps its text, can be reviewed once the no is taken out.
+  - **A newer plan supersedes the plan that it names, as a corrected rule does,** where the Kernel accepts the newer
+    plan's approval. A remark that the work is finished, and a newer plan whose approval the Kernel refuses, end the
+    older plan instead, which then stays in explicit search as ended.
+  - **An approval that cites evidence supports nothing once its own project has given the same bytes a stricter
+    class.** The class is asked when a memory is served or admitted, and the ingest that made it stricter writes nothing
+    on the approval. The class that another project gives the bytes changes nothing.
+  - **A delete of a session ends the model's run on its summary, and leaving the session does not.** Escape, closing
+    the session and quitting the harness end the wait alone.
+- Reason: a test with no verdict fails on no defect, and nobody reads its figure. A capture under the earlier name
+  would keep one person's words as another's, so the refused message is lost to memory instead. A project's file comes
+  with a checkout that others can write, so it may narrow what the user allowed and not widen it. An older plan that
+  read as ended stood in search beside the newer plan of the same work. The class of the bytes can change again, so it
+  is asked at each reading; a mark written on the approval would have to be taken back. The summary of a session that
+  somebody left serves its next opening, and that of a deleted session would be stored nowhere.
+- What D135 names as the cure of the comparison's arm for Pi is on `main` with #2595: the arm records the last end of a
+  run ahead of Pi's word that the run has settled, and no longer the first.
+- Evidence, by choice. The clock: #1322, #2552 and the two tests named. The refused message (#2560):
+  `what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back` in
+  `crates/daemon/src/principal_capture_tests.rs`, `an_edit_of_a_refused_message_holds_no_typed_time` in
+  `crates/memory-store/src/memory_capture.rs`, and Section 7.9 of `docs/host-wire-protocol.md`. The review (#2206):
+  `a_projects_no_keeps_that_project_alone_out_of_a_pass` and
+  `a_session_review_that_is_under_way_goes_on_behind_a_projects_no` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`, and
+  `the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents` in `crates/daemon/src/config.rs`. The
+  plan (#2325): `a_newer_plan_retires_a_further_plan_it_names` and
+  `a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`. The approval (#2606):
+  `an_approval_over_evidence_tightened_since_grants_nothing` in `crates/kernel/tests/kernel_admission.rs`. The summary's
+  run (#2143): `a_session_delete_cancels_the_run_of_a_start_under_way`,
+  `a_withdrawn_pass_ends_no_run_that_it_began` and `a_route_that_closes_without_a_delete_ends_no_run` in
+  `crates/daemon/src/lib.rs`.
