@@ -87,8 +87,8 @@ sessions, and a long session keeps working inside its context window where the h
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
-  unless the rule that it names was stated after it and Eidnara still holds the record of that rule's message; then it is
-  kept for search and its session is not told. To
+  unless it still waited to be read when you stated the rule that it names and Eidnara still holds the record of that
+  rule's message; then it is kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
   value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale: a reject
   keeps the text, and [Erasing one memory](#erasing-one-memory) gives the order, which a reject needs as well: the
