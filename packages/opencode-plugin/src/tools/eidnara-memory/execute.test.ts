@@ -1788,7 +1788,7 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         kernel.touch(id(digit));
         object.invalidated_commit_seq = kernel.tip;
     };
-    /** The refusal of one call, behind the check that the store is as before it and that no commit but an archive's receipt probe went out. */
+    /** The refusal of one call, behind the check that the store is as before it and that no commit went out but the one look-up of a receipt, which names an id that no object has. */
     const refusal = async (
         { kernel, transport, client }: ReturnType<typeof harness>,
         action: EidnaraMemoryAction,
@@ -1804,8 +1804,9 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
             .slice(from)
             .filter(({ method }) => method === "kernel.commit")
             .map(({ body }) => (body as { tokens: unknown }).tokens);
-        const probe = [{ object_id: args.objectId, known_as_of: 0 }];
-        expect(commits).toEqual(action === "archive" ? [probe] : []);
+        expect(commits).toEqual([
+            [{ object_id: expect.stringMatching(/^ask_[0-9a-f]{32}$/), known_as_of: 0 }],
+        ]);
         return (error as Error).message;
     };
 

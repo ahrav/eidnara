@@ -18,7 +18,6 @@ import {
     type MemoryState,
     type MutationArgs,
     OPERATION_KEY_SEPARATOR,
-    type ReadDecision,
     type ReadRow,
     renderToolStateText,
     SENSITIVITIES,
@@ -38,6 +37,7 @@ import {
 import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { keptFor, shownPersonName } from "../../shared/named-person";
+import { stableStringify } from "../../shared/stable-json";
 import {
     MAX_RENDER_FIELD_BYTES,
     OBJECT_ID,
@@ -223,25 +223,21 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
 /**
  * Object and decision ids derive from the project root and the tool call, so a
  * call that this build delivers again names the ids of its first delivery, and
- * no second object is minted. The daemon reports `replayed` where the rest of
- * the operation is equal too. An object id is unique in the whole store, so two
+ * no second object is minted. The daemon reports `replayed` where the call's
+ * arguments are equal too (`statedDigest`). An object id is unique in the whole store, so two
  * projects whose sessions and calls have equal ids need two.
  * The root goes in as its digest, since a path may hold the field separator.
  *
- * An earlier build's ids hold no root, and no stored id is derived again. Where
- * such a build delivered a call first and this build delivers it again:
- * - a create derives another id under the same operation key, so the daemon
- *   answers `operation_key_reused` and writes nothing;
- * - an archive has no derived id in its operation, so it replays and reports
- *   success;
- * - a revise or a merge never reaches the commit: it looks for its successor
- *   under the new id, finds none, and stops at the target that is gone. The tool
- *   then answers as for a call that is asked again under a new call id
- *   (`unservedText`), and no `operation_key_reused` is sent.
+ * A build that took its digest from the operations it derived holds another
+ * digest under the same key. Where such a build delivered a call first and this
+ * build delivers it again, the daemon answers `operation_key_reused` to the
+ * create or to the look-up of the receipt and writes nothing, and the tool
+ * answers a revise, a merge and an archive as for a call that is asked again
+ * under a new call id (`unservedText`).
  *
- * A build that kept every create for the project derives the id that this build derives. Where it delivered a create on
- * a route that names a person, and this build delivers it again without `forProject`, the `spec` differs in
- * `principal_only`, so the daemon answers `operation_key_reused` and writes nothing.
+ * A route that names a person keeps its receipts apart from the project's, so a call that was delivered on one and is
+ * delivered again on the other finds no receipt: a create is refused for its id, which the registry holds, and the
+ * other three answer by the state of their targets.
  */
 function derivedId(prefix: string, identity: RootedWriteIdentity, index: number): string {
     return deriveObjectId(
@@ -350,9 +346,9 @@ function strictestSensitivity(predecessors: readonly ReadRow[]): Sensitivity {
     return SENSITIVITIES[rank] as Sensitivity;
 }
 
-/** What a refusal adds where a row stands under the id that this tool call writes under. The id derives from the call, so the row proves a committed write. It does not prove that the write was this request: the store and `kernel.read` mask a secret in a text, and a masked text equals neither the one a redelivery states nor the one its digest was made of. */
+/** What a refusal adds where a row stands under the id that this tool call writes under and the daemon holds no receipt that answers this delivery. The id derives from the call, so the row proves a committed write. It does not prove that the write was this request: the receipt of that write is another reader's, of a route that names a person or of one that names none, or holds the digest of an earlier build or of other arguments. */
 function unmatchedWriteText(objectId: string): string {
-    return `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read ${objectId} with eidnara_memory get before you write again.`;
+    return `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request: it was sent with other arguments, under another name of the user's configuration, or by an earlier build. Read ${objectId} with eidnara_memory get before you write again.`;
 }
 
 /**
@@ -675,7 +671,74 @@ function operationIdOf(identity: EidnaraMemoryWriteIdentity): string {
     return `${identity.sessionId}${OPERATION_KEY_SEPARATOR}${identity.toolCallId}`;
 }
 
-/** A caller-supplied anti-memory without an explicit expiry gets the default horizon: kernel writes have no lifecycle expiry, so the horizon rides in the rendered payload and the read sites filter on it. The expiry is day-aligned because the rendered payload feeds the commit's request digest: a redelivered tool call must produce byte-identical operations to replay instead of hitting `operation_key_reused`. */
+/**
+ * The digest by which the daemon tells a call that is delivered again from another call under its tool-call id: over
+ * the action and the arguments as the call states them, and nothing that a delivery derives or reads from the store.
+ * So a call delivered again has the digest of its first delivery whatever has moved since: the day that a generated
+ * expiry is taken from, the version that a revise inherits from, the row that an earlier delivery wrote. The gateway's
+ * `write` takes its digest the same way, over the members of the contract alone.
+ *
+ * The word `forProject` opens a change of the project's memory to a session that names a person and is no part of the
+ * change, so a revise, a merge or an archive that is delivered again without it has the digest of its first delivery.
+ * On a create the word says whom the memory is kept for, and stays in.
+ */
+function statedDigest(action: EidnaraMemoryAction, args: EidnaraMemoryArgs): string {
+    const { forProject: _word, ...change } = args;
+    const stated = action === "create" ? args : change;
+    // The JSON round-trip drops a member that is `undefined`, as `deriveRequestDigest` does.
+    return sha256Hex(
+        stableStringify(
+            JSON.parse(JSON.stringify({ tool: "eidnara_memory", action, args: stated })),
+        ),
+    );
+}
+
+/**
+ * Asks the daemon whether an earlier delivery of this call took effect, and writes nothing. The daemon answers a
+ * commit whose key and digest equal a stored receipt's from that receipt, ahead of every check of what the commit
+ * names, so the answer is the first delivery's also where another call has since replaced or retired what it wrote.
+ * Where the daemon holds no such receipt it judges the one operation, which names an id that no object has, under a
+ * token of snapshot 0, and refuses it. The id is a digest of the call's identity as JSON, so a tool-call id that holds
+ * the key's field separator names one as well.
+ */
+function earlierDelivery(
+    client: KernelClient,
+    mutation: MutationArgs,
+    identity: RootedWriteIdentity,
+): Promise<CommitResult> {
+    const { projectRoot, sessionId, toolCallId } = identity;
+    const digest = sha256Hex(JSON.stringify([projectRoot, sessionId, toolCallId]));
+    const id = `ask_${digest.slice(0, 32)}`;
+    return client.commit({
+        ...mutation,
+        tokens: [{ object_id: id, known_as_of: 0 }],
+        operations: [{ op: "retire_decision", object_id: id }],
+    });
+}
+
+/** What the answer to a revise or a merge says where an earlier delivery of the call wrote its memory. */
+const EARLIER_NOTE =
+    "An earlier delivery of this call wrote it, and this delivery wrote nothing. This says what that delivery did and nothing of what the memory holds now: read it with get, which names a newer version where one stands.";
+
+/** The answer from the receipt of an earlier delivery: `writtenId` is the memory that a revise or a merge wrote, and an archive wrote none. */
+function renderEarlier(
+    action: EidnaraMemoryAction,
+    result: Extract<CommitResult, { state: { kind: "available" } }>,
+    writtenId?: string,
+): string {
+    return JSON.stringify({
+        action,
+        outcome: "already applied",
+        commitSeq: result.receipt.commit_seq,
+        knownAsOf: result.known_as_of,
+        ...(writtenId === undefined
+            ? { note: ARCHIVE_NOTE }
+            : { objectId: writtenId, note: EARLIER_NOTE }),
+        objects: result.tokens.map((token) => token.object_id),
+    });
+}
+
+/** A caller-supplied anti-memory without an explicit expiry gets the default horizon: kernel writes have no lifecycle expiry, so the horizon rides in the rendered payload and the read sites filter on it. The expiry is day-aligned, as every stored one is; the commit's digest is of the call's own arguments (`statedDigest`), which hold no generated expiry. */
 function withAntiMemoryExpiry(args: EidnaraMemoryArgs): EidnaraMemoryArgs {
     if (!args.antiMemory || args.antiMemory.expiresAt != null) return args;
     const expiresAt = Math.ceil((Date.now() + ANTI_MEMORY_DEFAULT_TTL_MS) / DAY_MS) * DAY_MS;
@@ -684,7 +747,7 @@ function withAntiMemoryExpiry(args: EidnaraMemoryArgs): EidnaraMemoryArgs {
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-/** A stored row cannot reveal whether its expiry was generated or explicit, so the replay probes substitute it only when it could have been generated: every generated expiry is UTC-day-aligned, and time moves forward, so an earlier delivery's generated expiry never exceeds the retry's regenerated one. An explicit expiry outside that envelope keeps its digest conflict instead of being erased by the substitution. */
+/** A stored row cannot reveal whether its expiry was generated or explicit, so `replayMatchesSuccessor` substitutes it only when it could have been generated: every generated expiry is UTC-day-aligned, and time moves forward, so an earlier call's generated expiry never exceeds the regenerated one of a call that asks again. An explicit expiry outside that envelope reads as another one. */
 function plausiblyGeneratedExpiry(
     stored: number | null | undefined,
     retryGenerated: number | null | undefined,
@@ -697,35 +760,7 @@ function plausiblyGeneratedExpiry(
     );
 }
 
-/** The create replay probe answers "already applied" only when the stored row equals the spec this request derives on its own: the derived category and rationale (empty when omitted) must equal the stored decision kind and rationale, a caller-supplied summary must equal the stored one byte for byte, and an anti-memory must re-render to the stored payload under the stored expiry — the one field a generated expiry legitimately drifts on — so any other changed content surfaces the daemon's `operation_key_reused` rejection. The row must also carry the create spec's lineage, `eidnara_memory` at revision 1: a revise or merge under the same identity derives the same object id but writes revision 2 or later, and the stored operation for such a row was a supersede, not the insert this request would issue. */
-function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
-    const decision = row.decision;
-    if (!decision) return false;
-    if (row.object.source_id !== EIDNARA_MEMORY_SOURCE_ID || row.object.source_revision !== 1) {
-        return false;
-    }
-    if (decision.decision_kind !== (args.category?.trim() ?? "")) return false;
-    if (decision.payload.rationale !== rationaleOf(args)) return false;
-    if (args.antiMemory) {
-        try {
-            const stored = parseAntiMemoryContent(decision.payload.summary);
-            if (!plausiblyGeneratedExpiry(stored.expiresAt, args.antiMemory.expiresAt)) {
-                return false;
-            }
-            const rendered = renderAntiMemoryContent({
-                ...args.antiMemory,
-                expiresAt: stored.expiresAt ?? null,
-            });
-            return rendered === decision.payload.summary;
-        } catch {
-            return false;
-        }
-    }
-    if (args.content == null) return false;
-    return decision.payload.summary === args.content.trim();
-}
-
-/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. `unservedText` puts the same question to the newest version behind a target that is not served, and a revise puts it to its own target with no expiry substituted. No digest probe follows either: a comparison loosened for the probe's sake would call a change standing that is not. */
+/** Whether a standing version reads as a revise or a merge asks, by the fields that the call states alone: an omitted category, content, or reason inherits from the predecessors, so it is consistent with whatever the version holds. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field that a call asked again on a later day states otherwise, so the comparison re-renders under the stored expiry when the stored value could have been generated. `unservedText` puts the question to the newest version behind a target that is not served, where the call is asked again under a new tool-call id and no receipt answers it, and a revise puts it to its own target with no expiry substituted. */
 function replayMatchesSuccessor(
     args: EidnaraMemoryArgs,
     row: ReadRow,
@@ -758,52 +793,6 @@ function replayMatchesSuccessor(
     }
     if (args.content == null) return true;
     return decision.payload.summary === args.content.trim();
-}
-
-/** The row a redelivered revise or merge already wrote: the successor id derives from the project root and the write identity, and a committed request retired every one of its targets, so recovery requires all named targets gone. A successor that an earlier build wrote stands under an id without the root, so none is found for it. A redelivery naming a still-visible target differs from what committed and keeps the ordinary visibility error. */
-function redeliveredSuccessor(
-    args: EidnaraMemoryArgs,
-    identity: RootedWriteIdentity,
-    rows: readonly ReadRow[],
-    targets: readonly string[],
-    generatedExpiry: boolean,
-): ReadRow | null {
-    const present = new Set(rows.map((row) => row.object.object_id));
-    if (targets.some((id) => present.has(id))) return null;
-    const successor = rows.find((row) => row.object.object_id === derivedId("mem", identity, 0));
-    if (!successor || !replayMatchesSuccessor(args, successor, generatedExpiry)) return null;
-    return successor;
-}
-
-/** Rebuilds the committed successor spec byte-for-byte from the row that commit wrote: the daemon stores every spec field verbatim, and the request digest canonicalizes key order, so a probe carrying this spec hashes identically to the original envelope. Target absence alone proves only that the named objects are not currently visible — the digest comparison is what proves they were the committed request's predecessors. */
-function successorSpec(identity: RootedWriteIdentity, successor: ReadRow): DecisionSpecInput {
-    const decision = successor.decision as ReadDecision;
-    return {
-        decision_id: derivedId("dec", identity, 0),
-        object_id: successor.object.object_id,
-        domain_id: EIDNARA_MEMORY_DOMAIN_ID,
-        decision_kind: decision.decision_kind,
-        payload: {
-            summary: decision.payload.summary,
-            rationale: decision.payload.rationale,
-        },
-        source_id: successor.object.source_id,
-        source_revision: successor.object.source_revision,
-        sensitivity: successor.object.sensitivity,
-        ...(isOwnRow(successor) ? { principal_only: true } : {}),
-    };
-}
-
-/** Renders a create replay from the row the first delivery wrote. Only `create` uses this: a redelivered generated-expiry create hashes to a different digest, so the daemon answers `operation_key_reused` and no replayed receipt exists to render from; a create touches exactly the object it inserted, so the row alone names the complete affected set. Revise and merge render their replayed probe receipt instead, whose tokens also list the retired predecessors. `knownAsOf` is the row's creating commit because a daemon replay reports the stored receipt's commit sequence as `known_as_of`, not the tip the probe read. */
-function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, written: object): string {
-    return JSON.stringify({
-        action,
-        outcome: "already applied",
-        commitSeq: row.object.created_commit_seq,
-        knownAsOf: row.object.created_commit_seq,
-        ...written,
-        objects: [row.object.object_id],
-    });
 }
 
 /** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
@@ -892,7 +881,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
     }
     const args = withAntiMemoryExpiry(input.args);
-    // A generated expiry drifts across UTC day boundaries, so a redelivered call renders a different expiry line under the same operation key; the replay probes compare such requests under the stored expiry instead.
+    // A generated expiry drifts across UTC day boundaries, so a call asked again on a later day renders a different expiry line; `unservedText` compares such a call under the stored expiry instead.
     const generatedExpiry =
         args.antiMemory !== undefined && input.args.antiMemory?.expiresAt == null;
     const operationId = operationIdOf(identity);
@@ -900,6 +889,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         actor,
         operationId,
         cause: identity.toolCallId,
+        requestDigest: statedDigest(action, input.args),
         ...(signal ? { signal } : {}),
     };
 
@@ -1009,25 +999,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
         const written = writtenMemory(client, spec);
-        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
-        if (
-            generatedExpiry &&
-            !isAvailable(result) &&
-            ["invalid:operation_key_reused", "unavailable:outcome_unknown"].includes(
-                stateKey(result.state),
-            )
-        ) {
-            const read = await readMemoryRows(client, signal, [spec.object_id]);
-            const existing = read.ok
-                ? read.rows.find((row) => row.object.object_id === spec.object_id)
-                : undefined;
-            if (existing) {
-                // A row kept for another reader than this request names is another write.
-                return isOwnRow(existing) === isOwn && replayMatchesRow(args, existing)
-                    ? renderReplayedOutcome(action, existing, written)
-                    : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
-            }
-        }
         const answer = renderCommit(action, result, [], written);
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
         // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
@@ -1053,23 +1024,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!read.ok) return notRead(read.state, [target], archived);
         // Ahead of the receipt probe below, which can go to another daemon than the read did.
         const connection = client.connectionIdentity();
-        const archiveMutation = {
-            actor,
-            operationId,
-            cause: archiveCause(identity, args.reason),
-            ...(signal ? { signal } : {}),
-        };
+        const archiveMutation = { ...mutation, cause: archiveCause(identity, args.reason) };
         const row = read.rows.find((served) => served.object.object_id === target);
         if (!row) {
-            // A committed archive retired its target, so a redelivery's targeted read serves nothing and the visibility check alone would refuse the replay of an applied archive. The daemon answers a matching `(operation_key, request_digest)` from its receipt ledger before token validation, so resubmitting the identical retire operation replays the original commit; the operation bytes match `client.archive`'s, keeping the digest identical. The probe's token pins `known_as_of` to snapshot 0, which predates every commit, so a first-delivery envelope trips the token conflict before mutating anything and falls through to `unservedText`.
-            const probe = await client.commit({
-                ...archiveMutation,
-                tokens: [{ object_id: target, known_as_of: 0 }],
-                operations: [{ op: "retire_decision", object_id: target }],
-            });
-            if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, []);
-            }
+            // A committed archive retired its target, so a redelivery's targeted read serves nothing: the receipt tells whether an earlier delivery of this call was what retired it.
+            const probe = await earlierDelivery(client, archiveMutation, identity);
+            if (isAvailable(probe) && probe.receipt.replayed) return renderEarlier(action, probe);
             if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
@@ -1086,33 +1046,18 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     if (action === "revise") {
         const target = requireTarget(args);
         refuseNamedFiles([target]);
-        // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote in this project.
+        // The id that this call writes under rides in the filter, so a refusal can name the row that this identity already wrote in this project.
         const read = await readMemoryRowsChunked(
             client,
             [...new Set([target, derivedId("mem", identity, 0)])],
             signal,
         );
         if (!read.ok) return notRead(read.state, [target], itsMemory());
-        // A truncated read cannot prove the target retired, so recovery only runs on a complete snapshot.
-        const replayed = read.truncated
-            ? null
-            : redeliveredSuccessor(args, identity, read.rows, [target], generatedExpiry);
-        if (replayed) {
-            // Absence plus a matching successor only suggests a redelivery; the daemon's receipt ledger proves it. The probe resubmits the committed operation bytes rebuilt from the successor row: a digest match replays before token validation, while an identity reused with a different target hashes differently, answers `operation_key_reused`, and falls through to the ordinary visibility error.
-            const spec = successorSpec(identity, replayed);
-            const probe = await client.commit({
-                ...mutation,
-                tokens: [{ object_id: target, known_as_of: 0 }],
-                operations: [
-                    {
-                        op: "supersede_decision",
-                        replaced_object_id: target,
-                        spec,
-                    },
-                ],
-            });
+        // A committed revise retired its target, so where the read does not serve it, the receipt tells whether an earlier delivery of this call was what replaced it.
+        if (!read.rows.some((row) => row.object.object_id === target)) {
+            const probe = await earlierDelivery(client, mutation, identity);
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [], writtenMemory(client, spec));
+                return renderEarlier(action, probe, writtenId);
             }
             if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
@@ -1186,30 +1131,19 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             "merge requires content (with category) or antiMemory for the survivor; the targets' payloads are not combined automatically",
         );
     }
-    // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote in this project.
+    // The id that this call writes under rides in the filter, so a refusal can name the row that this identity already wrote in this project.
     const read = await readMemoryRowsChunked(
         client,
         [...new Set([...targets, derivedId("mem", identity, 0)])],
         signal,
     );
     if (!read.ok) return notRead(read.state, targets, itsMemory());
-    const replayed = read.truncated
-        ? null
-        : redeliveredSuccessor(args, identity, read.rows, targets, generatedExpiry);
-    if (replayed) {
-        // The same digest proof as revise, with one supersede operation per target in list order: a reordered or substituted target list hashes differently and keeps the ordinary visibility error.
-        const spec = successorSpec(identity, replayed);
-        const probe = await client.commit({
-            ...mutation,
-            tokens: targets.map((id) => ({ object_id: id, known_as_of: 0 })),
-            operations: targets.map((id) => ({
-                op: "supersede_decision" as const,
-                replaced_object_id: id,
-                spec,
-            })),
-        });
+    // A committed merge retired every target, so where the read does not serve one, the receipt tells whether an earlier delivery of this call was what replaced them.
+    const servedIds = new Set(read.rows.map((row) => row.object.object_id));
+    if (targets.some((id) => !servedIds.has(id))) {
+        const probe = await earlierDelivery(client, mutation, identity);
         if (isAvailable(probe) && probe.receipt.replayed) {
-            return renderCommit(action, probe, [], writtenMemory(client, spec));
+            return renderEarlier(action, probe, writtenId);
         }
         if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }
