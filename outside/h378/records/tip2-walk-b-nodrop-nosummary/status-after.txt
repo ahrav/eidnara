@@ -1,0 +1,45 @@
+Eidnara Status
+
+### Module Cache
+- Usage: 29,000 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 63 tags, m1 delta none
+- Wrapup: idle
+- ⚠ HistorySummarizer: The last try to summarize this session failed. `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 33 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myatydxs91vk/config/eidnara/eidnara.jsonc; session ses_d367c293 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 63 tags, pending m1 delta false, last history_summarizer: no fire: backoff, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/opencode-e2e-myatydxs91vk/config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/opencode-e2e-myatydxs91vk/config/eidnara/eidnara.jsonc
+- Context: 29k / 22.5k usable (128.9%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #7 (pressure path): abandoned (validation_rejected)
+- Waited to start 63.2s, ran unknown, sat unactivated unknown
+- Firings 7, published 0, superseded before activation 0
+- Best effort: validation rejected 7, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1, SOFT+ - ×32
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 3,464 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/opencode-e2e-myatydxs91vk/work
+
+**Memory:** Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 29,392 tokens, and the model can use 22,500, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it. Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 31, 2026, 12:40 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 12:33 AM
+- Summaries of this session: 7 calls, 70 tokens read, 70 output tokens, with the model's reasoning.
+  - Answers among them that Eidnara could not use: 7.
+- Reading of messages for memory, as reported by harnesses, for the whole project: 24 calls, 240 tokens read, 240 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

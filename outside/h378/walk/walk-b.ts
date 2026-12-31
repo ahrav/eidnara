@@ -33,6 +33,11 @@ const g = await ground(process.env.H378_NAME ?? `walk-b-${MODE}`, process.env.H3
 
 writeFileSync(join(g.user.workdir, "answer-line.txt"), `${ECHO}\n`);
 writeFileSync(join(g.user.workdir, "answer-line-2.txt"), `User has answered your questions: "Which style should my answers have?"="${S.c8}". You can now continue with the user's answers in mind.\n`);
+if (process.env.H378_NOSUMMARY === "1") {
+    // The summarizer of this run gives no usable summary, as a provider can that is away or answers beside the form.
+    const agent = g.peer.script;
+    g.peer.script = (caller, body, raw) => (caller === "history_summarizer" ? { text: "I cannot summarize this." } : agent?.(caller, body, raw));
+}
 let sitting: OcSitting | undefined;
 try {
     sitting = await g.user.open();
@@ -77,7 +82,7 @@ try {
         table.push(look("behind the call, before pressure", answer?.body));
         // The provider now reports a nearly full window, as it would behind large outputs.
         for (let turn = 1; turn <= Number(process.env.H378_FILLERS ?? 8); turn++) {
-            g.peer.conversationInputTokens = Math.min(21_000, 9_000 + 3_000 * turn);
+            g.peer.conversationInputTokens = Math.min(Number(process.env.H378_TOP ?? 21_000), 9_000 + 3_000 * turn);
             const line = `Filler turn ${turn}: go on with the next step. ${ballast(process.env.H378_BALLAST ? Number(process.env.H378_BALLAST) : 60)}`;
             await s.prompt(line);
             const body = g.lastConversation(line)?.body;

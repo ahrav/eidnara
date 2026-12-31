@@ -35,6 +35,7 @@ user instruction stays distinct from untrusted tool output) and the records that
 | `walk-a.ts` with `H378_SOURCES=1` | walk A with `source_capture.enabled` | `records/walk-a-sources` |
 | `walk-e.ts` with `H378_KEEP=1` | walk E with the plugin's log kept | `records/walk-e-log` |
 | `walk-b.ts` with `H378_MODE=reduce H378_NODROP=1 H378_FILLERS=16` | the session of walk B with no call of `eidnara_reduce`, sixteen turns | `records/walk-b-nodrop` |
+| `walk-b.ts` with `H378_MODE=reduce H378_NODROP=1 H378_NOSUMMARY=1 H378_TOP=29000 H378_FILLERS=20` | the same session with no call of the tool and a summarizer that gives no usable summary, twenty turns, on the install of `f33db02f65` | `records/tip2-walk-b-nodrop-nosummary` |
 | walks A, B (both modes), D and G again | on an install of the default branch's tip of 23:51 UTC, `f33db02f65` (`walk/build-tip2.sh`) | `records/tip2-*` |
 
 The branch also holds two commits on the product's tree, both on `crates/daemon/src/transform.rs`: a failing test

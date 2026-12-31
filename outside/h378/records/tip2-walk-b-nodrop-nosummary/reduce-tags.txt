@@ -1,0 +1,2 @@
+tags named to eidnara_reduce, in the order: typed answer (question tool's result), typed message, spent log, printed line
+

@@ -1,0 +1,313 @@
+[
+ {
+  "label": "behind the call, before pressure",
+  "taipan_typed_message": 0,
+  "wallaby_typed_answer": 0,
+  "kookaburra_printed_line": 0,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 0,
+  "block": [],
+  "results": [],
+  "dropped": []
+ },
+ {
+  "label": "filler 1",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o",
+   "§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu",
+   "§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 2",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o",
+   "§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu",
+   "§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 3",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o",
+   "§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu",
+   "§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 4",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o",
+   "§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu",
+   "§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 5",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "§12§ User has answered your questions: \"What should I do before a merge?\"=\"Always rebase o",
+   "§15§ User has answered your questions: \"Which shell should I use?\"=\"Always use the kookabu",
+   "§18§ log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output ce"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 6",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 7",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 8",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 9",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 10",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 11",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 12",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 13",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 14",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 15",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 16",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 17",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 18",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 19",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ },
+ {
+  "label": "filler 20",
+  "taipan_typed_message": 1,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 0,
+  "spent_log_lines": 2,
+  "block": [],
+  "results": [
+   "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto t",
+   "User has answered your questions: \"Which shell should I use?\"=\"Always use the kookaburra-1",
+   "log line 0 of the spent-output cell: nothing to see\nlog line 1 of the spent-output cell: n"
+  ],
+  "dropped": []
+ }
+]
