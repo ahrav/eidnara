@@ -2219,7 +2219,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "try your request again",
     ];
     const TRANSIENT_CODES: [&str; 3] = ["429", "503", "529"];
-    const SERVER_ERROR_CODES: [&str; 3] = ["500", "502", "504"];
+    const SERVER_ERROR_CODES: [&str; 6] = ["500", "502", "504", "520", "524", "525"];
     // Explicit rate-limit evidence outranks the broad authentication phrases: "rate limit exceeded for this API key" is a retry-after condition, not a missing credential.
     if ["rate limit", "rate_limit"]
         .iter()
@@ -2327,15 +2327,20 @@ fn contains_status_code(haystack: &str, code: &str) -> bool {
     status_code_matches(haystack, code).next().is_some()
 }
 
-/// Stack traces, size limits, and log timestamps print `500`, `502`, and `504` as plain numbers, so a bounded match alone would retry deterministic failures.
-/// A server-error code counts only in parentheses, ahead of ` status code (no body)`, which Pi's clients for Anthropic and OpenAI write, or directly after the word `status`, `statuscode`, `http`, or `code`; spaces, `:`, `=`, quotes, and an HTTP version such as `/1.1` may separate the word from the code.
+/// Stack traces, size limits, and log timestamps print a server-error code as a plain number, so a bounded match alone would retry deterministic failures.
+/// A server-error code counts in parentheses, ahead of ` status code (no body)`, which Pi's clients for Anthropic and OpenAI write, or directly after the word `status`, `statuscode`, `http`, or `code`; spaces, `:`, `=`, quotes, and an HTTP version such as `/1.1` may separate the word from the code.
 /// `error` is not a status word: `validation error: 500 characters maximum` is a size limit.
+/// A code other than `500` counts at the start of the text as well, ahead of `:` or ` <`, as in a gateway's page. White space can stand before it. Too many texts that are no gateway's open with `500`.
 fn contains_server_error_code(haystack: &str, code: &str) -> bool {
+    let start = haystack.len() - haystack.trim_start().len();
     status_code_matches(haystack, code).any(|index| {
         let before = &haystack[..index];
         let after = &haystack[index + code.len()..];
         if (before.ends_with('(') && after.starts_with(')'))
             || after.starts_with(" status code (no body)")
+            || (code != "500"
+                && index == start
+                && (after.starts_with(':') || after.starts_with(" <")))
         {
             return true;
         }
@@ -6717,6 +6722,24 @@ mod tests {
             ("504 status code (no body)", Transient),
             ("400 status code (no body)", Permanent),
             ("404 status code (no body)", Permanent),
+            ("502: upstream", Transient),
+            ("504 <html>504 Gateway Time-out", Transient),
+            ("520 <html>", Transient),
+            ("524: origin", Transient),
+            ("525 <html>", Transient),
+            ("\n 502: upstream", Transient),
+            ("503 <html>", Transient),
+            ("upstream error (520)", Transient),
+            ("provider returned status 524", Transient),
+            ("525 status code (no body)", Transient),
+            ("502: the api key was refused", AuthRequired),
+            ("validation error: 520 characters maximum", Permanent),
+            ("520 characters maximum", Permanent),
+            ("5020: x", Permanent),
+            ("fatal: the run ended\n502: upstream", Permanent),
+            ("the page opened with 502 <html>", Permanent),
+            ("500: upstream", Permanent),
+            ("500 <html>", Permanent),
             ("a filter takes at most 500 status codes", Permanent),
             ("model id x500abc is not supported", Permanent),
             ("unsupported parameter at offset 15002", Permanent),
@@ -7191,6 +7214,7 @@ mod tests {
         for (terminal, provider) in [
             (end(TimedOut, b""), true),
             (end(Exited(1), b"503 overloaded"), true),
+            (end(Exited(2), b"\n502: upstream"), true),
             (end(Cancelled, b""), false),
             (end(CaptureFailed, b""), false),
             (end(ExitUnknown, b""), false),

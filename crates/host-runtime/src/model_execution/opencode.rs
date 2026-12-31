@@ -1115,6 +1115,13 @@ mod tests {
         }
     }
 
+    /// The class of a 404 is read from its text, and a gateway in front of the provider can write its own page there.
+    #[test]
+    fn a_404_with_a_gateways_page_can_pass() {
+        let error = failed(serde_json::json!({"message": "502: upstream", "statusCode": 404}));
+        assert_eq!(error.class, ErrorClass::Transient);
+    }
+
     #[test]
     fn an_overflow_is_known_by_its_name() {
         for (name, class) in [
