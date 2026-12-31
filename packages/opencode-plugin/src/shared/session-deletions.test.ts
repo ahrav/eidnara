@@ -311,6 +311,19 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
+    it("is sent once more where it was refused, by the next client on the data root", async () => {
+        const refused = "this session is not open on this route; start a new session.";
+        const first = daemon(async () => {
+            throw new HostCallError("terminal", refused, "session_unresolved");
+        });
+        await expect(deleteDaemonSession(first, "kept", project)).rejects.toThrow(refused);
+        expect(noteFiles()).toHaveLength(1);
+        const next = daemon();
+        await resendDeletions(next);
+        expect([first.deleted(), next.deleted()]).toEqual([["kept"], ["kept"]]);
+        expect(noteFiles()).toEqual([]);
+    });
+
     it("goes on in one round behind each deletion that it gives up", async () => {
         const client = daemon(async (sessionId) => {
             const code = { another: "session_unresolved", old: "source_retirement_failed" }[

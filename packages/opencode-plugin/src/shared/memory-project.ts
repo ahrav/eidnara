@@ -7,6 +7,7 @@
  */
 
 import { resolve } from "node:path";
+import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
     goesByHome,
@@ -116,18 +117,37 @@ export function shownRootEnd(root: string, columns: number, widthOf: (text: stri
     return shown;
 }
 
-/** Whether a session in `directory` has a project. One of the home directory waits for `allowsHome`, and a user whose home cannot be looked up has no session. */
-function hasProject(directory: string, allowsHome?: boolean): boolean {
+/**
+ * Whether the sessions of `directory` go by the home directory, which is no project until `allowsHome`. `undefined` for a
+ * user whose home cannot be looked up, who has no session.
+ */
+function isHomeWithoutProject(directory: string, allowsHome?: boolean): boolean | undefined {
     try {
-        return !goesByHome(directory) || allowsHome === true;
+        return goesByHome(directory) && allowsHome !== true;
     } catch {
-        return false;
+        return undefined;
     }
+}
+
+/**
+ * What a doctor warns of in a directory whose sessions have no project, since it goes by the home directory. Nothing where
+ * no configuration was `loaded` or the user's own file gave no object: that file can set the key all the same, and the
+ * doctor says what is wrong with it.
+ */
+export function noProjectWarning(
+    directory: string,
+    loaded?: { config: LoadedOffSources & { allow_home_project?: boolean } },
+): string | undefined {
+    const { memoryOffSources = [], allow_home_project } = loaded?.config ?? {};
+    const isUnread = memoryOffSources.some(({ tier, unread }) => tier === "user" && unread);
+    return loaded && !isUnread && isHomeWithoutProject(directory, allow_home_project)
+        ? 'Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.'
+        : undefined;
 }
 
 /** Nothing for a directory whose sessions have no project. */
 export function doctorProjectLines(directory: string, allowsHome?: boolean): string[] {
-    if (!hasProject(directory, allowsHome)) return [];
+    if (isHomeWithoutProject(directory, allowsHome) !== false) return [];
     const { session, checkout } = memoryRoots(directory);
     return [
         `Project: ${shownFilePath(checkout ?? session)}. Memory is kept under this path; another worktree or clone has its own.`,

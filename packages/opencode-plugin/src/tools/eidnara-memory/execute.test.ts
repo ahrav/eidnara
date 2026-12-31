@@ -1904,6 +1904,15 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
+    /** Has each call of `transport` open the route under `person`'s name. */
+    const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            transport.person = person;
+            return send(call);
+        };
+    };
+
     /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer; the archive's has the note that the default branch gave it since. A change that sends another request takes its bytes from its own starting head. */
     const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
         [
@@ -1961,11 +1970,11 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     // Rejects a successor that takes the route's default, and one that goes by the argument.
     test("a revise and a merge leave each memory with the reader that it has", async () => {
         const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
-        for (const [own, member, note] of [
-            [["mem_a", "mem_b"], true, FOR_ALICE],
-            [[], "none", FOR_PROJECT],
+        for (const [own, member, note, words] of [
+            [["mem_a", "mem_b"], true, FOR_ALICE, [undefined, true, false]],
+            [[], "none", FOR_PROJECT, [true]],
         ] as const) {
-            for (const forProject of [undefined, true, false]) {
+            for (const forProject of words) {
                 for (const [action, args, count] of [
                     ["revise", { objectId: "mem_a", content: "A2." }, 1],
                     ["merge", both, 2],
@@ -1982,21 +1991,24 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a merge that the daemon alone refuses, and one judged by some of its targets.
+    // Rejects a merge that the daemon alone refuses, one judged by some of its targets, and one that the word opens.
     test("a merge of a memory of each kind is refused in words and sends no commit", async () => {
         const objectIds = ["mem_a", "mem_b", "mem_c"];
         const args = { objectIds, category: "NAMING", content: "All." };
         const person = { ...ALICE, name: "bo\nb" };
         for (const own of objectIds) {
-            const { client, kernel, transport } = route({ own: [own], person });
-            kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
-            await expect(run(client, "merge", args, "call-mixed")).rejects.toThrow(
-                new MemoryInputError(
-                    "merge targets are kept for different readers (for bo\\u000ab alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
-                ),
-            );
-            expect(transport.methods()).toEqual(["kernel.read"]);
-            expect(kernel.liveRows()).toHaveLength(3);
+            for (const forProject of [undefined, true]) {
+                const { client, kernel, transport } = route({ own: [own], person });
+                kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+                const call = run(client, "merge", { ...args, forProject }, "call-mixed");
+                await expect(call).rejects.toThrow(
+                    new MemoryInputError(
+                        "merge targets are kept for different readers (for bo\\u000ab alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
+                    ),
+                );
+                expect(transport.methods()).toEqual(["kernel.read"]);
+                expect(kernel.liveRows()).toHaveLength(3);
+            }
         }
     });
 
@@ -2008,9 +2020,9 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             ["create", NOTE, 3, true],
             ["create", { ...NOTE, forProject: true }, 3, false],
             ["revise", revised, 2, true],
-            ["revise", revised, 2, false],
+            ["revise", { ...revised, forProject: true }, 2, false],
             ["merge", both, 1, true],
-            ["merge", both, 1, false],
+            ["merge", { ...both, forProject: true }, 1, false],
         ] as [EidnaraMemoryAction, EidnaraMemoryArgs, number, boolean][]) {
             const { kernel, keepForAlice, answer } = route({ own: isOwn ? both.objectIds : [] });
             const first = await answer(action, args);
@@ -2022,6 +2034,184 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             expect(await answer(action, args)).toEqual({ ...first, outcome: "already applied" });
             expect(kernel.liveRows()).toHaveLength(live);
         }
+    });
+
+    /** Each change of the project's memories, the ids that its refusal names, and the count of live rows behind it. */
+    const CHANGES: [EidnaraMemoryAction, EidnaraMemoryArgs, string, number][] = [
+        ["revise", { ...NOTE, objectId: "mem_a" }, "mem_a is a memory", 2],
+        [
+            "merge",
+            { ...NOTE, objectIds: ["mem_b", "mem_a"], category: "NAMING" },
+            "mem_b and mem_a are memories",
+            1,
+        ],
+        ["archive", { objectId: "mem_a" }, "mem_a is a memory", 1],
+    ];
+    const needsWord = (which: string) =>
+        new MemoryInputError(
+            `${which} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`,
+        );
+
+    // Rejects the starting head, a guard at some of the actions alone, a word other than `true` read as one, and a guard behind the commit.
+    test.each(
+        CHANGES,
+    )("a %s of the project's memory without the word is refused and sends no commit", async (action, args, which) => {
+        for (const said of [{}, { forProject: false }, { forProject: "true" }]) {
+            const { client, kernel, transport } = route({});
+            const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
+            const before = store();
+            const call = run(client, action, rawArgs({ ...args, ...said }), "call-1");
+            await expect(call).rejects.toThrow(needsWord(which));
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(store()).toEqual(before);
+        }
+    });
+
+    // Rejects a refusal that names an id as it is stored or drops one of three, and one that names a row whose reader is not known.
+    test("the refusal names each of the project's memories as the tool's other refusals do", async () => {
+        const { client, kernel } = route({});
+        for (const object_id of ["my note", "mem_odd"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "." });
+        kernel.scopeIds.set("mem_odd", null);
+        const objectIds = ["mem_a", "my note", "mem_odd", "mem_b"];
+        const args = { objectIds, category: "NAMING", content: "All." };
+        await expect(run(client, "merge", args, "call-1")).rejects.toThrow(
+            needsWord("mem_a and --id=my%20note and mem_b are memories"),
+        );
+    });
+
+    // Rejects a new member and an argument passed on. The bytes are the starting head's, which sends them on this route with the word and without it.
+    test.each(
+        BEFORE.filter(([action]) => ["revise", "merge", "archive"].includes(action)),
+    )("a %s of the project's memory with the word sends the bytes that it sent before", async (action, args, sent) => {
+        const { transport, answer } = route({});
+        expect((await answer(action, { ...args, forProject: true })).outcome).toBe("applied");
+        expect(sentBytes(transport)).toBe(sent);
+    });
+
+    // Rejects a guard by the action alone. A revise and a merge of her own stand in the test of the readers above, and a route that names nobody beside the recorded bytes.
+    test("an archive of a memory of her own is asked nothing", async () => {
+        for (const forProject of [undefined, true, false]) {
+            const { answer, transport } = route({ own: ["mem_a"] });
+            const said = await answer("archive", { objectId: "mem_a", forProject });
+            expect(said.outcome).toBe("applied");
+            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        }
+    });
+
+    // Rejects a guard for every row but her own.
+    test.each(
+        CHANGES,
+    )("a %s of a memory whose scope tells no reader goes to the daemon", async (action, args) => {
+        for (const scope of [null, "workspace:acme"]) {
+            const { answer, kernel, transport } = route({});
+            for (const id of ["mem_a", "mem_b"]) kernel.scopeIds.set(id, scope);
+            expect((await answer(action, args)).outcome).toBe("applied");
+            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        }
+    });
+
+    // Rejects a guard ahead of the replay probes.
+    test.each(
+        CHANGES,
+    )("a %s with the word that is delivered again is applied once, also where the second delivery lacks the word", async (action, args, _, live) => {
+        for (const again of [{ forProject: true }, {}, { forProject: false }]) {
+            const { answer, kernel } = route({});
+            const first = await answer(action, { ...args, forProject: true });
+            expect(first.outcome).toBe("applied");
+            const second = await answer(action, { ...args, ...again });
+            expect(second).toMatchObject({
+                outcome: "already applied",
+                commitSeq: first.commitSeq,
+            });
+            expect(kernel.liveRows()).toHaveLength(live);
+        }
+    });
+
+    // Rejects advice that cannot help: the daemon refuses these whatever the call says.
+    test("a memory of the project that this tool did not write is left to the refusal that it had", async () => {
+        for (const [action, args, source_id] of [
+            ["archive", { objectId: "mem_x" }, "memory_capture"],
+            ["revise", { objectId: "mem_x", category: "CONSTRAINTS" }, "memory_capture"],
+            ["archive", { objectId: "mem_x" }, "acme_host"],
+            ["revise", { objectId: "mem_x", content: "X2." }, "acme_host"],
+            ["merge", { ...NOTE, objectIds: ["mem_x", "mem_y"], category: "NAMING" }, "acme_host"],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs, string][]) {
+            const { client, kernel, transport } = route({});
+            for (const object_id of ["mem_x", "mem_y"])
+                kernel.seedDecision({
+                    object_id,
+                    decision_kind: "NAMING",
+                    summary: ".",
+                    source_id,
+                });
+            const answers: string[] = [];
+            for (const forProject of [undefined, true]) {
+                kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+                answers.push(await run(client, action, { ...args, forProject }, "call-1"));
+                expect(transport.methods().at(-1)).toBe("kernel.commit");
+            }
+            expect(answers[0]).toStartWith("Error: Admission policy rejected the request");
+            expect(answers[0]).toContain(
+                "is a memory kept for the whole project that this tool did not write",
+            );
+            expect(answers[1]).toBe(answers[0] ?? "");
+        }
+        const { client, kernel, transport } = route({});
+        const captured = { decision_kind: "NAMING", summary: ".", source_id: "memory_capture" };
+        kernel.seedDecision({ object_id: "mem_x", ...captured });
+        const rewrite = { objectId: "mem_x", content: "X2." };
+        await expect(run(client, "revise", rewrite, "call-1")).rejects.toThrow(
+            /^memory capture recorded mem_x from what was said in a session/,
+        );
+        expect(transport.methods()).toEqual(["kernel.read"]);
+    });
+
+    // Rejects a guard that answers ahead of the daemon where the row rests on the user's word.
+    test.each([
+        ["revise", { objectId: "mem_x", content: "X2." }, "This memory rests"],
+        ["archive", { objectId: "mem_x" }, "This memory rests"],
+        [
+            "merge",
+            { ...NOTE, objectIds: ["mem_x", "mem_y"], category: "NAMING" },
+            "mem_x and mem_y rest",
+        ],
+    ] as const)("a %s of an approved statement of the project keeps its own answer", async (action, args, rests) => {
+        for (const forProject of [undefined, true]) {
+            const { client, kernel, transport } = route({});
+            const approved = { decision_kind: "NAMING", summary: ".", source_id: "memory_capture" };
+            for (const object_id of ["mem_x", "mem_y"])
+                kernel.seedDecision({ object_id, ...approved, labeled: false });
+            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            const said = await run(client, action, rawArgs({ ...args, forProject }), "call-1");
+            expect(said).toStartWith(
+                `Error: ${rests} on the user's own statement or on an approval`,
+            );
+            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        }
+    });
+
+    // Rejects a merge's guard ahead of a refusal that the word does not lift.
+    test.each([
+        ["memory_capture", /^memory capture recorded mem_x /],
+        ["acme_host", /^merge targets have different lineages /],
+    ])("a merge of the project's note with a row of %s keeps the refusal that it had", async (source_id, refusal) => {
+        const { client, kernel, transport } = route({});
+        const row = { decision_kind: "NAMING", summary: ".", source_id };
+        kernel.seedDecision({ object_id: "mem_x", ...row });
+        const args = { ...NOTE, objectIds: ["mem_a", "mem_x"], category: "NAMING" };
+        await expect(run(client, "merge", args, "call-1")).rejects.toThrow(refusal);
+        expect(transport.methods()).toEqual(["kernel.read"]);
+    });
+
+    // Rejects a person looked up ahead of the read.
+    test.each(
+        CHANGES,
+    )("a %s whose read opens the route under a name needs the word", async (action, args, which) => {
+        const { client, transport } = route({ person: null });
+        opensWith(transport, ALICE);
+        await expect(run(client, action, args, "call-1")).rejects.toThrow(needsWord(which));
+        expect(transport.methods()).toEqual(["kernel.read"]);
     });
 
     // Rejects a create whose digest leaves the reader out.
@@ -2142,13 +2332,6 @@ describe("executeEidnaraMemory on a route that names a person", () => {
 
     // Rejects a person read ahead of the commit alone, and a name printed as the file holds it.
     test("the answer goes by the person whose name the commit opened the route with", async () => {
-        const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
-            const send = transport.call.bind(transport);
-            transport.call = async (call) => {
-                transport.person = person;
-                return send(call);
-            };
-        };
         const late = route({ person: null });
         opensWith(late.transport, ALICE);
         expect((await late.answer("create", NOTE)).note).toBe(FOR_PROJECT);

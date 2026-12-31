@@ -393,6 +393,28 @@ fn run_with(root: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, Value, Du
     (output.status.code().expect("exit code"), value, elapsed)
 }
 
+/// `root` as a result names it: by the real path of the temporary directory that holds it. The root need not stand.
+fn named(root: &Path) -> Value {
+    let above = root
+        .parent()
+        .and_then(|above| std::fs::canonicalize(above).ok());
+    let root = above
+        .expect("a directory")
+        .join(root.file_name().expect("a name"));
+    root.to_str().expect("a UTF-8 root").into()
+}
+
+/// `probed`, the result of `probe` under `root`, as `status` gives it: beside its nine members `data_root`, which the
+/// readers of a probe's result refuse.
+fn with_root(root: &Path, mut probed: Value) -> Value {
+    let members = probed.as_object_mut().expect("an object");
+    let held: Vec<&str> = members.keys().map(String::as_str).collect();
+    #[rustfmt::skip]
+    assert_eq!(held, ["checks", "command", "effects", "ok", "reason", "remediation", "schema", "state", "versions"]);
+    members.insert("data_root".to_owned(), named(root));
+    probed
+}
+
 fn check<'a>(result: &'a Value, id: &str) -> Option<&'a Value> {
     result["checks"]
         .as_array()
@@ -477,8 +499,9 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
     );
 }
 
-/// I1: where the reply gives no readiness finding `status` answers the result that `probe` answers, compared as parsed
-/// JSON: for the healthy block, for each recorded block whose readiness reason is a warning of another kind, for a block
+/// I1: where the reply gives no readiness finding `status` answers the result that `probe` answers beside its own
+/// `data_root`, compared as parsed JSON: for the healthy block, for each recorded block whose readiness reason is a
+/// warning of another kind, for a block
 /// that lacks the member, as a daemon of an earlier version sends it, for a Kernel store unavailable with the reason
 /// `store_unavailable`, whose block carries no facts, and for a reply that names no component. A query that reads a
 /// missing member as latched, or a reply with nothing of the context component as no usable reply, fails here.
@@ -498,7 +521,7 @@ async fn status_with_no_readiness_finding_answers_what_probe_answers() {
         let (status_code, status, _) = host.run("status");
         let (probe_code, probed, _) = host.run("probe");
         assert_eq!((status_code, probe_code), (0, 0), "{key}: {status}");
-        assert_eq!(status, probed, "{key}");
+        assert_eq!(status, with_root(host.root.path(), probed), "{key}");
         assert_eq!(status["reason"], "healthy", "{key}");
         assert_eq!(
             check_ids(&status),
@@ -609,7 +632,8 @@ fn search_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
     host.join().expect("the host ends");
 }
 
-/// Where the probe finds no compatible running daemon `status` makes no query and prints what `probe` prints. At a
+/// Where the probe finds no compatible running daemon `status` makes no query and prints what `probe` prints and
+/// its own `data_root`. At a
 /// data root no daemon ran on it adds no `readiness.transport` check and creates nothing; of a running daemon of an
 /// unsupported version whose status carries the latch it keeps the probe's refusal. A `status` that queries whatever
 /// the probe found reports the first unobserved, and one that queries every running daemon puts the latch's reason
@@ -624,7 +648,10 @@ async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon(
         (probe_code, &probed["state"], &probed["reason"]),
         (1, &Value::from("stopped"), &Value::from("not_running"))
     );
-    assert_eq!((status_code, &status), (probe_code, &probed));
+    assert_eq!(
+        (status_code, &status),
+        (probe_code, &with_root(&data, probed))
+    );
     assert_eq!(
         check_ids(&status),
         ["lifecycle.fences", "lifecycle.publication"]
@@ -642,7 +669,8 @@ async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon(
             &Value::from("incompatible_daemon")
         )
     );
-    assert_eq!((status_code, &status), (probe_code, &probed));
+    let probed = with_root(host.root.path(), probed);
+    assert_eq!((status_code, status), (probe_code, probed));
 }
 
 /// A restart that brings its payload is the way from another build's daemon to this build's.
@@ -2006,7 +2034,13 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
 async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
     let status_of = async |block: &Value| {
         let host = TestHost::start(&block.to_string()).await;
-        let (code, result, _) = host.run("status");
+        let (code, mut result, _) = host.run("status");
+        // Each host has a root of its own.
+        let root = result
+            .as_object_mut()
+            .expect("an object")
+            .remove("data_root");
+        assert_eq!(root, Some(named(host.root.path())));
         (code, result)
     };
     let refused = fixture_block("kernel_commit_refused_for_storage");

@@ -42,7 +42,7 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 /** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.";
 
 /** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
 function quotedAsItself(): string {
@@ -1841,21 +1841,29 @@ describe("renderMemoryList", () => {
         }
     });
 
+    // Rejects a hint behind an answer that does not say `off`, and a list that says it nowhere.
     test("nothing_waits_nothing_is_said", async () => {
         const waiting_messages = { count: 3, oldest_at_ms: 7 };
         const h = harness();
         const today = await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE);
-        expect(today).toContain(DAEMON_MAY_READ_OFF);
+        expect(today).toContain(`\n${DAEMON_MAY_READ_OFF}\n`);
         for (const readStatus of [
-            async () => ({}),
-            async () => ({ capture: "on" }),
-            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+            async () => ({ capture: "off" }),
             async () => ({ waiting_messages, capture: "off" }),
             async () => {
                 throw new Error("the daemon is gone");
             },
         ])
             expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(today);
+        for (const readStatus of [
+            async () => ({}),
+            async () => ({ capture: "on" }),
+            async () => ({ capture: "unanswered" }),
+            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+        ])
+            expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(
+                today.replace(`${DAEMON_MAY_READ_OFF}\n`, ""),
+            );
 
         const readStatus = mock(async () => ({ waiting_messages }));
         // A read that the daemon cut may have left a memory out, so nobody can say that there is none.
@@ -1867,6 +1875,32 @@ describe("renderMemoryList", () => {
             expect(await h.list(args, undefined, { readStatus })).not.toContain("wait");
         expect(await harness(false).list("", undefined, { readStatus })).not.toContain("wait");
         expect(readStatus).not.toHaveBeenCalled();
+    });
+
+    // The daemon fixes the switch for each route as it opens, and the status goes over another one than the rows. Rejects a
+    // list that goes by the status alone, and one that takes each answer without a word on the room for a route that is off.
+    test("says that memory may be off where the rows' own route is off, whatever the status says", async () => {
+        for (const capture of [undefined, "on", "unanswered"]) {
+            const readStatus = async () => ({ ...(capture && { capture }) });
+            const h = harness();
+            expect(await h.list("", undefined, { readStatus })).not.toContain(DAEMON_MAY_READ_OFF);
+            // Such a route answers a page of no row at snapshot 0, and says nothing of the room.
+            h.kernel.blockLeftOut = undefined;
+            expect(await h.list("", undefined, { readStatus })).toContain(DAEMON_MAY_READ_OFF);
+            // So does a store with nothing in it yet where the block is off, and memory is on then.
+            const blockOff = { readStatus, autoInject: false };
+            expect(await h.list("", undefined, blockOff)).not.toContain(DAEMON_MAY_READ_OFF);
+            // Memory is on, and the room is not told for another cause: the store has the memory of another project.
+            h.kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                projectRoot: "/repo/other",
+            });
+            const text = await h.list("", undefined, { readStatus });
+            expect(text).toStartWith("/repo/project has no memory to list.");
+            expect(text).not.toContain(DAEMON_MAY_READ_OFF);
+        }
     });
 
     test("answers nothing where the session ends while the status is read", async () => {
@@ -1889,7 +1923,7 @@ describe("renderMemoryList", () => {
         });
         const text = await h.list();
         expect(text).toStartWith("/repo/project has no memory to list.");
-        expect(text).not.toContain("may read memory as off");
+        expect(text).not.toContain("The daemon may read memory");
     });
 
     test("says under whose name it looked where a page has no row to count, and nothing under no name", async () => {

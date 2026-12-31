@@ -14,6 +14,7 @@ import {
 import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
+    editsAloneText,
     foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
@@ -26,7 +27,9 @@ import {
     captureStatusText,
     editorPromptMark,
     markOpenCodeCommandParts,
+    memoryOffBeside,
     memoryStatusText,
+    type sessionMemoryOff,
     TYPED_AT,
     unreadCommandLinesText,
 } from "../../shared/memory-capture";
@@ -655,8 +658,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
-    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
-    memoryOffUnread?: string;
+    /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
+    memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -885,7 +888,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     sessionLog(sessionId, "rust session.status failed:", error);
                     // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
                     if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                        const staysOff = deps.memoryOffUnread ? STAYS_OFF_STATUS : "";
+                        const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
                         reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
                     statusError = error instanceof Error ? error.message : String(error);
@@ -916,7 +919,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
+                        editsAloneText(deps.foldAuthority, "OpenCode", rustStatus?.summary) ??
+                            `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {
@@ -968,12 +972,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const noFold =
+                    isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
+                const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
-                    deps.memoryOffUnread,
+                    unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const named = await deps.namedProjectRoot?.(sessionId);

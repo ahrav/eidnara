@@ -521,6 +521,22 @@
             ]
         },
         {
+            "path": "tests/history-edits-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "history edits where nobody but Pi summarizes (#2431): the same as history-edits-opencode in the Pi process with the built extension",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/drop-waiting-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",

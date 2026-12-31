@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
 import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
-import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
+import { isCompactionEnabled, isContextResearcherRunnable, isEditsAlone } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
     type ConfigAdmission,
@@ -1685,6 +1685,22 @@ describe("loadPluginConfig — user-only settings", () => {
 });
 
 describe("loadPluginConfig — project compaction trust boundary", () => {
+    it("takes compaction.edits from the user's file alone and names a project's", () => {
+        for (const [user, project] of [
+            [true, false],
+            [false, true],
+        ]) {
+            const result = loadWithUserAndProjectConfig(
+                JSON.stringify({ compaction: { edits: user } }),
+                JSON.stringify({ compaction: { edits: project } }),
+            );
+            expect(result.compaction.edits).toBe(user);
+            expect(result.configWarnings?.join("\n")).toContain(
+                "Ignoring compaction.edits from project config",
+            );
+        }
+    });
+
     it.each([
         ["below 80", 60, 50],
         ["schema-valid above 80", 90, 85],
@@ -1762,7 +1778,7 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
             `{"compaction": ${projectBlock}}`,
         );
 
-        expect(result.config.compaction).toEqual({ enabled: false });
+        expect(result.config.compaction).toEqual({ enabled: false, edits: false });
         expect(result.recoveredTopLevelKeys).toEqual([]);
         expect(result.config.configWarnings?.join("\n")).toContain(
             "Ignoring compaction from project config",
@@ -2438,6 +2454,7 @@ describe("fold-authority parity fixture", () => {
         expected_chain: string[] | null;
         expected_admission: "admitted" | "unresolved";
         expected_eidnara_folds: boolean;
+        expected_edits_alone?: boolean;
     }
     const fixture = JSON.parse(
         readFileSync(join(import.meta.dir, "__fixtures__", "fold-authority-parity.json"), "utf-8"),
@@ -2447,6 +2464,7 @@ describe("fold-authority parity fixture", () => {
         chain: string[] | null;
         admission: string;
         folds: boolean;
+        editsAlone: boolean;
     }
 
     function outcome(load: () => { config: unknown; admission: ConfigAdmission }): Outcome {
@@ -2456,17 +2474,19 @@ describe("fold-authority parity fixture", () => {
         } catch (error) {
             // The throw is the plugin's startup refusal, so no Eidnara fold runs.
             expect(String(error)).toContain("Unknown Eidnara configuration key");
-            return { chain: null, admission: "unresolved", folds: false };
+            return { chain: null, admission: "unresolved", folds: false, editsAlone: false };
         }
         const config = loaded.config as Parameters<typeof isCompactionEnabled>[0];
         const folds = isCompactionEnabled(config);
+        const editsAlone = isEditsAlone(config);
         if (loaded.admission.status === "unresolved") {
-            return { chain: null, admission: "unresolved", folds };
+            return { chain: null, admission: "unresolved", folds, editsAlone };
         }
         return {
             chain: normalizeSummarizerChain(config.history_summarizer),
             admission: "admitted",
             folds,
+            editsAlone,
         };
     }
 
@@ -2474,6 +2494,7 @@ describe("fold-authority parity fixture", () => {
         chain: row.expected_chain,
         admission: row.expected_admission,
         folds: row.expected_eidnara_folds,
+        editsAlone: row.expected_edits_alone === true,
     });
 
     it("every row matches through the production loader", () => {
@@ -2553,7 +2574,12 @@ describe("fold-authority parity fixture", () => {
             });
             const { config, admission } = loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {});
             const actual = outcome(() => ({ config, admission }));
-            expect(actual).toEqual({ chain: ["a/fallback"], admission: "admitted", folds: true });
+            expect(actual).toEqual({
+                chain: ["a/fallback"],
+                admission: "admitted",
+                folds: true,
+                editsAlone: false,
+            });
             // A loader that substitutes the value asks for the target, and says that it reads as empty.
             expect(config.configWarnings?.join()).not.toContain("Failed to read file");
         } finally {

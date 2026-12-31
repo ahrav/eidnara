@@ -1166,7 +1166,7 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(text).toStartWith(
             `## Eidnara Memory\n\nThis folder lies in the checkout ${PROJECT} and shares its memory.\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
         );
-        expect(text).not.toContain("may read memory as off");
+        expect(text).not.toContain("The daemon may read memory");
         // Without `looks` it brings no look at the user's file for capture, and no write of what one found.
         expect(h.statuses).toEqual([
             {
@@ -1187,12 +1187,25 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.entries).toEqual([]);
     });
 
-    it("tells the user of an empty project what memory waits for", async () => {
-        const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
-        const empty = await h.run("list");
-        expect(empty.text).toContain(
-            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
-        );
+    it("tells the user of an empty project what memory waits for, and that it may be off only behind `off` or no answer", async () => {
+        const hint =
+            "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.\n";
+        const fails = () => {
+            throw new Error("the daemon is gone");
+        };
+        for (const [answer, between] of [
+            [{ status: {} }, ""],
+            [{ status: { capture: "off" } }, hint],
+            [{ onStatus: fails }, hint],
+        ] as const) {
+            const h = harness({
+                memoryNotice: "Memory extraction waits for a summarizer model.",
+                ...answer,
+            });
+            expect((await h.run("list")).text).toContain(
+                `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\n${between}Memory extraction waits for a summarizer model.\nTo store a rule`,
+            );
+        }
     });
 
     it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
