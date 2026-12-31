@@ -1560,6 +1560,27 @@ async fn a_session_of_another_folder_says_that_it_is_refused_once_it_is_given_a_
     assert_eq!(said, [json!("refused"), json!("refused")]);
 }
 
+/// A session's id can stand in two projects. A row of the one where the session has no transform keeps nothing of the other's
+/// session out, whose own transforms show that it is another conversation, and the status says so as the queue does.
+#[tokio::test]
+async fn a_session_that_shares_its_id_with_another_projects_is_not_called_refused() {
+    // Fails where the status asks for any row of another project, and not by the queue's own rule.
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let elsewhere = rig._dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let other = (41, NOBODY.1, None);
+    let binding = binding_at(&elsewhere, other, capture_config());
+    rig.handler.bind_route(test_route(other.0), binding);
+    let refused = [json!("refused"), json!("refused")];
+    assert_eq!(capture_said(&rig.handler, other).await, refused);
+    let served = serve(&rig.handler, other.0, other.1).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    let on = [Value::Null, json!("on")];
+    assert_eq!(capture_said(&rig.handler, other).await, on);
+    assert_eq!(rig.offer(other, "m2", PNPM).await["state"], "accepted");
+}
+
 /// A drop of what waits keeps the session's capture identity, and so does a message that a model has read: the session stays
 /// refused under another name. A status deletes no identity, also where it is due. Behind the prune that does, the same
 /// route is told that capture is on, and its message is taken.
