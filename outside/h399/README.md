@@ -14,7 +14,7 @@ what a prototype that also keeps the listing buys and costs.
 - `crates/daemon/tests/portable_build/clean_run.rs`: the instruments, each run by name, and one test of the
   prototype on a real build. `crates/daemon/tests/portable_build/resumed.rs` holds two more tests of it behind a
   scripted gateway.
-- `packages/e2e-tests/scripts/typed-walk.ts`: `TYPED_WALK_CELLS=listing` runs ten cells of the seat's in the place of
+- `packages/e2e-tests/scripts/typed-walk.ts`: `TYPED_WALK_CELLS=listing` runs twelve cells of the seat's in the place of
   the walk's ten.
 
 ## How to run it
@@ -35,7 +35,7 @@ line a history behind `H399 ` and, with `H399_RECORDS` set, writes the lines to 
 
 ## What stands here
 
-- `requests/`: the seat's requests as filed, with the lead's answers: the bet, the findings, the tables in four parts
+- `requests/`: the seat's requests as filed, with the lead's answers: the bet, the findings, the tables in five parts
   and the result.
 - `records/*-records.jsonl` and `records/*-run.log`: the lines and the whole output of each run. `tip` is the first
   run, on the default branch's own example; `proto1` to `proto3`, `final-kinds` and `head-kinds` are Table A again
@@ -45,7 +45,7 @@ line a history behind `H399 ` and, with `H399_RECORDS` set, writes the lines to 
   `release-cost1000-run.log` is the release profile's refusal of the lane, and `local-checks-at-8273296e18.log` the
   local checks at that commit.
 - `records/typed-walk-control.log`: the tree's own walk at the default branch's tip. `records/typed-walk-listing-1.log`
-  to `-5.log` and `-final.log`: the seat's cells, at the commits that the requests name.
+  to `-7.log` and `-final.log`: the seat's cells, at the commits that the requests name.
 - `records/*.jq`: what makes the tables of the records. `summary3.jq` and `table1.jq` make Table A,
   `summary-generated.jq` Table B, `rules.jq` Table C (`--arg group kind` for Table A's histories, `--arg group class`
   for Table B's), and `switch.jq` the fourth rule of the result, by arithmetic over the same records.
