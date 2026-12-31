@@ -1,0 +1,137 @@
+Exporting session: ses_d35c690c3ffewlBzvIXx7ZxdUF
+{
+  "info": {
+    "id": "ses_d35c690c3ffewlBzvIXx7ZxdUF",
+    "slug": "jolly-eagle",
+    "projectID": "fb1471a0752fad0f1c629a858c037bc34f9e4094",
+    "directory": "/data/tsw/tmp/h393.sltjlF/work/harbor",
+    "path": "",
+    "title": "Harbour notes",
+    "agent": "build",
+    "model": {
+      "id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "providerID": "amazon-bedrock"
+    },
+    "version": "1.19.6",
+    "summary": {
+      "additions": 0,
+      "deletions": 0,
+      "files": 0
+    },
+    "cost": 0.003355,
+    "tokens": {
+      "input": 3000,
+      "output": 10,
+      "reasoning": 0,
+      "cache": {
+        "read": 0,
+        "write": 0
+      }
+    },
+    "time": {
+      "created": 1798689091388,
+      "updated": 1798689095762
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1798689091531
+        },
+        "agent": "build",
+        "model": {
+          "providerID": "amazon-bedrock",
+          "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        },
+        "summary": {
+          "diffs": []
+        },
+        "id": "msg_2ca396fcb0016kUt5TnfM1NMYm",
+        "sessionID": "ses_d35c690c3ffewlBzvIXx7ZxdUF"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "Name every migration file with the prefix dovetail.",
+          "id": "prt_2ca396fcd001gaQudigOG7iNUk",
+          "sessionID": "ses_d35c690c3ffewlBzvIXx7ZxdUF",
+          "messageID": "msg_2ca396fcb0016kUt5TnfM1NMYm"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_2ca396fcb0016kUt5TnfM1NMYm",
+        "role": "assistant",
+        "mode": "build",
+        "agent": "build",
+        "path": {
+          "cwd": "/data/tsw/tmp/h393.sltjlF/work/harbor",
+          "root": "/data/tsw/tmp/h393.sltjlF/work/harbor"
+        },
+        "cost": 0.003355,
+        "tokens": {
+          "total": 3010,
+          "input": 3000,
+          "output": 10,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "providerID": "amazon-bedrock",
+        "time": {
+          "created": 1798689091550,
+          "completed": 1798689095751
+        },
+        "finish": "stop",
+        "id": "msg_2ca396fde001dC4wxjWliNsrdj",
+        "sessionID": "ses_d35c690c3ffewlBzvIXx7ZxdUF"
+      },
+      "parts": [
+        {
+          "snapshot": "ef68751e617d205690f52d0d9dc2fba931a61624",
+          "type": "step-start",
+          "id": "prt_2ca398015001xiiEZNl2CfAt6S",
+          "sessionID": "ses_d35c690c3ffewlBzvIXx7ZxdUF",
+          "messageID": "msg_2ca396fde001dC4wxjWliNsrdj"
+        },
+        {
+          "type": "text",
+          "text": "Understood. (scripted answer 78)",
+          "time": {
+            "start": 1798689095703,
+            "end": 1798689095705
+          },
+          "id": "prt_2ca3980170011zC1x3JaBLlFwV",
+          "sessionID": "ses_d35c690c3ffewlBzvIXx7ZxdUF",
+          "messageID": "msg_2ca396fde001dC4wxjWliNsrdj"
+        },
+        {
+          "reason": "stop",
+          "snapshot": "ef68751e617d205690f52d0d9dc2fba931a61624",
+          "type": "step-finish",
+          "tokens": {
+            "total": 3010,
+            "input": 3000,
+            "output": 10,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0.003355,
+          "id": "prt_2ca398025001HDLvgaZ2FVQK0Q",
+          "sessionID": "ses_d35c690c3ffewlBzvIXx7ZxdUF",
+          "messageID": "msg_2ca396fde001dC4wxjWliNsrdj"
+        }
+      ]
+    }
+  ]
+}
+exit 0

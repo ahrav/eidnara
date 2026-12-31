@@ -211,3 +211,37 @@
 {"at":"2026-12-31T03:06:53.917Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
 {"at":"2026-12-31T03:06:53.918Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
 {"at":"2026-12-31T03:06:53.919Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:40:27.513Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:40:27.519Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:40:27.520Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:40:27.521Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:40:39.583Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:40:39.642Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:40:39.678Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:45:25.199Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:25.205Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:25.208Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:25.209Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:52.181Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:52.187Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:52.188Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:45:52.190Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:49:11.387Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:49:11.393Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:49:11.394Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:49:11.395Z","line":"CONNECT pi.dev:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:49:23.415Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:49:23.441Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:49:23.476Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:52:00.548Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:00.746Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:00.960Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:12.854Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:14.549Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:16.385Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:16.694Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:17.783Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:52:29.904Z","line":"CONNECT bedrock-runtime.us-east-1.amazonaws.com:443 HTTP/1.1","verdict":"answered locally by the scripted model"}
+{"at":"2026-12-31T03:53:02.207Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:53:02.400Z","line":"CONNECT registry.npmjs.org:443 HTTP/1.1","verdict":"refused 403"}
+{"at":"2026-12-31T03:53:02.690Z","line":"CONNECT models.opencode.ai:443 HTTP/1.1","verdict":"refused 403"}

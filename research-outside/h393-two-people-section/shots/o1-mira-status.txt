@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix dovetail.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 78)                                                                         2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 4.2s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               Everything else*          3K (100%)
+                                               ⚡ Eidnara Status v0.1.0                                        * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                               Capture is on: Eidnara takes in what you say in this   █        Hygiene excludes reasoning.
+                                               session for memory.                                    █
+                                                                                                      █        HistorySummarizer              idle
+                                               2.0% / 65%                            3K / 150K tokens █        HistorySegments                   0
+                                               Context: 3k / 150k usable (2.0%) — window 200k − 50k   █
+                                               output reserve [shared_upfront]                        █        Memory
+                                                                                                      █        Memories                          0
+                                               Everything else*                           3K (100.0%) █        Count of  …/h393.sltjlF/work/harbor
+                                               * System prompt, tools, memory and conversation, not   █
+                                               measured apart. Hygiene excludes reasoning.            █        Stats
+                                               HistorySummarizer                                 idle █        Total tokens                     3K
+                                                                                                      █
+                                               Tags                         Reductions                ▀
+                                               Total                   0    Execute threshold     65%         LSP
+                                                                                                              LSPs are disabled
+                                               Pending Queue                Context Details
+                                               Drops                   0    Protected tags         20
+                                                                            Subagent               no
+                                               Cache TTL
+                                               Configured             5m    History Compression
+                                               Last response     14s ago    Boundary           absent
+                                               Remaining            286s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+                                                            ≥65%            History block      ~0 tok
+                                                                            Budget ~15K tok (0% used)
+                                               Memory
+                                               Memories                1
+  ┃                                            Count of …/h393.sltjlF/
+  ┃                                                     work/harbor
+  ┃                                                                                                           /data/tsw/tmp/h393.sltjlF/work/harbor:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed  Name: mira (from /data/tsw/tmp/h393.sltjlF/home/.              master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h393.sltjlF/work/harbor       ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

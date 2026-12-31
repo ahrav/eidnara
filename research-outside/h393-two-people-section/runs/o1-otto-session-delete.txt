@@ -1,0 +1,2 @@
+[92m[1mSession ses_d35c690c3ffewlBzvIXx7ZxdUF deleted[0m
+exit 0

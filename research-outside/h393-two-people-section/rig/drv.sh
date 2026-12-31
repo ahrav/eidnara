@@ -77,3 +77,13 @@ delete_in_pi() {
   stamp "$who $p /resume: chose [$line], Ctrl+D, Enter"
   echo "chose: $line" | cut -c1-200
 }
+# OpenCode (after h239's drv.sh): oopen <who> <pane> <dir> [opencode args]; ocmd types a command of the product; oclose.
+oopen() { local who=$1 p=$2 d=$3; shift 3; stamp "$who $p opened: (in $d; XDG_DATA_HOME=$(dh_of $who)) opencode $*"; tm "$who" new-session -d -s "$p" -x 150 -y 50 -c "$d"; sleep 0.3; tm "$who" send-keys -t "$p" "opencode $*" Enter; sleep ${OPENWAIT:-10}; }
+ocmd() {
+  local who=$1 ses=$2 label=$3 text=$4 wait=${5:-5}
+  stamp "$who $ses $label typed: $text"
+  type_in "$who" "$ses" "$text"
+  case "$text" in *" "*) ;; *) sleep 1; tm "$who" send-keys -t "$ses" Enter;; esac
+  sleep "$wait"; shot "$who" "$ses" > $R/shots/$label.txt
+}
+oclose() { stamp "$1 $2 closed (/exit)"; type_in "$1" "$2" '/exit'; sleep 3; tm "$1" kill-session -t "$2" 2>/dev/null; }

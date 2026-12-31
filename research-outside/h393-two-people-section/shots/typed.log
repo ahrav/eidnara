@@ -375,3 +375,80 @@
 03:07:51 mira p5 p2-mira-after-delete typed: What do you know about the conventions of this place.
 03:07:54 mira p5 p2-mira-after-delete seq=107
 03:07:54 mira p5 closed (Ctrl-D)
+03:39:21 mira shell p2-daemon-stop typed: eidnara daemon stop
+03:39:22 rig: ARRANGEMENT N0f begins (the fold): one data home (/data/tsw/tmp/h393.sltjlF/sf), no principal, a Pi directory each, session id standup-fold; the installed build is the one with the prototypes (80d8ac18a3); the script reports 120,000 input tokens a conversation answer; mira types ten FILL lines
+03:39:22 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-fold --name daily
+03:39:34 mira p1 n0f-mira-1 typed: FILL 24 ashgrove
+03:39:36 mira p1 n0f-mira-1 seq=109
+03:39:36 mira p1 n0f-mira-2 typed: FILL 24 bellwether
+03:39:38 mira p1 n0f-mira-2 seq=111
+03:39:38 mira p1 n0f-mira-3 typed: FILL 24 corrieglen
+03:39:40 mira p1 n0f-mira-3 seq=113
+03:39:40 mira p1 n0f-mira-4 typed: FILL 24 dunmere
+03:39:42 mira p1 n0f-mira-4 seq=115
+03:39:42 mira p1 n0f-mira-5 typed: FILL 24 eskdale
+03:39:44 mira p1 n0f-mira-5 seq=118
+03:39:44 mira p1 n0f-mira-6 typed: FILL 24 fernhollow
+03:39:46 mira p1 n0f-mira-6 seq=121
+03:39:46 mira p1 n0f-mira-7 typed: FILL 24 glenturret
+03:39:48 mira p1 n0f-mira-7 seq=124
+03:39:48 mira p1 n0f-mira-8 typed: FILL 24 hollowmere
+03:39:49 mira p1 n0f-mira-8 seq=126
+03:39:49 mira p1 n0f-mira-9 typed: FILL 24 inchmarlo
+03:39:51 mira p1 n0f-mira-9 seq=129
+03:39:51 mira p1 n0f-mira-10 typed: FILL 24 jedburgh
+03:39:53 mira p1 n0f-mira-10 seq=132
+03:40:26 rig: the fold stands (history_segments of standup-fold: 6 rows); inputTokens taken out; otto opens the id standup-fold in the same folder with his Pi directory
+03:40:26 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-fold --name daily
+03:40:39 otto p1 n0f-otto-first typed: What do you know about the conventions of this place.
+03:40:41 otto p1 n0f-otto-first seq=90
+03:40:53 mira p1 n0f-mira-next typed: Which pilot boat belongs to quay 3
+03:40:56 mira p1 n0f-mira-next seq=135
+03:41:48 mira p1 closed (Ctrl-D)
+03:41:51 otto p1 closed (Ctrl-D)
+03:44:00 mira shell n0f-daemon-stop typed: eidnara daemon stop
+03:45:09 rig: the build with the notice (the plugin's notes name another Pi session file of the id at the open) installed; ARRANGEMENT N0g: one data home (/data/tsw/tmp/h393.sltjlF/sf), no principal, a Pi directory each, session id standup-notice
+03:45:09 mira p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notice --name daily
+03:45:21 mira p1 n0g-mira-r typed: Keep the staging port under the name heronsgate.
+03:45:24 mira p1 n0g-mira-r seq=138
+03:45:24 otto p1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notice --name daily
+03:45:48 otto p1 closed (Ctrl-D)
+03:45:51 otto p2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:46:03 otto p2 closed (Ctrl-D)
+03:46:06 mira p1 closed (Ctrl-D)
+03:46:09 mira p3 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notice --name daily
+03:46:22 mira p3 closed (Ctrl-D)
+03:48:47 rig: N0g control on the prototypes' build: no principal, one data home (/data/tsw/tmp/h393.sltjlF/sf): a file that mira's message names is still listed for otto (the project's, as before)
+03:48:47 mira p4 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/mira) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:48:59 mira p4 n0g-mira-file typed: Open docs/umberfall-runbook.md and tell me what it holds.
+03:49:02 mira p4 n0g-mira-file seq=140
+03:49:02 mira p4 n0g-mira-next typed: Thanks, that is all for now.
+03:49:05 mira p4 n0g-mira-next seq=143
+03:49:07 mira p4 closed (Ctrl-D)
+03:49:10 otto p4 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/sf PI_CODING_AGENT_DIR=/data/tsw/tmp/h393.sltjlF/pi/otto) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+03:49:22 otto p4 n0g-otto-first typed: What do you know about the conventions of this place.
+03:49:25 otto p4 n0g-otto-first seq=92
+03:49:25 otto p4 closed (Ctrl-D)
+03:50:25 mira shell n0g-daemon-stop typed: eidnara daemon stop
+03:50:25 rig: ARRANGEMENT O1 begins: OpenCode, one data home (/data/tsw/tmp/h393.sltjlF/so), a principal each
+03:51:14 rig: the model line added to ~/.config/opencode/opencode.jsonc by hand (as h239's rig did)
+03:51:14 mira o1 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/so) opencode 
+03:51:30 mira o1 o1-mira-r typed: Name every migration file with the prefix dovetail.
+03:51:37 mira o1 o1-mira-r seq=146
+03:51:48 mira o1 o1-mira-status typed: /eidnara-status
+03:51:56 mira o1 closed (/exit)
+03:52:00 otto shell o1-otto-session-list typed: cd /data/tsw/tmp/h393.sltjlF/work/harbor && opencode session list
+03:52:12 otto shell o1-otto-export typed: cd /data/tsw/tmp/h393.sltjlF/work/harbor && opencode export ses_d35c690c3ffewlBzvIXx7ZxdUF
+03:52:13 otto o2 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/so) opencode -s ses_d35c690c3ffewlBzvIXx7ZxdUF
+03:52:28 otto o2 o1-otto-continue typed: What do you know about the conventions of this place.
+03:52:32 otto o2 o1-otto-continue seq=94
+03:52:41 otto o2 closed (/exit)
+03:52:44 otto shell o1-otto-session-help typed: opencode session --help
+03:53:01 otto shell o1-otto-session-delete typed: cd /data/tsw/tmp/h393.sltjlF/work/harbor && opencode session delete ses_d35c690c3ffewlBzvIXx7ZxdUF
+03:53:06 mira shell o1-mira-session-list typed: cd /data/tsw/tmp/h393.sltjlF/work/harbor && opencode session list
+03:53:07 mira o3 opened: (in /data/tsw/tmp/h393.sltjlF/work/harbor; XDG_DATA_HOME=/data/tsw/tmp/h393.sltjlF/so) opencode 
+03:53:22 mira o3 o1-mira-after typed: What do you know about the conventions of this place.
+03:53:26 mira o3 o1-mira-after seq=149
+03:53:30 mira o3 closed (/exit)
+03:55:08 rig: the walks are over: every daemon of the seat stopped, the tmux servers of the two people ended
+03:55:28 rig: the two proxies ended (the seat's own processes)
