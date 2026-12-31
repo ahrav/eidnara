@@ -1867,20 +1867,30 @@ this file.
 
 Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
 <file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
-the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows only
+the project in the id's place. Each memory keeps its key and its revisions. A key is taken once under a data root and
+stays taken behind an erase and a delete, so the first import under a data root decides, and no later one mends it. Read
+the id there first with `eidnara-host workspace show`: an id that holds memory takes the file's memories beside its own,
+and the line does not say so. Name each person in that first import. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
-keeps its author only where the import that stores it names that person. A live memory that the import stored stands in
+keeps its author only where the import that stores it names that person: one that a first import stored without its
+author stays so, also behind a later import that names the person. A live memory that the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
 command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
-mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
+mark, it stops at that memory. It stops as well at a memory whose key another workspace of this data root holds or
+held, as one of the same id that wrote under the same name: the lines ahead of that one are stored and served, a search
+reads `complete` over them, and the same command stops there again. Where the workspace holds a memory of the file
+with another text, as one that both data roots corrected since an earlier file, the import stores nothing and names
+the file's line: go on as for a memory that the daemon refused. A later import names each person that an earlier one named, by the same new
 name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
 the new place until you erase it there. The file is no way back from a delete or an erase under the data root that it
-came from: the keys are still taken there, so an import stops and stores nothing of what was erased.
+came from: the keys are still taken there, so an import stops and stores nothing of what was erased. For the same
+reason a file is not read in under the data root that wrote it, under another id or at another path, and not a second
+time under a data root where what it stored was deleted or erased.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.
