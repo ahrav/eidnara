@@ -1,0 +1,98 @@
+/**
+ * What a person types while their own configuration file says no, followed over the yes that comes later. The plugin of
+ * a new process offers the whole session again, and the daemon takes of it only what was said behind the last change of
+ * that file. `off-is-not-read-later-pi` and `off-is-not-read-later-opencode` walk it in one harness each.
+ */
+
+import { readFileSync, statSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { waitFor } from "./harness-primitives";
+import type { MockProvider } from "./mock-provider/server";
+import { captureJobs } from "./rust-runner/capture-jobs";
+import { writeUserFile } from "./user-file";
+
+/**
+ * The settings of a file that says yes. It names no summarizer, so what is queued waits and keeps its text. The daemon
+ * starts over it, and the start of the harness writes the no. The daemon's first look at the file begins as its store opens
+ * and is over by then in practice, so it meets none, and behind `"enabled": false`, where no plugin runs, the time of the
+ * file's change alone keeps the first line out.
+ */
+export const YES = {
+    enabled: true,
+    memory: {
+        enabled: true,
+        auto_capture: true,
+        auto_promote: true,
+        auto_search: { enabled: false },
+        git_commit_indexing: { enabled: false },
+    },
+};
+
+export const FIRST = "Use port 4321 for the staging deploys of this project.";
+export const SECOND = "Keep the retries of the export job at three.";
+const ANSWERS = { [FIRST]: "The port is noted.", [SECOND]: "The retries are noted." };
+export type Line = keyof typeof ANSWERS;
+const withAnswers = (...lines: Line[]) => lines.flatMap((line) => [line, ANSWERS[line]]).sort();
+
+/** The person's own file as the first line is typed, and what the queue holds once the second one is read. */
+export const OWN_FILES = [
+    { name: "yes from the start", own: YES, queued: withAnswers(FIRST, SECOND) },
+    { name: '"enabled": false', own: { ...YES, enabled: false }, queued: withAnswers(SECOND) },
+    {
+        name: '"memory": { "auto_capture": false }',
+        own: { ...YES, memory: { ...YES.memory, auto_capture: false } },
+        queued: withAnswers(SECOND),
+    },
+];
+
+/**
+ * Lets the harness under `configDir` read the file that the fixture's daemon reads, as one person's own file is one file.
+ * It goes ahead of the harness's start, whose runner writes the settings there.
+ */
+export function shareOwnFile(configDir: string, dataDir: string): void {
+    symlinkSync(join(dataDir, "fixture-config", "eidnara"), join(configDir, "eidnara"), "dir");
+}
+
+/**
+ * Changes `file` to yes where it says no, and answers the settings for the next start of the harness, whose runner then
+ * finds the text that it would write. The daemon counts a change of the file until 20 ms behind its stamp, and a second
+ * more where the file system keeps whole seconds.
+ */
+export async function sayYes(file: string): Promise<typeof YES> {
+    // Each key keeps its place, so a file that says yes already stays as it is.
+    const settings = JSON.parse(readFileSync(file, "utf8"));
+    settings.enabled = YES.enabled;
+    settings.memory.auto_capture = YES.memory.auto_capture;
+    writeUserFile(file, JSON.stringify(settings, null, 2));
+    const isOver = () => (Date.now() > statSync(file).ctimeMs + 1_020 ? true : undefined);
+    await waitFor("a time behind the change of the file", isOver, 10_000, () => file);
+    return YES;
+}
+
+/** Has the model answer `line`, which is typed next. */
+export function answerTo(mock: MockProvider, line: Line): void {
+    const usage = { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 0 };
+    mock.setDefault({ text: ANSWERS[line], usage });
+}
+
+/**
+ * The texts in the queue once `line` and its answer stand there. The answer comes in an offer that holds the session in
+ * its order, so whatever stands ahead of it was offered, and taken or passed over, by then. OpenCode offers the line by
+ * itself ahead of that, so the line alone would tell nothing.
+ */
+export async function queueBehind(
+    line: Line,
+    dataDir: string,
+    log: () => string,
+): Promise<string[]> {
+    const queued = () =>
+        captureJobs(dataDir)
+            .map(({ text }) => text)
+            .sort();
+    const read = () => {
+        const texts = queued();
+        return withAnswers(line).every((text) => texts.includes(text)) ? texts : undefined;
+    };
+    const diagnostics = () => `${JSON.stringify(queued())}\n${log()}`;
+    return waitFor(`${line} and its answer in the queue`, read, 60_000, diagnostics);
+}
