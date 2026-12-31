@@ -2867,6 +2867,690 @@ describe("the connection of one process", () => {
             });
         }
     });
+
+    describe("a request of a session behind a daemon that gave no answer", () => {
+        type Pass = "transform" | "transform.boundary" | "session.status";
+        const PAUSED = "EIDNARA_HOST_CONNECTION_BACKOFF";
+        const unanswered = { ok: false, reason: "startup_timeout", storage: null } as const;
+        const running = {
+            ok: true,
+            reason: "already_running",
+            storage: "ready",
+            authenticatedDaemonId: daemonId,
+        } as const;
+
+        interface StoodStill {
+            one: OneFile;
+            shared: TransportInternals;
+            /** The start checks so far. Each is held until the test answers it. */
+            checks: PromiseWithResolvers<ManagedDemandResult>[];
+            /** Moves the clock and lets everything that was due then run. */
+            pass: (ms?: number) => Promise<void>;
+            /** Makes a call. `outcome` is "waits" until it has ended, and then its answer or the code of its error. */
+            ask: (
+                method?: Pass,
+                sessionId?: string,
+                limits?: { signal?: AbortSignal; timeoutMs?: number },
+            ) => { outcome: unknown; error?: unknown };
+        }
+
+        /** Runs `body` on a stopped clock over a managed transport, so that no wait ends but by the test's own `pass`. */
+        const stoodStill = (body: (still: StoodStill) => Promise<void>): Promise<void> =>
+            onStoppedClock({ jest, spyOn }, (advance) =>
+                overOneFile(async (one) => {
+                    const checks: StoodStill["checks"] = [];
+                    const shared = one.transport(() => {
+                        const check = Promise.withResolvers<ManagedDemandResult>();
+                        checks.push(check);
+                        return check.promise;
+                    });
+                    const settle = async (): Promise<void> => {
+                        for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+                    };
+                    const pass = async (ms = 0): Promise<void> => {
+                        await settle();
+                        advance(ms);
+                        await settle();
+                    };
+                    const ask: StoodStill["ask"] = (
+                        method = "transform",
+                        sessionId = "s",
+                        limits = {},
+                    ) => {
+                        const call: ReturnType<StoodStill["ask"]> = { outcome: "waits" };
+                        shared
+                            .call({
+                                sessionId,
+                                projectRoot: tmpdir(),
+                                method,
+                                body: { method },
+                                ...limits,
+                            })
+                            .then(
+                                (answer) => {
+                                    call.outcome = answer;
+                                },
+                                (error: { code?: string }) => {
+                                    call.outcome = error.code;
+                                    call.error = error;
+                                },
+                            );
+                        return call;
+                    };
+                    await body({ one, shared, checks, pass, ask });
+                }),
+            );
+
+        const { REQUEST_WAIT_MS, PAUSED_REQUEST_WAIT_MS } = __moduleTransportTest;
+        /** Longer than any pause. */
+        const PAUSE_OVER_MS = 60_000;
+
+        /** A client of the daemon that the start checks name. Where it does not answer at once, a call has the answer of `late` or none. */
+        function daemon(answers = true) {
+            const it = {
+                answers,
+                sent: 0,
+                cancel: Promise.withResolvers<void>(),
+                late: Promise.withResolvers<string>(),
+            };
+            const { client } = servingClient({
+                request: (_route: unknown, _body: unknown, { signal }: RequestOptions) => {
+                    // As the real one, whose routes end with their connection.
+                    if (client.authenticated === null)
+                        return Promise.reject(new StaleRouteHandleError(new RouteHandle(7, 1)));
+                    it.sent += 1;
+                    if (it.answers) return Promise.resolve("served");
+                    return new Promise((resolve, reject) => {
+                        it.late.promise.then(resolve, reject);
+                        signal?.addEventListener("abort", () => {
+                            const error = new HostCallError("outcome_unknown", "gone", "aborted");
+                            error.cleanup = it.cancel.promise;
+                            reject(error);
+                        });
+                    });
+                },
+            });
+            const { routeOpen } = client as unknown as {
+                routeOpen: (...args: unknown[]) => unknown;
+            };
+            Object.assign(client, {
+                routeOpen: (...args: unknown[]) =>
+                    it.answers ? routeOpen(...args) : new Promise(() => {}),
+            });
+            return { it, client };
+        }
+
+        /** Goes on behind an attempt whose start check got no answer, and behind the pause that it began. */
+        async function behindAnAttempt({ checks, pass, ask }: StoodStill): Promise<void> {
+            const first = ask();
+            await pass(REQUEST_WAIT_MS * 8);
+            expect(first.outcome).toBe("waits");
+            checks[0]?.resolve(unanswered);
+            await pass();
+            expect(first.outcome).toBe("startup_timeout");
+            await pass(PAUSE_OVER_MS);
+        }
+
+        /** Goes on over a connection whose daemon has opened a route for each of four sessions and then stands still, behind a call of "s" that ran out. */
+        async function behindACall(still: StoodStill, method: Pass = "transform") {
+            const { one, checks, pass, ask } = still;
+            const { it, client } = daemon();
+            one.bring(asClient(client));
+            const served = ["s", "t", "u", "v"].map((session) => ask("transform", session));
+            await pass();
+            for (const check of checks) check.resolve(running);
+            await pass();
+            for (const { outcome } of served) expect(outcome).toBe("served");
+            it.answers = false;
+            it.sent = 0;
+            const unheard = ask(method);
+            await pass(PAUSE_OVER_MS);
+            expect(unheard.outcome).toBe("request_deadline");
+            return { it, client, failure: unheard.error };
+        }
+
+        /** With no connection the next request makes an attempt and waits for it, as a first one does. */
+        async function asksAnew({ shared, checks, pass, ask }: StoodStill): Promise<void> {
+            await shared.letGo();
+            const before = checks.length;
+            const request = ask("transform", "anew");
+            await pass(REQUEST_WAIT_MS * 8);
+            expect([request.outcome, checks.length]).toEqual(["waits", before + 1]);
+        }
+
+        // Rejects a request that waits out each attempt behind the pause, and an attempt that ends with the request that began it.
+        test.each([
+            "start check",
+            "dial",
+        ] as const)("goes out ahead of the end of a held %s, whose connection serves the next one", async (held) => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                await behindAnAttempt(still);
+                const second = ask();
+                await pass();
+                if (held === "dial") checks[1]?.resolve(running);
+                await pass(REQUEST_WAIT_MS - 1);
+                expect(second.outcome).toBe("waits");
+                await pass(1);
+                expect(second.outcome).toBe(PAUSED);
+
+                // The attempt can take longer than the request that began it had in all.
+                await pass(__moduleTransportTest.TRANSFORM_SEND_TIMEOUT_MS);
+                checks[1]?.resolve(running);
+                const { it, client } = daemon();
+                one.answer(asClient(client));
+                await pass();
+                expect(it.sent).toBe(0);
+                const third = ask();
+                await pass();
+                expect(third.outcome).toBe("served");
+                expect(checks).toHaveLength(2);
+                expect(one.dials()).toHaveLength(1);
+                await asksAnew(still);
+            });
+        });
+
+        // Rejects an attempt that ends with the stop of the turn that began it.
+        test("leaves its attempt to the next one where the user stops the turn", async () => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                await behindAnAttempt(still);
+                const turn = new AbortController();
+                const stopped = ask("transform", "s", { signal: turn.signal });
+                await pass();
+                turn.abort(Object.assign(new Error("stopped"), { code: "stopped" }));
+                await pass();
+                expect(stopped.outcome).toBe("stopped");
+                one.bring(asClient(daemon().client));
+                checks[1]?.resolve(running);
+                await pass();
+                const next = ask();
+                await pass();
+                expect([next.outcome, checks.length]).toEqual(["served", 2]);
+            });
+        });
+
+        // Rejects an attempt moved off the request's path alone, behind which this request waits its call's whole limit for the lane.
+        test.each([
+            "transform",
+            "session.status",
+        ] as const)("does not wait for the lane that a %s without an answer holds", async (method) => {
+            await stoodStill(async (still) => {
+                const { shared, pass, ask } = still;
+                const { it } = await behindACall(still, method);
+                const noRequest = ask("session.status");
+                const next = ask("transform.boundary");
+                const turn = new AbortController();
+                const stopped = ask("transform", "s", { signal: turn.signal });
+                await pass();
+                turn.abort(Object.assign(new Error("stopped"), { code: "stopped" }));
+                await pass();
+                expect(stopped.outcome).toBe("stopped");
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe(PAUSED);
+                const pause = shared.nextProbeMs;
+                const inside = ask();
+                await pass(PAUSED_REQUEST_WAIT_MS);
+                expect(inside.outcome).toBe(PAUSED);
+                expect(noRequest.outcome).toBe("waits");
+                expect(it.sent).toBe(1);
+                // The requests of a turn that come close behind one another do not put the next attempt off.
+                expect(shared.nextProbeMs).toBe(pause);
+            });
+        });
+
+        // Rejects a wait for the lane and another one for the route.
+        test("waits once for its lane and its route", async () => {
+            await stoodStill(async (still) => {
+                const { shared, checks, pass, ask } = still;
+                const { it } = await behindACall(still);
+                const before = checks.length;
+                const next = ask();
+                await pass(REQUEST_WAIT_MS - 50);
+                await shared.letGo();
+                it.cancel.resolve();
+                await pass();
+                expect([next.outcome, checks.length]).toEqual(["waits", before + 1]);
+                await pass(50);
+                expect(next.outcome).toBe(PAUSED);
+            });
+        });
+
+        // Rejects a request that waits its whole limit where its own lane is free, and one that is sent inside the pause.
+        test("asks a connection that gave another session no answer once a pause, for the short wait", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                for (const asked of [2, 3]) {
+                    const next = ask("transform", asked === 2 ? "t" : "u");
+                    await pass();
+                    await pass(REQUEST_WAIT_MS - 1);
+                    expect([next.outcome, it.sent]).toEqual(["waits", asked]);
+                    await pass(1);
+                    expect(next.outcome).toBe("request_deadline");
+                    const inside = ask("transform", "v");
+                    await pass();
+                    expect([inside.outcome, it.sent]).toEqual([PAUSED, asked]);
+                    await pass(PAUSE_OVER_MS);
+                }
+            });
+        });
+
+        // Rejects a pause that begins with a request which the client refuses ahead of its send.
+        test("says why its body cannot be sent, and begins no pause with that", async () => {
+            await stoodStill(async (still) => {
+                const { shared, pass, ask } = still;
+                const { client } = await behindACall(still);
+                const request = async () => {
+                    throw new HostCallError("not_sent", "too large", "frame_body_too_large");
+                };
+                Object.assign(client, { request });
+                const refused = ask("transform", "t");
+                await pass();
+                expect(refused.outcome).toBe("frame_body_too_large");
+                expect(shared.nextProbeMs).toBeLessThanOrEqual(performance.now());
+            });
+        });
+
+        // Rejects a second wait where the ring to a daemon that stands still has no room for the request.
+        test("waits once where its body stays unwritten", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { client } = await behindACall(still);
+                const request = (_route: unknown, _body: unknown, { signal }: RequestOptions) =>
+                    new Promise((_resolve, reject) => {
+                        signal?.addEventListener("abort", () => {
+                            const unwritten = new HostCallError("not_sent", "unwritten", "aborted");
+                            unwritten.cleanup = Promise.resolve();
+                            reject(unwritten);
+                        });
+                    });
+                Object.assign(client, { request });
+                const next = ask("transform", "t");
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe(PAUSED);
+            });
+        });
+
+        // Rejects a look at sent calls alone, behind which each request of a new session waits its whole limit, and one that
+        // takes a slow opening for a daemon that stands still.
+        test.each([
+            ["got no answer", "w", PAUSED],
+            ["is refused so far", "w", "waits"],
+            ["is between two tries", "w", "waits"],
+            ["had next to no time", "w", "waits"],
+            ["is slow while others are answered", "s", "waits"],
+        ] as const)("behind a route whose opening %s", async (opening, session, outcome) => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                const served = ask();
+                await pass();
+                checks[0]?.resolve(running);
+                await pass();
+                expect(served.outcome).toBe("served");
+                const isBetween = opening === "is between two tries";
+                const isRefused = isBetween || opening === "is refused so far";
+                const routeOpen = async () => {
+                    if (!isRefused) await new Promise(() => {});
+                    throw new HostCallError("terminal", "not yet", "unknown_module");
+                };
+                Object.assign(client, { routeOpen });
+                await pass(PAUSE_OVER_MS);
+                const isHurried = opening === "had next to no time";
+                const first = ask("transform", "w", isHurried ? { timeoutMs: 100 } : {});
+                for (let waited = 0; first.outcome === "waits"; waited += 100) {
+                    expect(waited).toBeLessThanOrEqual(
+                        __moduleTransportTest.TRANSFORM_SEND_TIMEOUT_MS,
+                    );
+                    if (opening === "is slow while others are answered") ask("session.status", "s");
+                    await pass(100);
+                }
+                expect(first.outcome).toBe("ETIMEDOUT");
+                if (isBetween) {
+                    // By now two seconds lie between two tries, and the last one was a moment ago.
+                    await pass(100);
+                    await pass(100);
+                    const inside = ask("transform", "w", { timeoutMs: 1_000 });
+                    await pass(1_000);
+                    expect(inside.outcome).toBe("ETIMEDOUT");
+                }
+                it.answers = false;
+                const next = ask("transform", session);
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe(outcome);
+            });
+        });
+
+        // Rejects a stop of the user, or a daemon that has gone, that counts as a daemon without an answer.
+        test.each([
+            "aborted",
+            "connection_dropped",
+        ] as const)("has its whole time behind a request that ended as %s", async (end) => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                const served = [ask(), ask("transform", "t")];
+                await pass();
+                for (const check of checks) check.resolve(running);
+                await pass();
+                for (const { outcome } of served) expect(outcome).toBe("served");
+                it.answers = false;
+                const turn = new AbortController();
+                const ended = ask("transform", "s", { signal: turn.signal });
+                await pass();
+                if (end === "aborted") turn.abort();
+                else it.late.reject(new HostCallError("outcome_unknown", "gone", end));
+                await pass();
+                expect(ended.outcome).toBe(end);
+                const other = ask("transform", "t");
+                await pass(REQUEST_WAIT_MS * 8);
+                expect(other.outcome).toBe("waits");
+            });
+        });
+
+        // Rejects a start check that lengthens the pause once for each request that waits for it.
+        test("counts the failure of one start check once", async () => {
+            const pauses: number[] = [];
+            for (const sessions of [["s"], ["s", "t", "u"]])
+                await stoodStill(async (still) => {
+                    const { shared, checks, pass, ask } = still;
+                    for (const _ of [1, 2]) {
+                        checks.length = 0;
+                        for (const session of sessions) ask("session.status", session);
+                        await pass();
+                        for (const check of checks) check.resolve(unanswered);
+                        await pass();
+                        pauses.push(shared.nextProbeMs - performance.now());
+                        await pass(PAUSE_OVER_MS);
+                    }
+                });
+            expect(pauses.slice(2)).toEqual(pauses.slice(0, 2));
+        });
+
+        // Rejects a short wait at every request, at every call, and behind a daemon that said it is on its way up.
+        test.each([
+            ["a first request", "transform", undefined],
+            ["a call that is no request", "session.status", unanswered],
+            ["a request behind a start", "transform", { ...unanswered, reason: "starting" }],
+        ] as const)("%s waits for its attempt", async (_what, method, before) => {
+            await stoodStill(async ({ one, checks, pass, ask }) => {
+                one.bring(asClient(daemon().client));
+                if (before) {
+                    const failed = ask();
+                    await pass();
+                    checks[0]?.resolve(before);
+                    await pass(PAUSE_OVER_MS);
+                    expect(failed.outcome).toBe(before.reason);
+                }
+                const call = ask(method);
+                await pass(REQUEST_WAIT_MS * 8);
+                expect(call.outcome).toBe("waits");
+                checks.at(-1)?.resolve(running);
+                await pass();
+                expect(call.outcome).toBe("served");
+            });
+        });
+
+        // Rejects a pause, or a short wait, that runs on behind the daemon's return.
+        test.each([
+            "its answer to a call",
+            "its refusal of a call",
+            "its answer to the cancel",
+            "a route that it opens",
+            "a route that it refuses",
+        ] as const)("is served without the short wait behind %s", async (heard) => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it, client } = await behindACall(still);
+                const { request } = client as unknown as { request: unknown };
+                const left = ask();
+                await pass(REQUEST_WAIT_MS);
+                expect(left.outcome).toBe(PAUSED);
+
+                const refuse = async () => {
+                    throw new HostCallError("terminal", "no", "not_allowed");
+                };
+                it.answers = true;
+                if (heard === "its answer to the cancel") it.cancel.resolve();
+                if (heard === "its answer to a call") ask("session.status", "t");
+                if (heard === "its refusal of a call") {
+                    Object.assign(client, { request: refuse });
+                    ask("session.status", "t");
+                }
+                // A session without a route, whose call then gets no answer.
+                if (heard === "a route that it opens") {
+                    Object.assign(client, { request: () => new Promise(() => {}) });
+                    ask("session.status", "w");
+                }
+                if (heard === "a route that it refuses") {
+                    Object.assign(client, { routeOpen: refuse });
+                    ask("session.status", "w");
+                }
+                await pass();
+                // The daemon answers now, and takes longer than the short wait for it.
+                Object.assign(client, { request });
+                it.answers = false;
+                const next = ask("transform", "u");
+                await pass(REQUEST_WAIT_MS * 8);
+                expect(next.outcome).toBe("waits");
+                it.late.resolve("served late");
+                await pass();
+                expect(next.outcome).toBe("served late");
+                await asksAnew(still);
+            });
+        });
+
+        // Rejects a short wait over a connection that answers, for what another call met on its own way.
+        test.each([
+            "a start check that failed",
+            "a call over an earlier connection",
+            "a route over an earlier connection",
+        ] as const)("has its whole time over a connection that stands beside %s", async (beside) => {
+            await stoodStill(async (still) => {
+                const { one, shared, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                if (beside === "a start check that failed") {
+                    const [first, conflicting] = [ask(), ask("transform", "t")];
+                    await pass();
+                    checks[0]?.resolve(running);
+                    await pass();
+                    checks[1]?.resolve({ ...running, authenticatedDaemonId: renewedId });
+                    await pass();
+                    one.answer(asClient(client));
+                    await pass();
+                    checks[2]?.resolve(unanswered);
+                    await pass();
+                    expect([first.outcome, conflicting.outcome]).toEqual([
+                        "served",
+                        "startup_timeout",
+                    ]);
+                } else {
+                    const earlier = daemon(false);
+                    const hasRoute = beside === "a call over an earlier connection";
+                    if (hasRoute)
+                        Object.assign(earlier.client, {
+                            routeOpen: async () => new RouteHandle(5, 1),
+                        });
+                    one.bring(asClient(earlier.client), asClient(client));
+                    const lost = ask("session.status");
+                    await pass();
+                    checks[0]?.resolve(running);
+                    await pass();
+                    expect(earlier.it.sent).toBe(hasRoute ? 1 : 0);
+                    await shared.letGo();
+                    const first = ask("transform", "t");
+                    await pass();
+                    checks[1]?.resolve(running);
+                    await pass(PAUSE_OVER_MS);
+                    expect([lost.outcome, first.outcome]).toEqual([
+                        hasRoute ? "request_deadline" : "ETIMEDOUT",
+                        "served",
+                    ]);
+                }
+                it.answers = false;
+                const request = ask(
+                    "transform",
+                    beside === "a start check that failed" ? "s" : "t",
+                );
+                await pass(REQUEST_WAIT_MS * 8);
+                expect(request.outcome).toBe("waits");
+                it.late.resolve("served late");
+                await pass();
+                expect(request.outcome).toBe("served late");
+                await asksAnew(still);
+            });
+        });
+
+        // Rejects a bound on the first request alone, and one that a call of another kind takes away by its place in the lane.
+        test("goes out behind the short wait at most at each request of a turn, through several attempts", async () => {
+            await stoodStill(async (still) => {
+                const { checks, pass, ask } = still;
+                await behindAnAttempt(still);
+                for (const attempt of [2, 3, 4]) {
+                    const holder = attempt === 4 ? ask("session.status") : undefined;
+                    for (const method of [
+                        "transform.boundary",
+                        "transform",
+                        "transform",
+                    ] as const) {
+                        const request = ask(method);
+                        await pass(REQUEST_WAIT_MS);
+                        expect(request.outcome).toBe(PAUSED);
+                    }
+                    expect(checks).toHaveLength(attempt);
+                    expect(holder?.outcome).toBe(holder && "waits");
+                    checks[attempt - 1]?.resolve(unanswered);
+                    await pass(PAUSE_OVER_MS);
+                }
+            });
+        });
+
+        // Rejects a change that leaves two: one that ends the pause at the next answer to a request alone, and one whose
+        // first request begins a pause and no attempt.
+        test.each([
+            ["an attempt", "w"],
+            ["a lost connection, with a route to open", "w"],
+            ["a lost connection, with a route of before", "s"],
+        ] as const)("leaves one request unserved at most behind the return of a daemon over %s", async (over, session) => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                const opened = Promise.withResolvers<RouteHandle>();
+                if (over === "an attempt") {
+                    await behindAnAttempt(still);
+                    const { client } = daemon();
+                    one.bring(asClient(Object.assign(client, { routeOpen: () => opened.promise })));
+                } else {
+                    const { it, client } = await behindACall(still);
+                    // The client gives the connection up and dials again inside the next route's opening.
+                    client.authenticated = null;
+                    it.cancel.resolve();
+                    it.answers = true;
+                    const routeOpen = async () => {
+                        const route = await opened.promise;
+                        client.authenticated = { daemonId };
+                        return route;
+                    };
+                    Object.assign(client, { routeOpen });
+                    one.bring(asClient(daemon().client));
+                    await pass();
+                }
+                const first = ask("transform", session);
+                await pass();
+                if (session === "w") checks.at(-1)?.resolve(running);
+                await pass(REQUEST_WAIT_MS);
+                expect(first.outcome).toBe(PAUSED);
+                checks.at(-1)?.resolve(running);
+                opened.resolve(new RouteHandle(90, 1));
+                await pass();
+                const second = ask("transform", session);
+                await pass();
+                expect(second.outcome).toBe("served");
+                await asksAnew(still);
+            });
+        });
+
+        // Rejects a pause that forgets what began it.
+        test("says inside the pause that a call began what the daemon did", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { failure } = await behindACall(still);
+                for (const waitMs of [REQUEST_WAIT_MS, PAUSED_REQUEST_WAIT_MS]) {
+                    const request = ask();
+                    await pass(waitMs);
+                    expect(request.outcome).toBe(PAUSED);
+                    expect((request.error as { behind?: unknown }).behind).toBe(failure);
+                    expect(answersLater(request.error)).toBe("absent");
+                }
+            });
+        });
+
+        // Rejects a close that takes another session's attempt with it.
+        test("keeps its attempt where another session closes", async () => {
+            await stoodStill(async (still) => {
+                const { one, shared, checks, pass, ask } = still;
+                await behindAnAttempt(still);
+                const left = [ask(), ask("transform", "t")];
+                await pass(REQUEST_WAIT_MS);
+                for (const { outcome } of left) expect(outcome).toBe(PAUSED);
+                shared.closeSession("t");
+                one.bring(asClient(daemon().client));
+                for (const check of checks) check.resolve(running);
+                await pass();
+                const next = ask();
+                await pass();
+                expect(next.outcome).toBe("served");
+            });
+        });
+
+        // Rejects an attempt that nobody ends: its session has closed, or its connection is lost.
+        test("leaves no attempt that outlives its session or keeps a lost connection", async () => {
+            for (const held of ["start check", "dial"])
+                await stoodStill(async (still) => {
+                    const { one, shared, checks, pass, ask } = still;
+                    await behindAnAttempt(still);
+                    // An attempt behind another session's request has ended, and keeps nothing.
+                    ask("transform", "t");
+                    await pass(REQUEST_WAIT_MS);
+                    checks[1]?.resolve(unanswered);
+                    await pass(PAUSE_OVER_MS);
+                    const routeOpen = mock(async () => new RouteHandle(7, 1));
+                    const client = Object.assign(daemon().client, { routeOpen });
+                    ask();
+                    await pass();
+                    if (held === "dial") checks[2]?.resolve(running);
+                    await pass(REQUEST_WAIT_MS);
+                    shared.closeSession("s");
+                    checks[2]?.resolve(running);
+                    one.answer(asClient(client));
+                    await pass();
+                    expect(routeOpen).not.toHaveBeenCalled();
+                    expect(shared.client).toBeNull();
+                    expect(client.isClosed).toBe(held === "dial");
+                });
+            await stoodStill(async (still) => {
+                const { shared, checks, pass, ask } = still;
+                const { it, client } = await behindACall(still);
+                const opens = Promise.withResolvers<RouteHandle>();
+                client.authenticated = null;
+                it.cancel.resolve();
+                Object.assign(client, { routeOpen: () => opens.promise });
+                await pass();
+                const request = ask("transform", "w");
+                await pass(REQUEST_WAIT_MS);
+                expect(request.outcome).toBe(PAUSED);
+                opens.reject(new HostCallError("not_sent", "no daemon", "connection_dropped"));
+                await pass(PAUSE_OVER_MS);
+                expect(shared.client).toBeNull();
+                const before = checks.length;
+                ask("transform", "w");
+                await pass();
+                expect(checks).toHaveLength(before + 1);
+            });
+        });
+    });
 });
 
 describe("HostModuleTransport shared connection wait", () => {
