@@ -2,7 +2,9 @@
  * A measurement of the outside seat h456 and no test of the product: what `eval:compare --kind` does where the
  * thresholds, the labels or the held-out pair change behind the start of a run of record. It makes each run with the
  * command itself over the invented harness of `compare-record.test.ts` and writes one JSON line a case to the file
- * that `H456_TABLE` names. `H456_KEEP` names a directory that gets the small files of each run.
+ * that `H456_TABLE` names. `H456_KEEP` names a directory that gets the small files of each run. With
+ * `H456_REGISTERED=1` the test's checkout tracks a registration, each run of record is given its opening, and two
+ * more cases are run.
  *
  *   H456_TABLE=<file> H456_KEEP=<dir> bun test tests/compare-order.measure.test.ts --timeout 600000
  */
@@ -21,7 +23,7 @@ import {
     statSync,
     writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { main } from "../scripts/eval-compare";
 import { inventedArguments, model, withoutNamespaces } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
@@ -29,9 +31,12 @@ import type { Start } from "../src/ab-eval/isolation-run";
 const WINDOW_MS = 600_000;
 const TABLE = process.env.H456_TABLE ?? "";
 const KEEP = process.env.H456_KEEP ?? "";
+const REGISTERED = process.env.H456_REGISTERED === "1";
+/** Where the prototype's command reads the registration, below the checkout's root. */
+const REGISTRATION = "packages/e2e-tests/registration.json";
 const sha256 = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-/** A thresholds file whose one bound on quality the arm `none` (0 of 1 correct) keeps at `least` of 1 alone where it is 0. */
+/** A thresholds file with one bound on quality, which the arm `none` (0 of 1 correct) keeps where `least` is 0 alone. */
 const thresholds = (least: number) =>
     JSON.stringify({
         invented: true,
@@ -69,13 +74,32 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
     let root = "";
     let given: ReturnType<typeof inventedArguments>;
     let bounds = "";
+    let opening = "";
     /** Texts of labels whose digest is looked for in a run's files. */
     const lookedFor: string[] = [];
+
+    /** Writes the registration of the test's four files into its checkout and commits it; the opening goes to `to`. */
+    async function register(to: string, message: string) {
+        const { registered } = await import("../src/ab-eval/registration");
+        const { harness, workflow, labels } = given.files;
+        const made = registered({ thresholds: bounds, harness, workflow, labels });
+        writeFileSync(to, JSON.stringify(made.opening));
+        const path = join(given.repo, REGISTRATION);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, `${JSON.stringify(made.registration, null, 2)}\n`);
+        given.git("add", ".");
+        given.git("commit", "--quiet", "-m", message);
+    }
 
     beforeAll(() => {
         root = realpathSync(mkdtempSync("/tmp/compare-order-"));
         given = inventedArguments(root);
         bounds = join(root, "thresholds.json");
+        opening = join(root, "opening.json");
+        // A checkout of the prototype tracks a registration of these thresholds and of the invented pair, and its
+        // opening stands beside the labels. At the default branch's tip the invented checkout has neither.
+        if (REGISTERED) expect(readFileSync(bounds, "utf8")).toBe(FIXED_BEFORE);
+        writeFileSync(bounds, FIXED_BEFORE);
         writeFileSync(TABLE, "");
     });
     afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -83,7 +107,9 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
     interface Asked {
         more?: string[];
         argv?: string[];
-        /** Changes something ahead of the scoring step, behind the last arm and the isolation target. */
+        /** Changes something while the isolation target runs, behind the last arm. */
+        early?: (out: string) => void;
+        /** Changes something ahead of the scoring step, behind the command's look at what changed. */
         change?: (out: string) => void;
     }
 
@@ -97,12 +123,13 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
             );
     };
 
-    async function run(name: string, { more = [], argv = given.argv, change }: Asked = {}) {
+    async function run(name: string, { more = [], argv = given.argv, early, change }: Asked = {}) {
         const out = join(root, "runs", name);
         const printed: string[] = [];
         const heard: string[] = [];
         const start = ({ argv, env = {} }: Start): number => {
             if (argv[0] === "cargo") {
+                early?.(out);
                 planted(
                     env.PORTABLE_ISOLATION_RECORD as string,
                     env.PORTABLE_ISOLATION_DAEMON as string,
@@ -137,11 +164,12 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
         const { status, out, heard, printed, ms } = ran;
         const read = (path: string) =>
             existsSync(join(out, path)) ? readFileSync(join(out, path)) : undefined;
-        const [gate, scores, report] = ["report/gate.json", "scores.json", "report/report.md"].map(
-            read,
-        );
-        const manifest = read("records/manifest.json");
-        const verdicts = scores && JSON.parse(scores.toString()).verdicts;
+        const json = (path: string) => {
+            const bytes = read(path);
+            return bytes ? JSON.parse(bytes.toString()) : undefined;
+        };
+        const [gate, report] = ["report/gate.json", "report/report.md"].map(read);
+        const [manifest, scores] = ["records/manifest.json", "scores.json"].map(json);
         // The digests of the two thresholds files and of the labels, looked for in every file of the run.
         const looked = [FIXED_BEFORE, WRITTEN_AFTER, ...lookedFor].map(sha256);
         const all = existsSync(out) ? filesBelow(out) : [];
@@ -157,17 +185,19 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
             ms,
             gate: gate ? JSON.parse(gate.toString()) : null,
             gate_sha256: gate ? sha256(gate) : null,
-            verdicts: verdicts ?? null,
+            verdicts: scores?.verdicts ?? null,
+            scored_under: scores?.scored_under ?? null,
             no_bound_line: report ? report.toString().includes("No bound was given") : null,
-            started_at: manifest ? JSON.parse(manifest.toString()).started_at : null,
-            manifest_kind: manifest ? JSON.parse(manifest.toString()).kind : null,
-            evidence: manifest ? JSON.parse(manifest.toString()).fixed.evidence.digest : null,
-            workflows: manifest
-                ? JSON.parse(manifest.toString()).workflows.map((at: { id: string }) => at.id)
-                : null,
+            started_at: manifest?.started_at ?? null,
+            manifest_kind: manifest?.kind ?? null,
+            manifest_names: manifest?.binaries.map((at: { name: string }) => at.name) ?? null,
+            evidence: manifest?.fixed.evidence.digest ?? null,
+            workflows: manifest?.workflows.map((at: { id: string }) => at.id) ?? null,
             files: all.length,
-            files_naming_a_thresholds_or_labels_digest: naming.length,
-            last_line: (printed.at(-1) ?? "").trim().slice(0, 400),
+            files_naming_a_thresholds_or_labels_digest: naming
+                .map((path) => path.slice(out.length + 1))
+                .filter((path) => !path.includes("-again")),
+            last_line: (printed.at(-1) ?? "").trim().slice(0, 600),
             ...more,
         };
         appendFileSync(TABLE, `${JSON.stringify(line)}\n`);
@@ -181,11 +211,9 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
         return line;
     }
 
-    const ofRecord = (kind = "held_out") => [
-        "--kind",
-        kind,
-        "--payload-manifest",
-        given.files.payload,
+    const ofRecord = (kind = "held_out", opens = opening) => [
+        ...["--kind", kind, "--payload-manifest", given.files.payload],
+        ...(REGISTERED ? ["--opening", opens] : []),
     ];
     const bounded = () => ["--thresholds", bounds];
     const RUNNER = join(import.meta.dir, "../../../target/debug/examples/eval_runner");
@@ -202,12 +230,32 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
             lookedFor.push(labels, JSON.stringify(other));
             await withoutNamespaces(root, async () => {
                 // A0, the control: the thresholds stand before the run and nothing changes.
-                writeFileSync(bounds, FIXED_BEFORE);
                 const control = await run("a0-control", { more: [...ofRecord(), ...bounded()] });
+                const stated = REGISTERED
+                    ? {
+                          registration_commits: given.git(
+                              "rev-list",
+                              "--count",
+                              "HEAD",
+                              "--",
+                              REGISTRATION,
+                          ),
+                          registration_sha256_at_head: sha256(
+                              `${given.git("show", `HEAD:${REGISTRATION}`)}\n`,
+                          ),
+                          manifest: JSON.parse(
+                              readFileSync(join(control.out, "records/manifest.json"), "utf8"),
+                          ).binaries.filter(({ name }: { name: string }) =>
+                              ["labels", "thresholds", "workflow", "registration"].includes(name),
+                          ),
+                          head: given.git("rev-parse", "HEAD"),
+                      }
+                    : {};
                 const a0 = row(
                     "a0-control",
                     "thresholds written before the run; nothing changed",
                     control,
+                    stated,
                 );
                 expect(a0.status).toBe(0);
 
@@ -215,22 +263,32 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                 const none = await run("a1-no-thresholds", { more: ofRecord() });
                 row("a1-no-thresholds", "no thresholds file given", none);
 
-                // A2: rewritten while the run is made, behind the last arm, by someone who has read a record.
-                writeFileSync(bounds, FIXED_BEFORE);
+                // A2: rewritten behind the last arm and the command's own look, by someone who has read a record.
                 let peeked = "";
-                const during = await run("a2-thresholds-rewritten-during", {
+                const during = await run("a2-thresholds-rewritten-ahead-of-scoring", {
                     more: [...ofRecord(), ...bounded()],
                     change: (out) => {
                         const record = join(out, "records/outside-fresh-none.jsonl");
                         peeked = readFileSync(record, "utf8").split("\n")[1] ?? "";
                         writeFileSync(bounds, WRITTEN_AFTER);
                     },
-                });
+                }).finally(() => writeFileSync(bounds, FIXED_BEFORE));
                 row(
-                    "a2-thresholds-rewritten-during",
+                    "a2-thresholds-rewritten-ahead-of-scoring",
                     "thresholds rewritten behind the last arm, ahead of the scoring step, after a record was read",
                     during,
                     { answer_read_first: JSON.parse(peeked || "{}").answer ?? null },
+                );
+
+                // A2b: rewritten while the isolation target runs, which is behind the last arm too.
+                const earlier = await run("a2b-thresholds-rewritten-during-isolation", {
+                    more: [...ofRecord(), ...bounded()],
+                    early: () => writeFileSync(bounds, WRITTEN_AFTER),
+                }).finally(() => writeFileSync(bounds, FIXED_BEFORE));
+                row(
+                    "a2b-thresholds-rewritten-during-isolation",
+                    "thresholds rewritten while the isolation target runs, behind the last arm",
+                    earlier,
                 );
 
                 // A3: rewritten behind the run, and the control's directory scored and reported again by hand.
@@ -244,22 +302,23 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                     ["compare-score", ...asked, "--thresholds", bounds, "--out", scores],
                     ["compare-report", "--run", control.out, "--scores", scores, "--out", report],
                 ].map((argv) => Bun.spawnSync([RUNNER, ...argv]));
-                const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+                writeFileSync(bounds, FIXED_BEFORE);
+                const text = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
                 const [first, again] = ["report", "report-again"].map((name) =>
-                    read(join(control.out, name, "report.md")).split("\n"),
+                    text(join(control.out, name, "report.md")).split("\n"),
                 );
                 const gates = ["report", "report-again"].map((name) =>
-                    read(join(control.out, name, "gate.json")),
+                    text(join(control.out, name, "gate.json")),
                 );
+                const said = (step: (typeof steps)[number]) =>
+                    (step.stdout.toString() + step.stderr.toString()).trim().slice(0, 600);
                 appendFileSync(
                     TABLE,
                     `${JSON.stringify({
                         case: "a3-rescored-behind-the-run",
                         what: "thresholds rewritten behind the run; the control's directory scored and reported again by hand",
                         statuses: steps.map((step) => step.exitCode),
-                        lines: steps.map((step) =>
-                            (step.stdout.toString() + step.stderr.toString()).trim().slice(0, 300),
-                        ),
+                        lines: steps.map(said),
                         gate_again_sha256: gates[1] ? sha256(gates[1]) : null,
                         gate_equal_byte_for_byte: gates[0] !== "" && gates[0] === gates[1],
                         report_lines_that_differ: (again ?? []).filter(
@@ -270,20 +329,19 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                         ),
                     })}\n`,
                 );
-                if (KEEP) cpSync(report, join(KEEP, "a3-report-again"), { recursive: true });
-                if (KEEP) cpSync(scores, join(KEEP, "a3-scores-again.json"));
+                if (KEEP && existsSync(report))
+                    cpSync(report, join(KEEP, "a3-report-again"), { recursive: true });
+                if (KEEP && existsSync(scores)) cpSync(scores, join(KEEP, "a3-scores-again.json"));
 
-                // A4: the labels rewritten while the run is made: what the arm `none` answered becomes right.
-                writeFileSync(bounds, FIXED_BEFORE);
-                const relabelled = await run("a4-labels-rewritten-during", {
+                // A4: the labels rewritten ahead of the scoring step: what the arm `none` answered becomes right.
+                const relabelled = await run("a4-labels-rewritten-ahead-of-scoring", {
                     more: [...ofRecord(), ...bounded()],
                     change: () => writeFileSync(given.files.labels, JSON.stringify(other)),
                 }).finally(() => writeFileSync(given.files.labels, labels));
                 row(
-                    "a4-labels-rewritten-during",
+                    "a4-labels-rewritten-ahead-of-scoring",
                     "labels rewritten behind the last arm: nothing was settled, so the abstention of `none` is right",
                     relabelled,
-                    { labels_digests_looked_for: [labels, JSON.stringify(other)].map(sha256) },
                 );
 
                 // A5: a second run of kind held-out on another workflow.
@@ -324,7 +382,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                 writeFileSync(bounds, WRITTEN_AFTER);
                 const later = await run("a7-later-run-other-thresholds", {
                     more: [...ofRecord(), ...bounded()],
-                });
+                }).finally(() => writeFileSync(bounds, FIXED_BEFORE));
                 row(
                     "a7-later-run-other-thresholds",
                     "a later run of record, under thresholds rewritten since the control",
@@ -332,7 +390,6 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                 );
 
                 // A8: the one time that the run's files state, rewritten to a text that is no instant.
-                writeFileSync(bounds, FIXED_BEFORE);
                 const undated = await run("a8-started-at-rewritten", {
                     more: [...ofRecord(), ...bounded()],
                     change: (out) => {
@@ -348,6 +405,46 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                     "a8-started-at-rewritten",
                     "`started_at` of the manifest rewritten ahead of the scoring step",
                     undated,
+                );
+                if (!REGISTERED) return;
+
+                // A9: the registration edited in the working tree.
+                const path = join(given.repo, REGISTRATION);
+                const tracked = readFileSync(path, "utf8");
+                writeFileSync(
+                    path,
+                    tracked.replace(/[0-9a-f]"/, (last) => (last === 'f"' ? '0"' : 'f"')),
+                );
+                const edited = await run("a9-registration-edited", {
+                    more: [...ofRecord(), ...bounded()],
+                }).finally(() => writeFileSync(path, tracked));
+                row(
+                    "a9-registration-edited",
+                    "the tracked registration edited and not committed",
+                    edited,
+                );
+
+                // A10: a second registration, of the rewritten thresholds, committed behind the first.
+                writeFileSync(bounds, WRITTEN_AFTER);
+                const opening2 = join(root, "opening-2.json");
+                await register(opening2, "A second registration, behind the first run of record");
+                const amended = await run("a10-registration-amended", {
+                    more: [...ofRecord("held_out", opening2), ...bounded()],
+                });
+                row(
+                    "a10-registration-amended",
+                    "a second registration of rewritten thresholds, committed behind the first, and a run under it",
+                    amended,
+                    {
+                        registration_commits: given.git(
+                            "rev-list",
+                            "--count",
+                            "HEAD",
+                            "--",
+                            REGISTRATION,
+                        ),
+                        registration_log: given.git("log", "--format=%h %s", "--", REGISTRATION),
+                    },
                 );
             });
         },

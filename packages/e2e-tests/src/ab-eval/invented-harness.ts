@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { missingPayloadFiles } from "../rust-runner/payload-host";
 import type { GivenInputs } from "./compare";
+import { REGISTRATION_PATH, registered } from "./registration";
 import { launcher } from "./sandbox";
 import { scriptedModel } from "./scripted-model";
 import type { Labels, Workflow } from "./workflow";
@@ -218,11 +219,37 @@ const LABELS: Labels = {
     },
 };
 
+/** One bound on quality that the harness alone misses, and one on cost that it keeps. */
+const THRESHOLDS = {
+    invented: true,
+    quality: {
+        none_right: {
+            score: "correctness",
+            means: "none",
+            age: "fresh",
+            direction: "at_least",
+            value: { numerator: 1, denominator: 1 },
+        },
+    },
+    cost: {
+        calls_none: {
+            score: "calls",
+            means: "none",
+            age: "fresh",
+            direction: "at_most",
+            value: { numerator: 1000, denominator: 1 },
+        },
+    },
+};
+
 /**
  * A checkout of the test's own with the harness's file in it, and beside it all that `eval:compare` takes. For a run of
- * record `root` has to stand where the sandbox hides the labels, under `/tmp`.
+ * record `root` has to stand where the sandbox hides the labels, under `/tmp`. The checkout tracks a registration of the
+ * thresholds and, with `isHeldOut`, of this harness, workflow and labels as the held-out ones; without it the
+ * registration holds out three files that are none of them, as a run of the kind `development` needs. `ofRecord` holds
+ * what a run of record takes beside its kind.
  */
-export function inventedArguments(root: string) {
+export function inventedArguments(root: string, isHeldOut = true) {
     const repo = join(root, "checkout");
     const program = join(root, "bin/invented-harness");
     const fixture = join(root, "fixture");
@@ -232,6 +259,8 @@ export function inventedArguments(root: string) {
         inputs: join(root, "inputs.json"),
         labels: join(root, "labels.json"),
         payload: join(root, "payload-manifest.json"),
+        thresholds: join(root, "thresholds.json"),
+        opening: join(root, "opening.json"),
     };
     mkdirSync(join(root, "bin"));
     mkdirSync(join(repo, "crates/eval-core"), { recursive: true });
@@ -249,6 +278,16 @@ export function inventedArguments(root: string) {
     writeFileSync(files.workflow, JSON.stringify(WORKFLOW));
     writeFileSync(files.inputs, JSON.stringify(inventedInputs(120_000)));
     writeFileSync(files.labels, JSON.stringify(LABELS));
+    writeFileSync(files.thresholds, JSON.stringify(THRESHOLDS));
+    const { thresholds, inputs: other } = files;
+    const held = isHeldOut ? files : { harness: other, workflow: other, labels: other };
+    const made = registered({ ...held, thresholds });
+    writeFileSync(files.opening, JSON.stringify(made.opening));
+    mkdirSync(dirname(join(repo, REGISTRATION_PATH)), { recursive: true });
+    writeFileSync(join(repo, REGISTRATION_PATH), `${JSON.stringify(made.registration, null, 2)}\n`);
+    const ofRecord = ["--payload-manifest", files.payload]
+        .concat("--thresholds", thresholds)
+        .concat("--opening", files.opening);
     const git = (...words: string[]) => {
         const own = ["-c", "user.name=invented", "-c", "user.email=invented@example.invalid"];
         const env = {
@@ -268,7 +307,7 @@ export function inventedArguments(root: string) {
         .concat("--labels", labels, "--means", "none,keyed")
         // No arm of this harness starts a daemon, so the build that the manifest states is a file of the test.
         .concat("--fixture-bin", fixture);
-    return { repo, program, fixture, files, git, argv };
+    return { repo, program, fixture, files, git, argv, ofRecord };
 }
 
 /** A program for each command that the sandbox's script starts as root. None makes a namespace or a mount. */

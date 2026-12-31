@@ -1062,6 +1062,18 @@ pub struct ComparisonScores {
     /// Left out where no thresholds were given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdicts: Option<ComparisonVerdicts>,
+    /// The files that the step read. `score_comparison` reads none and leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scored_under: Option<ScoredUnder>,
+}
+
+/// The lower-hex SHA-256 of the labels file and of the thresholds file as the scoring step read
+/// them; `thresholds` is null where it was given none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScoredUnder {
+    pub labels: String,
+    pub thresholds: Option<String>,
 }
 
 /// The nine scores of one record.
@@ -1253,6 +1265,7 @@ pub fn score_comparison(
         workflow: id.clone(),
         scores,
         verdicts,
+        scored_under: None,
     })
 }
 

@@ -612,15 +612,25 @@ pair.
 
 With `--kind` the run is a run of record. The command then refuses to start without the sandbox, without a payload manifest
 for the production search route, on a checkout that is not clean, with a harness file that the checkout does not track, with
-a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
-an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
-route. Without `--kind` it runs the same cells as a trial and writes no gate object.
+a harness file of another release than the pinned one, and with labels, thresholds, an opening or a workflow that an arm
+could read, or an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the
+production search route. Without `--kind` it runs the same cells as a trial and writes no gate object.
 Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
 
+A run of record is held to the checkout's registration, `packages/e2e-tests/registration.json`, which is fixed ahead of the
+first one: it takes `--thresholds` and `--opening`, the file that opens the registration, and the command refuses thresholds
+that the registration does not hold, under `held_out` a harness file, a workflow or labels that are not the held-out ones,
+and under `development` a harness file or a workflow that is. `bun run eval:register --thresholds <file> --harness <file>
+--workflow <file> --labels <file> --opening <new file>` prints a registration and writes its opening; commit the first and
+keep the second beside the labels. The registration holds commitments and no value, so the tree says neither a threshold
+nor which harness and workflow are held out. The form is in `docs/evaluator.md`.
+
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
-isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
+isolation target or the older-store test failed, where the checkout, a binary, the labels, the thresholds, the workflow or
+the registration changed under a run of record, or where a
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
-where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
+where the isolation records are of the fixture daemon alone, where a case is short, where the scores were read under other
+labels or thresholds than the run's own, or where two records of a cell differ in
 a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
 
 Keep a run's report outside the repository.

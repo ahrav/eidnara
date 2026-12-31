@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use eval_core::{
-    ReportedRun, ScoreRefused, parse_comparison_labels, parse_comparison_manifest,
+    ReportedRun, ScoreRefused, ScoredUnder, parse_comparison_labels, parse_comparison_manifest,
     parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
     parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
 };
@@ -29,8 +29,17 @@ fn refused(path: &Path, error: impl Display) -> io::Error {
 }
 
 fn read<T, E: Display>(path: &Path, parse: fn(&str) -> Result<T, E>) -> io::Result<T> {
+    read_digested(path, parse).map(|(parsed, _)| parsed)
+}
+
+/// Reads the file at `path` once: what `parse` makes of it, and the SHA-256 of the bytes read.
+fn read_digested<T, E: Display>(
+    path: &Path,
+    parse: fn(&str) -> Result<T, E>,
+) -> io::Result<(T, String)> {
     let text = fs::read_to_string(path).map_err(|error| refused(path, error))?;
-    parse(&text).map_err(|error| refused(path, error))
+    let parsed = parse(&text).map_err(|error| refused(path, error))?;
+    Ok((parsed, sha256_hex(text.as_bytes())))
 }
 
 /// Reads the files of `dir` that end in `extension`, in the order of their names.
@@ -56,15 +65,24 @@ pub fn score(args: impl Iterator<Item = String>) -> io::Result<Value> {
     let (run, out) = (Path::new(&values["run"]), Path::new(&values["out"]));
     let manifest = read(&run.join("manifest.json"), parse_comparison_manifest)?;
     let labels_path = Path::new(&values["labels"]);
-    let labels = read(labels_path, parse_comparison_labels)?;
-    let read_bounds = |path: &String| read(Path::new(path), parse_comparison_thresholds);
-    let thresholds = values.get("thresholds").map(read_bounds).transpose()?;
+    let (labels, labels_digest) = read_digested(labels_path, parse_comparison_labels)?;
+    let read_bounds = |path: &String| read_digested(Path::new(path), parse_comparison_thresholds);
+    let (thresholds, thresholds_digest) = values
+        .get("thresholds")
+        .map(read_bounds)
+        .transpose()?
+        .unzip();
     let records = read_all(run, "jsonl", parse_comparison_record)?;
     let scores = score_comparison(&manifest, records, &labels, thresholds.as_ref());
-    let scores = scores.map_err(|error| match error {
+    let mut scores = scores.map_err(|error| match error {
         ScoreRefused::Labels { .. } => refused(labels_path, format!("{error} beside {run:?}")),
         _ => refused(run, error),
     })?;
+    // The digests are of the bytes that were scored, whatever stands at the two paths later.
+    scores.scored_under = Some(ScoredUnder {
+        labels: labels_digest,
+        thresholds: thresholds_digest,
+    });
     let mut bytes = serde_json::to_vec_pretty(&scores)?;
     bytes.push(b'\n');
     let name = out.file_name().and_then(OsStr::to_str);
@@ -193,6 +211,12 @@ mod tests {
         let mut without: Value = serde_json::from_slice(&fs::read(figures).unwrap()).unwrap();
         assert!(without.get("verdicts").is_none());
         without["verdicts"] = scores["verdicts"].clone();
+        // Each output names the bytes of the files that it was read under, and not their parsed form or
+        // their paths: the labels in both, and thresholds where they were given.
+        let digest = |name: &str| sha256_hex(&fs::read(format!("{TESTDATA}{name}")).unwrap());
+        let under = json!({ "labels": digest("labels.json"), "thresholds": null });
+        assert_eq!(without["scored_under"], under);
+        without["scored_under"]["thresholds"] = json!(digest("thresholds.json"));
         assert_eq!(without, scores);
 
         // A thresholds file that is refused ends the step, and no figures are written without it.

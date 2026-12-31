@@ -17,6 +17,7 @@ import * as driver from "../src/ab-eval/compare";
 import { providerUpstream, type Upstream } from "../src/ab-eval/gateway";
 import * as files from "../src/ab-eval/harness-file";
 import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
+import * as registration from "../src/ab-eval/registration";
 import { isUsedRunDir } from "../src/ab-eval/run-dir";
 import * as sandbox from "../src/ab-eval/sandbox";
 import * as usage from "../src/ab-eval/usage";
@@ -95,6 +96,7 @@ function parseCompareArgs(argv: readonly string[]) {
             .map((word) => oneOf("means", files.MEANS, word)),
         thresholds: path("thresholds"),
         kind: get("kind") ? oneOf("kind", driver.KINDS, get("kind")) : undefined,
+        opening: path("opening"),
         payloadManifest: path("payload-manifest"),
         bound: version
             ? { host_revision: get("host-revision"), contract_version: Number(version) }
@@ -159,10 +161,48 @@ function checkRecord(asked: Asked, harnesses: files.HarnessFile[], isClean: bool
         refuse("--out below `/tmp` or the home directory, where the sandbox hides earlier runs");
 }
 
+/** The files of a run that its checkout's registration fixed, or that the run's scores are read under. */
+const FIXED_FILES = ["labels", "thresholds", "workflow", "registration"];
+
+/**
+ * Throws where the files of a run of record do not open the registration that its checkout tracks: the thresholds
+ * of every such run, and under `held_out` each harness file, the workflow and the labels. Under `development` it
+ * throws where a harness file or the workflow is the one held out. Returns the registration's path.
+ */
+function checkRegistered(asked: Asked, repo: string): string {
+    const { kind, thresholds, opening } = asked;
+    if (!thresholds) refuse("`--thresholds`, which its registration fixed ahead of it");
+    if (!opening) refuse("`--opening`, the opening of its checkout's registration");
+    const path = join(repo, registration.REGISTRATION_PATH);
+    const find = ["--literal-pathspecs", "ls-files", "--error-unmatch", path];
+    if (!existsSync(path) || git(repo, ...find).status !== 0)
+        refuse(`a registration that its checkout tracks; ${path} is none`);
+    const held = readAs(path, registration.parseRegistration);
+    const { salt } = readAs(opening, registration.parseOpening);
+    const opens = (file: string, part: registration.Part) =>
+        registration.opened(held, salt, file).includes(part);
+    if (!opens(thresholds, "thresholds"))
+        refuse(`the thresholds of its registration; ${thresholds} does not open it`);
+    const pair: [registration.Part, string][] = [
+        ...asked.harnesses.map((file): [registration.Part, string] => ["harness", file]),
+        ["workflow", asked.workflow],
+        ["labels", asked.labels],
+    ];
+    for (const [part, file] of pair) {
+        if (kind === "held_out" && !opens(file, part))
+            refuse(`the held-out ${part} of its registration; ${file} does not open it`);
+        if (kind !== "held_out" && part !== "labels" && opens(file, part))
+            refuse(
+                `a ${part} that its registration does not hold out; ${file} is the held-out one, which runs under \`--kind held_out\` alone`,
+            );
+    }
+    return path;
+}
+
 /** Throws where an arm of a run of record could read what states the tasks or their answers. */
 function checkHidden(asked: Asked, harnesses: files.HarnessFile[]) {
     const keep = driver.keepOf({ harnesses, means: asked.means });
-    for (const path of [asked.workflow, asked.labels, asked.thresholds])
+    for (const path of [asked.workflow, asked.labels, asked.thresholds, asked.opening])
         if (path && !sandbox.isHidden(path, keep))
             refuse(
                 `${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout)`,
@@ -290,6 +330,9 @@ async function run(asked: Asked, given: Given): Promise<number> {
         productionSearchManifest: payloadManifest || undefined,
     };
     driver.taken(comparison);
+    // The scorer reads the labels and the thresholds at these paths, so the registration is opened by them.
+    const registered =
+        kind && checkRegistered({ ...asked, labels, thresholds: thresholds ?? "" }, repo);
     const named = Object.entries({
         direct_host_fixture: fixtureBin,
         eval_runner: prebuilt.kind === "file" ? prebuilt.path : "the build below",
@@ -298,6 +341,12 @@ async function run(asked: Asked, given: Given): Promise<number> {
         release_direct_host_fixture: releaseFixture,
     }).filter(([, path]) => path);
     named.unshift(...harnesses.flatMap(programsOf));
+    // What the registration fixed and what the scores are read under is stated and held as each binary is.
+    if (registered)
+        named.push(
+            ...Object.entries({ labels, thresholds: thresholds ?? "", workflow: asked.workflow }),
+            ["registration", registered],
+        );
     const binaries = new Map(named);
     const taken = named.find(([name, path]) => binaries.get(name) !== path);
     if (taken) fail(`two binaries of the run are named ${taken[0]}`);
@@ -350,7 +399,9 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
-    if (kind && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
+    const now = isThere ? digests() : [];
+    const moved = stated.find((at, place) => !isDeepStrictEqual(now[place], at))?.name;
+    if (kind && moved) changed = FIXED_FILES.includes(moved) ? `the ${moved}` : "a binary";
     if (kind && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
     if (changed) {
         lacks.push(`${changed} changed while the run was made`);

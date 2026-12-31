@@ -160,7 +160,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     );
 
     /** The arguments of a run of record. No arm of this harness starts a daemon, so no payload is read. */
-    const ofRecord = () => ["--kind", "held_out", "--payload-manifest", given.files.payload];
+    const ofRecord = () => ["--kind", "held_out", ...given.ofRecord];
 
     it(
         "leaves the gate's object of a run of record, and none where an input is absent or a case is short",
@@ -269,7 +269,7 @@ describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the c
             const place = /^[\w./-]+$/.test(tmpdir()) ? tmpdir() : "/tmp";
             const cache = realpathSync(mkdtempSync(join(place, "no-pi-")));
             try {
-                const { repo, files, fixture, git } = inventedArguments(root);
+                const { repo, files, fixture, git } = inventedArguments(root, false);
                 const [harness = "", opencode = ""] = ["pi.json", "opencode.json"].map((name) => {
                     copyFileSync(join(import.meta.dir, "../harnesses", name), join(repo, name));
                     return join(repo, name);
@@ -312,7 +312,14 @@ process.exitCode = await main(process.argv.slice(2), {
                     return run.stderr.toString().trim();
                 };
                 const path = `${bin}:${process.env.PATH}`;
-                const record = { kind: "held_out", "payload-manifest": files.payload };
+                // The registration holds out neither of the two harness files, so the runs are of the kind `development`.
+                const { payload, thresholds, opening } = files;
+                const record = {
+                    kind: "development",
+                    "payload-manifest": payload,
+                    thresholds,
+                    opening,
+                };
                 // The labels stand in the checkout, which every arm can read.
                 const labels = join(import.meta.dir, "../package.json");
                 expect(asked(path, { ...record, labels })).toBe(

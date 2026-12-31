@@ -1132,3 +1132,57 @@ fn a_file_of_another_form_is_refused_by_its_member() {
         );
     }
 }
+
+/// Rejects a gate object for scores that were read under another thresholds or labels file than
+/// the one that the run's command fixed at its start, or under none, and a rule that holds the
+/// scores of a manifest that names neither file.
+#[test]
+fn scores_read_under_other_files_than_the_manifest_names_have_no_gate_object() {
+    use eval_core::{BinaryDigest, ComparedBinary, ScoredUnder};
+    let [labels, thresholds, other] = ["1", "2", "3"].map(|digit| digit.repeat(64));
+    let under = |labels: &String, thresholds: Option<&String>| {
+        let thresholds = thresholds.cloned();
+        let labels = labels.clone();
+        Some(ScoredUnder { labels, thresholds })
+    };
+    // The invented run's manifest names neither file, so its scores are held to none.
+    let mut free = run();
+    free.scores.scored_under = under(&other, None);
+    assert!(report_comparison(&free).unwrap().gate.is_ok());
+
+    let fixed = |scored: Option<ScoredUnder>| {
+        let mut run = run();
+        let binaries = run.manifest.binaries.get_or_insert_default();
+        for (name, sha256) in [("labels", &labels), ("thresholds", &thresholds)] {
+            let (name, sha256) = (name.to_string(), sha256.clone());
+            let digest = BinaryDigest::Present { sha256 };
+            binaries.push(ComparedBinary { name, digest });
+        }
+        run.scores.scored_under = scored;
+        report_comparison(&run).unwrap()
+    };
+    let causes = |scored| fixed(scored).gate.unwrap_err();
+    let not_under = |names: &[&str]| -> Vec<Value> {
+        let cause = |name: &&str| json!({ "not_scored_under": name });
+        names.iter().map(cause).collect()
+    };
+    let whole = fixed(under(&labels, Some(&thresholds)));
+    assert!(whole.gate.is_ok());
+    let line = format!("- scored under: labels {labels}, thresholds {thresholds}");
+    assert_eq!(under_title(&whole.text).last(), Some(&line.as_str()));
+    assert_eq!(
+        causes(under(&labels, Some(&other))),
+        not_under(&["thresholds"])
+    );
+    assert_eq!(causes(under(&labels, None)), not_under(&["thresholds"]));
+    assert_eq!(
+        causes(under(&other, Some(&thresholds))),
+        not_under(&["labels"])
+    );
+    assert_eq!(causes(None), not_under(&["labels", "thresholds"]));
+}
+
+/// The lines under the report's verdicts.
+fn under_title(text: &str) -> Vec<&str> {
+    under(text, "### Verdicts")
+}

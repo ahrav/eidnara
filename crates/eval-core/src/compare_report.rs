@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::BinaryDigest;
 use crate::censoring::{LatencySummary, PercentileBound};
 use crate::compare::{
     AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparisonFault,
@@ -200,8 +201,28 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     text += &the_scores(run, &cells);
     text += &the_isolation_cases(&cases, &counts);
     text += LIMITS;
-    let gate = gate_object(manifest, &cells, &cases, &counts);
+    let gate = gate_object(manifest, &cells, &cases, &counts, &not_scored_under(run));
     Ok(RunReport { text, gate })
+}
+
+/// The files that the manifest names among its `binaries` as `labels` or `thresholds`, which the
+/// run's command fixed at its start, and that the scores were not read under: scores that state
+/// no file, or another one.
+fn not_scored_under(run: &ReportedRun) -> Vec<&'static str> {
+    let under = run.scores.scored_under.as_ref();
+    let read = [
+        ("labels", under.map(|at| at.labels.as_str())),
+        ("thresholds", under.and_then(|at| at.thresholds.as_deref())),
+    ];
+    let stated = run.manifest.binaries.iter().flatten();
+    let other = read.into_iter().filter(|(name, read)| {
+        let fixed = stated.clone().find(|at| at.name == *name);
+        fixed.is_some_and(|at| match &at.digest {
+            BinaryDigest::Present { sha256 } => Some(sha256.as_str()) != *read,
+            BinaryDigest::Absent { .. } => true,
+        })
+    });
+    other.map(|(name, _)| name).collect()
 }
 
 fn asked_cells(run: &ReportedRun) -> Result<Vec<Cell<'_>>, ReportRefused> {
@@ -337,9 +358,15 @@ fn gate_object(
     cells: &[Cell],
     cases: &[Case],
     counts: &[(&str, usize)],
+    not_scored_under: &[&str],
 ) -> Result<Value, Vec<Value>> {
     let kind = kind_word(manifest);
     let mut causes = Vec::from_iter(kind.is_none().then(|| json!("kind_not_stated")));
+    causes.extend(
+        not_scored_under
+            .iter()
+            .map(|name| json!({ "not_scored_under": name })),
+    );
     match &manifest.checkout {
         None => causes.push(json!("checkout_not_stated")),
         Some(checkout) if !checkout.clean => causes.push(json!("checkout_not_clean")),
@@ -662,7 +689,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     }
     let verdicts = run.scores.verdicts.as_ref();
     let verdicts = verdicts.map_or_else(|| NO_BOUND.to_string(), flat);
-    text + &format!("\n### Verdicts\n\n- {verdicts}\n")
+    let under = run.scores.scored_under.as_ref();
+    let under = under.map_or_else(String::new, |at| format!("- scored under: {}\n", flat(at)));
+    text + &format!("\n### Verdicts\n\n- {verdicts}\n{under}")
 }
 
 /// The scores of an arm for its column: each share and the latency in words, the others as they were

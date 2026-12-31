@@ -108,7 +108,7 @@ describe("eval:compare", () => {
             ...change,
         });
     /** The arguments of a run of record. */
-    const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.payload];
+    const ofRecord = () => ["--kind", "development", ...given.ofRecord];
     /** The Pi plugin of an earlier release as its build leaves it, of which the command asks for the entry alone. */
     const releasePlugin = () => {
         const plugin = join(root, "release-plugin");
@@ -122,7 +122,8 @@ describe("eval:compare", () => {
         root = realpathSync(mkdtempSync("/tmp/eval-compare-"));
         runner = join(root, "runner");
         out = join(root, "runs/one");
-        given = inventedArguments(root);
+        // Its runs of record are of the kind `development`, so the registration holds out other files.
+        given = inventedArguments(root, false);
         writeFileSync(runner, "An invented runner.");
         started = [];
         asked = 0;
@@ -350,10 +351,11 @@ describe("eval:compare", () => {
                         const moved = place === "linked" ? join(root, `${flag}.json`) : file;
                         if (place === "linked") symlinkSync(file, moved);
                         const own = [...given.argv];
-                        if (flag === "--thresholds") given.argv.push(flag, moved);
+                        const more = ofRecord();
+                        if (flag === "--thresholds") more[more.indexOf(flag) + 1] = moved;
                         else given.argv[given.argv.indexOf(flag) + 1] = moved;
                         heard.length = 0;
-                        expect(await command(ofRecord())).toBe(1);
+                        expect(await command(more)).toBe(1);
                         expect(heard).toEqual([refusal(moved)]);
                         expectUntouched();
                         given.argv = own;
@@ -409,10 +411,18 @@ describe("eval:compare", () => {
         });
         expect(heard).toEqual(["the run has no gate object"]);
         const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
-        expect(manifest.binaries.at(-1)).toEqual({
-            name: "payload_manifest",
-            digest: { kind: "present", sha256: digestOf(given.files.payload) },
+        // Behind the binaries stand the files that the registration fixed, each as it stood at the start.
+        const present = (name: string, path: string) => ({
+            name,
+            digest: { kind: "present", sha256: digestOf(path) },
         });
+        expect(manifest.binaries.slice(-5)).toEqual([
+            present("payload_manifest", given.files.payload),
+            present("labels", given.files.labels),
+            present("thresholds", given.files.thresholds),
+            present("workflow", given.files.workflow),
+            present("registration", join(given.repo, "packages/e2e-tests/registration.json")),
+        ]);
         // Each launch keeps of the run its own arm's root alone.
         const keptOf = (isInRun: boolean) =>
             launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));

@@ -103,6 +103,7 @@ export const COMPARE_FLAGS = {
     means: { values: `names joined by commas, of ${MEANS.join(", ")}`, fallback: MEANS.join() },
     thresholds: optional("a thresholds file", "no verdicts"),
     kind: optional(KINDS, "a trial"),
+    opening: optional("the opening of the checkout's registration, with --kind", "a trial"),
     "payload-manifest": optional("a built payload's manifest", "the fixture's scan answers"),
     "release-fixture": optional("a path, with --release-pi-plugin", "no earlier release"),
     "release-pi-plugin": optional("a directory, with --release-fixture", "no earlier release"),
@@ -112,7 +113,7 @@ export const COMPARE_FLAGS = {
 } satisfies Record<string, Flag>;
 
 export const COMPARE_USAGE = [
-    "eval:compare runs one comparison of a harness alone, with a keyed lookup and with Eidnara, on a workflow's fresh and aged project. It needs: a harness file for each harness, a workflow file, a model the provider answers for, and, for a run of record (`--kind`), the sandbox, a payload manifest for the production search route and a clean checkout. `--plan` prints the cells, the sessions, the turns and the probes and starts nothing.",
+    "eval:compare runs one comparison of a harness alone, with a keyed lookup and with Eidnara, on a workflow's fresh and aged project. It needs: a harness file for each harness, a workflow file, a model the provider answers for, and, for a run of record (`--kind`), the sandbox, a payload manifest for the production search route, a clean checkout that tracks a registration, and the thresholds and the opening that the registration holds. `--plan` prints the cells, the sessions, the turns and the probes and starts nothing.",
     "The arms of a run of record answer a search by the production search route. An installation by the README alone answers every search from the stored rows, so a figure of such a run is no figure of that installation.",
     "Behind the arms it builds and runs the isolation target, which needs Linux x64 gnu and Rust 1.98 with `cargo-nextest`.",
     "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off.",

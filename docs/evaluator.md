@@ -4701,7 +4701,7 @@ the report read it.
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
 | `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
-| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
+| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. For a run of record the command names four files among them as it names the binaries, each by its bytes at the start: `labels`, `thresholds` and `workflow`, as the run was given them, and `registration`, the checkout's registration (below). |
 | `host_revision` | Optional: the revision of the host. |
 | `contract_version` | Optional: the version of the portable contract under which the run's bindings were bound, a whole number; left out where they named two. |
 | `checkout` | Optional: the checkout's `commit`, 40 lower-hex digits, and whether it was `clean`. |
@@ -4961,7 +4961,10 @@ holds figures alone. The ids of the workflow and the harnesses and the keys of t
 thresholds stand in it as they were given. No `required`, `replaced`, or `stratum`
 of a label and no `value` of a bound is written, though a measured figure can equal
 one. An integer past 2^53 - 1 is written exactly, and a reader that holds numbers as
-doubles rounds it.
+doubles rounds it. The step's own output also holds `scored_under`: the lower-hex
+SHA-256 of the `labels` file and of the `thresholds` file as the step read them, the
+second null where it was given none. `score_comparison` reads no file and leaves the
+member out.
 
 A bound is on one figure of its score, compared exactly: a share; the count of
 duplicate actions; the median of `latency` in milliseconds; the model calls and tool
@@ -5034,7 +5037,8 @@ share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts. It takes no answer, no stage text, no label and no
+verdicts and the three counts. Under the verdicts it prints what the scores were read
+under, where they say so. It takes no answer, no stage text, no label and no
 value of a bound from its inputs; the names, keys, reasons and open values that it
 prints are unscreened.
 
@@ -5054,10 +5058,36 @@ where the build did not run it. A probe that the fixture daemon's record names a
 the build's leaves out makes the case short. A pair of harness and workflow stands
 in `combinations` where each means asked for in its cells left a record. No object
 is written where the manifest states no kind, the checkout was not clean or is not
-stated, a case is short, or no pair is whole; the step's line names the cause. The
+stated, a case is short, or no pair is whole, or where the manifest names `labels` or
+`thresholds` among its `binaries` and the scores were not read under that file
+(`not_scored_under`): scores that name another file, or none, are of another scoring
+than the run's own. The step's line names the cause. The
 line holds `report` and, with an object, `gate`, each a `path` and a `sha256`; with
 none, `no_gate` lists every cause. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
+
+### The registration of a comparison of record
+
+A checkout tracks one registration, `packages/e2e-tests/registration.json`, whose
+form and reader stand in `packages/e2e-tests/src/ab-eval/registration.ts`: a
+commitment `thresholds` and, under `held_out`, the commitments `harness`, `workflow`
+and `labels`. A commitment is the SHA-256 of four lines: the commitment's own schema
+word, the part's name, a salt of 64 lower-hex digits, and the SHA-256 of the file. The
+registration holds no value, no label and not which harness or workflow is held out,
+and two registrations of the same files share no commitment. The salt stands in the
+opening, a file beside the labels that each run of record
+is given as `--opening`. `bun run eval:register` makes both from the four files.
+
+`eval:compare --kind` refuses a run without `--thresholds` or `--opening`, on a
+checkout that tracks no registration, and with thresholds that do not open the
+registration's. Under `held_out` it refuses a harness file, a workflow or labels that
+do not open the held-out ones, and under `development` a harness file or a workflow
+that does. It reads the labels, the thresholds, the workflow and the registration
+again behind the isolation target and, where one changed, says so, ends nonzero and
+leaves no gate object, as for a binary. The registration is fixed ahead of a run where
+the commit that the run's manifest names holds it: the command asks for a clean
+checkout, and the manifest names the registration's bytes. No command says how often
+a checkout's history changed the registration; `git log` on its path does.
 
 ### A harness as a file
 
