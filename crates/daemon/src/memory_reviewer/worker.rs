@@ -161,6 +161,13 @@ pub struct SwitchedReview {
 }
 
 impl SwitchedReview {
+    /// Outside seat h421, third prototype: turns on, for this worker, that a stage-1 request which the host refused
+    /// ahead of a run ends its run at once ([`StageOneBook::ends_run_behind_a_refusal`]).
+    #[cfg(test)]
+    pub(crate) fn end_run_behind_a_refusal_for_test(&self) {
+        self.stage_one.end_run_behind_a_refusal_for_test();
+    }
+
     /// Sets the bounds of the selection's walk, so a test covers a store larger than one selection examines.
     #[cfg(test)]
     pub(crate) fn walk_within(&self, walk: review_cycle::Walk) {

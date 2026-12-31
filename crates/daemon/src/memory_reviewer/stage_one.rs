@@ -399,9 +399,32 @@ struct Inner {
 #[derive(Default)]
 pub struct StageOneBook {
     inner: Mutex<Inner>,
+    /// Outside seat h421, third prototype: [`Self::ends_run_behind_a_refusal`], turned on by a test for its own worker.
+    #[cfg(test)]
+    ends_run_for_test: std::sync::atomic::AtomicBool,
 }
 
+/// Outside seat h421, third prototype. The variable that turns on, for a process, that a stage-1 request which the
+/// host refused ahead of a run ends its run at once ([`StageOneBook::ends_run_behind_a_refusal`]).
+pub const KEEPS_ATTEMPTS: &str = "EIDNARA_H421_KEEPS_ATTEMPTS";
+
 impl StageOneBook {
+    /// Outside seat h421, third prototype. Whether a stage-1 request that the host refused ahead of a run, so that no
+    /// model was sent anything, ends its run without a further attempt: the job keeps what is left of its attempts,
+    /// and the project's reviews wait out [`FAILURE_COOLDOWN`], behind which another route can be the newest.
+    pub fn ends_run_behind_a_refusal(&self) -> bool {
+        #[cfg(test)]
+        if (self.ends_run_for_test).load(std::sync::atomic::Ordering::Relaxed) {
+            return true;
+        }
+        std::env::var_os(KEEPS_ATTEMPTS).is_some()
+    }
+
+    #[cfg(test)]
+    pub fn end_run_behind_a_refusal_for_test(&self) {
+        (self.ends_run_for_test).store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner
             .lock()

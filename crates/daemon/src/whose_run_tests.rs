@@ -263,3 +263,76 @@ async fn whose_work_a_review_behind_a_harness_without_a_runner() {
         listed(rig.review_list().await)
     );
 }
+
+/// The same review, followed for a minute, under the default branch's rule and with the seat's third prototype on for
+/// the desk's worker: a start that the host refused ahead of a run ends the run, and the job keeps what is left of its
+/// attempts. Pass 1 runs under OpenCode's route, whose starts are refused. Then the sessions of Pi are bound anew; a
+/// pass at once, and a pass behind the 60 s for which a project's reviews wait out a failed first look, by the
+/// machine's clock. Returns the lines of the desk.
+async fn a_review_behind_a_refused_start(keeps_attempts: bool) -> Vec<String> {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    let desk = Desk::open(File::Own("{}"), true).await;
+    let rig = &desk.rig;
+    opencode_joins(&desk).await;
+    let rule = if keeps_attempts {
+        rig.worker.switched.end_run_behind_a_refusal_for_test();
+        "KeepsAttempts"
+    } else {
+        "Tip"
+    };
+    rig.flagged(&[RETAIN]);
+    let starts = || {
+        let attempts = std::mem::take(&mut *rig.state.attempts.lock().unwrap());
+        let asks = |sent: ProducerAttempt| format!("{:?}", Caller::of(&sent.system, &sent.model));
+        attempts.into_iter().map(asks).collect::<Vec<_>>()
+    };
+    let listed = |page: Value| {
+        page["items"]
+            .to_string()
+            .chars()
+            .take(400)
+            .collect::<String>()
+    };
+    let mut lines = Vec::new();
+    for _ in 0..64 {
+        let refusal = Err(host_terminal_for_test("harness_unavailable"));
+        rig.state.start_errors.lock().unwrap().push_back(refusal);
+    }
+    let settled = rig.drain().await;
+    rig.state.start_errors.lock().unwrap().clear();
+    lines.push(format!(
+        "h421 minute | {rule} | pass 1, opencode/o1 the newest and refused: {settled} settled | connected for {:?} | starts {:?} | review.list {}",
+        connects(&desk),
+        starts(),
+        listed(rig.review_list().await)
+    ));
+    desk.start_sessions().await;
+    let settled = rig.drain().await;
+    lines.push(format!(
+        "h421 minute | {rule} | Pi bound anew, nothing refused, a pass at once: {settled} settled | connected for {:?} | starts {:?}",
+        connects(&desk),
+        starts()
+    ));
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    let settled = rig.drain().await;
+    lines.push(format!(
+        "h421 minute | {rule} | a pass 61 s later: {settled} settled | connected for {:?} | starts {:?} | review.list {}",
+        connects(&desk),
+        starts(),
+        listed(rig.review_list().await)
+    ));
+    lines
+}
+
+/// The review behind a refused start under both rules, two desks at once, for about 62 s.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "waits 61 s by the machine's clock"]
+async fn whose_work_a_review_keeps_its_attempts_behind_a_refused_start() {
+    let (tip, kept) = tokio::join!(
+        a_review_behind_a_refused_start(false),
+        a_review_behind_a_refused_start(true)
+    );
+    for line in tip.into_iter().chain(kept) {
+        println!("{line}");
+    }
+}

@@ -1110,6 +1110,20 @@ impl Run<'_> {
                 | DisclosureRefusal::BrokerMismatch
                 | DisclosureRefusal::PolicyUnion,
             ) => return Err(InvestigationError::Kernel(RefusalCode::Unsupported)),
+            // Outside seat h421, third prototype. The host refused the request ahead of a run, as it does for a harness
+            // that it has no runner for: no model was sent anything, and the same start meets the same answer. The run
+            // ends here with what is left of the job's attempts, the project's reviews wait out the failure, and a later
+            // pass asks under the route that is the newest then. An unproven default goes its own way, below.
+            Err(DisclosureRefusal::Send {
+                error: SendError::NotReady,
+                sent: false,
+                ..
+            }) if stage.book.ends_run_behind_a_refusal()
+                && !(stage.unproven_default && !by_review_model && !by_classifier) =>
+            {
+                stage.book.note_failure(&stage.project);
+                return Err(InvestigationError::Unavailable);
+            }
             Err(refusal) => {
                 let moves = stage.unproven_default && !by_review_model && !by_classifier;
                 // A refused credential or an answer from another model ends review for the process, as on a proposal request. An unproven default is a guess at the host's catalog, so its failure of any kind moves the run to the review model instead.
