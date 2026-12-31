@@ -1,5 +1,7 @@
 # Sub-part 2e existing-check inventory
 
+<!-- line anchors: pinned -->
+
 Every claim-bearing check for admission, dispatch, and the response obligation:
 `crates/host-runtime/src/dispatch.rs` (1,539 lines), `control.rs` (1,180),
 `routing.rs` (833), `handler.rs` (604), `composite.rs` (390), the six
@@ -276,8 +278,8 @@ what makes the reservation a hard ceiling). Status unaudited.
 
 **Typed rejection guards.** This is where the real enforcement lives.
 `control.rs:13-20` mints eight channel-0 rejection codes as `pub const`, and
-`control.rs:22-25` mints the four operation names (`route.open`, `catalog.list`,
-`host.shutdown`, `host.status`) as byte literals. `dispatch.rs:79-80` bounds
+`crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` mint
+the five operation names (`route.open`, `catalog.list`, `host.shutdown`, `host.status`, `host.projects`) as byte literals. `dispatch.rs:79-80` bounds
 handler-authored diagnostics at `MAX_TERMINAL_CODE_LEN` = 128 and
 `MAX_TERMINAL_MESSAGE_LEN` = 4096 through `bounded_terminal_error` (`:82`), with
 a second hand-written copy at `:1211`. Status unaudited.
@@ -311,8 +313,9 @@ Six, each held by discipline rather than by a build step.
    bound by the same normative vocabulary and carries its own literals.
    `ci.yml:211`'s Bun suite tests the TypeScript client against its own
    constants, so nothing cross-checks the two spellings.
-4. **The four operation names are byte literals on both sides.**
-   `control.rs:22-25` against the document's Sections 7.2, 7.3, 7.6, and the
+4. **The five operation names are byte literals on both sides.**
+   `crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to
+   `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` against the document's Sections 7.2, 7.3, 7.6, 7.24, and the
    `host.shutdown` request and response examples at `:541` and `:545`. A rename
    on either side changes the wire and fails no build.
 5. **The `unreachable!` at `routing.rs:184` states a coupling nothing

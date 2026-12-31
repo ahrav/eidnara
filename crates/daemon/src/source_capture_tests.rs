@@ -2290,7 +2290,7 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
 
 /// Every row of the queue as `id|text|prepared answer|state`, one to a line in the order they were queued. The state of
 /// an ended row is the word it keeps.
-fn queued_messages(store: &MemoryStore) -> String {
+pub(super) fn queued_messages(store: &MemoryStore) -> String {
     let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
         iif(commit_seq IS NOT NULL,'stored',iif(abandoned_at_ms IS NULL,'waits',last_error)),char(10) ORDER BY rowid)
         FROM memory_capture_jobs";

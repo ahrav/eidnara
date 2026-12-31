@@ -156,4 +156,16 @@ describe("Pi RPC process", () => {
         );
         expect(Date.now() - started).toBeLessThan(1_000);
     });
+
+    it("takes a record that bears the client's own tag, or no type, for a line outside the protocol", async () => {
+        const lines = [
+            '{"type":"rpc_parse_error","line":{"toString":null}}',
+            '{"said":"An invented line."}',
+        ];
+        const script = `printf '%s\\n' '${lines.join("' '")}'`;
+        const child = spawn("/bin/sh", ["-c", script], { stdio: ["pipe", "pipe", "pipe"] });
+        const rpc = new PiRpcProcess(child);
+        await new Promise((resolve) => child.once("close", resolve));
+        expect(rpc.getMalformedLines()).toEqual(lines);
+    });
 });

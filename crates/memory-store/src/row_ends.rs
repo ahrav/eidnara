@@ -204,6 +204,7 @@ const OBJECTS: FamilyRows = Kernel(
     &[StoreRemoval("a retirement marks it and deletes nothing")],
 );
 const REFUSED: &[RowEnd] = &[StoreRemoval("append-only: a trigger refuses a deletion")];
+/// The sweep takes a row only where its session has no `cache_state` row.
 const SESSION_ROOTS: FamilyRows = All(
     "transform_session_roots",
     Neither,
