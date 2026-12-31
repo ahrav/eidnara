@@ -749,13 +749,20 @@ function refuseUnfit(own: string): void {
     requireShortRoot(createIsolatedEnv().dataDir);
     requireTrustedAncestors(own);
     // Four cells want no repository above them, and the harnesses would go by a person's own files there.
+    requireNothingAbove(own);
+}
+
+/** Throws where a directory at or above `own` holds a repository or what Pi or OpenCode would read there. */
+export function requireNothingAbove(own: string): void {
     const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
     const above = [own];
     while (above[0] !== "/") above.unshift(dirname(above[0] as string));
     for (const dir of above)
         for (const name of [...names, ...INSTRUCTION_FILES])
             if (existsSync(join(dir, name)))
-                throw new Error(`TMPDIR lies below ${join(dir, name)}, which the cells would meet`);
+                throw new Error(
+                    `TMPDIR lies below ${join(dir, name)}, which the harnesses would meet`,
+                );
 }
 
 async function main(): Promise<number> {

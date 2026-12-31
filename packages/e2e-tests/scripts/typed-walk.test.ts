@@ -666,7 +666,7 @@ describe("the typed walk's refusals", () => {
             (name): [string, [number, string], string] => [
                 `below ${name}`,
                 [41, name],
-                `/${name}, which the cells would meet`,
+                `/${name}, which the harnesses would meet`,
             ],
         ),
     ])("end it %s before it starts a program", (_name, args, reason) => {
