@@ -1524,7 +1524,7 @@ describe("renderMemoryList", () => {
         for (const asked of ["5", "99", long]) {
             const past = await h.list(`list ${asked}`);
             expect(past).toStartWith(
-                `12 memories of /repo/project.\n\nNo page ${asked}: there are 4 pages. To list the memories that hold "${asked}", put \`--all\` ahead of it.\n\n"block": `,
+                `12 memories of /repo/project.\n\nNo page ${asked}: there are 4 pages. To list the memories that hold "${asked}", add \`--all\` to it.\n\n"block": `,
             );
             expect(ids(past)).toEqual([]);
             expect(past).not.toContain("Next page");
@@ -1548,7 +1548,7 @@ describe("renderMemoryList", () => {
         expect(ids(tabs)).toEqual([5, 2, 3].map(id));
         expect(tabs).not.toContain("Next page");
         expect(tabs).toContain(
-            '6 of 7 memories of /repo/project with "tabs". The first 3 are listed; add a word to narrow them, or put `--all` ahead of the words to list them all.\n',
+            '6 of 7 memories of /repo/project with "tabs". The first 3 are listed; add a word to narrow them, or add `--all` to the words to list them all.\n',
         );
         // Every capture row's rationale holds "session" and "memory_capture".
         for (const word of ["session", "memory_capture"]) {
@@ -1626,7 +1626,7 @@ describe("renderMemoryList", () => {
         ] as const)
             expect(ids(await h.list(`list ${word}`))).toEqual([listed]);
         expect(await h.list("list 42")).toContain(
-            '\nNo page 42: there are 3 pages. To list the memories that hold "42", put `--all` ahead of it.\n',
+            '\nNo page 42: there are 3 pages. To list the memories that hold "42", add `--all` to it.\n',
         );
     });
 
@@ -2803,7 +2803,7 @@ describe("the footer", () => {
         h.capture(2, "User stated: Run clippy.", false);
         h.capture(3, "User stated: Keep 5 backups.", false);
         expect(await h.list("list 5")).toStartWith(
-            '3 memories of /repo/project.\n\nNo page 5: there is 1 page. To list the memories that hold "5", put `--all` ahead of it.\n\n',
+            '3 memories of /repo/project.\n\nNo page 5: there is 1 page. To list the memories that hold "5", add `--all` to it.\n\n',
         );
         const byId = `mem_${"5".repeat(32)}`;
         h.kernel.seedDecision({
@@ -2816,10 +2816,15 @@ describe("the footer", () => {
         h.capture(4, "User stated: The gateway listens on port 5500.", false);
         const missing = await h.list("list 5500");
         expect(missing).toContain(
-            '\nNo page 5500: there are 2 pages. To list the memories that hold "5500", put `--all` ahead of it.\n',
+            '\nNo page 5500: there are 2 pages. To list the memories that hold "5500", add `--all` to it.\n',
         );
         expect(ids(missing)).toEqual([]);
         expect(ids(await h.list("list --all 5500"))).toEqual([id(4)]);
+        // Rejects a parser that takes `--all` as the first word alone: the sentence names no place for it.
+        h.capture(5, "User stated: The proxy listens on port 8080.", false);
+        const behind = await h.list("list 8080 --all");
+        expect(ids(behind)).toEqual([id(5)]);
+        expect(behind).toBe(await h.list("list --all 8080"));
     });
 });
 

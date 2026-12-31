@@ -601,7 +601,7 @@ export function unreadList(state: Parameters<typeof renderToolStateText>[0]): Me
 
 function missingPage(asked: string, pages: number): string {
     const existing = pages === 1 ? "is 1 page" : `are ${pages} pages`;
-    return `No page ${asked}: there ${existing}. To list the memories that hold "${asked}", put \`${ALL_WORD}\` ahead of it.`;
+    return `No page ${asked}: there ${existing}. To list the memories that hold "${asked}", add \`${ALL_WORD}\` to it.`;
 }
 
 /** The first line where the plugin reads memory as off. `count` is the number of rows that stand behind it. */
@@ -780,7 +780,7 @@ async function renderPage(
     const paged = request.words.length === 0;
     const first =
         pages > 1
-            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them, or put \`${ALL_WORD}\` ahead of the words to list them all.`
+            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them, or add \`${ALL_WORD}\` to the words to list them all.`
             : "";
     const position = isAll || page > pages ? "" : `, page ${page} of ${pages}`;
     const place = paged
