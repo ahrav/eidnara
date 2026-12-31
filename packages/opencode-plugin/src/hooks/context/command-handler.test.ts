@@ -1548,6 +1548,9 @@ describe("createEidnaraCommandHandler", () => {
                 expect(again).toStartWith(
                     `Eidnara Memory: Unchanged\n\n${RULE} is stale already, so mark_stale changes nothing. Nothing was written.\n`,
                 );
+                // A dispute changes no surface's verdict either.
+                const dispute = `mark_disputed ${RULE} --path src/a.ts@${"a".repeat(40)}`;
+                expect(await answer(dispute)).toStartWith("Eidnara Memory: Confirmation Needed\n");
                 expect(kernel.receipts.size).toBe(1);
             }
         });

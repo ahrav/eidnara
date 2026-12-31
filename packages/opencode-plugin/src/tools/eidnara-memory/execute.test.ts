@@ -7,11 +7,7 @@ import {
     LaneFullError,
 } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
-import {
-    FakeKernel,
-    FakeKernelTransport,
-    fakeProjectScopeId,
-} from "../../shared/kernel-client-testing/fake-kernel";
+import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import type { NamedPerson } from "../../shared/named-person";
 import { ALICE, aliceScopeId } from "../../testing/named-person";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -2618,14 +2614,15 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         const args = { objectIds, category: "NAMING", content: "All." };
         const person = { ...ALICE, name: "bo\nb" };
         for (const own of objectIds) {
-            for (const [forProject, scopeId] of [
-                [undefined, fakeProjectScopeId(PROJECT)],
-                [true, fakeProjectScopeId(PROJECT)],
-                [undefined, null],
+            for (const [forProject, isScopeless] of [
+                [undefined, false],
+                [true, false],
+                [undefined, true],
+                [true, true],
             ] as const) {
                 const { client, kernel, transport, keepForAlice } = route({ person });
                 kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
-                for (const id of objectIds) kernel.scopeIds.set(id, scopeId);
+                if (isScopeless) for (const id of objectIds) kernel.scopeIds.set(id, null);
                 keepForAlice(own);
                 const call = run(client, "merge", { ...args, forProject }, "call-mixed");
                 await expect(call).rejects.toThrow(

@@ -289,12 +289,12 @@ export interface MemoryMarkInput {
     /** Separator-free identity of the calling surface: `user:opencode` or `user:pi` for the command, the tool actor for a model dispute. */
     actor: string;
     args: MemoryMarkArgs;
-    /** Asked exactly once, with the text of `formatMemoryMarkConfirmation`, when `args.confirmed` is false and the preview reports a visibility change or `readReach` answers. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
+    /** Asked at most once, for a mark that is not `unchanged`, with the text of `formatMemoryMarkConfirmation`, when `args.confirmed` is false and the preview reports a visibility change or `readReach` answers. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
     confirm?: (preview: DispositionPreview, question: string) => Promise<boolean>;
     /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
     readListed?: () => Promise<string | undefined>;
     /**
-     * Reads the sentence for a mark that reaches more people, behind the preview, which can open the route by another name.
+     * Reads the sentence for a mark that reaches more people, behind the preview, which can open the route by another name. With one the mark asks first.
      */
     readReach?: () => Promise<string | undefined>;
     /** Checked again before the commit, since the preview and any confirmation take time during which the session can end. */
@@ -482,8 +482,8 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         wayBack = await judgeBehind(input, intent, operation, preview.previous_disposition);
         // Evidence that another session cites can be new to a memory that has the disposition already.
-        const addsNothing = repeated || !DISPUTE_EVENTS.includes(args.event);
-        if (addsNothing && preview.disposition === preview.previous_disposition) {
+        const addsNoEvidence = repeated || !DISPUTE_EVENTS.includes(args.event);
+        if (addsNoEvidence && preview.disposition === preview.previous_disposition) {
             return { kind: "unchanged", result: preview, ...wayBack };
         }
         if (sourceKind === "assistant" && relaxes(preview)) {

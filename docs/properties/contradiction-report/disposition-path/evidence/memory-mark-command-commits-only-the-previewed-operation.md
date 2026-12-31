@@ -46,7 +46,7 @@ today.
   with `invalid("internal")`; `denied` returns before any
   commit; confirmation only when `!args.confirmed`, and
   either `visibility_changes` or `readReach` answered, which it does where the
-  session names a person and the memory is the project's (#2618,
+  session names a person and its read serves the memory as the project's (#2618,
   `packages/opencode-plugin/src/shared/memory-list.ts#projectMemoryReach`), asked
   once; ahead of it a mark that cites no evidence and would leave the
   disposition as it is returns `unchanged`
