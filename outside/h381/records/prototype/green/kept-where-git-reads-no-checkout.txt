@@ -1,0 +1,1 @@
+{"contract_version":1,"build":"the portable gateway library over the daemon's fixture, in process","host_revision":"gateway-library-conformance-test","passed":true}

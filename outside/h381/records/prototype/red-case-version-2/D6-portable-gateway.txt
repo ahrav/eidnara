@@ -1,0 +1,42 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.36s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+
+running 1 test
+test conformance::every_case_of_version_2_that_the_library_serves_passes_through_it ... FAILED
+
+failures:
+
+---- conformance::every_case_of_version_2_that_the_library_serves_passes_through_it stdout ----
+
+thread 'conformance::every_case_of_version_2_that_the_library_serves_passes_through_it' (1242934) panicked at crates/daemon/tests/portable_gateway/version_2.rs:90:5:
+contract version 1 (bound 1, 2), build "the portable gateway library over the daemon's fixture, in process", host revision "gateway-library at 35505b2ff0350ec3b298a0ee1dd71f5a5fc2ab2e with changes": 41 passed, 1 failed, 32 not served
+its report: /data/tsw/checkout/target/tmp/gateway-library-version-2-report.json
+each case as it ran and as it is expected:
+[
+    (
+        CaseReport {
+            name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+            result: Fail {
+                step: Some(
+                    5,
+                ),
+                reason: "the answer holds 2 results, not 1",
+            },
+        },
+        CaseReport {
+            name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+            result: Pass,
+        },
+    ),
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 362 filtered out; finished in 28.00s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+exit 101

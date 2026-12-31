@@ -13,7 +13,8 @@ What it holds:
 
 - `records/green`, `records/red-case`, `records/red-refused`, `records/red-build`: what each door printed, word for
   word, at the default branch (`33bded449b`), and the report that one lane kept. `records/red-case-first-try` is a
-  first run in which one of two changed files was refused by the loader; `records/other` holds the README's block run
+  first run in which one of two changed files was refused by the loader; `records/red-case-version-2` is version 2's
+  two lanes under one changed expectation of a shared-case file of that directory; `records/other` holds the README's block run
   against the default branch's crates, the block with the report kept, and the run with an empty host revision.
   Each `planted.diff` is the one change of its condition.
 - `records/prototype`: the same doors on the prototype (the commit `1e31e0c1b9` of this branch), with what each lane
