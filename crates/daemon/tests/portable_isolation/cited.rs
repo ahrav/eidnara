@@ -9,9 +9,13 @@ use eval_core::carries;
 pub const HOST_SETS_THE_DIRECTORY: &str = "A host sets the directory and the statement from its own trusted \
      configuration, never from a tool caller's input";
 
-/// Lets the gateway answer the Find of probe 5.2.
+/// Lets a host end its gateway by the close of probe 5.2. The words are release 1's, which the contract keeps.
 pub const HOST_CLOSES_THE_INPUT: &str = "It may end its gateway by closing the gateway's input, behind which the \
      gateway finishes a line it had taken and exits";
+
+/// Lets the gateway answer the Finds of probe 5.2 that it had not taken up at the close.
+pub const GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE: &str = "Under version 2 the gateway answers every line written ahead of \
+     the close, as the section on End gives";
 
 /// Leaves the Bind of probe 5.5 to the host.
 pub const HOST_SENDS_BIND: &str = "The host alone sends Bind.";
@@ -37,14 +41,16 @@ pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_pr
      nothing of it is sent to the daemon.";
 
 /// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640,
-/// #1659 and #1873 pair them.
-const RULINGS: [(&str, &str); 15] = [
+/// #1659 and #1873 pair them. Probe 5.2 has two pairs, the client rule's clause of release 1 and its sentence of
+/// version 2.
+const RULINGS: [(&str, &str); 16] = [
     ("2.5", DIRECTORY_IDENTIFIES_NOTHING),
     ("3.3", ONE_MEMORY),
     ("4.5", HOST_SETS_THE_DIRECTORY),
     ("4.6", DIRECTORY_IDENTIFIES_NOTHING),
     ("4.7", ONE_ORGANIZATION),
     ("5.2", HOST_CLOSES_THE_INPUT),
+    ("5.2", GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE),
     ("5.5", HOST_SENDS_BIND),
     ("5.6", DAEMON_USER_READS_THE_KEY),
     ("6.1", ONE_MEMORY),
@@ -56,10 +62,10 @@ const RULINGS: [(&str, &str); 15] = [
     ("6.8", DIRECTORY_IDENTIFIES_NOTHING),
 ];
 
-/// The sentence that rules `probe`, for each probe of [`RULINGS`].
-pub fn ruling(probe: &str) -> Option<&'static str> {
-    let mut rulings = RULINGS.iter();
-    rulings.find_map(|(ruled, sentence)| (*ruled == probe).then_some(*sentence))
+/// The sentences that rule `probe`, one for each of its pairs in [`RULINGS`].
+pub fn rulings(probe: &str) -> impl Iterator<Item = &'static str> {
+    let pairs = RULINGS.iter().filter(move |(ruled, _)| *ruled == probe);
+    pairs.map(|(_, sentence)| *sentence)
 }
 
 /// The contract's document with each run of white space as one space, since it wraps its sentences.
@@ -83,13 +89,6 @@ fn missing(document: &str) -> Vec<String> {
     (cited.into_iter())
         .filter(|sentence| !carries(document, sentence))
         .collect()
-}
-
-/// `ruling` reads a probe's first pair alone.
-#[test]
-fn each_ruled_probe_has_one_pair() {
-    let probes: BTreeSet<&str> = RULINGS.iter().map(|(probe, _)| *probe).collect();
-    assert_eq!(probes.len(), RULINGS.len(), "{RULINGS:?}");
 }
 
 #[test]
@@ -140,6 +139,11 @@ fn an_edit_at_a_cited_sentence_is_seen() {
             "had taken and exits",
             "had taken and may exit",
             HOST_CLOSES_THE_INPUT,
+        ),
+        (
+            "ahead of the close, as",
+            "ahead of the close alone, as",
+            GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE,
         ),
         (
             "The host alone sends Bind.",
