@@ -406,7 +406,10 @@ function refuseNamedFiles(targets: readonly string[]): void {
 }
 
 /** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
-function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
+function writtenMemory(
+    client: KernelClient,
+    spec: Pick<DecisionSpecInput, "object_id" | "principal_only">,
+): { objectId: string; served?: string; note: string } {
     const person = client.person();
     let kept = "Stored for search.";
     if (person !== undefined) {
@@ -678,19 +681,17 @@ function operationIdOf(identity: EidnaraMemoryWriteIdentity): string {
  * expiry is taken from, the version that a revise inherits from, the row that an earlier delivery wrote. The gateway's
  * `write` takes its digest the same way, over the members of the contract alone.
  *
- * The word `forProject` opens a change of the project's memory to a session that names a person and is no part of the
- * change, so a revise, a merge or an archive that is delivered again without it has the digest of its first delivery.
- * On a create the word says whom the memory is kept for, and stays in.
+ * The word `forProject` is left out. To a revise, a merge and an archive it opens a change of the project's memory in
+ * a session that names a person, and is no part of the change. On a create it says, on such a route alone, whom the
+ * memory is kept for, and `isOwn` states that as the route decides it: so a create on a route that names nobody has
+ * one digest whatever the word is.
  */
-function statedDigest(action: EidnaraMemoryAction, args: EidnaraMemoryArgs): string {
-    const { forProject: _word, ...change } = args;
-    const stated = action === "create" ? args : change;
-    // The JSON round-trip drops a member that is `undefined`, as `deriveRequestDigest` does.
-    return sha256Hex(
-        stableStringify(
-            JSON.parse(JSON.stringify({ tool: "eidnara_memory", action, args: stated })),
-        ),
-    );
+function statedDigest(action: EidnaraMemoryAction, args: EidnaraMemoryArgs, isOwn = false): string {
+    const { forProject: _word, ...stated } = args;
+    const call = { tool: "eidnara_memory", action, args: stated, ...(isOwn ? { own: true } : {}) };
+    // A member that is `null` or `undefined` is left out: the tool reads a null as an omitted member.
+    const text = JSON.stringify(call, (_key, value) => (value === null ? undefined : value));
+    return sha256Hex(stableStringify(JSON.parse(text)));
 }
 
 /**
@@ -716,25 +717,17 @@ function earlierDelivery(
     });
 }
 
-/** What the answer to a revise or a merge says where an earlier delivery of the call wrote its memory. */
+/** What the answer from the receipt of an earlier delivery says of the memory that the delivery wrote, where no read serves that memory any more. */
 const EARLIER_NOTE =
-    "An earlier delivery of this call wrote it, and this delivery wrote nothing. This says what that delivery did and nothing of what the memory holds now: read it with get, which names a newer version where one stands.";
+    "An earlier delivery of this call wrote it, and this delivery wrote nothing. Another change has replaced it or taken it out since: read it with get, which names a newer version where one stands.";
 
-/** The answer from the receipt of an earlier delivery: `writtenId` is the memory that a revise or a merge wrote, and an archive wrote none. */
-function renderEarlier(
-    action: EidnaraMemoryAction,
-    result: Extract<CommitResult, { state: { kind: "available" } }>,
-    writtenId?: string,
-): string {
-    return JSON.stringify({
-        action,
-        outcome: "already applied",
-        commitSeq: result.receipt.commit_seq,
-        knownAsOf: result.known_as_of,
-        ...(writtenId === undefined
-            ? { note: ARCHIVE_NOTE }
-            : { objectId: writtenId, note: EARLIER_NOTE }),
-        objects: result.tokens.map((token) => token.object_id),
+/** What the answer from an earlier delivery's receipt says of the memory that the delivery wrote: what the first answer said where a row of `rows` still is that memory, and otherwise that it has been replaced or taken out since, which the receipt does not tell. */
+function earlierWritten(client: KernelClient, rows: readonly ReadRow[], writtenId: string) {
+    const row = rows.find(({ object }) => object.object_id === writtenId);
+    if (!row) return { objectId: writtenId, note: EARLIER_NOTE };
+    return writtenMemory(client, {
+        object_id: writtenId,
+        ...(isOwnRow(row) ? { principal_only: true } : {}),
     });
 }
 
@@ -996,10 +989,21 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: 1,
         });
         if (isOwn) spec.principal_only = true;
-        const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
+        const createMutation = {
+            ...mutation,
+            requestDigest: statedDigest(action, input.args, isOwn),
+            ...(sourceKind === undefined ? {} : { sourceKind }),
+        };
         const result = await client.create(spec, createMutation);
         const written = writtenMemory(client, spec);
-        const answer = renderCommit(action, result, [], written);
+        let answer = renderCommit(action, result, [], written);
+        // The key is spent under another digest: other arguments, another build's delivery, or a revise or a merge under this tool-call id. Where a row stands under the id that this call writes under, the refusal names it.
+        if (stateKey(result.state) === "invalid:operation_key_reused") {
+            const read = await readMemoryRows(client, signal, [spec.object_id]);
+            if (read.ok && read.rows.some((row) => row.object.object_id === spec.object_id)) {
+                answer = `${answer} ${unmatchedWriteText(spec.object_id)}`;
+            }
+        }
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
         // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
         const outcomeUnknown = stateKey(result.state) === "unavailable:outcome_unknown";
@@ -1029,7 +1033,9 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!row) {
             // A committed archive retired its target, so a redelivery's targeted read serves nothing: the receipt tells whether an earlier delivery of this call was what retired it.
             const probe = await earlierDelivery(client, archiveMutation, identity);
-            if (isAvailable(probe) && probe.receipt.replayed) return renderEarlier(action, probe);
+            if (isAvailable(probe) && probe.receipt.replayed) {
+                return renderCommit(action, probe, []);
+            }
             if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
@@ -1057,7 +1063,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!read.rows.some((row) => row.object.object_id === target)) {
             const probe = await earlierDelivery(client, mutation, identity);
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderEarlier(action, probe, writtenId);
+                const written = earlierWritten(client, read.rows, writtenId);
+                return renderCommit(action, probe, [], written);
             }
             if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
@@ -1143,7 +1150,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     if (targets.some((id) => !servedIds.has(id))) {
         const probe = await earlierDelivery(client, mutation, identity);
         if (isAvailable(probe) && probe.receipt.replayed) {
-            return renderEarlier(action, probe, writtenId);
+            return renderCommit(action, probe, [], earlierWritten(client, read.rows, writtenId));
         }
         if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }

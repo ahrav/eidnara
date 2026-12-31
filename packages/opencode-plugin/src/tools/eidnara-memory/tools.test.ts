@@ -315,7 +315,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
         // and change the request digest, so the daemon rejects the redelivery
         // instead of committing a second operation.
         expect(await tool.execute(createArgs("Changed args."), "call-replay")).toBe(
-            "Error: The operation key was already used.",
+            `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}. That write could not be matched with this request: it was sent with other arguments, under another name of the user's configuration, or by an earlier build. Read ${first.objectId} with eidnara_memory get before you write again.`,
         );
         expect(tool.kernel.liveRows()).toHaveLength(1);
     });
@@ -751,7 +751,7 @@ describe("eidnara_memory lifecycle and merge", () => {
         expect(tool.kernel.liveRows()).toHaveLength(2);
     });
 
-    test("a target the project cannot read is refused before any commit", async () => {
+    test("a target the project cannot read is refused, and no commit names it", async () => {
         const kernel = new FakeKernel();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
         kernel.seedDecision({
@@ -774,15 +774,20 @@ describe("eidnara_memory lifecycle and merge", () => {
                 "call-merge-x",
             ),
         ).toBe(refused);
-        expect(tool.transport.methods()).not.toContain("kernel.commit");
-        // Archive's replay probe reaches the daemon, but its snapshot-0 token trips the token conflict before the envelope can mutate the hidden row.
         expect(
             await tool.execute({ action: "archive", objectId: "mem_secret" }, "call-archive-x"),
         ).toBe(refused);
-        const probe = tool.transport.calls.find((call) => call.method === "kernel.commit");
-        expect(probe?.body).toMatchObject({
-            tokens: [{ object_id: "mem_secret", known_as_of: 0 }],
-        });
+        // Each of the three asks for the receipt of an earlier delivery, under an id that no object has: no commit names the hidden row.
+        const commits = tool.transport.calls.filter((call) => call.method === "kernel.commit");
+        expect(commits).toHaveLength(3);
+        for (const { body } of commits) {
+            expect(body).toMatchObject({
+                tokens: [
+                    { object_id: expect.stringMatching(/^ask_[0-9a-f]{32}$/), known_as_of: 0 },
+                ],
+            });
+            expect(JSON.stringify(body)).not.toContain("mem_secret");
+        }
         expect(kernel.objects.get("mem_secret")?.invalidated_commit_seq).toBeNull();
     });
 });
@@ -975,11 +980,12 @@ describe("eidnara_memory domain fence and lineage", () => {
         expect(
             await tool.execute({ action: "archive", objectId: "mem_notes" }, "call-archive-domain"),
         ).toBe("Error: memory not found or not visible from this project: mem_notes");
-        // Archive's replay probe reaches the daemon, but its snapshot-0 token trips the token conflict before the envelope can mutate the out-of-domain row.
+        // The look-up of a receipt reaches the daemon under an id that no object has, so no commit names the out-of-domain row.
         const probe = tool.transport.calls.find((call) => call.method === "kernel.commit");
         expect(probe?.body).toMatchObject({
-            tokens: [{ object_id: "mem_notes", known_as_of: 0 }],
+            tokens: [{ object_id: expect.stringMatching(/^ask_[0-9a-f]{32}$/), known_as_of: 0 }],
         });
+        expect(JSON.stringify(probe?.body)).not.toContain("mem_notes");
         expect(kernel.objects.get("mem_notes")?.invalidated_commit_seq).toBeNull();
     });
 
@@ -2471,14 +2477,17 @@ describe("eidnara_memory on what an archive did", () => {
         tool.kernel.tip = readAt;
         expect(parseJson<unknown>(await archive())).toEqual(answer("already applied"));
 
-        // The deliveries retire the memory and take no text from it.
+        // The first delivery retires the memory and takes no text from it; the second asks for its receipt under an id that no object has.
         const retire = [{ op: "retire_decision", object_id: archived }];
+        const ask = [
+            { op: "retire_decision", object_id: expect.stringMatching(/^ask_[0-9a-f]{32}$/) },
+        ];
         const commits = tool.transport.calls.filter(({ method }) => method === "kernel.commit");
         expect(
             commits
                 .slice(ids.length)
                 .map(({ body }) => (body as { operations: unknown }).operations),
-        ).toEqual([retire, retire]);
+        ).toEqual([retire, ask]);
 
         // None of the three serves the archived record. No other record names it here, and the search is the one over the stored rows.
         const after = await readersOf(tool, ids);
