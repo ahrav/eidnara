@@ -329,6 +329,27 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     daemon.shutdown().await;
 }
 
+/// A pass on a route that names a person leaves the person's mark in the store beside the row of the root. The root is
+/// one project, with what waits for that person, and no part of the answer holds the person's term.
+///
+/// Rejects a read that takes each stored root value for a root, by which the project is listed a second time, as gone
+/// and with the person's term in its path.
+#[tokio::test]
+async fn the_mark_of_a_person_on_a_root_is_no_project() {
+    let daemon = KernelDaemon::start().await;
+    let root = home(&daemon).join("marked");
+    std::fs::create_dir(&root).unwrap();
+    open(&daemon, &root, "of-dana", "pi", Some("dana")).await;
+    pass(&daemon, "of-dana").await;
+    wait(&daemon, "of-dana", 2).await;
+    let (objects, more) = listed(&daemon).await.unwrap();
+    let answer = serde_json::to_string(&objects).unwrap();
+    let expected = at_path(&root, "present", 0, json!({"pi": 2}));
+    assert_eq!((objects, more), (vec![expected], 0));
+    assert!(!answer.contains("principal:"), "{answer}");
+    daemon.shutdown().await;
+}
+
 /// 257 projects answer the first 256 by digest and one left out, whichever store holds them.
 #[tokio::test]
 async fn projects_past_256_are_counted_and_not_shown() {

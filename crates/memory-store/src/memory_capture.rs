@@ -2205,15 +2205,16 @@ impl MemoryStore {
 
     /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
     /// with [`StoreError::Deadline`] at `deadline`; a lock of SQLite's can outlast it. The pending index lists the sources,
-    /// and each row that it lists says itself whose it is and that it waits. No text is read.
+    /// and each row that it lists says itself whose it is and that it waits. No text is read. A person's mark on a root is
+    /// no root, and is left out.
     pub fn project_traces(&self, deadline: Instant) -> Result<ProjectTraces, MemoryStoreError> {
         let is_over = move || Instant::now() >= deadline;
         let traces = self
             .inner
             .with_conn_interruptible(deadline, is_over, |conn| {
                 let roots = conn
-                    .prepare_cached("SELECT DISTINCT project_root FROM transform_session_roots")?
-                    .query_map([], |row| row.get(0))?
+                    .prepare_cached("SELECT DISTINCT project_root FROM transform_session_roots WHERE instr(project_root,?1)=0")?
+                    .query_map([super::MARK.to_string()], |row| row.get(0))?
                     .collect::<Result<_, _>>()?;
                 let waiting = conn
                     .prepare_cached("SELECT job.project,job.harness,COUNT(*) FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL GROUP BY job.project,job.harness")?
