@@ -11,3 +11,9 @@ packages/opencode-plugin/src/config/__fixtures__/memory-switch-daemon.json text 
 
 # The pinned build of the contract release is text by its bytes alone: no diff, no line-ending conversion.
 release/contract-build-linux-x64-gnu.tar.xz.b32 binary
+
+# A report's `case_set` is a SHA-256 over the case files' bytes, and the release check cuts the contract's document at its
+# line ends, so a clone under any `core.autocrlf` holds the commit's bytes in them.
+docs/portable-contract.md text eol=lf
+crates/portable-conformance/fixtures/** text eol=lf
+crates/portable-conformance/fixtures-version-2/** text eol=lf
