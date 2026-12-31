@@ -1,0 +1,20 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 5.90s
+     Running tests/portable_build.rs (target/release/deps/portable_build-3da7d5ce67114cc5)
+
+running 1 test
+
+thread 'clean_run::the_listing_s_cost_in_a_project_of_many_records' (220806) panicked at crates/daemon/tests/portable_build/clean_run.rs:334:40:
+the build starts: ProviderError("`start` ended with exit status: 1, \"stopped\", \"native_payload_invalid\"")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test clean_run::the_listing_s_cost_in_a_project_of_many_records ... FAILED
+
+failures:
+
+failures:
+    clean_run::the_listing_s_cost_in_a_project_of_many_records
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.57s
+
+error: test failed, to rerun pass `-p daemon --test portable_build`
+exit=101

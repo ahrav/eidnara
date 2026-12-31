@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 1 test
+H399 {"cost":"nothing changed","fill_ms":19582,"listed_ms":[30,30,30,31,29,31,31,31,29,31,31,31,31,31,31,30,30,31,31,30],"plain_ms":[21,20,20,19,21,21,21,20,21,21,20,20,20,19,20,20,20,20,20,21],"records":1001,"turns":20}
+H399 {"cost":"the correction is a record of its own beside the decision","fill_ms":19582,"listed_ms":[34,33,33,32,32,32,33,32,32,34,32,32,33,32,32,32,33,32,32,32],"plain_ms":[20,20,21,21,20,20,21,21,20,20,20,20,20,20,20,20,20,21,20,21],"records":1001,"turns":20}
+test clean_run::the_listing_s_cost_in_a_project_of_many_records ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 61 filtered out; finished in 23.72s
+
+exit=0

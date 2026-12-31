@@ -1,0 +1,17 @@
+a record on another subject holds the query's words	4	4	0	4	4	4	4	4	0
+corrected twice, the key kept	4	4	4	4	0	4	0	4	0
+corrected under its key in words that hold none of the query's	4	4	0	4	0	4	0	4	0
+corrected under its key in words that hold one of the query's two	4	4	4	4	0	4	0	4	0
+corrected under its key, and a record on another subject holds the query's words	4	4	0	4	4	4	4	4	0
+corrected, the key kept	4	4	4	4	0	4	0	4	0
+erased	4	4	4	4	0	4	0	4	0
+erased, then the correction stated as a new record	4	0	4	0	0	0	0	0	0
+nothing changed	4	4	4	4	0	4	0	4	0
+retired	4	4	4	4	0	4	0	4	0
+retired, and a record on another subject holds the query's words	4	4	0	4	0	4	0	4	0
+retired, then the correction stated as a new record	4	0	4	0	0	0	0	0	0
+the correction is a record of its own beside the decision	4	0	4	4	0	4	0	4	0
+the correction is a record of its own, in words that hold none of the query's	4	0	0	0	0	0	0	0	0
+the correction is a record of its own, in words that hold one of the query's two	4	0	0	4	0	0	0	0	0
+the correction stated as a new record, then the decision retired	4	0	4	0	0	0	0	0	0
+all	64	40	40	48	8	44	8	44	0

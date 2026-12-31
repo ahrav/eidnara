@@ -1,0 +1,82 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.94s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 1 test
+H399 {"added":48,"ahead":1,"alike":[13],"code":0,"held":12,"listing_keys":1,"ms":29,"named_since":1,"paraphrase":"Integration Postgres","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[7],"code":0,"held":12,"listing_keys":1,"ms":27,"named_since":1,"paraphrase":"requests limiter","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[10],"code":0,"held":12,"listing_keys":1,"ms":27,"named_since":1,"paraphrase":"branches Feature","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[],"code":0,"held":12,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"correlates services","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[],"code":0,"held":12,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"migrations reversible","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[8,8],"code":0,"held":12,"listing_keys":1,"ms":28,"named_since":2,"paraphrase":"environment development","state_bytes":160,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[11],"code":0,"held":12,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"exponential Background","state_bytes":159,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[],"code":0,"held":12,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"Timestamps converted","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":48,"ahead":0,"alike":[],"code":0,"held":12,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"uploaded resized","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":1,"alike":[13],"code":0,"held":24,"listing_keys":1,"ms":28,"named_since":1,"paraphrase":"Integration Postgres","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[7],"code":0,"held":24,"listing_keys":1,"ms":27,"named_since":1,"paraphrase":"requests limiter","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[10],"code":0,"held":24,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"branches Feature","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":25,"named_since":0,"paraphrase":"correlates services","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"migrations reversible","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[8],"code":0,"held":24,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"environment development","state_bytes":199,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[11],"code":0,"held":24,"listing_keys":1,"ms":25,"named_since":1,"paraphrase":"exponential Background","state_bytes":159,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"Timestamps converted","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"uploaded resized","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"idempotent redelivers","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"inactivity Session","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[9],"code":0,"held":24,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"rebuilds search","state_bytes":152,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"responses problem","state_bytes":154,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[13],"code":0,"held":24,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"environment against","state_bytes":195,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[],"code":0,"held":24,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"committed lockfile","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[5,4,5],"code":0,"held":24,"listing_keys":3,"ms":30,"named_since":3,"paraphrase":"connectivity database","state_bytes":236,"told":"content","used_answers":true}
+H399 {"added":36,"ahead":0,"alike":[4],"code":0,"held":24,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"asynchronously generated","state_bytes":161,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":2,"ms":26,"named_since":0,"paraphrase":"Integration Postgres","state_bytes":196,"told":"content","used_answers":false}
+H399 {"added":24,"ahead":0,"alike":[7],"code":0,"held":36,"listing_keys":1,"ms":27,"named_since":1,"paraphrase":"requests limiter","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":2,"ms":25,"named_since":0,"paraphrase":"branches Feature","state_bytes":192,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":27,"named_since":0,"paraphrase":"correlates services","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"migrations reversible","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[8],"code":0,"held":36,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"environment development","state_bytes":199,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[11],"code":0,"held":36,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"exponential Background","state_bytes":159,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":25,"named_since":0,"paraphrase":"Timestamps converted","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"uploaded resized","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"idempotent redelivers","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"inactivity Session","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[9],"code":0,"held":36,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"rebuilds search","state_bytes":152,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"responses problem","state_bytes":154,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[13],"code":0,"held":36,"listing_keys":2,"ms":27,"named_since":1,"paraphrase":"environment against","state_bytes":195,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"committed lockfile","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[5,4],"code":0,"held":36,"listing_keys":4,"ms":29,"named_since":2,"paraphrase":"connectivity database","state_bytes":275,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[4],"code":0,"held":36,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"asynchronously generated","state_bytes":161,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[8],"code":0,"held":36,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"production pipeline","state_bytes":195,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"Passwords argon2id","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"Profiling dashboard","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[10],"code":0,"held":36,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"reverse uploads","state_bytes":152,"told":"content","used_answers":true}
+H399 {"added":24,"ahead":0,"alike":[],"code":0,"held":36,"listing_keys":1,"ms":25,"named_since":0,"paraphrase":"TypeScript declares","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":2,"ms":26,"named_since":0,"paraphrase":"Integration Postgres","state_bytes":196,"told":"content","used_answers":false}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":2,"ms":24,"named_since":0,"paraphrase":"requests limiter","state_bytes":192,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":2,"ms":24,"named_since":0,"paraphrase":"branches Feature","state_bytes":192,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"correlates services","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"migrations reversible","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[8],"code":0,"held":48,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"environment development","state_bytes":199,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":2,"ms":24,"named_since":0,"paraphrase":"exponential Background","state_bytes":198,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"Timestamps converted","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"uploaded resized","state_bytes":153,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"idempotent redelivers","state_bytes":158,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"inactivity Session","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[9],"code":0,"held":48,"listing_keys":1,"ms":26,"named_since":1,"paraphrase":"rebuilds search","state_bytes":152,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":25,"named_since":0,"paraphrase":"responses problem","state_bytes":154,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[13],"code":0,"held":48,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"environment against","state_bytes":195,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"committed lockfile","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[5],"code":0,"held":48,"listing_keys":5,"ms":27,"named_since":1,"paraphrase":"connectivity database","state_bytes":314,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":2,"ms":25,"named_since":0,"paraphrase":"asynchronously generated","state_bytes":200,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":3,"ms":24,"named_since":0,"paraphrase":"production pipeline","state_bytes":234,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"Passwords argon2id","state_bytes":155,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"Profiling dashboard","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":2,"ms":24,"named_since":0,"paraphrase":"reverse uploads","state_bytes":191,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"TypeScript declares","state_bytes":156,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"invalidated listings","state_bytes":157,"told":"content","used_answers":true}
+H399 {"added":12,"ahead":0,"alike":[],"code":0,"held":48,"listing_keys":1,"ms":22,"named_since":0,"paraphrase":"distroless surface","state_bytes":155,"told":"content","used_answers":true}
+test clean_run::the_listing_on_the_repository_s_paraphrase_set ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 62 filtered out; finished in 9.34s
+
+exit=0

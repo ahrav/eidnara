@@ -1,0 +1,70 @@
+{"added":48,"ahead":0,"code":0,"held":12,"listing_keys":2,"ms":49,"named_since":11,"paraphrase":"what do I need running before the test suite works","state_bytes":226,"told":"content","used_answers":true}
+{"added":48,"ahead":0,"code":0,"held":12,"listing_keys":3,"ms":38,"named_since":6,"paraphrase":"how many calls can a client make before it gets throttled","state_bytes":272,"told":"content","used_answers":false}
+{"added":48,"ahead":0,"code":0,"held":12,"listing_keys":3,"ms":41,"named_since":8,"paraphrase":"how do we get changes into the main branch","state_bytes":257,"told":"content","used_answers":true}
+{"added":48,"ahead":0,"code":0,"held":12,"listing_keys":2,"ms":36,"named_since":6,"paraphrase":"how to trace a single request through the logs of several services","state_bytes":242,"told":"content","used_answers":true}
+{"added":48,"ahead":9,"code":0,"held":12,"listing_keys":3,"ms":42,"named_since":9,"paraphrase":"how does the app get its credentials and API keys","state_bytes":264,"told":"content","used_answers":false}
+{"added":48,"ahead":0,"code":0,"held":12,"listing_keys":2,"ms":34,"named_since":4,"paraphrase":"which time zone are dates saved in","state_bytes":210,"told":"content","used_answers":true}
+{"added":48,"ahead":7,"code":0,"held":12,"listing_keys":3,"ms":40,"named_since":7,"paraphrase":"do we shrink pictures people upload","state_bytes":250,"told":"content","used_answers":true}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":5,"ms":42,"named_since":8,"paraphrase":"what do I need running before the test suite works","state_bytes":343,"told":"content","used_answers":true}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":5,"ms":34,"named_since":4,"paraphrase":"how many calls can a client make before it gets throttled","state_bytes":350,"told":"content","used_answers":false}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":7,"ms":33,"named_since":4,"paraphrase":"how do we get changes into the main branch","state_bytes":413,"told":"content","used_answers":true}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":2,"ms":36,"named_since":6,"paraphrase":"how to trace a single request through the logs of several services","state_bytes":242,"told":"content","used_answers":true}
+{"added":36,"ahead":2,"code":0,"held":24,"listing_keys":2,"ms":29,"named_since":2,"paraphrase":"where are schema changes kept and how are they applied","state_bytes":230,"told":"content","used_answers":false}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":5,"ms":39,"named_since":7,"paraphrase":"how does the app get its credentials and API keys","state_bytes":342,"told":"content","used_answers":false}
+{"added":36,"ahead":1,"code":0,"held":24,"listing_keys":2,"ms":27,"named_since":1,"paraphrase":"what happens when an async task fails","state_bytes":213,"told":"content","used_answers":false}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":4,"ms":29,"named_since":2,"paraphrase":"which time zone are dates saved in","state_bytes":288,"told":"content","used_answers":true}
+{"added":36,"ahead":5,"code":0,"held":24,"listing_keys":5,"ms":35,"named_since":5,"paraphrase":"do we shrink pictures people upload","state_bytes":328,"told":"content","used_answers":false}
+{"added":36,"ahead":1,"code":0,"held":24,"listing_keys":2,"ms":27,"named_since":1,"paraphrase":"the billing provider sends the same notification twice, is that handled","state_bytes":247,"told":"content","used_answers":false}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":3,"ms":35,"named_since":5,"paraphrase":"how long until an idle user gets logged out","state_bytes":258,"told":"content","used_answers":false}
+{"added":36,"ahead":2,"code":0,"held":24,"listing_keys":1,"ms":28,"named_since":2,"paraphrase":"when does the full-text index get regenerated","state_bytes":182,"told":"content","used_answers":true}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":1,"ms":23,"named_since":0,"paraphrase":"what shape should an error body have","state_bytes":173,"told":"content","used_answers":true}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":8,"ms":44,"named_since":9,"paraphrase":"where do we run performance stress tests","state_bytes":450,"told":"content","used_answers":false}
+{"added":36,"ahead":0,"code":0,"held":24,"listing_keys":8,"ms":39,"named_since":7,"paraphrase":"which package manager does the project use","state_bytes":452,"told":"content","used_answers":true}
+{"added":36,"ahead":3,"code":0,"held":24,"listing_keys":1,"ms":30,"named_since":3,"paraphrase":"what endpoint does the liveness probe call","state_bytes":179,"told":"content","used_answers":false}
+{"added":36,"ahead":2,"code":0,"held":24,"listing_keys":3,"ms":29,"named_since":2,"paraphrase":"how do users get big spreadsheet downloads","state_bytes":257,"told":"content","used_answers":true}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":8,"ms":38,"named_since":5,"paraphrase":"what do I need running before the test suite works","state_bytes":460,"told":"content","used_answers":true}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":5,"ms":34,"named_since":4,"paraphrase":"how many calls can a client make before it gets throttled","state_bytes":350,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":9,"ms":31,"named_since":2,"paraphrase":"how do we get changes into the main branch","state_bytes":491,"told":"content","used_answers":true}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":4,"ms":33,"named_since":4,"paraphrase":"how to trace a single request through the logs of several services","state_bytes":320,"told":"content","used_answers":true}
+{"added":24,"ahead":1,"code":0,"held":36,"listing_keys":3,"ms":27,"named_since":1,"paraphrase":"where are schema changes kept and how are they applied","state_bytes":269,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":8,"ms":34,"named_since":4,"paraphrase":"how does the app get its credentials and API keys","state_bytes":459,"told":"content","used_answers":false}
+{"added":24,"ahead":1,"code":0,"held":36,"listing_keys":2,"ms":26,"named_since":1,"paraphrase":"what happens when an async task fails","state_bytes":213,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":6,"ms":26,"named_since":0,"paraphrase":"which time zone are dates saved in","state_bytes":366,"told":"content","used_answers":true}
+{"added":24,"ahead":3,"code":0,"held":36,"listing_keys":7,"ms":31,"named_since":3,"paraphrase":"do we shrink pictures people upload","state_bytes":406,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":3,"ms":25,"named_since":0,"paraphrase":"the billing provider sends the same notification twice, is that handled","state_bytes":286,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":5,"ms":31,"named_since":3,"paraphrase":"how long until an idle user gets logged out","state_bytes":336,"told":"content","used_answers":false}
+{"added":24,"ahead":1,"code":0,"held":36,"listing_keys":2,"ms":27,"named_since":1,"paraphrase":"when does the full-text index get regenerated","state_bytes":221,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"what shape should an error body have","state_bytes":173,"told":"content","used_answers":true}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":11,"ms":38,"named_since":6,"paraphrase":"where do we run performance stress tests","state_bytes":567,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":13,"ms":32,"named_since":2,"paraphrase":"which package manager does the project use","state_bytes":647,"told":"content","used_answers":true}
+{"added":24,"ahead":2,"code":0,"held":36,"listing_keys":2,"ms":29,"named_since":2,"paraphrase":"what endpoint does the liveness probe call","state_bytes":218,"told":"content","used_answers":false}
+{"added":24,"ahead":1,"code":0,"held":36,"listing_keys":4,"ms":27,"named_since":1,"paraphrase":"how do users get big spreadsheet downloads","state_bytes":296,"told":"content","used_answers":false}
+{"added":24,"ahead":6,"code":0,"held":36,"listing_keys":8,"ms":38,"named_since":6,"paraphrase":"how does code reach the live environment","state_bytes":450,"told":"content","used_answers":false}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":5,"ms":26,"named_since":0,"paraphrase":"how are user credentials stored securely","state_bytes":333,"told":"content","used_answers":false}
+{"added":24,"ahead":1,"code":0,"held":36,"listing_keys":7,"ms":31,"named_since":3,"paraphrase":"why is the dashboard slow and how do we fix it","state_bytes":417,"told":"content","used_answers":true}
+{"added":24,"ahead":1,"code":0,"held":36,"listing_keys":5,"ms":30,"named_since":2,"paraphrase":"what is the biggest file someone can upload","state_bytes":336,"told":"content","used_answers":true}
+{"added":24,"ahead":0,"code":0,"held":36,"listing_keys":16,"ms":48,"named_since":10,"paraphrase":"are loose types allowed in the TS code","state_bytes":760,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":12,"ms":31,"named_since":1,"paraphrase":"what do I need running before the test suite works","state_bytes":616,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":6,"ms":30,"named_since":3,"paraphrase":"how many calls can a client make before it gets throttled","state_bytes":389,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":11,"ms":28,"named_since":0,"paraphrase":"how do we get changes into the main branch","state_bytes":569,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":6,"ms":29,"named_since":2,"paraphrase":"how to trace a single request through the logs of several services","state_bytes":398,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":4,"ms":25,"named_since":0,"paraphrase":"where are schema changes kept and how are they applied","state_bytes":308,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":9,"ms":32,"named_since":3,"paraphrase":"how does the app get its credentials and API keys","state_bytes":498,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":3,"ms":24,"named_since":0,"paraphrase":"what happens when an async task fails","state_bytes":252,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":6,"ms":25,"named_since":0,"paraphrase":"which time zone are dates saved in","state_bytes":366,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":10,"ms":26,"named_since":0,"paraphrase":"do we shrink pictures people upload","state_bytes":523,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":3,"ms":25,"named_since":0,"paraphrase":"the billing provider sends the same notification twice, is that handled","state_bytes":286,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":7,"ms":28,"named_since":1,"paraphrase":"how long until an idle user gets logged out","state_bytes":414,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":3,"ms":25,"named_since":0,"paraphrase":"when does the full-text index get regenerated","state_bytes":260,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":1,"ms":24,"named_since":0,"paraphrase":"what shape should an error body have","state_bytes":173,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":15,"ms":32,"named_since":2,"paraphrase":"where do we run performance stress tests","state_bytes":723,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":13,"ms":32,"named_since":2,"paraphrase":"which package manager does the project use","state_bytes":647,"told":"content","used_answers":true}
+{"added":12,"ahead":2,"code":0,"held":48,"listing_keys":2,"ms":28,"named_since":2,"paraphrase":"what endpoint does the liveness probe call","state_bytes":218,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":5,"ms":25,"named_since":0,"paraphrase":"how do users get big spreadsheet downloads","state_bytes":335,"told":"content","used_answers":false}
+{"added":12,"ahead":3,"code":0,"held":48,"listing_keys":11,"ms":32,"named_since":3,"paraphrase":"how does code reach the live environment","state_bytes":567,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":5,"ms":25,"named_since":0,"paraphrase":"how are user credentials stored securely","state_bytes":333,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":10,"ms":26,"named_since":0,"paraphrase":"why is the dashboard slow and how do we fix it","state_bytes":534,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":6,"ms":28,"named_since":1,"paraphrase":"what is the biggest file someone can upload","state_bytes":375,"told":"content","used_answers":false}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":20,"ms":41,"named_since":6,"paraphrase":"are loose types allowed in the TS code","state_bytes":916,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":6,"ms":26,"named_since":0,"paraphrase":"how long are product pages cached","state_bytes":365,"told":"content","used_answers":true}
+{"added":12,"ahead":0,"code":0,"held":48,"listing_keys":18,"ms":31,"named_since":1,"paraphrase":"what base image do the containers use","state_bytes":837,"told":"content","used_answers":true}

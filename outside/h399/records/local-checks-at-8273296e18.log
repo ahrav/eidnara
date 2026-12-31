@@ -1,0 +1,24 @@
+exit=0 seconds=19 :: cargo fmt --check
+exit=0 seconds=0 :: scripts/forbid-comment-markers.sh
+exit=0 seconds=3 :: cargo clippy --locked -p portable-conformance --all-targets -- -D warnings
+exit=0 seconds=9 :: cargo clippy --locked -p daemon --test portable_build --test portable_gateway -- -D warnings
+exit=0 seconds=109 :: cargo test --locked -p portable-conformance
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.26s
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit=0 seconds=58 :: cargo test --locked -p daemon --test portable_build
+test a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once ... ok
+test a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone ... ok
+test result: ok. 60 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 57.74s
+exit=0 seconds=1 :: cargo test --locked -p daemon --test portable_gateway resumed
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 371 filtered out; finished in 0.79s
+exit=0 seconds=7 :: bun run --cwd packages/e2e-tests typecheck
+exit=0 seconds=0 :: bun run --cwd packages/e2e-tests lint
+exit=0 seconds=2 :: bun test packages/e2e-tests/scripts/typed-walk.test.ts
+(pass) the typed walk > stops the host's task at its half-way line, and takes no answer of a start that failed [9.80ms]
+(pass) the typed walk > fails a cell for its first error, whatever that says: {"opens":"the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`"} [4.25ms]
+(pass) the typed walk > fails a cell for its first error, whatever that says: {"closes":"the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`"} [9.09ms]
+(pass) the typed walk > fails a cell for its first error, whatever that says: {"closes":"a daemon is left","keepsAt":1} [6.71ms]
+exit=0 seconds=11 :: bun scripts/check-doc-anchors.ts origin/main
+checks-done
