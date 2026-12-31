@@ -2704,9 +2704,11 @@ exception and no precedent.
   that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do
   against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi
   the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer. A start
-  that is refused for the build is the one cause with a second notice: a message that is typed there brings one warning
-  in OpenCode for a project while the outage lasts, also where the first notice was shown, since that one comes before
-  anything is typed. In Pi no warning comes, and its footer changes.
+  that is refused for the build is the one cause with a second notice: in OpenCode a checkpoint whose offer fails since
+  the daemon is not confirmed as one of the plugin's own build, or since an update left the plugin's process behind,
+  brings one warning for a project, until a drain of that project has ended with no work left or the plugin has started
+  anew. It comes also where the first notice was shown, since that one comes before anything is typed. In Pi no warning
+  comes, and its footer changes.
 - Once a sentence finds no room, none that is less important is shown, however short it is. Else a user behind a gateway
   could read of the way past it alone, since that one is shorter than the way through it. The first cause and the steps
   against it always have room, which a test holds over the texts of both plugins.
