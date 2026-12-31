@@ -1069,6 +1069,8 @@ project. In a store that never held a write under that identity,
 the write is a first write. Bind's answer names no store, so the host keeps which data root each `write` was sent to and
 sends it again only where it knows that the same store still stands. A caller chooses a `write_id` it will not choose twice by accident,
 such as 128 random bits.
+A `write_id`, a key and each string of `content` are compared byte for byte as decoded values, without normalization,
+trimming or folding letter case. The order in which a line holds its members tells no two writes apart.
 
 ### References
 
