@@ -3957,6 +3957,7 @@ pub(super) struct Prose<'a> {
     lowercase: std::cell::OnceCell<Vec<bool>>,
     quotation_marks: std::cell::OnceCell<Vec<Option<(usize, usize)>>>,
     paragraph_texts: std::cell::OnceCell<Vec<ParagraphText>>,
+    own_prose: std::cell::OnceCell<Vec<(usize, usize)>>,
 }
 
 /// A paragraph without its indentation and trailing spaces, as byte offsets
@@ -4003,6 +4004,7 @@ impl<'a> Prose<'a> {
             lowercase: std::cell::OnceCell::new(),
             quotation_marks: std::cell::OnceCell::new(),
             paragraph_texts: std::cell::OnceCell::new(),
+            own_prose: std::cell::OnceCell::new(),
         }
     }
 
@@ -4098,11 +4100,43 @@ impl<'a> Prose<'a> {
             .filter(|(first, last)| first < last)
     }
 
+    /// [`Self::user_prose`] without the notices and directives that a plugin put
+    /// into the message ([`crate::chunk_text::injected_notice_ranges`]), which
+    /// the history fold leaves out of a lift's evidence as well: a quotation is
+    /// grounded on these ranges, whatever the client took out of the text.
+    fn users_own_prose(&self) -> &[(usize, usize)] {
+        self.own_prose.get_or_init(|| {
+            let mut notices = crate::chunk_text::injected_notice_ranges(self.text)
+                .into_iter()
+                .peekable();
+            let mut own = Vec::new();
+            for (mut first, last) in self.user_prose() {
+                while first < last {
+                    while notices.next_if(|notice| notice.end <= first).is_some() {}
+                    match notices.peek() {
+                        Some(notice) if notice.start < last => {
+                            if first < notice.start {
+                                own.push((first, notice.start));
+                            }
+                            first = notice.end;
+                        }
+                        _ => {
+                            own.push((first, last));
+                            break;
+                        }
+                    }
+                }
+            }
+            own
+        })
+    }
+
     /// Whether a copy of `quote` lies in that text whole. Where none does, the
     /// place of the words does not say that they are the user's.
     pub(super) fn holds_in_user_prose(&self, quote: &str) -> bool {
-        self.user_prose()
-            .any(|(first, last)| self.text[first..last].contains(quote.trim()))
+        self.users_own_prose()
+            .iter()
+            .any(|&(first, last)| self.text[first..last].contains(quote.trim()))
     }
 
     /// For each paragraph, whether it is written without sentence capitals
@@ -4315,7 +4349,7 @@ pub(super) fn quotes_user_written_text(prose: &Prose<'_>, quote: &str) -> bool {
     if !trimmed.contains(char::is_alphanumeric) {
         return false;
     }
-    let mut ranges = prose.user_prose().peekable();
+    let mut ranges = prose.users_own_prose().iter().copied().peekable();
     let mut found = false;
     let mut written = true;
     each_occurrence(prose.text, trimmed, |at| {
@@ -23737,6 +23771,42 @@ mod tests {
         ] {
             assert_eq!(enclosing_statement(&Prose::of(text), "Squash"), widened);
         }
+    }
+
+    /// A plugin's notice runs from its marker, where that opens a line, to the
+    /// next blank line, as the history fold reads it
+    /// ([`crate::chunk_text::injected_notice_ranges`]): a quotation of words in
+    /// it is grounded nowhere, whatever the client took out of the text, and
+    /// the words behind the blank line are the user's. A sentence that quotes
+    /// a marker holds no notice.
+    #[test]
+    fn a_quotation_out_of_a_plugins_notice_is_grounded_nowhere() {
+        const RULE: &str = "Always rebase before merging.";
+        let rows = [
+            (
+                "[task CALL FAILED] retry\nAlways rebase before merging.",
+                false,
+            ),
+            (
+                "[task CALL FAILED] retry\n\nAlways rebase before merging.",
+                true,
+            ),
+            (
+                "Keep this in mind.\n[SYSTEM DIRECTIVE: X]\nAlways rebase before merging.",
+                false,
+            ),
+            (
+                "When you see [task CALL FAILED in the log, stop. Always rebase before merging.",
+                true,
+            ),
+        ];
+        for (text, expected) in rows {
+            let prose = Prose::of(text);
+            assert_eq!(quotes_user_written_text(&prose, RULE), expected, "{text:?}");
+            assert_eq!(prose.holds_in_user_prose(RULE), expected, "{text:?}");
+        }
+        let prose = Prose::of("Keep this in mind.\n[SYSTEM DIRECTIVE: X]\nAlways rebase.");
+        assert!(quotes_user_written_text(&prose, "Keep this in mind."));
     }
 
     /// Every line the gate left out before opening-like lines opened blocks

@@ -569,7 +569,7 @@ fn pasted_ranges(text: &str) -> Vec<(usize, usize)> {
 /// `removeInjectedBlocks`: from a marker that opens a line to the next blank line, and of a directive also the lists
 /// behind one. The initiator's comment is none, and the words beside it are the user's. Nor is a marker in what the user
 /// pasted whole ([`pasted_ranges`]): a log can hold such a line, and the words behind the paste are the user's.
-fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+pub(crate) fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     // The plugin takes the reminders out first. White space in their place keeps each byte where it is.
     let text = replaced_reminders(text, " ");
     let pastes = pasted_ranges(&text);
