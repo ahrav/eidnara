@@ -70,8 +70,12 @@ pub fn note_bound(answer: &Value) {
 /// daemon's from the bytes of its file.
 fn daemon_program() -> String {
     if !real_build() {
-        let program = std::fs::read(fixture_binary()).expect("the fixture's program reads");
-        return sha256_hex(&program);
+        use sha2::Digest as _;
+        // The debug fixture is close to a gigabyte, so its file is hashed as it is read.
+        let mut hasher = sha2::Sha256::new();
+        let mut program = std::fs::File::open(fixture_binary()).expect("the fixture's program");
+        std::io::copy(&mut program, &mut hasher).expect("the fixture's program reads");
+        return format!("{:x}", hasher.finalize());
     }
     let said = std::process::Command::new(env!("CARGO_BIN_EXE_eidnara-host"))
         .arg("--version")
