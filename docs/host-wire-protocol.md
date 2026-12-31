@@ -3360,7 +3360,8 @@ the deletion's route and the hold's do not name two different principals. When
 it abandons the waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on
 every route. A repeat offer can replace a fragment; to stay
 within its count and byte bounds the hold can shed old unclassified fragments or refuse the arrival. A pass drops a
-fragment shown transient, or one shown durable if capture is off, its time excludes it or `memory.capture` would answer
+fragment shown transient, or one shown durable if capture is off, its time or a deletion of its session (Section 7.9)
+excludes it or `memory.capture` would answer
 `project_mismatch` for it. Where the queue is full, the store fails or the user's file does not answer in time, a later
 pass can retry queueing the held fragment using the durable class an earlier committed pass showed. So a session's last
 assistant message is queued only when a later request of the session follows it. A pass that answers `PASSTHROUGH`
