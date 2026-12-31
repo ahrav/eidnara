@@ -566,6 +566,11 @@ export function piArmLaunch(
         "--no-themes",
     ];
     if (runsEidnara(spec)) args.push("--extension", PI_PLUGIN_ROOT);
+    // The hook of the outside seat h449, which no run of the tree sets and which is not meant to land: `H449_PI_ARGS`
+    // holds a JSON array of further words of Pi's command line, as `["--exclude-tools","eidnara_search"]`, so that an
+    // arm with Eidnara opens each session without a tool, by a tool switch of the harness's own.
+    if (runsEidnara(spec) && process.env.H449_PI_ARGS)
+        args.push(...(JSON.parse(process.env.H449_PI_ARGS) as string[]));
     // `--no-extensions` turns Pi's own MCP client off with the rest.
     if (spec.memory === "keyed") args.push("--extension", "builtin:mcp");
     args.push("--model", modelRef);

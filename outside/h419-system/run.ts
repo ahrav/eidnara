@@ -51,7 +51,14 @@ const world = option("world");
 const { workflow, labels, truth, inputs } =
     world === undefined
         ? makeDay(day)
-        : makeWorldDay(Number(world), harness, day.window, day.without, option("tier") ?? "xs");
+        : makeWorldDay(
+              Number(world),
+              harness,
+              day.window,
+              day.without,
+              option("tier") ?? "xs",
+              day.projectFiles,
+          );
 
 const started = Date.now();
 const fixtureBin = join(REPO, "target/debug/examples/direct_host_fixture");

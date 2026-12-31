@@ -40,6 +40,8 @@ export function makeWorldDay(
     window: number,
     without: string[],
     tier = "xs",
+    /** The outside seat h449: files that each project holds beside the pair's own, by path, as the seat's day takes them. */
+    projectFiles: Record<string, string> = {},
 ): { workflow: Workflow; labels: Labels; truth: ScriptedTruth; inputs: GivenInputs } {
     const pair = buildPair(seed, tier, 16, { sessions: 1, turns: 5, replaced: 1, others: 1 });
     const split = splitPair(pair, {
@@ -48,6 +50,8 @@ export function makeWorldDay(
         invented: true,
     });
     const workflow = readWorkflow(split.workflow);
+    for (const project of [workflow.projects.fresh, workflow.projects.aged])
+        Object.assign(project.files, projectFiles);
     const labels = JSON.parse(split.labels) as Labels;
     const facts = new Map(pair.fresh.facts.map((fact) => [fact.id, fact]));
     const asked = pair.fresh.sessions.flatMap(({ turns }) => turns.filter(({ probe }) => probe));
