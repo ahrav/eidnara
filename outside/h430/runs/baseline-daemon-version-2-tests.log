@@ -1,0 +1,25 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4m 52s
+────────────
+ Nextest run ID 0725f4be-15a7-479f-a5f5-f2e7df3234be with nextest profile: ci
+    Starting 8 tests across 158 binaries (8450 tests skipped)
+        PASS [   0.011s] (1/8) daemon::portable_gateway scripted::host_records_scripted::a_spent_budget_a_lost_daemon_and_a_resend_answer_no_member_and_an_empty_list_under_version_2
+        SLOW [> 60.000s] (───) daemon::portable_gateway matching::generated_queries_of_version_2_answer_in_the_order_of_the_keys
+        SLOW [> 60.000s] (───) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        SLOW [> 60.000s] (───) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        SLOW [> 60.000s] (───) daemon::portable_gateway own::a_bind_of_version_2_takes_no_nul_in_its_principal
+        SLOW [> 60.000s] (───) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        SLOW [> 60.000s] (───) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        SLOW [> 60.000s] (───) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [  67.650s] (2/8) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        PASS [  67.681s] (3/8) daemon::portable_gateway own::a_bind_of_version_2_takes_no_nul_in_its_principal
+        PASS [  68.032s] (4/8) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        PASS [  78.579s] (5/8) daemon::portable_gateway matching::generated_queries_of_version_2_answer_in_the_order_of_the_keys
+        PASS [  85.894s] (6/8) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        SLOW [>120.000s] (───) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        SLOW [>120.000s] (───) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [ 124.023s] (7/8) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [ 128.368s] (8/8) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+────────────
+     Summary [ 128.396s] 8 tests run: 8 passed (7 slow), 8450 skipped
+exit=0

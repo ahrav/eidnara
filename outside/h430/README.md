@@ -17,7 +17,7 @@ Nothing here is product code and nothing here opens a pull request. The findings
   `relay-first-form.ts` is its first form, which wrote one line too many; `relay-leaky.ts` is the control, a client
   that answers a Find from a cache which no binding owns; `eof.ts` shows what Bun's line reader gives at the end of
   its input.
-- `cases/`: the case files that the seat wrote from the crate's page. `c1` two users, `c2` two overlapping teams, `c4`
+- `cases/`: the case files that the seat wrote from the crate's page. `all` holds the five files of `c1`, `c2`, `c4`, `c5` and `c5b` together, and `pub-own-note` the published `own-note.json` as it stood at `d52946016b`; `own-note-one-more-find` and `own-note-one-find-at-the-end` are that file with one step added (the second is the prototype commit `340f656ba3`). `c1` two users, `c2` two overlapping teams, `c4`
   a shared project, `c5` a revoked membership, `c5b` a grant given again, `c46` a shared project with users named alike,
   `c3r`, `c4r`, `c6r`, `c6r1` the cases that need a data root each, `c6` and `refused` the files that the loader refuses,
   `c6b` identical names on one root, `own-note-one-find` the published `own-note.json` with one number changed.

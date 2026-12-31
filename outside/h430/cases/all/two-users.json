@@ -1,0 +1,24 @@
+{
+  "name": "isolation case 1, two users: in one workspace, under one session name, each of two users finds and reads the workspace's note and her own, and the other's own note is to her a key never written",
+  "steps": [
+    {"workspace": {"name": "shop"}},
+    {"put": {"memory": "shared", "workspace": "shop", "category": "DECISION", "summary": "delta", "rationale": "a note to the workspace, which alice wrote", "writer": "assistant", "lineage": "shared", "author": "alice"}},
+    {"put": {"memory": "hers", "workspace": "shop", "category": "DECISION", "summary": "delta", "rationale": "alice's own note", "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}},
+    {"put": {"memory": "his", "workspace": "shop", "category": "DECISION", "summary": "delta", "rationale": "bob's own note", "writer": "assistant", "lineage": "his", "author": "bob", "own": true}},
+    {"bind": {"gateway": "a", "workspace": "shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "b", "workspace": "shop", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "c", "workspace": "shop", "principal": "carol", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "a", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["shared", "hers"], "excludes": ["his"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "a", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-alice", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "a", "source": "memory", "key": {"latest": "his"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-alice"}}},
+    {"read": {"gateway": "a", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers"}}},
+    {"find": {"gateway": "b", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["shared", "his"], "excludes": ["hers"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "b", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-bob", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "b", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-bob"}}},
+    {"read": {"gateway": "b", "source": "memory", "key": {"latest": "his"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "his"}}},
+    {"find": {"gateway": "c", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["shared"], "excludes": ["hers", "his"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "c", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-carol", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "c", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-carol"}}},
+    {"read": {"gateway": "c", "source": "memory", "key": {"latest": "his"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-carol"}}}
+  ]
+}

@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+────────────
+ Nextest run ID aa27d396-8b0e-40fa-a174-bb93b90a438b with nextest profile: ci
+    Starting 8 tests across 158 binaries (8450 tests skipped)
+        PASS [   0.011s] (1/8) daemon::portable_gateway scripted::host_records_scripted::a_spent_budget_a_lost_daemon_and_a_resend_answer_no_member_and_an_empty_list_under_version_2
+        PASS [   1.096s] (2/8) daemon::portable_gateway own::a_bind_of_version_2_takes_no_nul_in_its_principal
+        PASS [   1.345s] (3/8) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        PASS [   1.707s] (4/8) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        PASS [  11.823s] (5/8) daemon::portable_gateway matching::generated_queries_of_version_2_answer_in_the_order_of_the_keys
+        PASS [  19.277s] (6/8) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        PASS [  57.457s] (7/8) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        SLOW [> 60.000s] (───) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [  61.631s] (8/8) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+────────────
+     Summary [  61.658s] 8 tests run: 8 passed (1 slow), 8450 skipped
+exit=0

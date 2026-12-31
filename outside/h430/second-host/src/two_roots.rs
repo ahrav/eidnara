@@ -5,7 +5,8 @@
 //
 // The case file has no word for an organization, so this prototype reads one out of two names: a gateway whose
 // case-local name begins `globex`, and a put whose rationale holds `globex`, belong to the second root; everything
-// else belongs to the first. A workspace statement goes to both roots.
+// else belongs to the first. A workspace statement and a delete go to both roots, and a statement that names a stored
+// pair goes to the root whose mark the pair carries.
 //
 // Two roots give two notes of equal names one key (`mem_...`), and the run refuses a second memory under a key that
 // another memory of the case has ("the provider stored the memory under another memory's key"). So, with `prefixed`,
@@ -13,10 +14,13 @@
 // allows ("a provider whose sources keep keys of their own maps them to that key in its adapter"), and takes the mark
 // off a key that a request carries, whichever root's mark it is: the gateway is sent the key as its own build gave it.
 use portable_contract::{
-    BindAnswer, BindRequest, EndAnswer, EndRequest, FindAnswer, FindBody, FindRequest, ReachAnswer, ReachRequest,
+    BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork,
+    ReachAnswer, ReachRequest,
     ReadAnswer, ReadBody, ReadOutcome, ReadRequest, WriteAnswer, WriteRequest,
 };
-use portable_conformance::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
+use portable_conformance::{
+    Opened, Provider, ProviderError, Quotation, Sent, SentCapture, Statement, StoreState, Stored,
+};
 
 pub struct TwoRoots<P> {
     pub first: P,
@@ -116,7 +120,24 @@ impl<P: Provider> Provider for TwoRoots<P> {
                 let (second, own) = self.holder(key)?;
                 self.root(second).seed(&Statement::Retire { key: own, revision: *revision })
             }
-            _ => Err(ProviderError("this prototype carries a workspace, a put, a correction and a retirement".into())),
+            Statement::Erase { key, revision } => {
+                let (second, own) = self.holder(key)?;
+                self.root(second).seed(&Statement::Erase { key: own, revision: *revision })
+            }
+            Statement::Caution { key, revision, caution } => {
+                let (second, own) = self.holder(key)?;
+                let sent = Statement::Caution { key: own, revision: *revision, caution: caution.clone() };
+                self.root(second).seed(&sent)
+            }
+            Statement::Hide { key, revision } => {
+                let (second, own) = self.holder(key)?;
+                self.root(second).seed(&Statement::Hide { key: own, revision: *revision })
+            }
+            // A delete names a workspace and no root: each root deletes what it holds of that id.
+            Statement::Delete { .. } => {
+                self.first.seed(statement)?;
+                self.second.seed(statement)
+            }
         }
     }
 
@@ -139,6 +160,15 @@ impl<P: Provider> Provider for TwoRoots<P> {
 
     fn write(&mut self, gateway: &str, request: &Sent<WriteRequest>) -> Result<WriteAnswer, ProviderError> {
         self.root(of_second(gateway)).write(gateway, request)
+    }
+
+    fn capture(&mut self, gateway: &str, request: &SentCapture) -> Result<CaptureAnswer, ProviderError> {
+        self.root(of_second(gateway)).capture(gateway, request)
+    }
+
+    // The stand-in for the host's model is the first root's: both roots are one build.
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        self.first.infer(work, answer)
     }
 
     fn find(&mut self, gateway: &str, request: &Sent<FindRequest>) -> Result<FindAnswer, ProviderError> {

@@ -1,0 +1,16 @@
+{
+  "name": "isolation case 5, the other side of a revoked membership: behind the end of bob's alias a new binding of bob whose host sends the reach again is served the team's notes as before, so the provider holds no revocation and the host alone keeps it",
+  "steps": [
+    {"workspace": {"name": "bob-desk"}},
+    {"workspace": {"name": "red"}},
+    {"put": {"memory": "red-plan", "workspace": "red", "category": "DECISION", "summary": "delta", "rationale": "the plan of the team red, which alice wrote", "writer": "assistant", "lineage": "red-plan", "author": "alice"}},
+    {"bind": {"gateway": "b", "workspace": "bob-desk", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "red"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "b", "sources": [{"source": "red", "workspace": "red"}], "expect": "reached"}},
+    {"end": {"gateway": "b", "source": "red", "expect": "ended"}},
+    {"read": {"gateway": "b", "source": "red", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"bind": {"gateway": "n", "workspace": "bob-desk", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "red"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "n", "sources": [{"source": "red", "workspace": "red"}], "expect": "reached"}},
+    {"find": {"gateway": "n", "query": "delta", "sources": ["memory", "red"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["red-plan"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "n", "source": "red", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "red-plan"}}}
+  ]
+}

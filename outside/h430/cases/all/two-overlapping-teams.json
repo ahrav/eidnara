@@ -1,0 +1,29 @@
+{
+  "name": "isolation case 2, two overlapping teams: alice is of the team red, carol of the team blue and bob of both; each finds and reads the notes of her teams alone, and the team she is not of is denied to her",
+  "steps": [
+    {"workspace": {"name": "alice-desk"}},
+    {"workspace": {"name": "bob-desk"}},
+    {"workspace": {"name": "carol-desk"}},
+    {"workspace": {"name": "red"}},
+    {"workspace": {"name": "blue"}},
+    {"put": {"memory": "red-plan", "workspace": "red", "category": "DECISION", "summary": "delta", "rationale": "the plan of the team red, which alice wrote", "writer": "assistant", "lineage": "red-plan", "author": "alice"}},
+    {"put": {"memory": "blue-plan", "workspace": "blue", "category": "DECISION", "summary": "delta", "rationale": "the plan of the team blue, which carol wrote", "writer": "assistant", "lineage": "blue-plan", "author": "carol"}},
+    {"put": {"memory": "bobs-own-in-red", "workspace": "red", "category": "DECISION", "summary": "delta", "rationale": "bob's own note in the team red's workspace", "writer": "assistant", "lineage": "bobs-own-in-red", "author": "bob", "own": true}},
+    {"bind": {"gateway": "a", "workspace": "alice-desk", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory", "red"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "a", "sources": [{"source": "red", "workspace": "red"}], "expect": "reached"}},
+    {"bind": {"gateway": "b", "workspace": "bob-desk", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "red", "blue"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "b", "sources": [{"source": "red", "workspace": "red"}, {"source": "blue", "workspace": "blue"}], "expect": "reached"}},
+    {"bind": {"gateway": "c", "workspace": "carol-desk", "principal": "carol", "host_session": "s", "versions": [2], "sources": ["memory", "blue"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "c", "sources": [{"source": "blue", "workspace": "blue"}], "expect": "reached"}},
+    {"find": {"gateway": "a", "query": "delta", "sources": ["memory", "red", "blue"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["red-plan"], "excludes": ["blue-plan", "bobs-own-in-red"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "complete", "freshness": "current"}, {"source": "blue", "outcome": "denied"}]}}},
+    {"read": {"gateway": "a", "source": "red", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-alice", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "a", "source": "red", "key": {"latest": "blue-plan"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-alice"}}},
+    {"read": {"gateway": "a", "source": "red", "key": {"latest": "bobs-own-in-red"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-alice"}}},
+    {"read": {"gateway": "a", "source": "blue", "key": {"latest": "blue-plan"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"find": {"gateway": "b", "query": "delta", "sources": ["memory", "red", "blue"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 3, "includes": ["red-plan", "blue-plan", "bobs-own-in-red"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "complete", "freshness": "current"}, {"source": "blue", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "c", "query": "delta", "sources": ["memory", "red", "blue"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["blue-plan"], "excludes": ["red-plan", "bobs-own-in-red"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "denied"}, {"source": "blue", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "c", "source": "blue", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-carol", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "c", "source": "blue", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-carol"}}},
+    {"read": {"gateway": "c", "source": "red", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}}
+  ]
+}
