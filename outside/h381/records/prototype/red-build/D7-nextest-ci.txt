@@ -1,0 +1,384 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID a9034f3b-1d6e-4e0b-bdf1-fb21a35370f8 with nextest profile: ci
+    Starting 12 tests across 4 binaries (415 tests skipped)
+        PASS [   0.038s] ( 1/12) portable-conformance::release a_release_whose_build_file_has_another_sum_gives_no_provider
+        PASS [   0.304s] ( 2/12) portable-conformance::shared_cases the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds
+        PASS [   0.305s] ( 3/12) portable-conformance::shared_cases the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut
+        PASS [   0.344s] ( 4/12) portable-conformance::release the_release_manifest_names_what_the_checkout_holds
+        FAIL [   2.163s] ( 5/12) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+  stdout ───
+
+    running 1 test
+    test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+
+    failures:
+
+    failures:
+        shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 2.16s
+
+  stderr ───
+
+    thread 'shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build' (1204603) panicked at crates/daemon/tests/portable_build/shared_cases.rs:93:13:
+    contract version 1, builds ["scripted-provider-0.1.0", "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c"], host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes"
+    /data/tsw/checkout/crates/portable-conformance/fixtures/shared-case-2-in-a-repository-shared-record.json: shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name
+    sequence 1 differs at step 9, in the answers:
+      the step: {"read":{"deadline_ms":5000,"gateway":"other","key":{"first":"pump"},"source":"memory"}}
+      scripted-provider-0.1.0: {"outcome":{"memory":"pump","outcome":"changed","version":1}}
+      dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c: {"outcome":{"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"text":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"version":1}}
+    the steps that ran as the steps of a case file, each call without its expectation and each close of the runner's behind the step it followed:
+    {
+      "name": "generated sequence 1",
+      "steps": [
+        {
+          "workspace": {
+            "directory": "repository",
+            "existing_project": true,
+            "name": "authorized"
+          }
+        },
+        {
+          "workspace": {
+            "directory": "repository",
+            "existing_project": true,
+            "name": "different"
+          }
+        },
+        {
+          "put": {
+            "category": "DECISION",
+            "lineage": "pump",
+            "memory": "pump",
+            "rationale": "the well refills by morning",
+            "summary": "The orchard pump runs at noon",
+            "workspace": "authorized",
+            "writer": "user"
+          }
+        },
+        {
+          "bind": {
+            "gateway": "host",
+            "host_session": "session",
+            "operations": [
+              "find",
+              "read"
+            ],
+            "principal": "alice",
+            "sources": [
+              "memory"
+            ],
+            "versions": [
+              1
+            ],
+            "workspace": "authorized"
+          }
+        },
+        {
+          "bind": {
+            "gateway": "other",
+            "host_session": "session",
+            "operations": [
+              "find",
+              "read"
+            ],
+            "principal": "bob",
+            "sources": [
+              "memory"
+            ],
+            "versions": [
+              1
+            ],
+            "workspace": "different"
+          }
+        },
+        {
+          "find": {
+            "deadline_ms": 5000,
+            "gateway": "other",
+            "limit": 5,
+            "query": "pump",
+            "sources": [
+              "memory"
+            ]
+          }
+        },
+        {
+          "read": {
+            "deadline_ms": 5000,
+            "gateway": "other",
+            "key": {
+              "first": "pump"
+            },
+            "source": "memory"
+          }
+        },
+        {
+          "correct": {
+            "memory": "pump",
+            "rationale": "less water dries off the soil in the evening",
+            "summary": "The orchard pump runs at dusk"
+          }
+        },
+        {
+          "find": {
+            "deadline_ms": 5000,
+            "gateway": "other",
+            "limit": 5,
+            "query": "dusk",
+            "sources": [
+              "memory"
+            ]
+          }
+        },
+        {
+          "read": {
+            "deadline_ms": 5000,
+            "gateway": "other",
+            "key": {
+              "first": "pump"
+            },
+            "source": "memory"
+          }
+        }
+      ]
+    }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   9.381s] ( 6/12) portable-conformance::release a_manifest_with_one_fault_fails_the_check
+        PASS [  11.714s] ( 7/12) portable-conformance::release the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+        PASS [  11.725s] ( 8/12) portable-conformance::release the_pinned_build_binds_and_refuses_as_the_contract_says
+        FAIL [  14.721s] ( 9/12) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+  stdout ───
+
+    running 1 test
+    test conformance::every_case_file_runs_through_the_library ... FAILED
+
+    failures:
+
+    failures:
+        conformance::every_case_file_runs_through_the_library
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 362 filtered out; finished in 14.71s
+
+  stderr ───
+
+    thread 'conformance::every_case_file_runs_through_the_library' (1204604) panicked at crates/daemon/tests/portable_gateway/conformance.rs:887:5:
+    contract version 1 (bound 1), build "the portable gateway library over the daemon's fixture, in process", host revision "gateway-library-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 37 passed, 5 failed, 9 not served
+    its report: /data/tsw/checkout/target/tmp/gateway-library-report.json
+    [
+        "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between: Fail { step: Some(5), reason: \"the content's revision is not the one the Read sent\" }",
+        "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names: Fail { step: Some(6), reason: \"the content's revision is not the one the Read sent\" }",
+        "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name: Fail { step: Some(9), reason: \"the content's revision is not the one the Read sent\" }",
+        "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision: Fail { step: Some(15), reason: \"the content's revision is not the one the Read sent\" }",
+        "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record: Fail { step: Some(6), reason: \"the content's revision is not the one the Read sent\" }",
+    ]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  15.592s] (10/12) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  stdout ───
+
+    running 1 test
+    the suite ran in 12.8 s; its report: /data/tsw/checkout/target/tmp/portable-build-report.json
+    test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... FAILED
+
+    failures:
+
+    failures:
+        every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 15.58s
+
+  stderr ───
+
+    thread 'every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve' (1204599) panicked at crates/daemon/tests/portable_build.rs:299:5:
+    contract version 1 (bound 1), build "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c", host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 37 passed, 5 failed, 9 not served
+    [
+        "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between: Fail { step: Some(5), reason: \"the content's revision is not the one the Read sent\" }",
+        "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names: Fail { step: Some(6), reason: \"the content's revision is not the one the Read sent\" }",
+        "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name: Fail { step: Some(9), reason: \"the content's revision is not the one the Read sent\" }",
+        "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision: Fail { step: Some(15), reason: \"the content's revision is not the one the Read sent\" }",
+        "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record: Fail { step: Some(6), reason: \"the content's revision is not the one the Read sent\" }",
+    ]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  17.521s] (11/12) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+  stdout ───
+
+    running 1 test
+    test conformance::every_case_of_version_2_that_the_library_serves_passes_through_it ... FAILED
+
+    failures:
+
+    failures:
+        conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 362 filtered out; finished in 17.51s
+
+  stderr ───
+
+    thread 'conformance::every_case_of_version_2_that_the_library_serves_passes_through_it' (1204601) panicked at crates/daemon/tests/portable_gateway/version_2.rs:90:5:
+    contract version 1 (bound 1, 2), build "the portable gateway library over the daemon's fixture, in process", host revision "gateway-library at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 38 passed, 4 failed, 32 not served
+    its report: /data/tsw/checkout/target/tmp/gateway-library-version-2-report.json
+    each case as it ran and as it is expected:
+    [
+        (
+            CaseReport {
+                name: "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+                result: Fail {
+                    step: Some(
+                        20,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+                result: Pass,
+            },
+        ),
+        (
+            CaseReport {
+                name: "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+                result: Fail {
+                    step: Some(
+                        10,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+                result: Pass,
+            },
+        ),
+        (
+            CaseReport {
+                name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+                result: Fail {
+                    step: Some(
+                        19,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+                result: Pass,
+            },
+        ),
+        (
+            CaseReport {
+                name: "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+                result: Fail {
+                    step: Some(
+                        22,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+                result: Pass,
+            },
+        ),
+    ]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  56.206s] (12/12) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+  stdout ───
+
+    running 1 test
+    test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... FAILED
+
+    failures:
+
+    failures:
+        every_case_of_version_2_that_a_real_build_serves_passes_on_it
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 56.20s
+
+  stderr ───
+
+    thread 'every_case_of_version_2_that_a_real_build_serves_passes_on_it' (1204592) panicked at crates/daemon/tests/portable_gateway/version_2.rs:90:5:
+    contract version 1 (bound 1, 2), build "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c", host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 38 passed, 4 failed, 32 not served
+    its report: /data/tsw/checkout/target/tmp/daemon-crate-conformance-test-version-2-report.json
+    each case as it ran and as it is expected:
+    [
+        (
+            CaseReport {
+                name: "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+                result: Fail {
+                    step: Some(
+                        20,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+                result: Pass,
+            },
+        ),
+        (
+            CaseReport {
+                name: "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+                result: Fail {
+                    step: Some(
+                        10,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+                result: Pass,
+            },
+        ),
+        (
+            CaseReport {
+                name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+                result: Fail {
+                    step: Some(
+                        19,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+                result: Pass,
+            },
+        ),
+        (
+            CaseReport {
+                name: "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+                result: Fail {
+                    step: Some(
+                        22,
+                    ),
+                    reason: "the content's revision is not the one the Read sent",
+                },
+            },
+            CaseReport {
+                name: "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+                result: Pass,
+            },
+        ),
+    ]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  56.208s] 12 tests run: 7 passed, 5 failed, 415 skipped
+        FAIL [   2.163s] ( 5/12) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        FAIL [  14.721s] ( 9/12) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+        FAIL [  15.592s] (10/12) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        FAIL [  17.521s] (11/12) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        FAIL [  56.206s] (12/12) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+error: test run failed
+
+real	0m56.793s
+user	1m8.209s
+sys	0m17.002s
+exit 100

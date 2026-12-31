@@ -1,0 +1,6 @@
+-rw-r--r--. 1 tsw tsw 31902 Dec 30 23:53 target/tmp/daemon-crate-conformance-test-version-2-report.json
+-rw-r--r--. 1 tsw tsw 13478 Dec 30 23:52 target/tmp/gateway-library-report.json
+-rw-r--r--. 1 tsw tsw 31890 Dec 30 23:52 target/tmp/gateway-library-version-2-report.json
+-rw-r--r--. 1 tsw tsw 13473 Dec 30 23:52 target/tmp/portable-build-report.json
+-rw-r--r--. 1 tsw tsw 14551 Dec 30 23:52 target/tmp/release-report.json
+-rw-r--r--. 1 tsw tsw   616 Dec 30 23:52 target/tmp/shared-cases-joint.json

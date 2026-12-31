@@ -1,0 +1,24 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4m 44s
+────────────
+ Nextest run ID b1959030-e1e7-4c5e-ba36-b479dce46ceb with nextest profile: ci
+    Starting 12 tests across 4 binaries (415 tests and 165 binaries skipped)
+        PASS [   0.057s] ( 1/12) portable-conformance::release a_release_whose_build_file_has_another_sum_gives_no_provider
+        PASS [   0.303s] ( 2/12) portable-conformance::shared_cases the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds
+        PASS [   0.306s] ( 3/12) portable-conformance::shared_cases the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut
+        PASS [   0.343s] ( 4/12) portable-conformance::release the_release_manifest_names_what_the_checkout_holds
+        PASS [   6.863s] ( 5/12) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [   9.519s] ( 6/12) portable-conformance::release a_manifest_with_one_fault_fails_the_check
+        PASS [  12.162s] ( 7/12) portable-conformance::release the_pinned_build_binds_and_refuses_as_the_contract_says
+        PASS [  15.509s] ( 8/12) portable-conformance::release the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+        PASS [  20.351s] ( 9/12) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [  27.701s] (10/12) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+        PASS [  34.780s] (11/12) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        PASS [  58.816s] (12/12) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+────────────
+     Summary [  58.818s] 12 tests run: 12 passed, 415 skipped
+
+real	5m43.953s
+user	58m14.067s
+sys	9m13.092s

@@ -1,0 +1,18 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.60s
+     Running tests/release.rs (target/debug/deps/release-7cd2462189ac0b78)
+
+running 5 tests
+test a_release_whose_build_file_has_another_sum_gives_no_provider ... ok
+test the_release_manifest_names_what_the_checkout_holds ... ok
+test a_manifest_with_one_fault_fails_the_check ... ok
+test the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists ... ok
+test the_pinned_build_binds_and_refuses_as_the_contract_says ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.73s
+
+
+real	0m12.372s
+user	0m15.046s
+sys	0m2.661s
+exit 0

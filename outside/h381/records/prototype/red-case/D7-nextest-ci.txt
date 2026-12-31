@@ -1,0 +1,101 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID a7f72900-9018-45ce-9732-0f94449fe952 with nextest profile: ci
+    Starting 12 tests across 4 binaries (415 tests skipped)
+        PASS [   0.039s] ( 1/12) portable-conformance::release a_release_whose_build_file_has_another_sum_gives_no_provider
+        PASS [   0.306s] ( 2/12) portable-conformance::shared_cases the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut
+        PASS [   0.307s] ( 3/12) portable-conformance::shared_cases the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds
+        PASS [   0.344s] ( 4/12) portable-conformance::release the_release_manifest_names_what_the_checkout_holds
+        PASS [   6.014s] ( 5/12) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [   9.378s] ( 6/12) portable-conformance::release a_manifest_with_one_fault_fails_the_check
+        FAIL [  10.939s] ( 7/12) portable-conformance::release the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+  stdout ───
+
+    running 1 test
+    test the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists ... FAILED
+
+    failures:
+
+    failures:
+        the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 10.93s
+
+  stderr ───
+
+    thread 'the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists' (1113954) panicked at crates/portable-conformance/tests/release.rs:373:5:
+    contract version 1 (bound 1), build "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13", host revision "release-check": 38 passed, 1 failed, 12 not served
+    its report: /data/tsw/checkout/target/tmp/release-report.json
+    [
+        CaseReport {
+            name: "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record",
+            result: Fail {
+                step: Some(
+                    7,
+                ),
+                reason: "the answer holds 0 results, not 1",
+            },
+        },
+    ] []
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  11.714s] ( 8/12) portable-conformance::release the_pinned_build_binds_and_refuses_as_the_contract_says
+        FAIL [  14.624s] ( 9/12) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+  stdout ───
+
+    running 1 test
+    test conformance::every_case_file_runs_through_the_library ... FAILED
+
+    failures:
+
+    failures:
+        conformance::every_case_file_runs_through_the_library
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 362 filtered out; finished in 14.62s
+
+  stderr ───
+
+    thread 'conformance::every_case_file_runs_through_the_library' (1113956) panicked at crates/daemon/tests/portable_gateway/conformance.rs:887:5:
+    contract version 1 (bound 1), build "the portable gateway library over the daemon's fixture, in process", host revision "gateway-library-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 41 passed, 1 failed, 9 not served
+    its report: /data/tsw/checkout/target/tmp/gateway-library-report.json
+    [
+        "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record: Fail { step: Some(7), reason: \"the answer holds 0 results, not 1\" }",
+    ]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  15.614s] (10/12) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  stdout ───
+
+    running 1 test
+    the suite ran in 12.8 s; its report: /data/tsw/checkout/target/tmp/portable-build-report.json
+    test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... FAILED
+
+    failures:
+
+    failures:
+        every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 15.61s
+
+  stderr ───
+
+    thread 'every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve' (1113953) panicked at crates/daemon/tests/portable_build.rs:299:5:
+    contract version 1 (bound 1), build "d10d91a403b20d7c5e32e358b9ffd5ae0374d904182e22908e318adc6acf28ef", host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 41 passed, 1 failed, 9 not served
+    [
+        "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record: Fail { step: Some(7), reason: \"the answer holds 0 results, not 1\" }",
+    ]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  17.534s] (11/12) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        PASS [  56.640s] (12/12) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+────────────
+     Summary [  56.642s] 12 tests run: 9 passed, 3 failed, 415 skipped
+        FAIL [  10.939s] ( 7/12) portable-conformance::release the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+        FAIL [  14.624s] ( 9/12) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+        FAIL [  15.614s] (10/12) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+error: test run failed
+
+real	0m57.214s
+user	1m8.721s
+sys	0m17.274s
+exit 100

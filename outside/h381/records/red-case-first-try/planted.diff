@@ -1,0 +1,26 @@
+diff --git a/crates/portable-conformance/fixtures-version-2/shared-case-2-in-a-repository.json b/crates/portable-conformance/fixtures-version-2/shared-case-2-in-a-repository.json
+index a56b7ff0f4..ab790816a4 100644
+--- a/crates/portable-conformance/fixtures-version-2/shared-case-2-in-a-repository.json
++++ b/crates/portable-conformance/fixtures-version-2/shared-case-2-in-a-repository.json
+@@ -32,7 +32,7 @@
+     {"read": {"gateway": "host", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
+     {"read": {"gateway": "host", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+     {"find": {"gateway": "host", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+-      "count": 2,
++      "count": 3,
+       "includes": ["filter", "pump"],
+       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+     }}},
+diff --git a/crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json b/crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json
+index 2b34e5dca0..db253550e9 100644
+--- a/crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json
++++ b/crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json
+@@ -14,7 +14,7 @@
+     {"correct": {"memory": "pump", "summary": "The orchard pump runs at dusk", "rationale": "less water dries off the soil in the evening"}},
+     {"read": {"gateway": "run", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
+     {"find": {"gateway": "run", "query": "noon", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+-      "count": 0,
++      "count": 1,
+       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+     }}},
+     {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},

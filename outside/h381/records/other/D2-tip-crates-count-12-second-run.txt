@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running tests/d2tip12.rs (/data/tsw/tmp/h381.y6CmMp/second-target/debug/deps/d2tip12-61eba881382a75e1)
+
+running 1 test
+test the_readme_block_with_the_count_of_the_tip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.71s
+
+exit 0

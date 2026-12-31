@@ -1,0 +1,19 @@
+   Compiling second-repository v0.1.0 (/data/tsw/tmp/h381.y6CmMp/second)
+warning: unused import: `BuildProvider`
+ --> tests/d2proto.rs:5:32
+  |
+5 |     use portable_conformance::{BuildProvider, CaseResult, fixtures_dir, run_dir};
+  |                                ^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `second-repository` (test "d2proto") generated 1 warning (run `cargo fix --test "d2proto" -p second-repository` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/d2proto.rs (/data/tsw/tmp/h381.y6CmMp/second-target/debug/deps/d2proto-ea21420a84f27585)
+
+running 1 test
+test the_readme_block_as_the_prototype_words_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.84s
+
+exit 0

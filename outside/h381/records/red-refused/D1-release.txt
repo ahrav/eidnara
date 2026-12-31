@@ -1,0 +1,42 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/release.rs (target/debug/deps/release-7cd2462189ac0b78)
+
+running 5 tests
+test a_release_whose_build_file_has_another_sum_gives_no_provider ... ok
+test the_release_manifest_names_what_the_checkout_holds ... FAILED
+test a_manifest_with_one_fault_fails_the_check ... FAILED
+test the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists ... FAILED
+test the_pinned_build_binds_and_refuses_as_the_contract_says ... ok
+
+failures:
+
+---- the_release_manifest_names_what_the_checkout_holds stdout ----
+
+thread 'the_release_manifest_names_what_the_checkout_holds' (339046) panicked at crates/portable-conformance/tests/release.rs:159:71:
+the cases load: CaseError { file: "/data/tsw/checkout/crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json", reason: "step 6: content names the memory read at its latest pair" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_manifest_with_one_fault_fails_the_check stdout ----
+
+thread 'a_manifest_with_one_fault_fails_the_check' (339042) panicked at crates/portable-conformance/tests/release.rs:159:71:
+the cases load: CaseError { file: "/data/tsw/tmp/release-manifest-339041-18f62ae7c09b4d94/checkout/fixtures/shared-case-3-replay-and-fresh-work.json", reason: "step 6: content names the memory read at its latest pair" }
+
+---- the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists stdout ----
+
+thread 'the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists' (339045) panicked at crates/portable-conformance/tests/release.rs:364:67:
+the cases load: CaseError { file: "/data/tsw/checkout/crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json", reason: "step 6: content names the memory read at its latest pair" }
+
+
+failures:
+    a_manifest_with_one_fault_fails_the_check
+    the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+    the_release_manifest_names_what_the_checkout_holds
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.69s
+
+error: test failed, to rerun pass `-p portable-conformance --test release`
+
+real	0m11.830s
+user	0m2.737s
+sys	0m0.895s
+exit 101

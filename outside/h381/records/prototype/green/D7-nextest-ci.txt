@@ -1,0 +1,24 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+────────────
+ Nextest run ID 82396a0b-4f85-4fac-a9d7-bbb48894dc18 with nextest profile: ci
+    Starting 12 tests across 4 binaries (415 tests skipped)
+        PASS [   0.038s] ( 1/12) portable-conformance::release a_release_whose_build_file_has_another_sum_gives_no_provider
+        PASS [   0.305s] ( 2/12) portable-conformance::shared_cases the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds
+        PASS [   0.306s] ( 3/12) portable-conformance::shared_cases the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut
+        PASS [   0.345s] ( 4/12) portable-conformance::release the_release_manifest_names_what_the_checkout_holds
+        PASS [   5.848s] ( 5/12) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [   9.367s] ( 6/12) portable-conformance::release a_manifest_with_one_fault_fails_the_check
+        PASS [  11.707s] ( 7/12) portable-conformance::release the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+        PASS [  11.744s] ( 8/12) portable-conformance::release the_pinned_build_binds_and_refuses_as_the_contract_says
+        PASS [  14.658s] ( 9/12) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+        PASS [  16.061s] (10/12) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [  17.608s] (11/12) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        PASS [  56.349s] (12/12) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+────────────
+     Summary [  56.350s] 12 tests run: 12 passed, 415 skipped
+
+real	0m57.214s
+user	1m8.914s
+sys	0m18.057s
+exit 0

@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/release.rs (target/debug/deps/release-7cd2462189ac0b78)
+
+running 5 tests
+test a_release_whose_build_file_has_another_sum_gives_no_provider ... ok
+test the_release_manifest_names_what_the_checkout_holds ... ok
+test a_manifest_with_one_fault_fails_the_check ... ok
+test the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists ... FAILED
+test the_pinned_build_binds_and_refuses_as_the_contract_says ... ok
+
+failures:
+
+---- the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists stdout ----
+
+thread 'the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists' (483850) panicked at crates/portable-conformance/tests/release.rs:369:5:
+[
+    CaseReport {
+        name: "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record",
+        result: Fail {
+            step: Some(
+                7,
+            ),
+            reason: "the answer holds 0 results, not 1",
+        },
+    },
+] []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.75s
+
+error: test failed, to rerun pass `-p portable-conformance --test release`
+
+real	0m11.882s
+user	0m14.275s
+sys	0m2.119s
+exit 101

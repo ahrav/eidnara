@@ -1,0 +1,687 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.08s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 57 tests
+test a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own ... ok
+test a_data_root_that_is_no_utf_8_is_refused_before_any_start ... ok
+test a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow ... ok
+test an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case ... ok
+portable-conformance: the daemon under /data/tsw/tmp/.tmpbwy2Gm/data may still run, and /data/tsw/tmp/.tmpbwy2Gm/data/portable-conformance stays: `stop` ended with exit status: 1, "running", "shutdown_timeout"
+test a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider ... ok
+test a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone ... ok
+test a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest ... ok
+test a_line_that_does_not_decode_fails_the_call_in_both_readings ... ok
+test a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced ... ok
+test open_reads_the_status_again_while_the_store_is_starting ... ok
+test a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail ... ok
+portable-conformance: the gateway "h" that case 1 of the run left open: the gateway ended on its own with exit status: 0
+test a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once ... ok
+portable-conformance: the daemon under /data/tsw/tmp/.tmpyLXYj4/data may still run, and /data/tsw/tmp/.tmpyLXYj4/data/portable-conformance stays: the data root is no longer the one of this run
+test a_stopped_provider_s_drop_leaves_the_next_run_s_directory ... ok
+test an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order ... ok
+test a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding ... ok
+test a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer ... ok
+test a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway ... ok
+test an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call ... ok
+test a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root ... ok
+test a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start ... ok
+test an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending ... ok
+portable-conformance: the gateway "g" that case 1 of the run left open: the gateway ended with exit status: 1
+test a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call ... ok
+test resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding ... ok
+test resumed::behind_a_scripted_gateway_each_end_says_its_line ... ok
+test the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input ... ok
+test the_builds_fixture_is_private_under_an_open_umask ... ok
+test the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated ... ok
+test a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew ... ok
+test a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand ... ok
+test a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it ... ok
+test a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word ... ok
+test a_directory_name_two_cases_map_reaches_a_project_of_each ... ok
+test a_memory_corrected_twice_reads_its_latest_text_under_its_first_key ... FAILED
+test a_child_output_past_its_bound_or_held_open_fails_the_start ... ok
+test resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project ... ok
+test resumed::a_task_reaches_a_persons_own_record_under_her_name_alone ... ok
+test one_find_over_the_six_scopes_passes_on_a_real_build ... ok
+test the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop ... ok
+test a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build ... ok
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test a_statement_longer_than_one_argument_is_seeded_in_parts ... ok
+test every_reach_case_passes_on_a_real_build ... ok
+test the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input ... ok
+test a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word ... ok
+test the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading ... ok
+test no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics ... ok
+test generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon ... ok
+test host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root ... ok
+test resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text ... FAILED
+test host_records::a_durable_value_is_found_where_a_transient_one_is_absent ... ok
+test the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place ... FAILED
+test the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build ... FAILED
+test the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build ... FAILED
+test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... FAILED
+test the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build ... FAILED
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it has been running for over 60 seconds
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... FAILED
+
+failures:
+
+---- a_memory_corrected_twice_reads_its_latest_text_under_its_first_key stdout ----
+
+thread 'a_memory_corrected_twice_reads_its_latest_text_under_its_first_key' (1140737) panicked at crates/daemon/tests/portable_build.rs:815:5:
+assertion `left == right` failed: Report { contract_version: 1, bound_versions: {1}, build: "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c", host_revision: "daemon-crate-conformance-test", cases: [CaseReport { name: "inline", result: Fail { step: Some(7), reason: "the content's revision is not the one the Read sent" } }], not_served: [], listed_but_not_served: [], passed: false, passed_over: [] }
+  left: Fail { step: Some(7), reason: "the content's revision is not the one the Read sent" }
+ right: Pass
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build stdout ----
+
+thread 'shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build' (1140817) panicked at crates/daemon/tests/portable_build/shared_cases.rs:93:13:
+contract version 1, builds ["scripted-provider-0.1.0", "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c"], host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes"
+/data/tsw/checkout/crates/portable-conformance/fixtures/shared-case-2-in-a-repository-shared-record.json: shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name
+sequence 1 differs at step 9, in the answers:
+  the step: {"read":{"deadline_ms":5000,"gateway":"other","key":{"first":"pump"},"source":"memory"}}
+  scripted-provider-0.1.0: {"outcome":{"memory":"pump","outcome":"changed","version":1}}
+  dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c: {"outcome":{"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"text":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"version":1}}
+the steps that ran as the steps of a case file, each call without its expectation and each close of the runner's behind the step it followed:
+{
+  "name": "generated sequence 1",
+  "steps": [
+    {
+      "workspace": {
+        "directory": "repository",
+        "existing_project": true,
+        "name": "authorized"
+      }
+    },
+    {
+      "workspace": {
+        "directory": "repository",
+        "existing_project": true,
+        "name": "different"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "pump",
+        "memory": "pump",
+        "rationale": "the well refills by morning",
+        "summary": "The orchard pump runs at noon",
+        "workspace": "authorized",
+        "writer": "user"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "host",
+        "host_session": "session",
+        "operations": [
+          "find",
+          "read"
+        ],
+        "principal": "alice",
+        "sources": [
+          "memory"
+        ],
+        "versions": [
+          1
+        ],
+        "workspace": "authorized"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "other",
+        "host_session": "session",
+        "operations": [
+          "find",
+          "read"
+        ],
+        "principal": "bob",
+        "sources": [
+          "memory"
+        ],
+        "versions": [
+          1
+        ],
+        "workspace": "different"
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "gateway": "other",
+        "limit": 5,
+        "query": "pump",
+        "sources": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "read": {
+        "deadline_ms": 5000,
+        "gateway": "other",
+        "key": {
+          "first": "pump"
+        },
+        "source": "memory"
+      }
+    },
+    {
+      "correct": {
+        "memory": "pump",
+        "rationale": "less water dries off the soil in the evening",
+        "summary": "The orchard pump runs at dusk"
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "gateway": "other",
+        "limit": 5,
+        "query": "dusk",
+        "sources": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "read": {
+        "deadline_ms": 5000,
+        "gateway": "other",
+        "key": {
+          "first": "pump"
+        },
+        "source": "memory"
+      }
+    }
+  ]
+}
+
+---- generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build stdout ----
+
+thread 'generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build' (1140806) panicked at crates/daemon/tests/portable_build.rs:325:13:
+sequence 3 differs at step 11, in the answers:
+  the step: {"read":{"deadline_ms":5000,"gateway":"g2","key":{"first":"k1"},"source":"memory"}}
+  scripted-provider-0.1.0: {"outcome":{"memory":"k1","outcome":"changed","version":2}}
+  dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c: {"outcome":{"outcome":"content","provenance":{"label":"inferred","lineage":"l-k1","scope":"workspace","source_kind":"assistant"},"text":{"category":"DECISION","rationale":"charlie","summary":"charlie"},"version":2}}
+the steps that ran as the steps of a case file, each call without its expectation and each close of the runner's behind the step it followed:
+{
+  "name": "generated sequence 3",
+  "steps": [
+    {
+      "workspace": {
+        "name": "a"
+      }
+    },
+    {
+      "workspace": {
+        "name": "b"
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "gateway": "g2",
+        "limit": 2,
+        "query": "echo",
+        "sources": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "gateway": "g1",
+        "limit": 4,
+        "query": "foxtrot charlie golf",
+        "sources": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "gateway": "g2",
+        "limit": 2,
+        "query": "bravo bravo foxtrot",
+        "sources": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "host_session": "s2",
+        "operations": [
+          "find",
+          "read"
+        ],
+        "principal": "p1",
+        "sources": [
+          "memory"
+        ],
+        "versions": [
+          1
+        ],
+        "workspace": "a"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "l-k1",
+        "memory": "k1",
+        "rationale": "charlie hotel",
+        "summary": "Trigger: charlie delta\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1000000000000",
+        "workspace": "a",
+        "writer": "assistant"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "host_session": "s1",
+        "operations": [
+          "find",
+          "read"
+        ],
+        "principal": "p1",
+        "sources": [
+          "memory"
+        ],
+        "versions": [
+          1
+        ],
+        "workspace": "b"
+      }
+    },
+    {
+      "read": {
+        "deadline_ms": 5000,
+        "gateway": "g2",
+        "key": {
+          "ahead": "k1"
+        },
+        "source": "memory"
+      }
+    },
+    {
+      "correct": {
+        "memory": "k1",
+        "rationale": "charlie golf",
+        "summary": "hotel"
+      }
+    },
+    {
+      "correct": {
+        "memory": "k1",
+        "rationale": "charlie",
+        "summary": "charlie"
+      }
+    },
+    {
+      "read": {
+        "deadline_ms": 5000,
+        "gateway": "g2",
+        "key": {
+          "first": "k1"
+        },
+        "source": "memory"
+      }
+    }
+  ]
+}
+a rerun of the lane repeats its seeds from 0, in order, on one real build
+
+---- resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text stdout ----
+
+thread 'resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text' (1140812) panicked at crates/daemon/tests/portable_build/resumed.rs:130:9:
+assertion `left == right` failed: checkout
+  left: (1, [], ["resumed_task: the Read was not served; see the gateway's log"])
+ right: (0, [Object {"content": Object {"category": String("DECISION"), "rationale": String("the shelves warp beyond it"), "summary": String("fire each kiln glaze at the cobalt mark")}, "key": String("mem_27944bd7073046fa9ea02cd1e82306ea"), "label": String("inferred"), "revision": Number(2), "source": String("memory"), "told": String("changed")}], ["resumed_task: the record changed; reading its current revision"])
+
+---- the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place stdout ----
+
+thread 'the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place' (1140826) panicked at crates/daemon/tests/portable_build.rs:3900:5:
+the run at the interface passes
+
+---- the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build stdout ----
+
+thread 'the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build' (1140827) panicked at crates/daemon/tests/portable_build.rs:3549:5:
+assertion failed: at_interface.passed
+
+---- the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build stdout ----
+
+thread 'the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build' (1140828) panicked at crates/daemon/tests/portable_build.rs:3497:5:
+the run at the interface passes
+
+---- every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve stdout ----
+the suite ran in 12.6 s; its report: /data/tsw/checkout/target/tmp/portable-build-report.json
+
+thread 'every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve' (1140803) panicked at crates/daemon/tests/portable_build.rs:299:5:
+contract version 1 (bound 1), build "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c", host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 37 passed, 5 failed, 9 not served
+[
+    "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between: Fail { step: Some(5), reason: \"the content's revision is not the one the Read sent\" }",
+    "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names: Fail { step: Some(6), reason: \"the content's revision is not the one the Read sent\" }",
+    "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name: Fail { step: Some(9), reason: \"the content's revision is not the one the Read sent\" }",
+    "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision: Fail { step: Some(15), reason: \"the content's revision is not the one the Read sent\" }",
+    "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record: Fail { step: Some(6), reason: \"the content's revision is not the one the Read sent\" }",
+]
+
+---- the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build stdout ----
+
+thread 'the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build' (1140820) panicked at crates/daemon/tests/portable_build.rs:3756:5:
+[
+    CaseReport {
+        name: "bind answers a version both sides serve, and the binding serves the capabilities it lists",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between",
+        result: Fail {
+            step: Some(
+                5,
+            ),
+            reason: "the content's revision is not the one the Read sent",
+        },
+    },
+    CaseReport {
+        name: "an expired rejected approach that would rank first is left out ahead of the cut, beside one that has not expired",
+        result: Pass,
+    },
+    CaseReport {
+        name: "the limit cuts the results, and a second run over the same memories gives the same answer",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a query that no memory matches answers no results with complete coverage",
+        result: Pass,
+    },
+    CaseReport {
+        name: "the empty query and a query of marks that no text holds answer no results with complete coverage",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a find cut at a limit holds the first results of the same find at a longer limit, where a memory that holds every term stands among memories that hold one",
+        result: Pass,
+    },
+    CaseReport {
+        name: "without the scan bound the same memories answer complete coverage with every one among the results",
+        result: Pass,
+    },
+    CaseReport {
+        name: "the scan bound counts only the records the binding may see",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a scan bound below the matching memories answers partial coverage with the scan_bound gap, and the bounded scan reads the binding's rows latest write first, a correction counting as a write",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+        result: NotServed {
+            capability: Needed {
+                source: "derived",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+        result: NotServed {
+            capability: Needed {
+                source: "derived",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+        result: NotServed {
+            capability: Needed {
+                source: "derived",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+        result: NotServed {
+            capability: Needed {
+                source: "derived",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "a memory that holds a query term ranks ahead of the older and the newer ones that lack it",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+        result: NotServed {
+            capability: Needed {
+                source: "cautioned",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+        result: NotServed {
+            capability: Needed {
+                source: "cautioned",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "a memory with no stated caution is found and read with the label inferred",
+        result: Pass,
+    },
+    CaseReport {
+        name: "two workspaces at one directory with no mapping each find and read their own memory alone",
+        result: Pass,
+    },
+    CaseReport {
+        name: "two workspaces with no directory each find and read their own memory alone",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names",
+        result: Fail {
+            step: Some(
+                6,
+            ),
+            reason: "the content's revision is not the one the Read sent",
+        },
+    },
+    CaseReport {
+        name: "an unwritten key and a retired memory read missing, and find no longer returns the retired memory",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a memory whose lineage passes the contract's bound is no result of find and reads missing, and one at the bound is served, both records a real build holds",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a key and revision stored before the binding closed still read after it is bound again",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a gateway closed and bound again to another workspace serves that workspace's memory alone",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a restart of the store leaves it unavailable to each gateway that stays bound across it, and a gateway bound behind it is answered as one was ahead of it",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a store that is lost and comes back stays unavailable to each gateway bound ahead of the loss, and a gateway bound behind the return is answered as one was ahead of it",
+        result: Pass,
+    },
+    CaseReport {
+        name: "find returns a seeded memory with complete coverage, and read of its pair returns its text and provenance",
+        result: Pass,
+    },
+    CaseReport {
+        name: "shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+        result: NotServed {
+            capability: Needed {
+                source: "derived",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name",
+        result: Fail {
+            step: Some(
+                9,
+            ),
+            reason: "the content's revision is not the one the Read sent",
+        },
+    },
+    CaseReport {
+        name: "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision",
+        result: Fail {
+            step: Some(
+                15,
+            ),
+            reason: "the content's revision is not the one the Read sent",
+        },
+    },
+    CaseReport {
+        name: "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+        result: NotServed {
+            capability: Needed {
+                source: "cautioned",
+                operation: Find,
+            },
+        },
+    },
+    CaseReport {
+        name: "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too",
+        result: Pass,
+    },
+    CaseReport {
+        name: "two workspace ids that read alike and differ in bytes are two workspaces, each of which finds its own memory alone",
+        result: Pass,
+    },
+    CaseReport {
+        name: "a memory the memory tool writes and a memory a user marks are found and read with their writer as the source kind",
+        result: Pass,
+    },
+]
+
+---- every_case_of_version_2_that_a_real_build_serves_passes_on_it stdout ----
+
+thread 'every_case_of_version_2_that_a_real_build_serves_passes_on_it' (1140804) panicked at crates/daemon/tests/portable_gateway/version_2.rs:90:5:
+contract version 1 (bound 1, 2), build "dd30f6b5c4e1082164a6ac93a1ffc48327628f0285ea0b629bcd99fc3614423c", host revision "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41 with changes": 38 passed, 4 failed, 32 not served
+its report: /data/tsw/checkout/target/tmp/daemon-crate-conformance-test-version-2-report.json
+each case as it ran and as it is expected:
+[
+    (
+        CaseReport {
+            name: "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+            result: Fail {
+                step: Some(
+                    20,
+                ),
+                reason: "the content's revision is not the one the Read sent",
+            },
+        },
+        CaseReport {
+            name: "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+            result: Pass,
+        },
+    ),
+    (
+        CaseReport {
+            name: "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+            result: Fail {
+                step: Some(
+                    10,
+                ),
+                reason: "the content's revision is not the one the Read sent",
+            },
+        },
+        CaseReport {
+            name: "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+            result: Pass,
+        },
+    ),
+    (
+        CaseReport {
+            name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+            result: Fail {
+                step: Some(
+                    19,
+                ),
+                reason: "the content's revision is not the one the Read sent",
+            },
+        },
+        CaseReport {
+            name: "shared case 2, in a repository: a note that the authorized user wrote for itself is corrected, its earlier pair reads changed behind a restart, a second harness of that user reads the corrected text under the same key, and another user who maps the same directory under the same session name finds the project's shared note and learns of neither revision",
+            result: Pass,
+        },
+    ),
+    (
+        CaseReport {
+            name: "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+            result: Fail {
+                step: Some(
+                    22,
+                ),
+                reason: "the content's revision is not the one the Read sent",
+            },
+        },
+        CaseReport {
+            name: "shared case 3, a fresh run behind a restriction of the grant: once the host has ended the alias through which a run read the record, that binding finds and reads nothing of it, a fresh binding that is granted no reach answers denied alike, and a binding that still holds the grant reads the corrected text",
+            result: Pass,
+        },
+    ),
+]
+
+
+failures:
+    a_memory_corrected_twice_reads_its_latest_text_under_its_first_key
+    every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+    every_case_of_version_2_that_a_real_build_serves_passes_on_it
+    generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build
+    resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text
+    shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+    the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build
+    the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place
+    the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+    the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build
+
+test result: FAILED. 47 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 65.48s
+
+error: test failed, to rerun pass `-p daemon --test portable_build`
+
+real	1m16.639s
+user	1m13.757s
+sys	0m31.820s
+exit 101

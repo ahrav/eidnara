@@ -1,0 +1,13 @@
+   Compiling second-repository v0.1.0 (/data/tsw/tmp/h381.y6CmMp/second)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/d3.rs (/data/tsw/tmp/h381.y6CmMp/second-target/debug/deps/d3-b10857f692601722)
+
+running 1 test
+test the_readme_block_through_a_program ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.34s
+
+
+real	0m7.775s
+user	0m3.270s
+sys	0m1.634s

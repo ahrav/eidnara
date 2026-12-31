@@ -1,0 +1,13 @@
+# The README's second repository with the crates of the default branch, where the shared-case files stand (outside seat h381).
+[package]
+name = "second-repository-tip"
+version = "0.1.0"
+edition = "2024"
+
+[dev-dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", rev = "33bded449bf2d627550ec4231d17dcbe2670c18e" }
+portable-conformance = { git = "https://github.com/ahrav/eidnara", rev = "33bded449bf2d627550ec4231d17dcbe2670c18e" }
+serde_json = "1"
+
+# Outside the repository's workspace: this crate stands in a scratch directory when it runs.
+[workspace]

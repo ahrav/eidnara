@@ -1,0 +1,17 @@
+{
+  "builds": [
+    "scripted-provider-0.1.0",
+    "d10d91a403b20d7c5e32e358b9ffd5ae0374d904182e22908e318adc6acf28ef"
+  ],
+  "compared": [
+    "shared-case-2-in-a-repository-shared-record.json",
+    "shared-case-2-outside-a-repository.json",
+    "shared-case-3-fresh-run-behind-a-retirement.json",
+    "shared-case-3-replay-and-fresh-work.json",
+    "shared-case-2-in-a-repository-under-a-scan-bound.json",
+    "shared-case-2-in-a-repository.json",
+    "shared-case-3-transient-input.json"
+  ],
+  "contract_version": 1,
+  "host_revision": "daemon-crate-conformance-test at 1e31e0c1b9330e90d244ab39302c7aa557df2c41"
+}

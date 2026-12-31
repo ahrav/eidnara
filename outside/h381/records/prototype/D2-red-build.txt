@@ -1,0 +1,41 @@
+warning: unused import: `BuildProvider`
+ --> tests/d2proto.rs:5:32
+  |
+5 |     use portable_conformance::{BuildProvider, CaseResult, fixtures_dir, run_dir};
+  |                                ^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `second-repository` (test "d2proto") generated 1 warning (run `cargo fix --test "d2proto" -p second-repository` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running tests/d2proto.rs (/data/tsw/tmp/h381.y6CmMp/second-target/debug/deps/d2proto-ea21420a84f27585)
+
+running 1 test
+test the_readme_block_as_the_prototype_words_it ... FAILED
+
+failures:
+
+---- the_readme_block_as_the_prototype_words_it stdout ----
+
+thread 'the_readme_block_as_the_prototype_words_it' (637285) panicked at tests/d2proto.rs:29:5:
+contract version 1, build 1d65ba7d41d668cb54c1b6b4cfdbd4a30d53a94d8a22b193187aae0b34314409, host revision the revision of your host: [
+    CaseReport {
+        name: "find returns a seeded memory with complete coverage, and read of its pair returns its text and provenance",
+        result: Fail {
+            step: Some(
+                4,
+            ),
+            reason: "the content is not the memory's text",
+        },
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_readme_block_as_the_prototype_words_it
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.53s
+
+error: test failed, to rerun pass `--test d2proto`
+exit 101
