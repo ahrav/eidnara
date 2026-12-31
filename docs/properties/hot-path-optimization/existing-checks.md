@@ -532,7 +532,7 @@ that no related check exists anywhere in the repository.
 [render-content-cap]: ../../../crates/daemon/src/memory_render.rs#L308
 [render-vocabulary]: ../../../crates/daemon/src/memory_render.rs#L352
 [render-order]: ../../../crates/daemon/src/memory_render.rs#L375
-[parse-admission]: ../../../crates/daemon/src/lib.rs#L16401-L16414
+[parse-admission]: ../../../crates/daemon/src/lib.rs#metered_decode_charges_incrementally_and_refuses_above_capacity
 [byte-charge]: ../../../crates/host-runtime/src/wire.rs#L430-L481
 [decode-admission]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L406-L425
 [route-overlap]: ../../../crates/host-runtime/tests/dispatch.rs#L1135
@@ -549,10 +549,10 @@ that no related check exists anywhere in the repository.
 [egress-exhaustion]: ../../../crates/host-runtime/tests/dispatch.rs#L1034
 [reserved-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1262
 [general-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1384
-[request-cap]: ../../../crates/daemon/src/lib.rs#L19922
-[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20654-L20660
-[parse-copies]: ../../../crates/daemon/src/lib.rs#L20661-L20670
-[parse-dense]: ../../../crates/daemon/src/lib.rs#L20671-L20682
+[request-cap]: ../../../crates/daemon/src/lib.rs#request_byte_cap_widens_for_transform_class_only
+[parse-nodes]: ../../../crates/daemon/src/lib.rs#decode_footprint_counts_values_and_retained_string_copies
+[parse-copies]: ../../../crates/daemon/src/lib.rs#decode_footprint_counts_values_and_retained_string_copies
+[parse-dense]: ../../../crates/daemon/src/lib.rs#decode_footprint_counts_values_and_retained_string_copies
 [upload-restore]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1130
 [upload-begin]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1203
 [upload-replace]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1258
@@ -621,7 +621,7 @@ that no related check exists anywhere in the repository.
 [resource-pragma-test]: ../../../crates/storage/src/lib.rs#L5233
 [eviction-probe]: ../../../crates/storage/src/lib.rs#L5277
 [profile-test]: ../../../crates/memory-store/src/lib.rs#L16040
-[pass-probe]: ../../../crates/daemon/src/lib.rs#L27161
+[pass-probe]: ../../../crates/daemon/src/lib.rs#steady_passes_evict_no_statement_from_the_memory_store_cache
 [t-host-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1956
 [t-secondary-work]: ../../../crates/host-runtime/src/handler.rs#L943
 [t-cooperative-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1542

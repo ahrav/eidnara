@@ -80,10 +80,10 @@ documents timer placement only and leaves W2 invalidated.
 [u-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L445
 [u-child]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L476
 [u-failure]: ../../../../crates/daemon/src/transform_unit/tests.rs#L867
-[u-inline]: ../../../../crates/daemon/src/lib.rs#L39254
-[u-busy]: ../../../../crates/daemon/src/lib.rs#L39269
-[u-foreign]: ../../../../crates/daemon/src/lib.rs#L39327
-[u-failed]: ../../../../crates/daemon/src/lib.rs#L39431
+[u-inline]: ../../../../crates/daemon/src/lib.rs#handler_emergency_inline_drive_folds_in_the_same_response
+[u-busy]: ../../../../crates/daemon/src/lib.rs#handler_emergency_busy_waits_for_the_active_run_and_then_refolds
+[u-foreign]: ../../../../crates/daemon/src/lib.rs#handler_emergency_refolds_when_active_run_publishes_before_live_wait_capture
+[u-failed]: ../../../../crates/daemon/src/lib.rs#handler_emergency_inline_failure_degrades_to_the_emergency_selection_output
 
 ## Ingress admission and decode
 
@@ -594,41 +594,41 @@ categories above mean no check was identified in the stated inspected scope,
 not a claim that no related check exists anywhere in the repository.
 
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
-[t-cap]: ../../../../crates/daemon/src/lib.rs#L20587
-[t-dispatch]: ../../../../crates/daemon/src/lib.rs#L30981
-[t-shape]: ../../../../crates/daemon/src/lib.rs#L36815
-[t-shape2]: ../../../../crates/daemon/src/lib.rs#L36835
+[t-cap]: ../../../../crates/daemon/src/lib.rs#request_byte_cap_widens_for_transform_class_only
+[t-dispatch]: ../../../../crates/daemon/src/lib.rs#dispatch_routes_each_envelope_class_to_a_distinct_arm
+[t-shape]: ../../../../crates/daemon/src/lib.rs#management_drop_alias_routes_are_rejected
+[t-shape2]: ../../../../crates/daemon/src/lib.rs#indexing_embedding_git_and_mural_are_unreachable_from_every_route_shape
 [t-envelope]: ../../../../crates/daemon/src/transform.rs#L16431
-[t-probe]: ../../../../crates/daemon/src/lib.rs#L20720
-[t-scan-named]: ../../../../crates/daemon/src/lib.rs#L20815
-[t-scan-prop]: ../../../../crates/daemon/src/lib.rs#L21015
-[t-scan-grammar]: ../../../../crates/daemon/src/lib.rs#L21048
-[t-scan-corpora]: ../../../../crates/daemon/src/lib.rs#L21086
+[t-probe]: ../../../../crates/daemon/src/lib.rs#entry_probe_reads_the_route_and_the_page_envelope_as_dispatch_does
+[t-scan-named]: ../../../../crates/daemon/src/lib.rs#entry_scan_answers_as_the_reference_reads_or_not_at_all
+[t-scan-prop]: ../../../../crates/daemon/src/lib.rs#entry_scan_matches_the_reference_reads
+[t-scan-grammar]: ../../../../crates/daemon/src/lib.rs#entry_scan_answers_every_body_in_its_grammar
+[t-scan-corpora]: ../../../../crates/daemon/src/lib.rs#the_entry_scan_reproduces_the_reference_entry_on_the_corpora
 [t-scan-swar]: ../../../../crates/daemon/src/ingress_scan.rs#L364
-[t-witness]: ../../../../crates/daemon/src/lib.rs#L22218
-[t-token]: ../../../../crates/daemon/src/lib.rs#L21172
-[t-decode-diff]: ../../../../crates/daemon/src/lib.rs#L21408
-[t-entry-diff]: ../../../../crates/daemon/src/lib.rs#L21573
+[t-witness]: ../../../../crates/daemon/src/lib.rs#tree_parse_witness_refuses_what_the_tree_refuses
+[t-token]: ../../../../crates/daemon/src/lib.rs#raw_value_token_matches_serde_json
+[t-decode-diff]: ../../../../crates/daemon/src/lib.rs#direct_and_tree_transform_decodes_agree_on_the_corpus
+[t-entry-diff]: ../../../../crates/daemon/src/lib.rs#unpaged_transform_bodies_reach_the_same_outcome_through_both_entry_paths
 [t-peak]: ../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L108
 [t-peak-escaped]: ../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L184
 [t-probe-pool]: ../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L353
 [t-prefix]: ../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L327
 [t-held]: ../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L262
-[t-restart-scratch]: ../../../../crates/daemon/src/lib.rs#L21858
+[t-restart-scratch]: ../../../../crates/daemon/src/lib.rs#a_restarted_tree_decode_keeps_the_admission_unescape_charge
 [t-cap-alloc]: ../../../../crates/daemon/tests/parse_charge_covers_typed_decode.rs#L207
-[t-observed]: ../../../../crates/daemon/src/lib.rs#L28835
-[t-footprint]: ../../../../crates/daemon/src/lib.rs#L20645
-[t-meter]: ../../../../crates/daemon/src/lib.rs#L20685
-[t-small]: ../../../../crates/daemon/src/lib.rs#L20722
-[t-acquire]: ../../../../crates/daemon/src/lib.rs#L20744
+[t-observed]: ../../../../crates/daemon/src/lib.rs#request_observed_to_handler_ends_before_the_typed_decode
+[t-footprint]: ../../../../crates/daemon/src/lib.rs#decode_footprint_counts_values_and_retained_string_copies
+[t-meter]: ../../../../crates/daemon/src/lib.rs#metered_decode_charges_incrementally_and_refuses_above_capacity
+[t-small]: ../../../../crates/daemon/src/lib.rs#a_small_body_holds_no_more_than_twice_its_footprint
+[t-acquire]: ../../../../crates/daemon/src/lib.rs#a_nearly_drained_pool_is_charged_in_a_bounded_number_of_acquisitions
 [t-count]: ../../../../crates/daemon/src/metered_decode.rs#L1098
 [t-footprint-oracle]: ../../../../crates/daemon/src/metered_decode.rs#L1129
 [t-floor]: ../../../../crates/daemon/src/metered_decode.rs#L1151
-[t-floor-corpus]: ../../../../crates/daemon/src/lib.rs#L20887
-[t-doomed]: ../../../../crates/daemon/src/lib.rs#L20840
-[t-drain]: ../../../../crates/daemon/src/lib.rs#L20778
-[t-effect]: ../../../../crates/daemon/src/lib.rs#L20904
-[t-lanes]: ../../../../crates/daemon/src/lib.rs#L20546
+[t-floor-corpus]: ../../../../crates/daemon/src/lib.rs#footprint_floor_never_exceeds_the_decoded_footprint
+[t-doomed]: ../../../../crates/daemon/src/lib.rs#a_doomed_body_is_refused_without_touching_the_pool
+[t-drain]: ../../../../crates/daemon/src/lib.rs#a_drained_pool_refuses_a_fitting_body_as_transient_and_records_the_shortfall
+[t-effect]: ../../../../crates/daemon/src/lib.rs#a_refused_decode_has_no_dispatch_side_effect
+[t-lanes]: ../../../../crates/daemon/src/lib.rs#both_lanes_charge_the_same_footprint_and_refuse_the_same_bodies
 [t-direct-ring]: ../../../../crates/daemon/tests/direct_host.rs#L437
 [t-meta]: ../../../../crates/daemon/src/transform_meta_bound.rs#L130-L139
 [t-meta-flat]: ../../../../crates/daemon/src/transform_meta_bound.rs#L141-L171
@@ -652,10 +652,10 @@ not a claim that no related check exists anywhere in the repository.
 [t-pending]: ../../../../crates/daemon/src/transform.rs#L19368
 [t-collapsed]: ../../../../crates/daemon/src/transform.rs#L27919
 [synthetic-reference]: ../../../../crates/daemon/src/transform.rs#L27670
-[synthetic-delta-parity]: ../../../../crates/daemon/src/lib.rs#L26977
+[synthetic-delta-parity]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27945
 [synthetic-lineage-rebase]: ../../../../crates/daemon/src/transform.rs#L28937
 [synthetic-overlay-guard]: ../../../../crates/daemon/src/transform.rs#L27850
-[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L26694
+[synthetic-delta-witness]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27697
 [t-parked]: ../../../../crates/daemon/src/transform.rs#L13967
 [served-shells]: ../../../../crates/daemon/src/transform.rs#L13688
 [served-corpus]: ../../../../crates/daemon/src/transform.rs#L13734
@@ -666,10 +666,10 @@ not a claim that no related check exists anywhere in the repository.
 [served-source]: ../../../../crates/daemon/src/transform.rs#L13916
 [t-fpids]: ../../../../crates/daemon/src/transform.rs#L13579
 [t-segments]: ../../../../crates/daemon/tests/prepared_output.rs#L33
-[t-native-inc]: ../../../../crates/daemon/src/lib.rs#L22961
-[t-native-ingress]: ../../../../crates/daemon/src/lib.rs#L23279
-[t-native-charge-floor]: ../../../../crates/daemon/src/lib.rs#L23401
-[t-native-reject]: ../../../../crates/daemon/src/lib.rs#L24452
+[t-native-inc]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L25717
+[t-native-ingress]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L25985
+[t-native-charge-floor]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L26101
+[t-native-reject]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L26864
 [t-vacuity]: https://github.com/ahrav/eidnara/blob/5b12cb5e/crates/daemon/src/lib.rs#L25009
 [t-dup]: https://github.com/ahrav/eidnara/blob/5b12cb5e/crates/daemon/src/lib.rs#L25116
 [t-native-store]: https://github.com/ahrav/eidnara/blob/5b12cb5e/crates/daemon/src/lib.rs#L25250
@@ -698,32 +698,32 @@ not a claim that no related check exists anywhere in the repository.
 [t-hyg-poison]: ../../../../crates/daemon/src/tail_hygiene.rs#L1855
 [t-hyg-overlap]: ../../../../crates/daemon/src/tail_hygiene.rs#L1905
 [t-hyg-pool-bound]: ../../../../crates/daemon/src/tail_hygiene.rs#L1970
-[t-hyg-status]: ../../../../crates/daemon/src/lib.rs#L22209
+[t-hyg-status]: ../../../../crates/daemon/src/lib.rs#module_status_memory_metrics_match_budget_accounting_and_falsy_semantics
 [t-hyg-production]: ../../../../crates/daemon/src/transform.rs#L22546
 [hyg-bench-input]: ../../../../crates/daemon/benches/hot_path.rs#L83-L97
 [hyg-bench-loop]: ../../../../crates/daemon/benches/hot_path.rs#L161-L199
 [t-seldiff]: ../../../../crates/daemon/tests/selection_differential.rs#L1-L5
 
-[hook]: ../../../../crates/daemon/src/lib.rs#L8968-L8981
-[no-fire-doc]: ../../../../crates/daemon/src/lib.rs#L5773
-[t-no-fire]: ../../../../crates/daemon/src/lib.rs#L40187
-[t-emergency]: ../../../../crates/daemon/src/lib.rs#L39327
-[t-cas]: ../../../../crates/daemon/src/lib.rs#L26426
+[hook]: ../../../../crates/daemon/src/lib.rs#first_transform
+[no-fire-doc]: ../../../../crates/daemon/src/lib.rs#record_no_fire
+[t-no-fire]: ../../../../crates/daemon/src/lib.rs#no_fire_reason_is_durable_change_gated_and_cleared_by_fire
+[t-emergency]: ../../../../crates/daemon/src/lib.rs#handler_emergency_refolds_when_active_run_publishes_before_live_wait_capture
+[t-cas]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27493
 [t-snap-resist]: ../../../../crates/memory-store/src/lib.rs#L18554
 [t-snap-keeps]: ../../../../crates/memory-store/src/lib.rs#L18608
 [t-cas-empty]: ../../../../crates/memory-store/src/lib.rs#L18677
 [t-counter]: ../../../../crates/daemon/tests/boundary_counter_durability.rs#L12
-[t-success]: ../../../../crates/daemon/src/lib.rs#L27703
-[t-repeat]: ../../../../crates/daemon/src/lib.rs#L27719
-[t-frozen]: ../../../../crates/daemon/src/lib.rs#L27747
-[t-status]: ../../../../crates/daemon/src/lib.rs#L28001
-[t-divergence]: ../../../../crates/daemon/src/lib.rs#L36055
+[t-success]: ../../../../crates/daemon/src/lib.rs#transform_success_records_received_and_completed_trace
+[t-repeat]: ../../../../crates/daemon/src/lib.rs#repeated_rejects_increment_trace_and_overwrite_last_error
+[t-frozen]: ../../../../crates/daemon/src/lib.rs#sequential_failing_passes_trace_every_reject_while_cache_state_stays_frozen
+[t-status]: ../../../../crates/daemon/src/lib.rs#status_and_health_surface_pass_trace_for_rejected_sessions
+[t-divergence]: ../../../../crates/daemon/src/lib.rs#status_distinguishes_current_and_historical_divergence
 [t-upserts]: ../../../../crates/memory-store/src/lib.rs#L19568
 [t-sched]: ../../../../crates/daemon/src/transform.rs#L13523
 [t-secret]: ../../../../crates/memory-store/src/lib.rs#L16559
 [t-restart]: ../../../../crates/memory-store/src/lib.rs#L21058
 [t-faults-sc]: ../../../../crates/memory-store/src/lib.rs#L20682
-[t-status-sc]: ../../../../crates/daemon/src/lib.rs#L40051
+[t-status-sc]: ../../../../crates/daemon/src/lib.rs#status_diagnostics_surface_pending_history_summarizer_side_channel_failure
 [t-publish-cas]: ../../../../crates/memory-store/src/lib.rs#L21176
 [t-truncate]: ../../../../crates/memory-store/src/lib.rs#L22638
 [t-dup-json]: ../../../../crates/memory-store/src/lib.rs#L16295
@@ -787,9 +787,9 @@ not a claim that no related check exists anywhere in the repository.
 [t-direct-hold]: ../../../../crates/host-runtime/src/ring_transport.rs#L3709
 [t-direct-faults]: ../../../../crates/host-runtime/tests/direct_frames.rs#L28
 [t-direct-outlives]: ../../../../crates/host-runtime/tests/direct_frames.rs#L103
-[t-direct-settle]: ../../../../crates/daemon/src/lib.rs#L19556
-[t-direct-cancel]: ../../../../crates/daemon/src/lib.rs#L18992
-[t-direct-held]: ../../../../crates/daemon/src/lib.rs#L18952
+[t-direct-settle]: ../../../../crates/daemon/src/lib.rs#transform_and_exact_bodies_settle_direct_with_the_owned_bytes
+[t-direct-cancel]: ../../../../crates/daemon/src/lib.rs#direct_settlement_reserves_the_measured_length_and_stops_when_cancelled
+[t-direct-held]: ../../../../crates/daemon/src/lib.rs#a_held_response_keeps_its_request_charges_until_its_direct_serializer_runs
 [t-direct-decode]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L412
 [bench]: ../../../../crates/shm-transport/benches/hardware_envelope.rs#L296-L306
 
@@ -849,8 +849,8 @@ not a claim that no related check exists anywhere in the repository.
 [t-windows]: ../../../../crates/context-core/src/redaction.rs#L827
 [t-only-path]: ../../../../crates/context-core/src/redaction.rs#L857
 [t-chunk-fp]: ../../../../crates/daemon/src/history_summarizer.rs#L6404
-[t-boundary-construction]: ../../../../crates/daemon/src/lib.rs#L18526
-[t-firing-capture]: ../../../../crates/daemon/src/lib.rs#L26694
+[t-boundary-construction]: ../../../../crates/daemon/src/lib.rs#history_summarizer_boundary_construction_matches_owned_reference
+[t-firing-capture]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27697
 [diff-prod]: ../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L103
 [diff-exact]: ../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L118
 [diff-small]: ../../../../crates/daemon/tests/history_summarizer_truncate_differential.rs#L134
@@ -892,10 +892,10 @@ not a claim that no related check exists anywhere in the repository.
 [t-panic-child]: ../../../../crates/host-runtime/tests/dispatch.rs#L643
 [t-scalar]: ../../../../crates/memory-store/src/lib.rs#L15775
 [t-counters]: ../../../../crates/memory-store/src/lib.rs#L16001
-[t-load-count]: ../../../../crates/daemon/src/lib.rs#L27835
-[t-timing]: ../../../../crates/daemon/src/lib.rs#L27893
-[t-phase]: ../../../../crates/daemon/src/lib.rs#L27911
-[t-phase-reread]: ../../../../crates/daemon/src/lib.rs#L27980
+[t-load-count]: ../../../../crates/daemon/src/lib.rs#a_steady_pass_loads_meta_once_before_the_transform_and_the_full_row_once_after
+[t-timing]: ../../../../crates/daemon/src/lib.rs#pass_state_load_has_its_own_timing_bucket
+[t-phase]: ../../../../crates/daemon/src/lib.rs#history_summarizer_active_reads_the_durable_phase_from_the_pass_state_or_the_store
+[t-phase-reread]: ../../../../crates/daemon/src/lib.rs#history_summarizer_active_rereads_a_loaded_active_phase_when_no_run_is_live
 
 The five checks above were added with the single-load pass (implementation
 base `96709d0ef54bcfad2327878ab96e118fb8ba4969` plus the preceding storage
@@ -922,7 +922,7 @@ preparation; their links are to the live tree.
 [t-key-reuse]: ../../../../crates/memory-store/src/lib.rs#L17377
 [t-reassign]: ../../../../crates/memory-store/src/lib.rs#L24792
 [t-side-channel-crash]: ../../../../crates/memory-store/src/lib.rs#L20895
-[t-outcome]: ../../../../crates/daemon/src/lib.rs#L27931
+[t-outcome]: ../../../../crates/daemon/src/lib.rs#pass_trace_counts_every_outcome_and_a_failed_receive_does_not_veto_the_commit
 
 Update, 2026-09-27: [#833](https://github.com/ahrav/eidnara/issues/833) replaces
 `first_hard_pass_meta_respects_the_store_durable_text_bound` and

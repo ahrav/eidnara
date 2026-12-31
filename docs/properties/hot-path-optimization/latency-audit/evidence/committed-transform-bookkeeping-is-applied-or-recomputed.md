@@ -232,14 +232,14 @@ The transform ownership question is resolved: the host joins units through
 Fatal close after an over-budget unit is approved, but full-cap paged and
 slow-disk durations remain unmeasured.
 
-[unit-one]: ../../../../../crates/daemon/src/lib.rs#L8491-L8574
-[first]: ../../../../../crates/daemon/src/lib.rs#L8930-L8987
-[rerun-live]: ../../../../../crates/daemon/src/lib.rs#L8890-L8921
-[emergency-live]: ../../../../../crates/daemon/src/lib.rs#L8576-L8693
-[settle-live]: ../../../../../crates/daemon/src/lib.rs#L9009-L9152
+[unit-one]: ../../../../../crates/daemon/src/lib.rs#first_unit
+[first]: ../../../../../crates/daemon/src/lib.rs#first_transform
+[rerun-live]: ../../../../../crates/daemon/src/lib.rs#rerun_transform
+[emergency-live]: ../../../../../crates/daemon/src/lib.rs#finish_emergency_pass
+[settle-live]: ../../../../../crates/daemon/src/lib.rs#settle_transform_pass
 [abort-test]: ../../../../../crates/daemon/src/transform_unit/tests.rs#L144
 [emergency-test]: ../../../../../crates/daemon/src/transform_unit/tests.rs#L772
-[admission-live]: ../../../../../crates/daemon/src/lib.rs#L8423-L8482
-[page-accept]: ../../../../../crates/daemon/src/lib.rs#L10025-L10094
+[admission-live]: ../../../../../crates/daemon/src/lib.rs#handle_transform_typed
+[page-accept]: ../../../../../crates/daemon/src/lib.rs#handle_transform_page_value
 [negative-control]: ../../../../../crates/daemon/src/transform_unit/tests.rs#L206-L220
 [receipt]: ../../existing-checks.md#transform-unit-execution-receipt-2026-09-13

@@ -173,10 +173,10 @@ completion, the foreign publish, and inline failure. They do not establish
 every possible publication schedule or a global freshness theorem. The
 [execution receipt][receipt] reports four passes, separately from full gates.
 
-[first-live]: ../../../../../crates/daemon/src/lib.rs#L8931
-[rerun-live]: ../../../../../crates/daemon/src/lib.rs#L8890-L8928
-[settle-live]: ../../../../../crates/daemon/src/lib.rs#L9018-L9036
-[emergency-tests]: ../../../../../crates/daemon/src/lib.rs#L39118-L39351
+[first-live]: ../../../../../crates/daemon/src/lib.rs#first_transform
+[rerun-live]: ../../../../../crates/daemon/src/lib.rs#rerun_transform
+[settle-live]: ../../../../../crates/daemon/src/lib.rs#settle_transform_pass
+[emergency-tests]: ../existing-checks.md#transform-unit-implementation-evidence-2026-09-13
 [receipt]: ../../existing-checks.md#transform-unit-execution-receipt-2026-09-13
 
 ## Rebase check, 2026-09-13
@@ -195,5 +195,5 @@ constructs publication between two post-commit reads. C5 returns to exercised
 with default-production reachability, while the separate W11 hook retains its
 test-only reachability. Neither contract or scalar-read oracle is weakened.
 
-[busy-live]: ../../../../../crates/daemon/src/lib.rs#L39133-L39189
-[post-publish-live]: ../../../../../crates/daemon/src/lib.rs#L39191-L39293
+[busy-live]: ../../../../../crates/daemon/src/lib.rs#handler_emergency_busy_waits_for_the_active_run_and_then_refolds
+[post-publish-live]: ../../../../../crates/daemon/src/lib.rs#handler_emergency_refolds_when_active_run_publishes_before_live_wait_capture

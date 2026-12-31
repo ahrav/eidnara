@@ -12,7 +12,7 @@ rather than accepting.
 
 ### The claim
 
-`crates/daemon/src/lib.rs:8506-8514`:
+`crates/daemon/src/lib.rs#settle_transform_pass`:
 
 > Emergency passes must return the freshest fold obtainable in this request: an
 > active run can publish between this request's transform and any of the arms

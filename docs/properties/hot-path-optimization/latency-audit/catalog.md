@@ -259,11 +259,11 @@ count runs only for a value past the wire cap.
 
 [unit-runner-live]: ../../../../crates/daemon/src/transform_unit.rs#L23-L49
 [unit-host-live]: ../../../../crates/host-runtime/src/handler.rs#L606
-[unit-first-live]: ../../../../crates/daemon/src/lib.rs#L8977-L9034
-[unit-after-hook]: ../../../../crates/daemon/src/lib.rs#L8987-L9014
-[unit-between-hook]: ../../../../crates/daemon/src/lib.rs#L9015-L9028
-[unit-prepare-live]: ../../../../crates/daemon/src/lib.rs#L5370
-[unit-settle-live]: ../../../../crates/daemon/src/lib.rs#L9065-L9083
+[unit-first-live]: ../../../../crates/daemon/src/lib.rs#first_transform
+[unit-after-hook]: ../../../../crates/daemon/src/lib.rs#first_transform
+[unit-between-hook]: ../../../../crates/daemon/src/lib.rs#first_transform
+[unit-prepare-live]: ../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[unit-settle-live]: ../../../../crates/daemon/src/lib.rs#settle_transform_pass
 [unit-abort-test]: ../../../../crates/daemon/src/transform_unit/tests.rs#L153-L266
 [unit-emergency-test]: ../../../../crates/daemon/src/transform_unit/tests.rs#L773-L839
 [unit-panic-test]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L444-L472
@@ -2445,7 +2445,7 @@ Open questions:
   `0ff62b29a`. An `AwaitingProducer` firing with a live producer run reattaches
   (`handle_restart_load`, `:903-954`, arm `:912-939`): the daemon recomputes the
   fingerprint from the current snapshot as a digest
-  (`crates/daemon/src/lib.rs:5176-5178`), and `publish_validated_chunk`
+  (`crates/daemon/src/lib.rs#maybe_spawn_reattach`), and `publish_validated_chunk`
   compares it with the stored joined form, rejects it as
   `FingerprintMismatch`, and abandons the run with the failure backoff
   (`history_summarizer.rs:637-652`). A reserved `Publishing` firing takes
@@ -3125,25 +3125,25 @@ evaluation of this area and its disposition are recorded in
 [wire751]: ../../../host-wire-protocol.md#L440
 [wire77]: ../../../host-wire-protocol.md#L676
 
-[handle]: ../../../../crates/daemon/src/lib.rs#L12598
-[bytecap]: ../../../../crates/daemon/src/lib.rs#L16611-L16629
+[handle]: ../../../../crates/daemon/src/lib.rs#handle
+[bytecap]: ../../../../crates/daemon/src/lib.rs#enforce_request_byte_cap_with
 [copies]: ../../../../crates/daemon/src/metered_decode.rs#L58
 [step]: ../../../../crates/daemon/src/metered_decode.rs#L66
 [floor]: ../../../../crates/daemon/src/metered_decode.rs#L417-L478
-[toolarge]: ../../../../crates/daemon/src/lib.rs#L16585
-[queuefull]: ../../../../crates/daemon/src/lib.rs#L16592
-[probe]: ../../../../crates/daemon/src/lib.rs#L16169-L16171
-[class]: ../../../../crates/daemon/src/lib.rs#L16406-L16413
-[dispatch]: ../../../../crates/daemon/src/lib.rs#L13388
-[pagefields]: ../../../../crates/daemon/src/lib.rs#L13485-L13489
-[unrecognized]: ../../../../crates/daemon/src/lib.rs#L13524
-[pageconst]: ../../../../crates/daemon/src/lib.rs#L796-L803
-[freeze]: ../../../../crates/daemon/src/lib.rs#L7745
-[routechan]: ../../../../crates/daemon/src/lib.rs#L8466-L8469
-[accept]: ../../../../crates/daemon/src/lib.rs#L8498
-[ticket]: ../../../../crates/daemon/src/lib.rs#L602-L659
-[pageapply]: ../../../../crates/daemon/src/lib.rs#L10151-L10158
-[testentry]: ../../../../crates/daemon/src/lib.rs#L3749
+[toolarge]: ../../../../crates/daemon/src/lib.rs#request_too_large_error
+[queuefull]: ../../../../crates/daemon/src/lib.rs#resident_capacity_error
+[probe]: ../../../../crates/daemon/src/lib.rs#RequestEntryProbe
+[class]: ../../../../crates/daemon/src/lib.rs#is_transform_class
+[dispatch]: ../../../../crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes
+[pagefields]: ../../../../crates/daemon/src/lib.rs#has_transform_page_fields
+[unrecognized]: ../../../../crates/daemon/src/lib.rs#unrecognized_request_error
+[pageconst]: ../../../../crates/daemon/src/lib.rs#TRANSFORM_PAGE_FIELDS
+[freeze]: ../../../../crates/daemon/src/lib.rs#freeze_prompt_surface_selection
+[routechan]: ../../../../crates/daemon/src/lib.rs#handle_transform_typed
+[accept]: ../../../../crates/daemon/src/lib.rs#handle_transform_typed
+[ticket]: ../../../../crates/daemon/src/lib.rs#TransformDispatchTicket
+[pageapply]: ../../../../crates/daemon/src/lib.rs#handle_transform_page_value
+[testentry]: ../../../../crates/daemon/src/lib.rs#dispatch_value_for_test
 [wirestruct]: ../../../../crates/daemon/src/transform.rs#L795-L966
 [wiremsg]: ../../../../crates/memory-store/src/lib.rs#L142-L159
 [wireblock]: ../../../../crates/memory-store/src/lib.rs#L266-L280
@@ -3156,19 +3156,19 @@ evaluation of this area and its disposition are recorded in
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
 
 [cfg-compaction]: ../../../../crates/daemon/src/config.rs#L313
-[expand]: ../../../../crates/daemon/src/lib.rs#L4519
+[expand]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L4491
 [store-pc]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/lib.rs#L4863
-[history_summarizer-fire]: ../../../../crates/daemon/src/lib.rs#L5370
+[history_summarizer-fire]: ../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
 [assemble]: ../../../../crates/daemon/src/history_summarizer_chunk.rs#L560
 [ingress-chunks]: https://github.com/ahrav/eidnara/blob/2979106a/crates/daemon/src/lib.rs#L13860
 [gate-native]: https://github.com/ahrav/eidnara/blob/2979106a/crates/daemon/src/lib.rs#L13663-L13668
 [native-attach]: https://github.com/ahrav/eidnara/blob/2979106a/crates/daemon/src/lib.rs#L13691
 [native-diff]: https://github.com/ahrav/eidnara/blob/2979106a/crates/daemon/src/lib.rs#L13879-L13896
-[segments-take]: ../../../../crates/daemon/src/lib.rs#L15271-L15288
-[segments]: ../../../../crates/daemon/src/lib.rs#L15291-L15301
-[cached-boundary]: ../../../../crates/daemon/src/lib.rs#L17710
-[sel-kind]: ../../../../crates/daemon/src/lib.rs#L17772
-[token-count]: ../../../../crates/daemon/src/lib.rs#L2107
+[segments-take]: ../../../../crates/daemon/src/lib.rs#respond_transform
+[segments]: ../../../../crates/daemon/src/lib.rs#respond_transform
+[cached-boundary]: ../../../../crates/daemon/src/lib.rs#cached_boundary_messages
+[sel-kind]: ../../../../crates/daemon/src/lib.rs#sel_kind_for_flat
+[token-count]: ../../../../crates/daemon/src/lib.rs#block_entry
 [served-reusing]: ../../../../crates/daemon/src/transform.rs#L162
 [ser-served]: ../../../../crates/daemon/src/transform.rs#L299-L306
 [served-byte-witnesses]: evidence/derived-artifacts-are-ownership-independent.md#canonical-served-bytes-and-fingerprint-identity
@@ -3184,8 +3184,8 @@ evaluation of this area and its disposition are recorded in
 [active-match]: ../../../../crates/daemon/src/transform.rs#L7403
 [t-collapsed]: ../../../../crates/daemon/src/transform.rs#L27919
 [synthetic-reference]: ../../../../crates/daemon/src/transform.rs#L27670
-[synthetic-delta-witness]: ../../../../crates/daemon/src/lib.rs#L26787
-[synthetic-delta-parity]: ../../../../crates/daemon/src/lib.rs#L27070
+[synthetic-delta-witness]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27697
+[synthetic-delta-parity]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27945
 [synthetic-lineage-rebase]: ../../../../crates/daemon/src/transform.rs#L28937
 [tag-baseline]: ../../../../crates/daemon/src/transform.rs#L3031-L3032
 [tag-protection]: ../../../../crates/daemon/src/transform.rs#L3681-L3694
@@ -3223,16 +3223,16 @@ evaluation of this area and its disposition are recorded in
 [load]: ../../../../crates/memory-store/src/lib.rs#L6689
 [full-select]: ../../../../crates/memory-store/src/lib.rs#L4942-L4943
 [epoch-read]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/lib.rs#L4847
-[epoch-read-delta]: ../../../../crates/daemon/src/lib.rs#L4519
-[active]: ../../../../crates/daemon/src/lib.rs#L4923
-[prepare]: ../../../../crates/daemon/src/lib.rs#L5370
-[no-fire]: ../../../../crates/daemon/src/lib.rs#L5826
-[handler]: ../../../../crates/daemon/src/lib.rs#L8322-L8605
-[received-call]: ../../../../crates/daemon/src/lib.rs#L10210
-[rejected-call]: ../../../../crates/daemon/src/lib.rs#L10219-L10220
-[floor-a]: ../../../../crates/daemon/src/lib.rs#L9015-L9019
-[floor-b]: ../../../../crates/daemon/src/lib.rs#L9074-L9079
-[completed-call]: ../../../../crates/daemon/src/lib.rs#L10433
+[epoch-read-delta]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L4491
+[active]: ../../../../crates/daemon/src/lib.rs#history_summarizer_active
+[prepare]: ../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[no-fire]: ../../../../crates/daemon/src/lib.rs#record_no_fire
+[handler]: ../../../../crates/daemon/src/lib.rs#handle_transform_typed
+[received-call]: ../../../../crates/daemon/src/lib.rs#write_now
+[rejected-call]: ../../../../crates/daemon/src/lib.rs#reject_transform
+[floor-a]: ../../../../crates/daemon/src/lib.rs#first_transform
+[floor-b]: ../../../../crates/daemon/src/lib.rs#settle_transform_pass
+[completed-call]: ../../../../crates/daemon/src/lib.rs#after_pass
 [cfg-models]: ../../../../crates/daemon/src/config.rs#L311
 [cfg-user-mem]: ../../../../crates/daemon/src/config.rs#L327
 [cas-retry]: ../../../../crates/daemon/src/transform.rs#L1928-L1967
@@ -3341,7 +3341,7 @@ evaluation of this area and its disposition are recorded in
 [reserve-direct]: ../../../../crates/host-runtime/src/dispatch.rs#L574
 [direct-frame]: ../../../../crates/host-runtime/src/frame_channel.rs#L157-L183
 [native-reserve]: ../../../../crates/shm-transport/src/backend/ring.rs#L1345
-[settle-with]: ../../../../crates/daemon/src/lib.rs#L13504
+[settle-with]: ../../../../crates/daemon/src/lib.rs#settle_prepared_with
 [fixture-arm]: ../../../../crates/host-runtime/tests/support/mod.rs#L509-L544
 [ci-miri]: ../../../../.github/workflows/ci.yml#L804-L867
 [ci-valgrind]: ../../../../.github/workflows/ci.yml#L869-L921
@@ -3410,8 +3410,8 @@ evaluation of this area and its disposition are recorded in
 [evidence]: ../../../../crates/host-runtime/benches/support/evidence.rs#L1-L8
 [fx-1400]: ../../../../crates/daemon/src/transform.rs#L12410-L12415
 [fx-2500]: ../../../../crates/daemon/src/transform.rs#L28046-L28051
-[h-pre]: ../../../../crates/daemon/src/lib.rs#L8276-L8293
-[respond]: ../../../../crates/daemon/src/lib.rs#L15251
+[h-pre]: ../../../../crates/daemon/src/lib.rs#start_transform_pass
+[respond]: ../../../../crates/daemon/src/lib.rs#respond_transform
 [tc-doc]: ../../../../crates/daemon/src/token_cache.rs#L1-L7
 [tc-cap]: ../../../../crates/daemon/src/token_cache.rs#L16
 [tc-bound]: ../../../../crates/daemon/src/token_cache.rs#L24-L28
@@ -3422,16 +3422,16 @@ evaluation of this area and its disposition are recorded in
 [tc-u32]: ../../../../crates/daemon/src/token_cache.rs#L135-L137
 [tc-cet]: ../../../../crates/daemon/src/token_cache.rs#L165
 [tc-inject]: ../../../../crates/daemon/src/transform.rs#L1789
-[declared-doc]: ../../../../crates/daemon/src/lib.rs#L2321-L2331
-[declared]: ../../../../crates/daemon/src/lib.rs#L2332
+[declared-doc]: ../../../../crates/daemon/src/lib.rs#DECLARED_RETAINED_RESIDENT_BYTES
+[declared]: ../../../../crates/daemon/src/lib.rs#DECLARED_RETAINED_RESIDENT_BYTES
 [ao-sig]: ../../../../crates/daemon/src/transform.rs#L2862
 [soft-predicate]: ../../../../crates/daemon/src/transform.rs#L6314
 [t-bypass]: ../../../../crates/daemon/src/transform.rs#L24293
 [selection-sharing]: ../../../../crates/daemon/src/transform.rs#L24545
 [sidecar-order-check]: ../../../../crates/daemon/src/codec/opencode.rs#L2083
-[native-sharing]: ../../../../crates/daemon/src/lib.rs#L23086
-[native-ingress-sharing]: ../../../../crates/daemon/src/lib.rs#L23404
-[native-charge-floor]: ../../../../crates/daemon/src/lib.rs#L23526
+[native-sharing]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L25717
+[native-ingress-sharing]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L25985
+[native-charge-floor]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L26101
 [soft-reference]: ../../../../crates/daemon/src/transform.rs#L24322
 [soft-threshold-check]: ../../../../crates/daemon/src/transform.rs#L24348
 [soft-gates-check]: ../../../../crates/daemon/src/transform.rs#L24482
@@ -3457,9 +3457,9 @@ evaluation of this area and its disposition are recorded in
 [as-item]: ../../../../crates/daemon/src/history_summarizer_chunk.rs#L40
 [trunc-call]: ../../../../crates/daemon/src/history_summarizer_chunk.rs#L693
 [trunc]: ../../../../crates/daemon/src/history_summarizer_chunk.rs#L744
-[boundary-view]: ../../../../crates/daemon/src/lib.rs#L17710-L17760
-[construction-corpus]: ../../../../crates/daemon/src/lib.rs#L18653
-[firing-capture]: ../../../../crates/daemon/src/lib.rs#L26787
+[boundary-view]: ../../../../crates/daemon/src/lib.rs#cached_boundary_messages
+[construction-corpus]: ../../../../crates/daemon/src/lib.rs#history_summarizer_boundary_construction_matches_owned_reference
+[firing-capture]: https://github.com/ahrav/eidnara/blob/ea552f4a12/crates/daemon/src/lib.rs#L27697
 [fp]: ../../../../crates/daemon/src/history_summarizer.rs#L166-L173
 [fp-field]: ../../../../crates/memory-store/src/lib.rs#L985
 [fp-verify]: ../../../../crates/daemon/src/history_summarizer.rs#L476-L487
@@ -3475,14 +3475,14 @@ evaluation of this area and its disposition are recorded in
 [note-cap]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671
 [sched-due]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L735
 [sched-default]: ../../../../crates/daemon/src/config.rs#L328
-[sched-accept]: ../../../../crates/daemon/src/lib.rs#L17664-L17671
-[eff-cfg]: ../../../../crates/daemon/src/lib.rs#L5336-L5338
-[binding-doc]: ../../../../crates/daemon/src/lib.rs#L258-L263
-[call-reattach]: ../../../../crates/daemon/src/lib.rs#L5683
-[call-fire]: ../../../../crates/daemon/src/lib.rs#L6012
-[call-fire-caller]: ../../../../crates/daemon/src/lib.rs#L6119
-[call-wrapup]: ../../../../crates/daemon/src/lib.rs#L6532
-[call-bind]: ../../../../crates/daemon/src/lib.rs#L14089-L14090
+[sched-accept]: ../../../../crates/daemon/src/lib.rs#parse_note_evaluation_wire_artifact
+[eff-cfg]: ../../../../crates/daemon/src/lib.rs#effective_config
+[binding-doc]: ../../../../crates/daemon/src/lib.rs#SessionBinding
+[call-reattach]: ../../../../crates/daemon/src/lib.rs#maybe_spawn_reattach
+[call-fire]: ../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[call-fire-caller]: ../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[call-wrapup]: ../../../../crates/daemon/src/lib.rs#prepare_wrapup_fire
+[call-bind]: ../../../../crates/daemon/src/lib.rs#bind
 [eff-proj]: ../../../../crates/daemon/src/config.rs#L767-L782
 [eff-warn]: ../../../../crates/daemon/src/config.rs#L887-L1054
 [tier-cached]: ../../../../crates/daemon/src/config.rs#L1205-L1239 "read_tier_cached, which parses each tier with parse_tier"
@@ -3504,15 +3504,15 @@ evaluation of this area and its disposition are recorded in
 [blocking-doc]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L467-L468
 [blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L469
 [spawn-kernel-open]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L365-L369
-[spawn-store-open]: ../../../../crates/daemon/src/lib.rs#L4159-L4167
+[spawn-store-open]: ../../../../crates/daemon/src/lib.rs#open_store_once
 [t-panic-stderr]: ../../../../crates/host-runtime/tests/dispatch.rs#L603
 
-[pass-drain]: ../../../../crates/daemon/src/lib.rs#L8805-L8809
+[pass-drain]: ../../../../crates/daemon/src/lib.rs#start_transform_pass
 [due-predicate]: ../../../../crates/memory-store/src/lib.rs#L11722-L11726
 [backoff]: ../../../../crates/memory-store/src/lib.rs#L11835-L11839
 [fail-sc]: ../../../../crates/memory-store/src/lib.rs#L8979
 [daemon-cargo]: ../../../../crates/daemon/Cargo.toml#L97-L98
-[t-status-sc]: ../../../../crates/daemon/src/lib.rs#L40324
+[t-status-sc]: ../../../../crates/daemon/src/lib.rs#status_diagnostics_surface_pending_history_summarizer_side_channel_failure
 [t-faults-sc]: ../../../../crates/memory-store/src/lib.rs#L20773
 [t-restart]: ../../../../crates/memory-store/src/lib.rs#L21149
 [sched-tick]: ../../../../crates/daemon/src/memory_classifier_scheduler.rs#L327
@@ -3533,9 +3533,9 @@ evaluation of this area and its disposition are recorded in
 [cron-probe]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L202
 [cron-zone]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L206-L238
 [cron-local]: ../../../../crates/daemon/src/conditional_note_evaluation.rs#L234-L245
-[sched-projects]: ../../../../crates/daemon/src/lib.rs#L15225-L15294
-[sched-authority]: ../../../../crates/daemon/src/lib.rs#L15249-L15254
-[sched-filter]: ../../../../crates/daemon/src/lib.rs#L15273
+[sched-projects]: ../../../../crates/daemon/src/lib.rs#scheduled_projects
+[sched-authority]: ../../../../crates/daemon/src/lib.rs#scheduled_projects
+[sched-filter]: ../../../../crates/daemon/src/lib.rs#scheduled_projects
 
 Update, 2026-09-27: [#833](https://github.com/ahrav/eidnara/issues/833) deletes the serialized-output per-message memo and its lookup:
 `SerializedOutputCacheEntry`, `SerializedOutputCacheSnapshot`,
