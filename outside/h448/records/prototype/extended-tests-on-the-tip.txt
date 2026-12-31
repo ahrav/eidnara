@@ -1,6 +1,8 @@
+test case::tests::a_find_that_misses_its_count_beside_its_report_fails_with_both ... FAILED
+test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.59s
 test a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused ... FAILED
 test check_refuses_each_find_and_read_expectation_no_answer_can_meet ... FAILED
-test result: FAILED. 39 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.95s
+test result: FAILED. 39 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.98s
 test the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding ... FAILED
 test the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows ... FAILED
 test result: FAILED. 26 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s

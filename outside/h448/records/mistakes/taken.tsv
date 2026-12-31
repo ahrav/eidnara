@@ -9,3 +9,6 @@ id	scripted provider	real build
 54-query-without-its-word	{"result":"fail","step":12,"reason":"the answer holds 0 results, not 1"}	{"result":"fail","step":12,"reason":"the answer holds 0 results, not 1"}
 55-capability-of-the-template	{"result":"pass"}	{"result":"not_served","capability":{"source":"derived","operation":"find"}}
 56-capability-of-write	{"result":"not_served","capability":{"source":"memory","operation":"write"}}	{"result":"not_served","capability":{"source":"memory","operation":"write"}}
+68-one-more-operation-word	{"result":"pass"}	{"result":"pass"}
+69-one-more-source-word	{"result":"pass"}	{"result":"pass"}
+70-writer-misspelled	{"result":"pass"}	{"result":"fail","step":1,"reason":"the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written"}

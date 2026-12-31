@@ -1930,8 +1930,15 @@ fn found(
     if let Some(count) = expect.count
         && results.len() != count
     {
+        // A count that is short of a search which a source did not finish says so: the reports beside it.
+        let reports = match &expect.sources {
+            Some(expected) if sources != expected => {
+                format!(", and the reports are {sources:?}, not {expected:?}")
+            }
+            _ => String::new(),
+        };
         return Err(format!(
-            "the answer holds {} results, not {count}",
+            "the answer holds {} results, not {count}{reports}",
             results.len()
         ));
     }

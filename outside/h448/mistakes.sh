@@ -101,4 +101,7 @@ f=$(mk 64-bound-as-true); sed -i '7s/"expect": {"bound": {}}/"expect": {"bound":
 f=$(mk 65-missing-of-a-stated-memory); sed -i '9s/"expect": {.*/"expect": {"outcome": "missing"}}},/' "$f"; one 65-missing-of-a-stated-memory 'a Read of a stated memory expects missing' 'missing' 'content'
 f=$(mk 66-a-step-pasted-twice); sed -i '6p' "$f"; one 66-a-step-pasted-twice 'the put pasted twice' 'valve' ''
 f=$(mk 67-correct-ahead-of-its-put); sed -i '10{h;d}' "$f"; sed -i '5a\    {"correct": {"memory": "valve", "summary": "The cellar valve opens at seven", "rationale": "the tank fills more slowly in winter"}},' "$f"; one 67-correct-ahead-of-its-put 'a correct one step ahead of the put of its memory' 'valve' ''
+f=$(mk 68-one-more-operation-word); sed -i '7s/"operations": \["find", "read"\]/"operations": ["find", "read", "reed"]/' "$f"; one 68-one-more-operation-word 'the first Bind asks find, read and reed' 'reed' 'read'
+f=$(mk 69-one-more-source-word); sed -i '7s/"sources": \["memory"\]/"sources": ["memory", "memroy"]/' "$f"; one 69-one-more-source-word 'the first Bind asks the sources memory and memroy' 'memroy' 'memory'
+f=$(mk 70-writer-misspelled); sed -i '6s/"writer": "user"/"writer": "usr"/' "$f"; one 70-writer-misspelled 'the put names the writer usr' 'usr' 'user'
 echo "$(($(wc -l < "$REC/table.tsv") - 1)) rows"

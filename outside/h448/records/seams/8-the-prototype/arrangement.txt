@@ -1,3 +1,4 @@
  M crates/portable-conformance/src/case.rs
+ M crates/portable-conformance/src/case/tests.rs
+ M crates/portable-conformance/src/suite.rs
  M crates/portable-conformance/tests/cases.rs
- M crates/portable-conformance/tests/version_2_checks.rs

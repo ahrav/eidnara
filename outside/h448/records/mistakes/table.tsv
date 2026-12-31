@@ -67,3 +67,6 @@ id	mistake	verdict	names the file	line and column	step	names the wrong word	name
 65-missing-of-a-stated-memory	a Read of a stated memory expects missing	refused	y	n	y	y	n	162	65-missing-of-a-stated-memory/shared-case-2-corrected-twice.json: step 4: "valve" is live and the binding reaches and sees it, so a Read of its key is not missing
 66-a-step-pasted-twice	the put pasted twice	refused	y	n	y	y	-	92	66-a-step-pasted-twice/shared-case-2-corrected-twice.json: step 2: "valve" is declared twice
 67-correct-ahead-of-its-put	a correct one step ahead of the put of its memory	refused	y	n	y	y	-	112	67-correct-ahead-of-its-put/shared-case-2-corrected-twice.json: step 1: "valve" is not declared before this step
+68-one-more-operation-word	the first Bind asks find, read and reed	taken, passes	n	n	n	n	n	5	pass 
+69-one-more-source-word	the first Bind asks the sources memory and memroy	taken, passes	n	n	n	n	n	5	pass 
+70-writer-misspelled	the put names the writer usr	taken, passes	n	n	n	n	n	5	pass 

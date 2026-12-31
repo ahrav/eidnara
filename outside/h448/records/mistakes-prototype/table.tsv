@@ -28,7 +28,7 @@ id	mistake	verdict	names the file	line and column	step	names the wrong word	name
 26-count-no-answer-meets	a count of 2 where one memory stands	refused	y	n	y	y	n	132	26-count-no-answer-meets/shared-case-2-corrected-twice.json: a Find's count passes the memories its pool holds: the Finds at steps 3
 27-outcome-of-the-old-pair	content expected of a pair behind a correction	refused	y	n	y	y	n	120	27-outcome-of-the-old-pair/shared-case-2-corrected-twice.json: step 10: content names the memory read at its latest pair
 28-limit-zero	a limit of 0 with a result expected	refused	y	n	y	n	y	113	28-limit-zero/shared-case-2-corrected-twice.json: step 3: the expected results cannot fit the count and the limit
-29-deadline-zero	a deadline of 0 ms with a result expected	refused	y	n	y	n	n	110	29-deadline-zero/shared-case-2-corrected-twice.json: step 3: the call's request is malformed, so it is refused
+29-deadline-zero	a deadline of 0 ms with a result expected	refused	y	n	y	n	y	158	29-deadline-zero/shared-case-2-corrected-twice.json: step 3: the call's request is malformed, so it is refused: {"what":"out_of_range","member":"deadline_ms"}
 30-version-3	a Bind that offers version 3 and expects bound	taken, fails	n	n	n	y	n	49	NotServed { capability: Version { version: 3 } } 
 31-version-2-in-the-release-set	both Binds offer version 2, run as the release set is	taken, fails	n	n	n	y	n	49	NotServed { capability: Version { version: 2 } } 
 32-extension-jsn	the file named .jsn	refused	y	n	n	y	y	115	32-extension-jsn/shared-case-2-corrected-twice.jsn: a case directory holds regular `.json` files alone, and no link
@@ -67,3 +67,6 @@ id	mistake	verdict	names the file	line and column	step	names the wrong word	name
 65-missing-of-a-stated-memory	a Read of a stated memory expects missing	refused	y	n	y	y	n	162	65-missing-of-a-stated-memory/shared-case-2-corrected-twice.json: step 4: "valve" is live and the binding reaches and sees it, so a Read of its key is not missing
 66-a-step-pasted-twice	the put pasted twice	refused	y	n	y	y	-	92	66-a-step-pasted-twice/shared-case-2-corrected-twice.json: step 2: "valve" is declared twice
 67-correct-ahead-of-its-put	a correct one step ahead of the put of its memory	refused	y	n	y	y	-	112	67-correct-ahead-of-its-put/shared-case-2-corrected-twice.json: step 1: "valve" is not declared before this step
+68-one-more-operation-word	the first Bind asks find, read and reed	taken, passes	n	n	n	n	n	5	pass 
+69-one-more-source-word	the first Bind asks the sources memory and memroy	taken, passes	n	n	n	n	n	5	pass 
+70-writer-misspelled	the put names the writer usr	taken, passes	n	n	n	n	n	5	pass 

@@ -27,7 +27,7 @@ use portable_contract::{
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm,
     REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal, ResultForm,
     Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WriteForm, WriteRequest,
-    decode_request, expired, has_host_prefix, query_terms,
+    decode_request, expired, has_host_prefix, query_terms, request_fault,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -3067,7 +3067,7 @@ impl ReachCall {
         if decode_request(&self.placeholder()).is_err() {
             return match malformed {
                 true => Ok(()),
-                false => Err("the call's request is malformed, so it is refused".into()),
+                false => Err(undecoded(&self.placeholder())),
             };
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
@@ -3149,10 +3149,11 @@ impl EndCall {
             source: self.source.clone(),
         };
         let extra = Map::new();
-        if decode_request(&Sent { request, extra }.line()).is_err() {
+        let line = Sent { request, extra }.line();
+        if decode_request(&line).is_err() {
             return match malformed {
                 true => Ok(()),
-                false => Err("the call's request is malformed, so it is refused".into()),
+                false => Err(undecoded(&line)),
             };
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
@@ -3194,10 +3195,11 @@ impl WriteCall {
         let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), KeyRef::placeholder);
         let is_taken = takes_form(&self.source, &request.form);
         let extra = Map::new();
-        if decode_request(&Sent { request, extra }.line()).is_err() {
+        let line = Sent { request, extra }.line();
+        if decode_request(&line).is_err() {
             return match self.expect {
                 WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared, None),
-                _ => Err("the call's request is malformed, so it is refused".into()),
+                _ => Err(undecoded(&line)),
             };
         }
         let handle_of = self.handle_of.as_ref();
@@ -3463,7 +3465,7 @@ impl CaptureCall {
         if decode_request(&sent.line()).is_err() {
             return match self.expect {
                 CaptureExpect::Refused(Refusal::MalformedRequest) => Ok(()),
-                _ => Err("the call's request is malformed, so it is refused".into()),
+                _ => Err(undecoded(&sent.line())),
             };
         }
         let operation = Operation::Capture;
@@ -4386,6 +4388,14 @@ impl<E> Equal<E> {
     }
 }
 
+/// The refusal of a call that expects an answer and whose request does not decode, with the fault that the contract's own
+/// decoder names for the line, in the form a gateway's log holds one: the rule that the line broke and its member.
+fn undecoded(line: &[u8]) -> String {
+    let fault = request_fault(line).and_then(|fault| serde_json::to_string(&fault).ok());
+    let fault = fault.map_or_else(String::new, |fault| format!(": {fault}"));
+    format!("the call's request is malformed, so it is refused{fault}")
+}
+
 /// A call's line, with placeholder ids, that the contract's decoding refuses can meet a refusal alone; one it
 /// accepts can meet no refusal, unless the provider may refuse it for its capabilities.
 fn meetable(
@@ -4398,9 +4408,7 @@ fn meetable(
         return Err("Find and Read refuse with malformed_request alone".into());
     }
     match (decode_request(line).is_ok(), refused) {
-        (false, None) if answered => {
-            Err("the call's request is malformed, so it is refused".into())
-        }
+        (false, None) if answered => Err(undecoded(line)),
         (true, Some(_)) if !may_be_refused => Err("the call's request is well formed".into()),
         _ => Ok(()),
     }

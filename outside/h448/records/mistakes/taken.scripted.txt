@@ -1,4 +1,4 @@
-LOADED	10
+LOADED	13
 CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
 CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
 CASE	shared case 2, corrected twice: a pair that a search answered ahead of	NotServed { capability: Version { version: 3 } }
@@ -9,5 +9,8 @@ CASE	shared case 2, corrected twice: a pair that a search answered ahead of	NotS
 CASE	shared case 2, corrected twice: a pair that a search answered ahead of	Fail { step: Some(12), reason: "the answer holds 0 results, not 1" }
 CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
 CASE	shared case 2, corrected twice: a pair that a search answered ahead of	NotServed { capability: Capability(Needed { source: "memory", operation: Write }) }
-RUN	passed=false	cases=10	not_served=4	contract_version=1	bound_versions={1}	build=scripted-provider-0.1.0	host_revision=h448-author
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+RUN	passed=false	cases=13	not_served=4	contract_version=1	bound_versions={1}	build=scripted-provider-0.1.0	host_revision=h448-author
 exit=1

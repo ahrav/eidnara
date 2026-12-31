@@ -8,3 +8,6 @@
 54-query-without-its-word.json
 55-capability-of-the-template.json
 56-capability-of-write.json
+68-one-more-operation-word.json
+69-one-more-source-word.json
+70-writer-misspelled.json

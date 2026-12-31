@@ -1,0 +1,28 @@
+LOADED	25
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	Fail { step: Some(3), reason: "the answer holds 0 results, not 1" }
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	pass
+RUN	passed=false	cases=25	not_served=0	contract_version=1	bound_versions={1}	build=scripted-provider-0.1.0	host_revision=h448-author
+exit=1

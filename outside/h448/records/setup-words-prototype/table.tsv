@@ -1,0 +1,26 @@
+the word	scripted provider	real build
+writer user	pass	pass
+writer assistant	pass	pass
+writer model	pass	pass
+writer tool	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+writer agent	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+writer system	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+writer harness	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+writer User	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+writer usr	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+category empty	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+lineage empty	pass	fail at step 1: the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written
+rationale empty	pass	pass
+summary empty	fail at step 3: the answer holds 0 results, not 1	fail at step 3: the answer holds 0 results, not 1
+every deadline 1 ms	pass	fail at step 3: the answer holds 0 results, not 1, and the reports are [SourceReport { source: "memory", coverage: Unavailable }], not [SourceReport { source: "memory", coverage: Complete { freshness: Current } }]
+every deadline 100 ms	pass	pass
+every deadline 20 ms	pass	pass
+every deadline 5 ms	pass	fail at step 10: the Read answers unavailable, not Changed
+directory with a space	pass	pass
+directory with an umlaut	pass	pass
+gateway name with a space	pass	pass
+principal with slashes and dots	pass	pass
+principal with a space	pass	pass
+the first query in capitals	pass	pass
+host session with a space	pass	pass
+summary with a line break and a sign	pass	pass

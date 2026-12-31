@@ -808,7 +808,7 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         ),
         (
             r#", {"find": {"gateway": "g", "query": "s", "sources": ["memory"], "limit": 33, "deadline_ms": 100, "expect": {"count": 0}}}"#.to_owned(),
-            "the call's request is malformed".into(),
+            "the call's request is malformed, so it is refused: {\"what\":\"out_of_range\",\"member\":\"limit\"}".into(),
         ),
         (
             r#", {"find": {"gateway": "g", "query": "s", "sources": ["memory", "derived"], "limit": 5, "deadline_ms": 100, "expect": {"sources": [{"source": "derived", "outcome": "denied"}, {"source": "memory", "outcome": "denied"}]}}}"#.to_owned(),

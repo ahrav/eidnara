@@ -63,6 +63,20 @@
         "source": "memory",
         "operation": "write"
       }
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [68-one-more-operation-word]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [69-one-more-source-word]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [70-writer-misspelled]",
+      "result": "fail",
+      "step": 1,
+      "reason": "the provider failed: the seeding mode failed: eidnara-host gateway: seeding rejected (invalid: invalid_input); nothing was written"
     }
   ],
   "not_served": [

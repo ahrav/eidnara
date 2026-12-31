@@ -2576,3 +2576,33 @@ fn a_snapshot_holds_no_pair_of_a_reference_and_leaves_them_to_the_case() {
     assert!(live.snapshot().referred.is_empty());
     assert_eq!(live.referred.len(), 1);
 }
+
+/// A Find that misses its count beside a report that it misses too fails with both. The case is one that the loader
+/// refuses, run unchecked: a Find of a store that is unavailable holds no result and reports `unavailable`, where the
+/// file expects one result of a complete search. Rejects a judge that stops at the count, whose reason reads as a
+/// search that found too little.
+#[test]
+fn a_find_that_misses_its_count_beside_its_report_fails_with_both() {
+    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let case: Case = serde_json::from_value(json!({"name": "t", "steps": [
+        {"workspace": {"name": "a"}},
+        {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta",
+            "rationale": "r", "writer": "user", "lineage": "l"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+            "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+        {"store": "unavailable"},
+        {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+            "expect": {"count": 1, "sources": report}}},
+    ]}))
+    .unwrap();
+    let mut provider = ScriptedProvider::new();
+    let ran = run_unchecked(&mut provider, std::slice::from_ref(&case), "t");
+    let unavailable = r#"[SourceReport { source: "memory", coverage: Unavailable }]"#;
+    let complete =
+        r#"[SourceReport { source: "memory", coverage: Complete { freshness: Current } }]"#;
+    let reason = format!(
+        "the answer holds 0 results, not 1, and the reports are {unavailable}, not {complete}"
+    );
+    let step = Some(4);
+    assert_eq!(ran.cases[0].result, CaseResult::Fail { step, reason });
+}

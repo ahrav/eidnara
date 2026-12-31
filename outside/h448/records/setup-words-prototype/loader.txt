@@ -1,0 +1,28 @@
+writer-1-user	LOADED	1
+writer-2-assistant	LOADED	1
+writer-3-model	LOADED	1
+writer-4-tool	LOADED	1
+writer-5-agent	LOADED	1
+writer-6-system	LOADED	1
+writer-7-harness	LOADED	1
+writer-8-User	LOADED	1
+writer-9-usr	LOADED	1
+x-category-empty	LOADED	1
+x-directory-dots	REFUSED	x-directory-dots.json: step 0: "../work" is not one path component
+x-lineage-empty	LOADED	1
+x-principal-empty	REFUSED	x-principal-empty.json: step 2: a Bind expects malformed_request exactly when its request is malformed
+x-rationale-empty	LOADED	1
+x-summary-empty	LOADED	1
+y-deadline-1	LOADED	1
+y-deadline-100	LOADED	1
+y-deadline-20	LOADED	1
+y-deadline-5	LOADED	1
+z-directory-space	LOADED	1
+z-directory-umlaut	LOADED	1
+z-gateway-space	LOADED	1
+z-limit-100	REFUSED	z-limit-100.json: step 3: the call's request is malformed, so it is refused: {"what":"out_of_range","member":"limit"}
+z-principal-slashes	LOADED	1
+z-principal-space	LOADED	1
+z-query-capitals	LOADED	1
+z-session-space	LOADED	1
+z-summary-break	LOADED	1

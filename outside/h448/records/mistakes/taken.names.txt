@@ -1,2 +1,2 @@
-{"run":"scripted","passed":false,"cases":10,"not_served":4,"contract_version":1,"bound_versions":[1],"build":"scripted-provider-0.1.0","host_revision":"h448-author"}
-{"run":"real-build","passed":false,"cases":10,"not_served":4,"contract_version":1,"bound_versions":[1,2],"build":"737453485686d4f49e70fffdb4e33cdea9b2462cd2f781c44282e3f0583353d7","host_revision":"h448-author"}
+{"run":"scripted","passed":false,"cases":13,"not_served":4,"contract_version":1,"bound_versions":[1],"build":"scripted-provider-0.1.0","host_revision":"h448-author"}
+{"run":"real-build","passed":false,"cases":13,"not_served":4,"contract_version":1,"bound_versions":[1,2],"build":"737453485686d4f49e70fffdb4e33cdea9b2462cd2f781c44282e3f0583353d7","host_revision":"h448-author"}

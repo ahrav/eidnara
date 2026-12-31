@@ -1,0 +1,36 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "737453485686d4f49e70fffdb4e33cdea9b2462cd2f781c44282e3f0583353d7",
+  "host_revision": "h448-author",
+  "cases": [
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [report alone, every deadline 1 ms]",
+      "result": "fail",
+      "step": 3,
+      "reason": "the reports are [SourceReport { source: \"memory\", coverage: Unavailable }], not [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }]"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [report alone, every deadline 10 ms]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [report alone, every deadline 2 ms]",
+      "result": "fail",
+      "step": 3,
+      "reason": "the reports are [SourceReport { source: \"memory\", coverage: Unavailable }], not [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }]"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [report alone, every deadline 5 ms]",
+      "result": "fail",
+      "step": 3,
+      "reason": "the reports are [SourceReport { source: \"memory\", coverage: Partial { gap: Deadline, freshness: Current } }], not [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }]"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}
