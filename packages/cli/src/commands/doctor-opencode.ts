@@ -75,7 +75,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, isAnotherBuild } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -476,7 +476,7 @@ export async function runDoctor(
     };
 
     // OpenCode Desktop, an unreadable version, a release below the plugin minimum, and a
-    // release other than the one the daemon's harness closure pins leave doctor without a
+    // release or build other than the one the daemon's harness closure pins leave doctor without a
     // verified replacement for the native managers a repair would turn off.
     // `unsupportedReason` names which case applies.
     let openCodeSupported = true;
@@ -522,7 +522,9 @@ export async function runDoctor(
             );
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
-            const isPinned = activeInstallation.version === QUALIFIED_OPENCODE_VERSION;
+            const isPinned =
+                activeInstallation.version === QUALIFIED_OPENCODE_VERSION &&
+                !isAnotherBuild(activeInstallation.path);
             const copied = isPinned
                 ? undefined
                 : copiedRelease("opencode", configuredConnectionFile(root));
@@ -530,7 +532,7 @@ export async function runDoctor(
                 pass(goesOnWithCopy(activeInstallation.version, copied));
             } else if (!isPinned) {
                 openCodeSupported = false;
-                unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
+                unsupportedReason = `the daemon's harness closure pins ${activeInstallation.version === QUALIFIED_OPENCODE_VERSION ? "another build of " : ""}OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
                 fail(unpinnedOpenCodeMessage(activeInstallation.version));
             } else {
                 pass(

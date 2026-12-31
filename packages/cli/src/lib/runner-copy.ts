@@ -1,9 +1,13 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { getDataDir } from "@eidnara/opencode/shared/data-path";
+import { isPinnedFile, type PinnedFile } from "@eidnara/opencode/shared/harness-closure-fit";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
+import opencodeClosure from "../../../../release/harness-closures/opencode-linux-x64-1.19.6.json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { headOf } from "./pi-helpers";
+import { isRunnersPlatform } from "./pi-runner";
 
 /** A release of a harness as the lock writes it. */
 interface LockedRelease {
@@ -41,5 +45,27 @@ export function copiedRelease(
             .at(-1);
     } catch {
         return undefined;
+    }
+}
+
+/** The one file of the pinned OpenCode. The build packs Pi's manifests alone, so this one is imported. */
+export const OPENCODE_PROGRAM: PinnedFile = opencodeClosure.nodes[0];
+
+/**
+ * Whether the OpenCode at `command` is a program that the daemon refuses to copy, whatever version it reports. A launcher
+ * script or a version manager's shim is none: which OpenCode runs behind it is not known here. Only a file of the pinned
+ * size is read whole.
+ */
+export function isAnotherBuild(command: string, pinned = OPENCODE_PROGRAM): boolean {
+    if (!isRunnersPlatform()) return false;
+    try {
+        const program = realpathSync(command);
+        return (
+            /\/opencode(\.exe)?$/.test(program) &&
+            headOf(program).startsWith("\x7fELF") &&
+            !isPinnedFile(program, pinned)
+        );
+    } catch {
+        return false;
     }
 }

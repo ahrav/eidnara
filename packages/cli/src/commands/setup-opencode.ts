@@ -31,6 +31,7 @@ import {
 } from "@eidnara/opencode/shared/jsonc-edit";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { RUNNERS } from "@eidnara/opencode/shared/runner-notice";
 import { stringify as stringifyJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
@@ -59,7 +60,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, isAnotherBuild } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import {
     assertUserConfigUnchanged,
@@ -79,14 +80,23 @@ export const OPENCODE_MINIMUM_VERSION = "1.15.0";
 /** The OpenCode release whose binary the daemon's harness closure pins. */
 export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.opencode.version;
 
-/** What setup and doctor say of an OpenCode `version` other than the pinned release where the daemon has its copy of one. */
+/** What setup and doctor say of an OpenCode other than the pinned program where the daemon has its copy of one. */
 export const goesOnWithCopy = (version: string, copied: string): string =>
-    `This is OpenCode ${version}. The daemon makes its own OpenCode model calls with its copy of OpenCode ${copied} from before.`;
+    `This is ${version === QUALIFIED_OPENCODE_VERSION ? "another build of " : ""}OpenCode ${version}. The daemon makes its own OpenCode model calls with its copy of OpenCode ${copied} from before.`;
 
-/** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
+/** Doctor's failure and setup's warning for an OpenCode other than the pinned program. */
 export function unpinnedOpenCodeMessage(version: string): string {
+    if (version === QUALIFIED_OPENCODE_VERSION)
+        return `This OpenCode reports version ${version}, but it is another build than the one the daemon's harness closure pins; the daemon runs OpenCode model calls only with the pinned one. ${RUNNERS.opencode.install}, and open OpenCode again.`;
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, and open OpenCode again.`;
 }
+
+/** Setup's words where Eidnara is to fold, OpenCode's compaction goes off, and the daemon has no copy to fold with. */
+const NOTHING_COMPACTS = [
+    `No history is folded on this OpenCode until the pinned ${RUNNERS.opencode.release} brings the daemon a copy. ${RUNNERS.opencode.install}.`,
+    "OpenCode's own compaction is off, so nothing compacts a session by itself. /compact does it by hand.",
+    `To let OpenCode compact by itself, ${RUNNERS.opencode.byItself}, and start OpenCode again. That ends Eidnara's folds in Pi too, since both harnesses read eidnara.jsonc.`,
+];
 
 function resolveWriterModes(
     sharedConfigPath: string,
@@ -572,6 +582,7 @@ export async function runSetup(
     const s = io.spinner();
     s.start("Checking OpenCode installation");
 
+    let givesNoCopy = false;
     const detection = detectOpenCode();
     if (detection.kind === "none") {
         s.stop("OpenCode not found");
@@ -597,20 +608,22 @@ export async function runSetup(
                 : `OpenCode ${version} detected`,
         );
         const host = user.document.host;
-        const isOtherRelease =
+        const connectionFile = isRecord(host) ? host.connection_file : undefined;
+        const isTooOld =
+            version !== null && compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0;
+        const isOtherOpenCode =
             version !== null &&
-            version !== QUALIFIED_OPENCODE_VERSION &&
-            compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
-        const copied = isOtherRelease
-            ? copiedRelease("opencode", isRecord(host) ? host.connection_file : undefined)
-            : undefined;
-        if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
+            (version !== QUALIFIED_OPENCODE_VERSION || isAnotherBuild(detection.binary));
+        const copied = isOtherOpenCode ? copiedRelease("opencode", connectionFile) : undefined;
+        // A daemon that the connection file names can have a copy that is not seen here.
+        givesNoCopy = isOtherOpenCode && copied === undefined && connectionFile === undefined;
+        if (isOtherOpenCode && copied && !isTooOld) log.info(goesOnWithCopy(version, copied));
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
-                : compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0
+                : isTooOld
                   ? `OpenCode ${version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load.`
-                  : isOtherRelease && copied === undefined
+                  : isOtherOpenCode && copied === undefined
                     ? unpinnedOpenCodeMessage(version)
                     : undefined;
         if (versionWarning !== undefined) {
@@ -993,6 +1006,7 @@ export async function runSetup(
         `Plugin: ${PLUGIN_NAME}`,
         `Fold authority: ${describeFoldAuthority(authority)}`,
         `Compaction: ${describeCompactionWrite(hostCompaction)}`,
+        ...(givesNoCopy && hostCompaction.auto === false ? NOTHING_COMPACTS : []),
         summarizer.kind === "model"
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"

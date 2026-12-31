@@ -180,20 +180,23 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
 }
 
 /**
- * The command in the first line of the script at `path`, without its `#!`; empty for a file that begins otherwise, and
- * for what is no regular file. The open does not wait for the other end of a named pipe.
+ * The first 256 bytes of the file at `path`; empty for what is no regular file. The open does not wait for the other end of
+ * a named pipe.
  */
-function scriptInterpreter(path: string): string[] {
+export function headOf(path: string): string {
     const file = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
     try {
-        if (!fstatSync(file).isFile()) return [];
+        if (!fstatSync(file).isFile()) return "";
         const head = Buffer.alloc(256);
-        const text = head.toString("utf8", 0, readSync(file, head, 0, head.length, 0));
-        return /^#!\s*(\S.*)/.exec(text)?.[1].trim().split(/\s+/) ?? [];
+        return head.toString("utf8", 0, readSync(file, head, 0, head.length, 0));
     } finally {
         closeSync(file);
     }
 }
+
+/** The command in the first line of the script at `path`, without its `#!`; empty for a file that begins otherwise. */
+const scriptInterpreter = (path: string): string[] =>
+    /^#!\s*(\S.*)/.exec(headOf(path))?.[1].trim().split(/\s+/) ?? [];
 
 /** The launcher of Pi's own installer has some 1,800 bytes. */
 const MAX_LAUNCHER_BYTES = 64 * 1024;

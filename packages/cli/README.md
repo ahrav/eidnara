@@ -192,11 +192,11 @@ the directory itself. No project is named where a session has none.
   run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
   for a file in your own configuration directory). Under such a home it says why
   no file is read. A reported OpenCode version
-  other than the release the harness closure pins
+  other than the release the harness closure pins, or another build of it
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails, unless the daemon has its copy of the pinned release from before.
   OpenCode Desktop, an unreadable version, a release below the plugin
-  minimum, an off-pin release without that copy, a missing local server plugin
+  minimum, an off-pin release or build without that copy, a missing local server plugin
   entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
   be parsed each make `--force` withhold the repairs that turn off native
   compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native

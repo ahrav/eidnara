@@ -709,9 +709,10 @@ calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of 
 distribution built, gives the daemon no copy. A daemon that it starts goes on with the copy from before, where there is
 one, so an upgrade of OpenCode does not stop the folding by itself. Without a copy the sessions keep their memory, but
 no history is folded for them. `eidnara doctor --harness opencode` names another release by its version, and says where
-the daemon has its copy from before; it cannot tell another build of the same release. `eidnara setup --harness
-opencode` registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes
-the configuration, and asks for the summarizer model, of which Enter alone names none. With `OPENCODE_CONFIG_DIR` set,
+the daemon has its copy from before; it names another build of this release too, but for one behind a launcher script
+or a version manager's shim, where it cannot see which program runs. `eidnara setup --harness opencode` registers the
+plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes the configuration, and
+asks for the summarizer model, of which Enter alone names none. With `OPENCODE_CONFIG_DIR` set,
 Eidnara reads OpenCode's configuration from your own configuration directory and from the directory the variable names,
 as OpenCode does; `eidnara setup` writes its own entries to the directory the variable names. Setup keeps an existing
 local entry that names a live `@eidnara/opencode` package, so an upgrade into a different directory needs the old URL removed
@@ -904,7 +905,9 @@ What a fresh install does:
   key for each project, it learns from the messages of the sessions with one of them alone. Use one key for all, or give
   each key a store of its own, as two accounts have it above.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
-  `eidnara setup` asks for); `compaction.edits` gives you the agent's drops without one. Until then the harness keeps its own compaction.
+  `eidnara setup` asks for) and the daemon has its copy of your harness's pinned release ([Install](#install));
+  `compaction.edits` gives you the agent's drops without one. Until a model is configured the harness keeps its own
+  compaction. In OpenCode, setup turns that compaction off once a model is named, also where the daemon has no copy.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
   After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
   daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls

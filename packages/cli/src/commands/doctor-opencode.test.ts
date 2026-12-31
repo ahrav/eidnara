@@ -28,6 +28,7 @@ import {
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { layAnotherBuild } from "@eidnara/opencode/testing/another-build";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
@@ -1848,6 +1849,62 @@ describe("doctor OpenCode read-only checks", () => {
             `This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${OPENCODE_VERSION} from before.`,
         );
     });
+
+    it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
+        "fails another build of the pinned release, leaves OpenCode's compaction on under --force, and passes it by the daemon's copy",
+        async () => {
+            const { configDir, opencodeConfigPath } = installIsolatedHome();
+            writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
+            writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+            const run = async (options: Parameters<typeof runDoctor>[0] = {}) => {
+                const { errors, successes, restore } = captureDoctorLog();
+                try {
+                    return { code: await runDoctor(options), errors, successes };
+                } finally {
+                    restore();
+                }
+            };
+            const auto = () =>
+                parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
+                    compaction: { auto: boolean };
+                };
+            const reported = `OpenCode reports version ${OPENCODE_VERSION}, the release the daemon's harness closure pins`;
+            // The fixture's OpenCode is a script, behind which any build can run.
+            expect((await run()).successes).toContain(reported);
+
+            layAnotherBuild(join(configDir, "..", "..", "bin"), OPENCODE_VERSION, "a/b");
+            const forced = await run({ force: true });
+            expect(forced.code).toBe(1);
+            expect(forced.successes).not.toContain(reported);
+            const cause =
+                "This OpenCode reports version 1.19.6, but it is another build than the one the daemon's harness closure pins; " +
+                "the daemon runs OpenCode model calls only with the pinned one. Install it with `npm install -g opencode-ai@1.19.6`, " +
+                "and open OpenCode again.";
+            expect(forced.errors).toContain(cause);
+            expect(forced.errors).toContain(
+                "Leaving conflicts in place: the daemon's harness closure pins another build of OpenCode 1.19.6, so Eidnara may not run to replace native compaction.",
+            );
+            expect(auto().compaction).toEqual({ auto: true });
+
+            writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+            const failed = await run();
+            expect([failed.code, failed.errors]).toEqual([1, [cause]]);
+
+            const copy = join(
+                managedSubtreePath(process.env.XDG_DATA_HOME ?? ""),
+                "harness-closures",
+                productionInputs.harnesses.opencode.closure.sha256,
+            );
+            mkdirSync(copy, { recursive: true });
+            writeFileSync(join(copy, "manifest.json"), "{}");
+            const copied = await run();
+            expect([copied.code, copied.errors]).toEqual([0, []]);
+            expect(copied.successes).not.toContain(reported);
+            expect(copied.successes).toContain(
+                "This is another build of OpenCode 1.19.6. The daemon makes its own OpenCode model calls with its copy of OpenCode 1.19.6 from before.",
+            );
+        },
+    );
 
     it.each([
         ["a package name before the local entry", (local: string) => ["@eidnara/opencode", local]],

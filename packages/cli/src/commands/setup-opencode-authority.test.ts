@@ -22,6 +22,7 @@ import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { layAnotherBuild } from "@eidnara/opencode/testing/another-build";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as opencodeAdapter from "../adapters/opencode";
@@ -280,12 +281,16 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
-    it("asks nothing about another OpenCode where the daemon has its copy of the pinned one from before", async () => {
-        reportVersion("99.0.0");
+    const layCopy = () => {
         const { sha256 } = productionInputs.harnesses.opencode.closure;
         const copy = join(managedSubtreePath(getDataDir()), "harness-closures", sha256);
         mkdirSync(copy, { recursive: true });
         writeFileSync(join(copy, "manifest.json"), "{}");
+    };
+
+    it("asks nothing about another OpenCode where the daemon has its copy of the pinned one from before", async () => {
+        reportVersion("99.0.0");
+        layCopy();
         const prompts = new ScriptedPrompts([false, false], ["remove"]);
         expect(await runSetup(true, { io: prompts })).toBe(0);
 
@@ -295,6 +300,125 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain(
             `info:This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${QUALIFIED_OPENCODE_VERSION} from before.`,
         );
+    });
+
+    const MANUAL = "/compact does it by hand";
+    /** The closing note of setup, which has what it says on who compacts. */
+    const noteOf = (prompts: ScriptedPrompts) =>
+        prompts.messages.find((line) => line.startsWith("note:Configuration")) ?? "";
+    /** Setup's answers to a file that names a model: whether to go on where that is asked, and no to all else. */
+    const keepModel = (...goOn: boolean[]) =>
+        new ScriptedPrompts([...goOn, false, false], ["keep"]);
+    const nameModel = (more: Record<string, unknown> = {}) =>
+        writeFileSync(
+            eidnaraConfig,
+            JSON.stringify({ history_summarizer: { model: MODEL }, ...more }),
+        );
+    const written = () => {
+        const files = [
+            opencodeConfig,
+            eidnaraConfig,
+            join(root, ".config", "opencode", "tui.jsonc"),
+        ].map((path) => readFileSync(path, "utf-8"));
+        for (const directory of ["opencode", "eidnara"])
+            rmSync(join(root, ".config", directory), { recursive: true });
+        for (const directory of ["opencode", "eidnara"])
+            mkdirSync(join(root, ".config", directory));
+        return files;
+    };
+
+    it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
+        "asks about another build of the pinned release with the default No, and not where the daemon has its copy",
+        async () => {
+            nameModel();
+            // The fixture's OpenCode is a script, behind which any build can run.
+            const launcher = keepModel();
+            expect(await runSetup(false, { io: launcher })).toBe(0);
+            expect(launcher.transcript()).not.toContain("another build");
+            expect(launcher.transcript()).not.toContain(MANUAL);
+            const files = written();
+
+            layAnotherBuild(join(root, "bin"), QUALIFIED_OPENCODE_VERSION, MODEL);
+            const no = new ScriptedPrompts([false], []);
+            expect(await runSetup(false, { io: no })).toBe(1);
+            expect(no.confirmDefaults).toEqual([["Continue with setup anyway?", false]]);
+            expect(no.messages).toContain(
+                "warn:This OpenCode reports version 1.19.6, but it is another build than the one the daemon's harness closure pins; " +
+                    "the daemon runs OpenCode model calls only with the pinned one. Install it with `npm install -g opencode-ai@1.19.6`, " +
+                    "and open OpenCode again.",
+            );
+            for (const directory of ["opencode", "eidnara"])
+                expect(readdirSync(join(root, ".config", directory))).toEqual([]);
+
+            nameModel();
+            const yes = keepModel(true);
+            expect(await runSetup(false, { io: yes })).toBe(0);
+            expect(noteOf(yes)).toContain(MANUAL);
+            expect(written()).toEqual(files);
+
+            layCopy();
+            nameModel();
+            const copied = keepModel();
+            expect(await runSetup(false, { io: copied })).toBe(0);
+            expect(copied.messages).toContain(
+                "info:This is another build of OpenCode 1.19.6. The daemon makes its own OpenCode model calls with its copy of OpenCode 1.19.6 from before.",
+            );
+            expect(copied.transcript()).not.toContain(MANUAL);
+            expect(written()).toEqual(files);
+        },
+    );
+
+    // The daemon has no copy of any OpenCode here, and each of these is another release.
+    it.each([
+        "1.18.22",
+        "1.14.9",
+    ])("behind a yes at OpenCode %s says once that nothing folds or compacts by itself, and how OpenCode can", async (version) => {
+        nameModel();
+        expect(await runSetup(false, { io: keepModel() })).toBe(0);
+        const files = written();
+
+        reportVersion(version);
+        nameModel();
+        const prompts = keepModel(true);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(noteOf(prompts).split("\n").slice(1, 6)).toEqual([
+            `Fold authority: Eidnara folds (summarizer chain: ${MODEL})`,
+            "Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)",
+            "No history is folded on this OpenCode until the pinned OpenCode 1.19.6 brings the daemon a copy. Install it with `npm install -g opencode-ai@1.19.6`.",
+            "OpenCode's own compaction is off, so nothing compacts a session by itself. /compact does it by hand.",
+            "To let OpenCode compact by itself, set `compaction.enabled` to `false` in eidnara.jsonc and run `eidnara doctor --harness opencode --force`, " +
+                "and start OpenCode again. That ends Eidnara's folds in Pi too, since both harnesses read eidnara.jsonc.",
+        ]);
+        expect(prompts.transcript().split(MANUAL)).toHaveLength(2);
+        expect(written()).toEqual(files);
+    });
+
+    it("says nothing on who compacts where OpenCode's compaction is not turned off, or the daemon is a named one", async () => {
+        reportVersion("1.18.22");
+        const said = async (prompts: ScriptedPrompts) => {
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            const text = prompts.transcript();
+            const auto = readJson(opencodeConfig).compaction?.auto;
+            written();
+            return [text.includes(MANUAL), auto];
+        };
+        expect(await said(new ScriptedPrompts([true, false, false], ["remove"]))).toEqual([
+            false,
+            true,
+        ]);
+        nameModel({ compaction: { enabled: false } });
+        expect(await said(keepModel(true))).toEqual([false, true]);
+        // The daemon that the file names can have a copy, which setup does not see.
+        nameModel({ host: { connection_file: join(root, "connection.json") } });
+        expect(await said(keepModel(true))).toEqual([false, false]);
+
+        nameModel();
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: true } }));
+        const declined = new ScriptedPrompts([true, false, false, false], ["keep"]);
+        await runSetup(false, { io: declined });
+        expect(declined.confirmDefaults.at(-1)?.[0]).toStartWith("Apply automatic conflict fixes");
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
+        expect(declined.transcript()).not.toContain(MANUAL);
     });
 
     it("accepting the unpinned-release prompt continues setup and writes the plugin entry", async () => {
