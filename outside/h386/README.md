@@ -28,8 +28,10 @@ correction said once more with no name) or `contest` (a trial of the extractor's
 - `runs/run10/`: `naa` with `explicit_reject` in the place of `mark_stale` (`*-reject.json`).
 - `runs/run11/`: three cells with the example of this branch's last commit on it: a task that was begun under no name
   goes on under one, and a task that was begun under a name is refused under another or under none.
+- `runs/run12/`: eight cells in which the person stays one more turn and ten seconds in the session of the correction
+  (`*-linger.json`), with what that session showed her in `told_2`.
 - `typed-walk-at-the-tip/`: one run of the tree's own `typed-walk.ts` at the same tip, as a control.
-- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 11): one line a
+- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 12): one line a
   record, counted, as `for f in runs/run*/*.json; do jq -r -f summary.jq $f; done | sort | uniq -c` gives it.
 - `resumed-task-checks-its-name.patch`: the two commits of this branch on the example and its tests as one patch against
   the default branch's tip.

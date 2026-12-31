@@ -96,13 +96,25 @@ interface Cell {
     readonly contests?: true;
     /** The extractor names no rule that the prompt says it may not replace, as a model does that keeps to the prompt. */
     readonly obeys?: true;
+    /** The person asks once more in the session of the correction and waits ten seconds, for what it shows her. */
+    readonly lingers?: true;
     /** The person marks the old rule with `explicit_reject` in place of `mark_stale`. */
     readonly rejects?: true;
     /** The person says the correction once more in the first harness under the name it has, in place of the mark. */
     readonly again?: true;
 }
-const nameOf = ({ sched, first, place, restates, contests, obeys, again, rejects }: Cell): string =>
-    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}${rejects ? ":reject" : ""}`;
+const nameOf = ({
+    sched,
+    first,
+    place,
+    restates,
+    contests,
+    obeys,
+    again,
+    rejects,
+    lingers,
+}: Cell): string =>
+    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}${rejects ? ":reject" : ""}${lingers ? ":linger" : ""}`;
 
 /** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
 const nameAt = (sched: Schedule, stage: 1 | 2 | 3): string | undefined =>
@@ -670,6 +682,12 @@ async function walkCell(
             return now.pending <= pending && now.completed >= completed + 4;
         });
         log.rows_2 = await rows();
+        if (cell.lingers) {
+            // The person stays: one more turn in the session that took the correction, and ten seconds.
+            await say(QUESTION);
+            await Bun.sleep(10_000);
+            log.told_2 = [...running().told];
+        }
         log.status_2 = await running().command("", "eidnara-status");
         await end();
         await restart();
@@ -866,6 +884,9 @@ async function main(): Promise<number> {
             { ...cell, again: true },
             { ...cell, rejects: true },
         ]),
+        ...CELLS.filter(({ sched }) => sched === "naa" || sched === "nnn" || sched === "aaa").map(
+            (cell): Cell => ({ ...cell, lingers: true }),
+        ),
         // A name that a harness has not read: it ran when the name was written, and was not started anew.
         ...(["root", "bare"] as const).flatMap((place): Cell[] =>
             (["Pi", "OpenCode"] as const).flatMap((first): Cell[] => [
