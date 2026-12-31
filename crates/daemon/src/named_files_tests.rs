@@ -2667,3 +2667,81 @@ async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_n
         "{rows:?}"
     );
 }
+
+/// Outside seat h384 (explore, fields), for no pull request: the writer of the named files beside the audience. A Pi
+/// session whose route names alice names a file in a typed message and the agent reads it. The test prints, and
+/// asserts nothing of, the scope that the record stands under and the `NAMED_FILES` element that a later session is
+/// delivered under bob's name, under no name and under alice's.
+#[tokio::test]
+async fn outside_h384_a_file_named_under_one_name_and_the_block_under_another() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let said = format!("The release steps are written down in {NOTES}. Follow them.");
+    let shown = OutputKind::Text { text: BODY.into() };
+    let calls = [
+        call("a1", 2, "read", json!({ "path": NOTES })),
+        answer("a1", 3, "read", shown),
+    ];
+    let named = |session: &str, principal: Option<&str>| {
+        let mut binding = session_binding(&project, session);
+        binding.kernel_project = binding.kernel_project.clone().read_by(principal);
+        binding
+    };
+    let alice = named("s-alice", Some("alice"));
+    let mut messages = vec![ck("s-alice-u1", 1, &said)];
+    let first = pass(&handler, &alice, &window("s-alice", &messages));
+    messages.extend(calls);
+    let recorded = pass(&handler, &alice, &window("s-alice", &messages));
+    println!(
+        "H384N|alice, a Pi session whose route names her|typed: {said}|files recorded: {first} then {recorded}"
+    );
+    let digest = alice.kernel_project.digest().to_owned();
+    let store = handler.kernel.kernel_store().unwrap();
+    for (reader, principal) in [("no name", None), ("alice", Some("alice"))] {
+        let read = kernel_routes::read::read_visible_within(
+            &store,
+            &named("reader", principal).kernel_project,
+            kernel::Surface::ExplicitSearch,
+            Some(store.tip().unwrap()),
+            kernel_routes::read::RowSelection::DomainDecisions("named-files"),
+            (1_000, 1 << 20),
+        )
+        .unwrap();
+        let records = read
+            .rows
+            .iter()
+            .filter(|row| row.object.source_kind != "unread_doc_recorder");
+        let mut count = 0;
+        for row in records {
+            let decision = &read.decisions[&row.object.object_id];
+            let scope = decision.scope_id.clone().unwrap_or_default();
+            let scope = scope.replace(&digest, "<project>");
+            let said = &decision.attribution;
+            count += 1;
+            println!(
+                "H384N|store|the record as a route that names {reader} reads it|path={} rationale={} scope={scope} author={:?} applies_to={:?}",
+                decision.payload.summary, decision.payload.rationale, said.author, said.applies_to
+            );
+        }
+        println!("H384N|store|records that a route that names {reader} reads|{count}");
+    }
+    for (name, principal) in [
+        ("bob", Some("bob")),
+        ("nobody", None),
+        ("alice", Some("alice")),
+    ] {
+        let session = format!("s2-{name}");
+        let binding = named(&session, principal);
+        let read = canonical_memory::read_project_memory(
+            &handler.kernel,
+            &binding.kernel_project,
+            &session,
+            binding.config.memory_budget_tokens,
+        );
+        let block = memory_render::render_delivered_memory_block(read.rows());
+        println!("H384N|a later session whose route names {name}|its memory block|{block:?}");
+        let holds = block.contains(NOTES);
+        println!(
+            "H384N|a later session whose route names {name}|its memory block holds the path|{holds}"
+        );
+    }
+}

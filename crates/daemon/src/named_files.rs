@@ -685,12 +685,30 @@ fn record_as(
             &mut domains,
             &mut refusal,
         )?;
-        envelope.insert_decision(kernel::DecisionSpec {
+        // Prototype of the outside seat h384, behind `EIDNARA_H384_NAMED` alone; without the variable the record
+        // stands under the project's scope as on the default branch, and this branch lands nowhere. On a route that
+        // names a person the record is that person's own, as a row of capture is: it stands under the scope that
+        // she alone reads and names her as its author and as whom it applies to.
+        let own = std::env::var_os("EIDNARA_H384_NAMED").is_some() && project.principal().is_some();
+        let (scope_id, attribution) = if own {
+            let mut scopes = [ready, false];
+            kernel_routes::commit::decision_scope(
+                envelope,
+                project,
+                true,
+                &mut scopes,
+                &mut domains,
+                &mut refusal,
+            )?
+        } else {
+            (project.scope_id(), kernel::DecisionAttribution::default())
+        };
+        let spec = kernel::DecisionSpec {
             decision_id: format!("{}{}", ID_PREFIXES[1], &identity[..32]),
             object_id: object_id.clone(),
             domain_id: DOMAIN_ID.into(),
             proposition_id: None,
-            scope_id: Some(project.scope_id()),
+            scope_id: Some(scope_id),
             anchor_id: None,
             evidence_id: None,
             decision_kind: decision_kind.into(),
@@ -702,7 +720,8 @@ fn record_as(
             source_id: SOURCE_ID.into(),
             source_revision: 1,
             sensitivity: kernel::Sensitivity::Normal,
-        })?;
+        };
+        envelope.insert_attributed_decision(spec, attribution)?;
         kernel_routes::commit::admit(
             envelope,
             &object_id,
