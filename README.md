@@ -1350,11 +1350,11 @@ program stands in a gateway's place behind a launcher of your own, which `BuildP
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
 build's `eidnara-host` and the call's arguments behind the program's own, and hands every other call (`start`,
 `search status`, `gateway --seed`, `workspace erase-record`, `workspace delete-memory`, `stop`) to that `eidnara-host`
-unchanged. A build from this checkout's source refuses `gateway --seed`, so a launcher for one hands that call to the
-daemon crate's example `test_seeder`. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
-launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
-`Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
-with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
+unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
+launcher runs with the `env` of its `Launch` and the data root as its whole environment. A build from this checkout's
+source refuses `gateway --seed`, so a launcher for one hands that call to the daemon crate's example `test_seeder`. The
+`start_args` of that `Launch` are what follows `start` in this section's first block: `--payload-dir` and
+`--payload-manifest-digest`, each with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
 
 From the root of the `contract-release-1` checkout, not the second repository, run
 `cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.
@@ -1838,7 +1838,7 @@ until it prints `done`, and do not leave it in a script that runs on a timer. Wh
 an earlier release erased holds for a delete too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a `put` of the contract's `write`, each under a new `write_id`, as the section [Write](docs/portable-contract.md#write) states it, on a binding of version 2 that names the workspace, with its `directory`, and `existing_project` as `true`, where the memory stood in a project.
-Every principal of the workspace reads a memory that is put back so, so put none back that was kept for one principal alone. The principal of the binding is its author, and it comes back as an assistant's statement, also where it was the user's own.
+Every principal of the workspace reads a memory that is put back so, so put none back that was kept for one principal alone. The principal of the binding is its author, and the memory comes back as an assistant's statement, also where it was the user's own.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
