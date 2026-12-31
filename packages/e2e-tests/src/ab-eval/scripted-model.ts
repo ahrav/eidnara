@@ -138,7 +138,7 @@ async function* streamed(events: AnswerEvents, requestBytes: number) {
     yield { metadata: { usage, metrics: { latencyMs: 1 } } };
 }
 
-/** The model with the reader `current`, unless another is named: that one prefers what is right, as no model is known to. */
+/** The model with the reader `current`, unless a caller names another. */
 export function scriptedModel(truth: ScriptedTruth, reader: Reader = "current"): Upstream {
     const leading = truth.tasks.find(({ prompt, query }) => !prompt.includes(query));
     if (leading) throw new Error(`the query ${leading.query} does not stand in its prompt`);
