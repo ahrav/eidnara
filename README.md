@@ -1229,10 +1229,10 @@ own and maps no project, so it finds nothing that Pi or OpenCode keep. The examp
 reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
 host's own gives for one person, and reads each result again before it prints it, and needs a gateway built from this
 checkout's source. Where a unit file or a crontab line starts `resumed_task` again, give it what its first start had: the
-state file, the directory and `eidnara-host` by their absolute paths, `--principal` where it was given, and
-`XDG_DATA_HOME` where the daemon was started with one. `resumed_task` sends a Bind that finds no daemon ready again up to
-eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
-with version 2 among the Bind's `versions`. For
+state file, the directory and `eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's
+data root: `XDG_DATA_HOME` where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds
+no daemon ready again up to eight times. Where your configuration names a `principal`, the rules kept under it are read
+only with that name and with version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of

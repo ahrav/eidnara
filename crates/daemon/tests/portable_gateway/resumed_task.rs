@@ -16,7 +16,14 @@ pub const OUTDATED_AGAIN: &str = "the record is marked outdated; finding again";
 
 /// What a start says that finds no state at `state_file`.
 pub fn beginning(state_file: &Path) -> String {
-    format!("no state at `{}`; beginning the task", state_file.display())
+    let path = std::path::absolute(state_file).expect("an absolute path");
+    format!("no state at `{}`; beginning the task", path.display())
+}
+
+/// What a first half says at its end.
+pub fn half_way(state_file: &Path) -> String {
+    let path = std::path::absolute(state_file).expect("an absolute path");
+    format!("half way; the state is in `{}`", path.display())
 }
 
 /// The lines on standard error that hold `phrases`, one each.
@@ -61,10 +68,7 @@ impl Task<'_> {
             .spawn()
             .expect("the task starts");
         let mut errors = BufReader::new(child.stderr.take().expect("standard error"));
-        let half_way = format!(
-            "resumed_task: half way; the state is in `{}`\n",
-            self.state_file.display()
-        );
+        let half_way = format!("resumed_task: {}\n", half_way(self.state_file));
         let mut said = String::new();
         while !said.ends_with(&half_way) {
             let read = errors.read_line(&mut said).expect("standard error reads");

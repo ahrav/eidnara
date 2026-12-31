@@ -11,7 +11,7 @@ use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, Stor
 use portable_contract::MemoryContent;
 use serde_json::{Value, json};
 
-use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, beginning, ended, said};
+use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, beginning, ended, half_way, said};
 use super::{Build, example, run_client};
 
 const QUERY: &str = "kiln glaze";
@@ -118,7 +118,7 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
         let saved: Value = serde_json::from_str(&state).expect("the state is JSON");
         // Beside the pair and the query, the directory and the data root that the start named, by their real paths.
         let first = json!({"directory": directory.canonicalize().expect("the directory's real path"),
-            "data_home": data_root.canonicalize().expect("the data root's real path")});
+            "data_root": data_root.canonicalize().expect("the data root's real path")});
         let pair = json!({"source": "memory", "key": stored.key, "revision": 1, "query": QUERY, "first": first});
         assert_eq!(saved, pair, "{name}");
         let again = Task {
@@ -245,27 +245,35 @@ fn scripted(log: &Path, answers: &[String]) -> Vec<OsString> {
     shell.chain([log.into()]).chain(answers).collect()
 }
 
-/// What one start of a task over a scripted gateway names: its principal, its directory and its `XDG_DATA_HOME`.
-type Start<'a> = (Option<&'a str>, &'a str, Option<&'a str>);
+/// What one start of a task over a scripted gateway names: its principal, its directory and the variable of its
+/// data root.
+type Start<'a> = (Option<&'a str>, &'a str, Option<(&'a str, &'a str)>);
 
-const PLAIN: Start = (None, "/project", None);
+/// A directory that stands on no host, so the state keeps it as it was given.
+const PROJECT: &str = "/dev/null/project";
 
-/// Runs a start on `state_file` behind a gateway that gives `answers`: its end, and the lines that the gateway got.
+const PLAIN: Start = (None, PROJECT, None);
+
+/// Runs a start on `state_file` behind a gateway that gives `answers`: its end, and the lines that the gateway got. With
+/// no answer the gateway is a program that cannot start, which a start that comes to it says.
 fn run(
-    (principal, directory, data_home): Start,
+    (principal, directory, data_root): Start,
     (program, state_file): (&Path, &Path),
     answers: &[String],
 ) -> ((i32, Vec<Value>, Vec<String>), Vec<String>) {
     let log = state_file.with_extension("requests");
-    let _ = std::fs::remove_file(&log);
+    std::fs::write(&log, "").expect("an empty log");
     let mut command = Command::new(program);
-    command.env_remove("XDG_DATA_HOME");
-    command.envs(data_home.map(|path| ("XDG_DATA_HOME", path)));
+    command.env_remove("XDG_DATA_HOME").env_remove("HOME");
+    command.envs(data_root);
     command.args(principal.map(|name| ["--principal", name]).iter().flatten());
     command.arg(state_file).args([directory, QUERY]);
-    command.args(scripted(&log, answers));
+    command.args(match answers {
+        [] => vec!["/dev/null/no-gateway".into()],
+        _ => scripted(&log, answers),
+    });
     let ended = ended(command);
-    let sent = std::fs::read_to_string(&log).unwrap_or_default();
+    let sent = std::fs::read_to_string(&log).expect("the request lines");
     (ended, sent.lines().map(str::to_owned).collect())
 }
 
@@ -301,7 +309,8 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
         command.args(principal).arg(&state_file);
         command
             .env_remove("XDG_DATA_HOME")
-            .args(["/project", QUERY])
+            .env_remove("HOME")
+            .args([PROJECT, QUERY])
             .args(scripted(log, answers));
         let (code, printed, _) = ended(command);
         assert_eq!(code, 0, "{answers:?}");
@@ -314,7 +323,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let bind = |versions: &[u32], principal: &str| {
         json!({"bind": {"request_id": "c1", "versions": versions, "workspace": "resumed-task",
             "principal": principal, "host_session": "resumed-task", "sources": ["memory"],
-            "operations": ["find", "read"], "directory": "/project", "existing_project": true}})
+            "operations": ["find", "read"], "directory": PROJECT, "existing_project": true}})
     };
     let read = |id: &str, handle: &str, key: &str, revision: u64| {
         json!({"read": {"request_id": id, "handle": handle.repeat(64), "source": "memory", "key": key,
@@ -336,7 +345,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let saved = std::fs::read(&state_file).expect("the state file");
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
     let pair = json!({"source": "memory", "key": "other", "revision": 2, "query": QUERY,
-        "first": {"directory": "/project"}});
+        "first": {"directory": PROJECT}});
     assert_eq!(saved, pair);
     let mode = std::fs::metadata(&state_file).expect("the state file");
     assert_eq!(mode.permissions().mode() & 0o777, 0o600);
@@ -401,7 +410,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (&kept, vec![read(2, "denied")], &[read_not_served]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, gone]),
         (&kept, vec![read(2, "missing"), unsearched(3, json!({"source": "memory", "outcome": "denied"}))], &[FINDING_AGAIN, find]),
-        (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result; a start with no state file takes it"]),
+        (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
         (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
         (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
         (scratch.path(), vec![], &["the state file was not read"]),
@@ -444,9 +453,9 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     unprinted.stdout(full.expect("the full device"));
     assert_eq!(ended(unprinted), failed(&["the result was not written"]));
 
-    let half_way = format!("half way; the state is in `{}`", fresh.display());
-    let first = [found(2, &["k"]), content(3, 1, None)];
+    let half_way = half_way(&fresh);
     let begun = beginning(&fresh);
+    let first = [found(2, &["k"]), content(3, 1, None)];
     assert_eq!(
         ended(task(&fresh, &first)),
         (0, vec![], said(&[&begun, &half_way]))
@@ -499,10 +508,10 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
 
 /// A Bind that met no daemon or a full one, and a Find and a Read that the gateway answered `unavailable`, are sent again,
 /// each as it was but for its id: a task that was started beside its daemon prints the record behind two refused Binds.
-/// Behind nine, one more than the first and its eight resends, the task ends as it would behind one alone, though the
-/// gateway would serve a tenth. A task that sends each once ends at the first, and one with no bound takes the tenth. One
-/// that does not wait ahead of each, and one that counts the resends of a start together, fails too, as does one that sends
-/// a request again which the gateway left with no answer: that line can still occupy the gateway.
+/// Behind eight the ninth is served. Behind nine the task ends as it would behind one alone, though the gateway would serve
+/// a tenth. A task that sends each once ends at the first, and one with no bound takes the tenth. One that leaves out a
+/// wait, and one that counts the resends of a start together, fails too, as does one that sends a request again which the
+/// gateway left with no answer: that line can still occupy the gateway.
 #[test]
 fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -512,27 +521,22 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     let bound_at = |id| bound("a").replace("\"c1\"", &format!("\"c{id}\""));
     let word = |id, word: &str| answer(id, json!({"outcome": word}));
     let no_store = json!([{"source": "memory", "outcome": "unavailable"}]);
-    let unsearched = |id| answer(id, json!({"results": [], "sources": no_store}));
+    // A result beside an outcome word that the client does not know is none.
+    let unsearched = |id| match id % 2 {
+        0 => answer(id, json!({"results": [], "sources": no_store})),
+        _ => found(id, &["l"]).replace("complete", "sampled"),
+    };
     let rebind = "the Bind found no daemon ready; sending it again";
-    let unreachable = |id| refused(id, "daemon_unreachable");
-    let late = [
-        &[unreachable(1), unreachable(2)],
-        &[bound_at(3), content(4, 1, None)][..],
-    ]
-    .concat();
+    let absent = |id| refused(id, "daemon_unreachable");
+    let late = [absent(1), absent(2), bound_at(3), content(4, 1, None)];
     let printed = vec![used("content", "k", 1)];
     assert_eq!(run(PLAIN, task, &late).0, (0, printed, said(&[rebind; 2])));
 
     let gone = [bound("a"), word(2, "missing")];
     let either = |id| refused(id, ["daemon_busy", "daemon_unreachable"][id % 2]);
     type Answer<'a> = &'a dyn Fn(usize) -> String;
-    type Row<'a> = (
-        &'a str,
-        &'a [String],
-        &'a [&'a str],
-        [Answer<'a>; 2],
-        [&'a str; 2],
-    );
+    #[rustfmt::skip]
+    type Row<'a> = (&'a str, &'a [String], &'a [&'a str], [Answer<'a>; 2], [&'a str; 2]);
     #[rustfmt::skip]
     let rows: [Row; 3] = [
         (r#"{"bind""#, &[], &[], [&either, &bound_at], [rebind, "the Bind was refused; see the gateway's log"]),
@@ -540,22 +544,23 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
         (r#"{"read""#, &late[..3], &[rebind; 2], [&|id| word(id, "unavailable"), &|id| content(id, 1, None)], ["the Read answered `unavailable`; sending it again", "the Read was not served; see the gateway's log"]),
     ];
     for (kind, ahead, said_ahead, [unready, ready], [line, end]) in rows {
-        for (times, resends, status, ends) in [(1, 1, (0, 1), &[][..]), (9, 8, (1, 0), &[end])] {
+        for (times, status, ends) in [(8, (0, 1), &[][..]), (9, (1, 0), &[end])] {
             let next = ahead.len() + 1 + times;
             let mut answers = ahead.to_vec();
             answers.extend((next - times..next).map(unready));
             answers.extend([ready(next), content(next + 1, 1, None)]);
             let began = Instant::now();
             let ((code, printed, lines), sent) = run(PLAIN, task, &answers);
-            let expected = [said_ahead, &vec![line; resends as usize], ends].concat();
+            let expected = [said_ahead, &[line; 8], ends].concat();
             assert_eq!(lines, said(&expected), "{kind}");
             assert_eq!((code, printed.len()), status, "{kind}");
-            assert!(began.elapsed() >= Duration::from_millis(250) * resends);
+            let waits = (lines.iter().filter(|line| line.contains("sending it"))).count();
+            assert!(began.elapsed() >= Duration::from_millis(250) * waits as u32);
             let requests = (sent.iter().enumerate()).filter(|(_, line)| line.starts_with(kind));
             let requests: Vec<String> = requests
                 .map(|(at, line)| line.replace(&format!("\"c{}\"", at + 1), "\"id\""))
                 .collect();
-            assert_eq!(requests, vec![requests[0].clone(); resends as usize + 1]);
+            assert_eq!(requests, vec![requests[0].clone(); 9]);
         }
     }
     for (ahead, phrases) in [
@@ -569,48 +574,52 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     }
 }
 
-/// A second start under another directory or another `XDG_DATA_HOME` than the first start's names what differs and ends
-/// with 1, and its gateway gets no request. Behind a `missing`, a start of a task that was begun under a name ends so
-/// under another name and under none, and sends no Find. A task that finds again behind every `missing` prints a record at
-/// those rows. Every other start goes on: one under the first start's name, a name added to a task that was begun under
-/// none, another name whose Read answers another word than `missing`, and another spelling of one path.
+/// A second start under another directory or another data root than the first start's names what differs and ends with 1,
+/// and its gateway is never started. Behind a `missing` and an outdated record, a start of a task that was begun under a
+/// name ends so under another name and under none, and sends no Find. A task that finds again there prints a record. Every
+/// other start goes on: one under the first start's name, a name added to a task that was begun under none, another name
+/// whose Read answers `changed`, and another spelling of one path or of the default data root.
 #[test]
 fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let program = example("resumed_task");
-    let [alice, bob] = ["alice", "bob"].map(|name| (Some(name), "/project", None));
-    let folder = (None, "/other", None);
-    let root = (None, "/project", Some("/dev"));
+    let [alice, bob] = ["alice", "bob"].map(|name| (Some(name), PROJECT, None));
+    let folder = (None, "/dev/null/other", None);
+    let under = |name, path| (None, PROJECT, Some((name, path)));
+    let root = under("XDG_DATA_HOME", "/dev/.local/share");
     let missing = |id| answer(id, json!({"outcome": "missing"}));
     let gone = || vec![missing(2), found(3, &["l"]), content(4, 1, None)];
     let again = || (Some(used("missing", "l", 1)), &[FINDING_AGAIN][..]);
     let directory = "this start names another directory than the first start's; no result";
-    let data_home = "this start names another `XDG_DATA_HOME` than the first start's; no result";
-    let both = "this start names another directory and another `XDG_DATA_HOME` than the first start's; no result";
-    let name =
-        "the record reads `missing` under another principal than the first start's; no result";
+    let data_root = "this start names another data root than the first start's; no result";
+    let both = "this start names another directory and another data root than the first start's; no result";
+    let [name, outdated] = ["reads `missing`", "is marked outdated"].map(|state| {
+        format!("the record {state} under another principal than the first start's; no result")
+    });
     type End<'a> = (Option<Value>, &'a [&'a str]);
     #[rustfmt::skip]
-    let rows: [(Start, Start, Vec<String>, End, usize); 12] = [
+    let rows: [(Start, Start, Vec<String>, End, usize); 13] = [
         (PLAIN, folder, gone(), (None, &[directory]), 0),
-        (PLAIN, root, gone(), (None, &[data_home]), 0),
-        (root, PLAIN, gone(), (None, &[data_home]), 0),
+        (PLAIN, root, gone(), (None, &[data_root]), 0),
+        (under("HOME", "/dev"), under("HOME", "/"), gone(), (None, &[data_root]), 0),
         (root, folder, gone(), (None, &[both]), 0),
-        (alice, bob, gone(), (None, &[name]), 2),
-        (alice, PLAIN, gone(), (None, &[name]), 2),
-        (alice, bob, vec![changed(2, "other", 2), missing(3)], (None, &[CHANGED, name]), 3),
+        (alice, bob, gone(), (None, &[&name]), 2),
+        (alice, PLAIN, gone(), (None, &[&name]), 2),
+        (alice, bob, vec![changed(2, "other", 2), missing(3)], (None, &[CHANGED, &name]), 3),
         (alice, bob, vec![changed(2, "other", 2), content(3, 2, None)], (Some(used("changed", "other", 2)), &[CHANGED]), 3),
-        (alice, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (Some(used("content", "l", 1)), &[OUTDATED_AGAIN]), 4),
+        (alice, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (alice, alice, gone(), again(), 4),
         (PLAIN, bob, gone(), again(), 4),
-        (root, (None, "/project", Some("/dev/")), gone(), again(), 4),
+        (root, under("HOME", "/dev"), gone(), again(), 4),
+        (under("XDG_DATA_HOME", "/dev/"), under("XDG_DATA_HOME", "/dev/."), gone(), again(), 4),
     ];
     let state_file = |at: usize| scratch.path().join(format!("state-{at}"));
-    let bound_with = |answers| [vec![bound("a")], answers].concat();
     for (at, (first, now, answers, (record, phrases), requests)) in rows.into_iter().enumerate() {
         let task = (&*program, &*state_file(at));
         assert_eq!(run(first, task, &first_half()).0.0, 0, "{at}");
-        let (end, sent) = run(now, task, &bound_with(answers));
+        let answers = [vec![bound("a")], answers].concat();
+        let served = if requests == 0 { 0 } else { answers.len() };
+        let (end, sent) = run(now, task, &answers[..served]);
         let code = i32::from(record.is_none());
         assert_eq!(end, (code, Vec::from_iter(record), said(phrases)), "{at}");
         assert_eq!(sent.len(), requests, "{at}: {sent:?}");
@@ -618,7 +627,7 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
 
     let saved = std::fs::read(state_file(4)).expect("the state file");
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
-    let alices = json!({"directory": "/project", "principal": "alice"});
+    let alices = json!({"directory": PROJECT, "principal": "alice"});
     assert_eq!(saved["first"], alices);
 }
 
@@ -629,13 +638,17 @@ fn a_state_too_long_with_what_the_start_named_is_saved_without_that() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let program = example("resumed_task");
     let whole = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY,
-        "first": {"directory": "/project", "data_home": "/"}});
+        "first": {"directory": PROJECT, "data_root": "/"}});
+    let uncompared = "the state holds no first start, so a later start is not compared";
     let fill = (32 << 10) - whole.to_string().len();
     for (length, is_whole) in [(fill - 1, true), (fill, false)] {
         let state_file = scratch.path().join(length.to_string());
         let path = format!("/{}", "x".repeat(length));
-        let (long, task) = ((None, "/project", Some(&*path)), (&*program, &*state_file));
-        assert_eq!(run(long, task, &first_half()).0.0, 0, "{length}");
+        let long = (None, PROJECT, Some(("XDG_DATA_HOME", &*path)));
+        let task = (&*program, &*state_file);
+        let ((code, _, lines), _) = run(long, task, &first_half());
+        let is_said = lines.contains(&said(&[uncompared])[0]);
+        assert_eq!((code, is_said), (0, !is_whole), "{lines:?}");
         let saved = std::fs::read_to_string(&state_file).expect("the state file");
         assert_eq!(saved.contains("first"), is_whole, "{length}");
         let (end, _) = run(long, task, &[bound("a"), content(2, 1, None)]);
@@ -643,18 +656,38 @@ fn a_state_too_long_with_what_the_start_named_is_saved_without_that() {
     }
 }
 
+/// A link that is turned to another directory once the paths were compared, here by the gateway's own start, is seen behind
+/// the Bind, and the saved pair is not read there.
+#[test]
+fn a_link_that_is_turned_ahead_of_the_bind_is_seen_behind_it() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let program = example("resumed_task");
+    let [link, state_file, log] = ["link", "state", "log"].map(|name| scratch.path().join(name));
+    std::os::unix::fs::symlink(scratch.path(), &link).expect("a link");
+    let named = (None, link.to_str().expect("a UTF-8 path"), None);
+    assert_eq!(run(named, (&program, &state_file), &first_half()).0.0, 0);
+    let mut command = Command::new(&program);
+    command.env_remove("XDG_DATA_HOME").env_remove("HOME");
+    command.args([&state_file, &link]).args([QUERY, "sh", "-c"]);
+    command.arg(r#"ln -sfn / "$0"; exec "$@""#).arg(&link);
+    command.args(scripted(&log, &[bound("a"), content(2, 1, None)]));
+    let line = "this start names another directory than the first start's; no result";
+    assert_eq!(ended(command), (1, vec![], said(&[line])));
+    let sent = std::fs::read_to_string(&log).expect("the request lines");
+    assert_eq!(sent.lines().count(), 1, "{sent}");
+}
+
 /// A state file that is named relatively is said by its absolute path, at the start that finds none and at the half-way
-/// line, so that a start in another working directory can name it.
+/// line, so that a start in another working directory can name it. A line break in it makes no line of its own there.
 #[test]
 fn a_relative_state_file_is_said_by_its_absolute_path() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let folder = scratch.path().canonicalize().expect("the real path");
     let mut command = Command::new(example("resumed_task"));
-    command.args(["state", "/project", QUERY]);
+    command.args(["st\nate", PROJECT, QUERY]);
     command.args(scripted(Path::new("/dev/null"), &first_half()));
     command.current_dir(&folder);
-    let state_file = folder.join("state");
-    let half_way = format!("half way; the state is in `{}`", state_file.display());
-    let lines = said(&[&beginning(&state_file), &half_way]);
+    let state_file = folder.join("st?ate");
+    let lines = said(&[&beginning(&state_file), &half_way(&state_file)]);
     assert_eq!(ended(command), (0, vec![], lines));
 }

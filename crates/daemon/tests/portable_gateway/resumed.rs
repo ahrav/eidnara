@@ -59,7 +59,7 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
     let program = example("resumed_task");
     #[rustfmt::skip]
     let rows = [
-        ("mark_stale", "stale", "content", OUTDATED_AGAIN, "only a record marked `outdated` is left; no result; a start with no state file takes it"),
+        ("mark_stale", "stale", "content", OUTDATED_AGAIN, "only a record marked `outdated` is left; no result"),
         ("explicit_reject", "rejected", "missing", FINDING_AGAIN, "the Find named no result"),
     ];
     for (at, (event, disposition, told, again, left)) in rows.into_iter().enumerate() {
@@ -107,7 +107,8 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
 /// another data root, whose daemon holds another text under the saved key for the same checkout, end with 1, name what
 /// differs and print no record. With a state that keeps nothing of the first start the same two starts print those texts,
 /// so each memory is reached here. A task that finds again behind every `missing` prints the other checkout's record, and
-/// one that compares behind a `missing` alone the second root's. Started again in the first checkout through a link, the
+/// one that compares behind a `missing` alone the second root's. One that follows a link ahead of the `..` behind it takes the
+/// two checkouts for one. Started again in the first checkout through a link, the
 /// task prints its record.
 #[tokio::test]
 async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_record() {
@@ -134,7 +135,10 @@ async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_recor
     // The second half takes no marked record of a Find.
     daemon.verified(&anchor, &unmarked, &others);
     let [state_file, bare] = ["moved.json", "bare.json"].map(|name| scratch.join(name));
-    let link = scratch.join("link");
+    // Followed ahead of its `..`, this spelling of the first checkout names the other one.
+    std::fs::create_dir(other.join("in")).expect("a folder of the other checkout");
+    std::os::unix::fs::symlink(other.join("in"), first.join("out")).expect("a link out of it");
+    let [link, folded] = ["link", "first/out/.."].map(|name| scratch.join(name));
     std::os::unix::fs::symlink(&first, &link).expect("a link to the first checkout");
     let task = |state_file, directory, data_root| Task {
         program: &program,
@@ -145,13 +149,13 @@ async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_recor
         data_root,
     };
     let (root, second_root) = (daemon.fixture.root(), second.fixture.root());
-    let state = task(&state_file, &first, root).stopped_half_way();
+    let state = task(&state_file, &folded, root).stopped_half_way();
     let mut state: Value = serde_json::from_str(&state).expect("the state is JSON");
     state.as_object_mut().expect("an object").remove("first");
     std::fs::write(&bare, state.to_string()).expect("a state of the pair and the query");
     for (directory, data_root, what) in [
         (&other, root, "directory"),
-        (&first, second_root, "`XDG_DATA_HOME`"),
+        (&first, second_root, "data root"),
     ] {
         let line = format!("this start names another {what} than the first start's; no result");
         let end = task(&state_file, directory, data_root).ended();

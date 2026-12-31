@@ -15,9 +15,10 @@
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
 //! That start says first that it found no state, and names the file by its absolute path there and at the half-way line.
-//! The query stays in the file, and it can hold a record's words. The file also keeps what the start named: the real paths
-//! of the directory and of `XDG_DATA_HOME`, where that is set, and the name behind `--principal`. A state too long with
-//! these is saved without them.
+//! The query stays in the file, and it can hold a record's words. The file also keeps what the start named: the real path
+//! of the directory, the one of the data root, which is `XDG_DATA_HOME` where that is set and else `.local/share` in
+//! `HOME`, and the name behind `--principal`. A state too long with these is saved without them, which the task says, and a
+//! later start is then not compared.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
@@ -28,19 +29,20 @@
 //!
 //! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
 //! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
-//! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved
-//! query names such a correction only where it holds a word of the query.
+//! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved query
+//! names such a correction only where it holds a word of the query.
 //!
-//! Where the state file keeps another directory or another `XDG_DATA_HOME` than this start's, the task ends with 1 ahead
-//! of its gateway. It compares their real paths and not the memory behind them. So a start that names another folder of
-//! the first start's checkout ends there though it reaches the same memory, and so does one that sets the variable to its
-//! default path where the first start left it unset, and one that names a link whose target does not stand yet. Where
-//! neither start sets the variable, another `HOME` is not noticed. A store that was put back or begun anew under
-//! the same data root is not told from the first start's; the task then prints what that store holds under the saved pair.
+//! Where the state file keeps another directory or another data root than this start's, the task ends with 1 ahead of its
+//! gateway, and behind the Bind where a link was turned until then. It compares the paths and not the memory behind them.
+//! So a start that names another folder of the first start's checkout ends there though it reaches the same memory, and so
+//! does one that names a link whose target does not stand yet. Not noticed are a link that is turned while the first start
+//! runs, a `.git` that comes to stand in the directory between the two starts, and a store that was put back or begun
+//! anew under the same data root; the task then prints what the memory that it reaches holds under the saved pair.
 //!
-//! Behind a `missing` the task takes no record and ends with 1 where the first start named a principal and this one names
-//! another or none. A pair that was saved under no name is the project's, which every name reads, so a name added is no
-//! other start, and another name that reads `content` or `changed` goes on.
+//! Behind a `missing` and behind content that is marked `outdated` the task takes no record and ends with 1 where the
+//! first start named a principal and this one names another or none. A pair that was saved under no name is the project's,
+//! which every name reads, so a name added is no other start, and another name that reads `content` or `changed` goes on.
+//! Both starts have to use a gateway that binds the same version.
 //!
 //! A Bind that is refused with `daemon_unreachable` or `daemon_busy`, and a Find or a Read that the gateway answers
 //! `unavailable`, is sent again up to eight times, 250 ms apart, each with a line on standard error. For a Bind that is
@@ -50,9 +52,9 @@
 //! there, so it should be about 2 s as well; that time was not measured. It is too short for a store that opens for
 //! minutes. Each Find and Read has the contract's longest deadline, 5,000 ms, so nine that end at it take 47 s. On a slow
 //! host the deadline decides and not the count: at a tenth of a CPU or less the first Read behind a daemon's restart took
-//! more than 1,000 ms in 8 of 8 runs, and 1.1 to 3.7 s under this deadline. An `unavailable` that the client
-//! answers by itself is not sent again: the line behind it can still occupy the gateway, or the gateway has ended with its
-//! daemon, and this task starts no second one.
+//! more than 1,000 ms in 8 of 8 runs, and 1.1 to 3.7 s under this deadline. An `unavailable` that the client answers by
+//! itself is not sent again: the line behind it can still occupy the gateway, or the gateway has ended with its daemon,
+//! and this task starts no second one.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -66,9 +68,10 @@
 //! - `no usable answer to the Find came; the gateway's log may show one`, and so for the Read, where the client answered
 //!   `unavailable` by itself;
 //! - `the record changed at every Read`, `the record that the Find named is gone`;
-//! - ``the record reads `missing` under another principal than the first start's; no result``;
-//! - `only a record marked `, the label and ` is left; no result; a start with no state file takes it`, of the results that
-//!   the Find named;
+//! - ``the record reads `missing` `` or `the record is marked outdated`, and ` under another principal than the first
+//!   start's; no result`;
+//! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named, with `; a start with
+//!   no state file takes it` for another label than `outdated`;
 //! - `the result was not written`.
 //!
 //! None holds a text of a record, the query, a handle or a value of the state file. The gateway's log stands on standard
@@ -82,7 +85,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{ErrorKind, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Component, Path};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
@@ -119,13 +122,13 @@ struct Saved {
     first: Option<Start>,
 }
 
-/// What a start names of the memory that it reaches: its directory and its `XDG_DATA_HOME`, each by its real path where it
-/// has one and else as it was given, and its principal.
+/// What a start names of the memory that it reaches: its directory and its data root, each by its real path where it has
+/// one and else as it was given, and its principal.
 #[derive(Serialize, Deserialize)]
 struct Start {
     directory: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    data_home: Option<String>,
+    data_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     principal: Option<String>,
 }
@@ -134,10 +137,10 @@ impl Start {
     /// What of the directory and the data root this start names otherwise than `first`, or none.
     fn differs_from(&self, first: &Self) -> Option<&'static str> {
         let directory = self.directory != first.directory;
-        match (directory, self.data_home != first.data_home) {
-            (true, true) => Some("another directory and another `XDG_DATA_HOME`"),
+        match (directory, self.data_root != first.data_root) {
+            (true, true) => Some("another directory and another data root"),
             (true, false) => Some("another directory"),
-            (false, true) => Some("another `XDG_DATA_HOME`"),
+            (false, true) => Some("another data root"),
             (false, false) => None,
         }
     }
@@ -242,13 +245,36 @@ impl<'a> Task<'a> {
     /// What this start names. No first half ends with a path that is no UTF-8: no daemon serves one.
     fn start(&self) -> Start {
         let real = |given: &OsStr| {
-            let real = std::fs::canonicalize(given).unwrap_or_else(|_| given.into());
+            // The gateway folds a `..` ahead of any link, so `link/..` is the directory that holds the link.
+            let mut spelled = std::path::PathBuf::new();
+            for part in Path::new(given).components() {
+                match part {
+                    Component::ParentDir => drop(spelled.pop()),
+                    part => spelled.push(part),
+                }
+            }
+            let real = std::fs::canonicalize(spelled).unwrap_or_else(|_| given.into());
             real.to_string_lossy().into_owned()
         };
+        let data_root = std::env::var_os("XDG_DATA_HOME").or_else(|| {
+            let home = std::env::var_os("HOME")?;
+            Some(Path::new(&home).join(".local/share").into())
+        });
         Start {
             directory: real(self.directory.as_ref()),
-            data_home: std::env::var_os("XDG_DATA_HOME").map(|given| real(&given)),
+            data_root: data_root.map(|given| real(&given)),
             principal: self.principal.map(str::to_owned),
+        }
+    }
+
+    /// What this start names, or the fault where its directory or its data root is another than `first`'s.
+    fn start_as(&self, first: Option<&Start>) -> Result<Start, Fault> {
+        let now = self.start();
+        match first.and_then(|first| now.differs_from(first)) {
+            Some(other) => Err(format!(
+                "this start names {other} than the first start's; no result"
+            )),
+            None => Ok(now),
         }
     }
 
@@ -269,7 +295,8 @@ impl<'a> Task<'a> {
         let Some(saved) = saved else {
             // A start in another working directory finds the file by this path.
             let path = std::path::absolute(self.state_file).unwrap_or(self.state_file.into());
-            let state_file = path.display();
+            // A line break in the name would let it stand for another line of the task.
+            let state_file = path.to_string_lossy().replace(char::is_control, "?");
             say(&format!("no state at `{state_file}`; beginning the task"));
             let mut gateway = self.bound()?;
             // Named behind the binding, since a path of the daemon's can come to stand while the Bind is sent again.
@@ -281,14 +308,11 @@ impl<'a> Task<'a> {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             return Ok(());
         };
-        let (first, now) = (saved.first.as_ref(), self.start());
-        if let Some(other) = first.and_then(|first| now.differs_from(first)) {
-            return Err(format!(
-                "this start names {other} than the first start's; no result"
-            ));
-        }
+        self.start_as(saved.first.as_ref())?;
         let mut gateway = self.bound()?;
-        let used = gateway.resumed(&saved, &now);
+        // The gateway resolves the directory at each Bind, so a link that was turned while it was sent again is seen here.
+        let now = self.start_as(saved.first.as_ref());
+        let used = now.and_then(|now| gateway.resumed(&saved, &now));
         let _ = gateway.client.close(EXIT_WAIT);
         writeln!(std::io::stdout(), "{}", serde_json::json!(used?))
             .map_err(|_| "the result was not written".into())
@@ -335,6 +359,7 @@ impl<'a> Task<'a> {
     fn save(&self, mut saved: Saved) -> std::io::Result<()> {
         let mut state = serde_json::json!(saved).to_string();
         if state.len() as u64 >= MAX_STATE_BYTES {
+            say("the state holds no first start, so a later start is not compared");
             saved.first = None;
             state = serde_json::json!(saved).to_string();
         }
@@ -377,24 +402,25 @@ impl Gateway {
     }
 
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
-    /// no label. Under another name than the first start's, a `missing` can hide a record that is kept for that person
-    /// alone, so the task takes no other in its place.
+    /// no label. Under another name than the first start's the Find could name a record that is kept for another
+    /// person, so the task takes none.
     fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
         let first = saved.first.as_ref();
         let name = first.and_then(|first| first.principal.as_ref());
-        let line = match used {
+        let (state, cause) = match used {
             Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
-            Some(_) => "the record is marked outdated; finding again",
-            None if name.is_some() && name != now.principal.as_ref() => {
-                let line = "the record reads `missing` under another principal than the first start's; no result";
-                return Err(line.into());
-            }
-            None => {
-                "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again"
-            }
+            Some(_) => ("is marked outdated", ""),
+            None => (
+                "reads `missing`",
+                ": it is gone, or this start reaches another memory than the first",
+            ),
         };
-        say(line);
+        if name.is_some() && name != now.principal.as_ref() {
+            let other = "under another principal than the first start's";
+            return Err(format!("the record {state} {other}; no result"));
+        }
+        say(&format!("the record {state}{cause}; finding again"));
         let results = self.find(&saved.query)?;
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
@@ -407,6 +433,7 @@ impl Gateway {
             }
         }
         Err(match serde_json::json!(label).as_str() {
+            Some("outdated") => "only a record marked `outdated` is left; no result".into(),
             Some(label) => format!(
                 "only a record marked `{label}` is left; no result; a start with no state file takes it"
             ),
@@ -466,17 +493,16 @@ impl Gateway {
                 matches!(reply, Reply::Answer(answer) if answer.body == unavailable)
             };
             let line = "the Read answered `unavailable`; sending it again";
-            let reply = resending(|| self.client.read(read.clone()), is_unready, line);
-            let Reply::Answer(answer) = reply else {
-                let line = "no usable answer to the Read came; the gateway's log may show one";
-                return Err(line.into());
+            let body = match resending(|| self.client.read(read.clone()), is_unready, line) {
+                Reply::Answer(answer) => Some(answer.body),
+                Reply::Unavailable => None,
             };
-            match answer.body {
-                ReadBody::Answered(ReadOutcome::Content {
+            match body {
+                Some(ReadBody::Answered(ReadOutcome::Content {
                     revision,
                     content,
                     provenance,
-                }) => {
+                })) => {
                     let told = told("content");
                     let used = Used {
                         told,
@@ -488,11 +514,15 @@ impl Gateway {
                     };
                     return Ok((told, Some(used)));
                 }
-                ReadBody::Answered(ReadOutcome::Changed { key, revision }) => {
+                Some(ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
                     (read.key, read.revision) = (key, revision);
                 }
-                ReadBody::Answered(ReadOutcome::Missing) => {
+                Some(ReadBody::Answered(ReadOutcome::Missing)) => {
                     return Ok((told("missing"), None));
+                }
+                None => {
+                    let line = "no usable answer to the Read came; the gateway's log may show one";
+                    return Err(line.into());
                 }
                 _ => return Err("the Read was not served; see the gateway's log".into()),
             }
