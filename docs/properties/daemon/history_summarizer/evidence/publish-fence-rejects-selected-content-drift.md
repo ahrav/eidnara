@@ -182,7 +182,8 @@ Dependencies:
   whatever the result says by then, also where a completed result has become a
   failed one: `kind_tag` is `tool_result` for both. The chunk fingerprint counts
   no byte of such a block. The summary holds none of the result's text: the
-  summarizer is shown the call, the status and the size. Where a pass
+  summarizer is shown the call, the status, the size and the fixed words
+  `output withheld` (#2491), which an edit cannot make stale. Where a pass
   under a changed list takes the message in between the fire and the commit, the
   entries differ, a word against a digest, and the commit is rejected. A pass
   that meets the message with a late blank stores the entries of the new list

@@ -89,6 +89,8 @@ export interface LoadPiConfigResult {
      * keeps: it names the file with no directory.
      */
     unreadTransientTools?: { shown: string; stored: string } | undefined;
+    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
+    withholdsResults: boolean;
     loadedFromPaths: string[];
     admission: ConfigAdmission;
 }
@@ -478,6 +480,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         person,
         warnings,
         unreadTransientTools,
+        withholdsResults,
         loadedFromPaths,
         admission,
     } = loadPiConfigDetailed(opts);
@@ -488,6 +491,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         person,
         warnings,
         unreadTransientTools,
+        withholdsResults,
         loadedFromPaths,
         admission,
     };
@@ -662,6 +666,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             unread === undefined
                 ? undefined
                 : { shown: unread, stored: unread.replace(unreadFile, basename(unreadFile)) },
+        withholdsResults: !!unread || !!parsed.config.retention?.transient_tools?.length,
         // No user's file was looked for under a fault.
         loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
         loadOutcome: combinedOutcome({

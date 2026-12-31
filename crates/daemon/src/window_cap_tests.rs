@@ -1616,8 +1616,11 @@ mod request_loop {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let mut long = user_row();
+        // Some 21,000 tokens: over the 13,000 up to which the answers keep a message beside its summary in this window, and
+        // within the 32,000 that a run is given.
+        let rule = "Keep the pears dry. ".repeat(3);
         long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
-            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+            .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user. {rule}") }))
             .collect();
         let rows = [
             long,
@@ -1631,14 +1634,20 @@ mod request_loop {
                 .filter(|id| rows.iter().any(|row| row["id"] == *id))
                 .collect()
         };
-        let first = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let small_window = async |rows: &[Value], boundary: &Value, more_behind: bool| {
+            let mut sent = request(rows, boundary);
+            sent["usage"]["context_limit_tokens"] = json!(50_000);
+            sent["suffix_follows"] = json!(more_behind);
+            send(&handler, &store, sent).await
+        };
+        let first = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
         assert_eq!(ids_in(&first), ["user-row"]);
-        let folded = pass_over(&handler, &store, &rows[..1], &Value::Null, true).await;
+        let folded = small_window(&rows[..1], &Value::Null, true).await;
         assert_eq!(folded["boundary"]["mid"], "user-row", "{folded}");
         assert!(ids_in(&folded).is_empty(), "{folded}");
 
-        let next = pass(&handler, &store, &rows, &folded["boundary"]).await;
+        let next = small_window(&rows, &folded["boundary"], false).await;
         assert_eq!(ids_in(&next), ["call-row-0", "result-row-0"], "{next}");
     }
 
@@ -1716,12 +1725,20 @@ mod request_loop {
             sent["usage"]["current_total_input_tokens"] = json!(tokens);
 
             let first = send(&handler, &store, sent.clone()).await;
-            let second = send(&handler, &store, sent).await;
+            let second = send(&handler, &store, sent.clone()).await;
             let prompts = producer.prompts.lock().unwrap().clone();
             let read = prompts.first().map(|prompt| prompt.contains(LAST_RULE));
             assert_eq!(read, reads_last_rule, "{case}: {first}");
             if reads_last_rule.is_some() {
                 assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
+                // The answers keep a message of up to 52,000 tokens beside its summary in this window.
+                sent["boundary"] = second["boundary"].clone();
+                let third = send(&handler, &store, sent).await;
+                for answer in [second, third] {
+                    let served = answer["native_messages"].to_string();
+                    assert_eq!(served.matches(LAST_RULE).count(), 1, "{case}: {served}");
+                    assert_eq!(served.matches("Rule 1:").count(), 1, "{case}");
+                }
                 continue;
             }
             let expected = if overruns == 4 {
