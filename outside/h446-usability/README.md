@@ -36,6 +36,7 @@ The stage, the supplier, the door and the helpers are seat h403's (`outside/h403
   h280's stage): one typed rule, `IDLE` seconds with nothing typed, a second rule; the pane's text at four moments as
   `screen-<moment>.txt`.
 - `pack.sh`: the small records copied into `runs/`. `table.sh`: `table.md`, one row a cell.
+- `sentences-draft.md`: the sentences a ticket could add to the README and the schema, each with its cells.
 - `doctor-list-of-four.txt`, `doctor-project-file.txt`: what `eidnara doctor --harness opencode` printed for a user
   file with a list of four, and in a project whose own file names a list, each in a home, a configuration directory
   and a data root of its own.
