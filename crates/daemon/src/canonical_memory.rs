@@ -1187,7 +1187,8 @@ pub(crate) const WORK_READ_DIVISOR: usize = 4;
 /// delivery left out a row it was eligible for at a row or byte cap, that
 /// a row whose payload alone passes the byte cap ended the walk, or that
 /// the page limit ended it with rows not yet judged; the rows delivered
-/// before the cut stay in the response.
+/// before the cut stay in the response. An erased row is delivered to none
+/// and spends no cap.
 pub(crate) fn read_other_sessions(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1297,6 +1298,9 @@ fn read_other_sessions_noting(
             let decision = decisions
                 .remove(&row.object.object_id)
                 .ok_or(kernel::KernelError::CorruptCanonicalRow)?;
+            if decision.erased {
+                continue;
+            }
             let owner = crate::memory_capture::is_capture_memory(&row.object)
                 .then(|| capture_session(&decision.payload.rationale))
                 .flatten();
@@ -2343,6 +2347,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
+            erased: false,
         }
     }
 

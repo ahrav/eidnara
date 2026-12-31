@@ -360,8 +360,9 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     without.shutdown().await;
 }
 
-/// An erase of a record with both names takes them with the text, at each state that a read can ask for. On a route of
-/// another principal, or of none, it answers a record of one principal as an id never written, and the text stands.
+/// An erase of a record with both names takes them with the text: no read serves the record at any commit that one can ask
+/// for, and neither stored payload holds a name. On a route of another principal, or of none, it answers a record of one
+/// principal as an id never written, and the text stands.
 #[tokio::test]
 async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
     let daemon = KernelDaemon::start().await;
@@ -394,8 +395,13 @@ async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
     }
     assert_eq!((daemon.tip(), payloads().await), (tip, whole.to_vec()));
     alice.committed("erase", vec![erase]).await;
-    let erased = json!({"summary": "[redacted:operator]", "rationale": ""});
-    assert_eq!(payloads().await, [erased.clone(), erased]);
+    assert_eq!(payloads().await, Vec::<Value>::new());
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let texts = "SELECT group_concat(CAST(decision_payload AS TEXT),'|') FROM decisions";
+    let texts: String = db.query_row(texts, [], |row| row.get(0)).unwrap();
+    let erased = r#"{"summary":"[redacted:operator]","rationale":""}"#;
+    assert_eq!(texts, format!("{erased}|{erased}"));
+    drop(db);
     daemon.shutdown().await;
 }
 

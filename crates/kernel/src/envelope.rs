@@ -608,7 +608,7 @@ impl Envelope<'_> {
                 if object.object_kind != "decision" {
                     return Err(KernelError::InvalidInput);
                 }
-                let marker = operator_marker()?;
+                let marker = operator_marker().into_bytes();
                 let stored: Vec<u8> = self
                     .tx
                     .query_row_cached(
@@ -773,15 +773,15 @@ impl Envelope<'_> {
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
                 "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq,
-                        d.decision_id,d.scope_id,d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?3
+                        d.decision_id,d.scope_id,{erased}
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
                  WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2
-                 ORDER BY o.created_commit_seq,o.object_id"
+                 ORDER BY o.created_commit_seq,o.object_id",
+                erased = erased_sql("d")
             )
         });
-        let marker = operator_marker()?;
         let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
-        let rows = statement.query_map(params![project.digest(), domain_id, marker], |row| {
+        let rows = statement.query_map(params![project.digest(), domain_id], |row| {
             let revision = ProjectRevision {
                 object: object_row_from(row)?,
                 decision_id: row.get(11)?,
@@ -844,13 +844,13 @@ impl Envelope<'_> {
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
-               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+               AND {erased}=?2 LIMIT {limit}",
+            erased = erased_sql("d")
         );
-        let marker = operator_marker()?;
         self.check_project_scopes(project)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
-            .query(params![project.digest(), marker, remediated])
+            .query(params![project.digest(), remediated])
             .map_err(map_sqlite)?;
         let mut decisions = Vec::new();
         while let Some(row) = rows.next().map_err(map_sqlite)? {
@@ -2680,12 +2680,24 @@ pub struct ProjectRevision {
 }
 
 /// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
-fn operator_marker() -> Result<Vec<u8>, KernelError> {
-    serde_json::to_vec(&super::DecisionPayload {
+fn operator_marker() -> String {
+    serde_json::to_string(&super::DecisionPayload {
         summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
         rationale: String::new(),
     })
-    .map_err(|_| KernelError::InvalidInput)
+    .expect("two texts encode as JSON")
+}
+
+/// Whether an operator's rewrite stands in the place of the text of the decision row that a statement names `row`: the
+/// row is retired now, whatever commit the statement reads at, and holds the marker. The marker alone does not say so,
+/// since a writer can store the same text. The length is asked first, which SQLite tells without reading a long payload.
+pub(super) fn erased_sql(row: &str) -> String {
+    let marker = operator_marker();
+    format!(
+        "({row}.invalidated_commit_seq IS NOT NULL AND length({row}.decision_payload)={}
+          AND {row}.decision_payload=CAST('{marker}' AS BLOB))",
+        marker.len()
+    )
 }
 
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
