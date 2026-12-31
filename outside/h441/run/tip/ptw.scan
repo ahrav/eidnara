@@ -1,0 +1,53 @@
+== case ptw at 13:41:18 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "retention": { "transient_tools": ["bash"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[3.6s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[16.4s] PI-UI notify(info): "## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h441.9R0oCF/p/w, page 1 of 1.\n\n- mem_8917af7d99e0714a09a5549d82046092\n  block: User stated: The build listens on port 4242.\n- mem_0fdb65fed93aebf856acab1dc9164f4b\n  not in block (written with the memory tool; a search finds it): A turn later: the harbor account is zqptwr.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+36:[13.3s] PI-TOOL eidnara_note isError=true result={"content":[{"type":"text","text":"Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result 
+== tool calls run: 4
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T13:40:36Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T13:40:36Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+   2026-12-31T13:40:36Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqptwb
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqptwb: 1
+  model requests:
+    5 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqptwf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqptwf: 0
+  model requests:
+    4 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqptwr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/de/ec7c635e8f3a8db88e4ff6b528e7c236c4d42a8297bb00660c374c01061197 eidnara/context/kernel/kernel.sqlite-wal eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqptwr: 2
+  model requests:
+    2 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

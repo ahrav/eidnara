@@ -1,0 +1,6 @@
+[
+  {"say": "Back in the first session, behind the update."},
+  {"cmd": "/eidnara-status"},
+  {"say": "A second line in the first session, behind the update."},
+  {"wait": 5000}
+]

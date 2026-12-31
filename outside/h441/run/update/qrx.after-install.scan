@@ -1,0 +1,83 @@
+TEXT zqqrxb
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqqrxb: 5
+  model requests:
+1 | // h415 rig: the model requests that hold a text, by caller and by the start of the system prompt.
+2 | // usage: bun peerscan.ts PEER.jsonl TEXT
+3 | import { readFileSync } from "node:fs";
+4 | const [file, text] = process.argv.slice(2) as [string, string];
+5 | const counts = new Map<string, number>();
+6 | for (const line of readFileSync(file, "utf8").split("\n")) {
+                       ^
+ENOENT: no such file or directory, open '/data/tsw/tmp/h441.9R0oCF/rig/peer.jsonl'
+    path: "/data/tsw/tmp/h441.9R0oCF/rig/peer.jsonl",
+ syscall: "open",
+   errno: -2,
+    code: "ENOENT"
+
+      at /data/tsw/tmp/h441.9R0oCF/rig/peerscan.ts:6:20
+
+Bun v1.3.14 (Linux x64)
+TEXT zqqrxf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqqrxf: 0
+  model requests:
+1 | // h415 rig: the model requests that hold a text, by caller and by the start of the system prompt.
+2 | // usage: bun peerscan.ts PEER.jsonl TEXT
+3 | import { readFileSync } from "node:fs";
+4 | const [file, text] = process.argv.slice(2) as [string, string];
+5 | const counts = new Map<string, number>();
+6 | for (const line of readFileSync(file, "utf8").split("\n")) {
+                       ^
+ENOENT: no such file or directory, open '/data/tsw/tmp/h441.9R0oCF/rig/peer.jsonl'
+    path: "/data/tsw/tmp/h441.9R0oCF/rig/peer.jsonl",
+ syscall: "open",
+   errno: -2,
+    code: "ENOENT"
+
+      at /data/tsw/tmp/h441.9R0oCF/rig/peerscan.ts:6:20
+
+Bun v1.3.14 (Linux x64)
+TEXT zqqrxr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/85/579a9dd214c018caa22a22f10ec699fed256ede3e959fd92263b1b9efcc000 eidnara/context/kernel/kernel.sqlite eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqqrxr: 6
+  model requests:
+1 | // h415 rig: the model requests that hold a text, by caller and by the start of the system prompt.
+2 | // usage: bun peerscan.ts PEER.jsonl TEXT
+3 | import { readFileSync } from "node:fs";
+4 | const [file, text] = process.argv.slice(2) as [string, string];
+5 | const counts = new Map<string, number>();
+6 | for (const line of readFileSync(file, "utf8").split("\n")) {
+                       ^
+ENOENT: no such file or directory, open '/data/tsw/tmp/h441.9R0oCF/rig/peer.jsonl'
+    path: "/data/tsw/tmp/h441.9R0oCF/rig/peer.jsonl",
+ syscall: "open",
+   errno: -2,
+    code: "ENOENT"
+
+      at /data/tsw/tmp/h441.9R0oCF/rig/peerscan.ts:6:20
+
+Bun v1.3.14 (Linux x64)

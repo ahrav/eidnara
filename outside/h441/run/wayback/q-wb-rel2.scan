@@ -1,0 +1,15 @@
+TEXT zqqwbb
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    rows with zqqwbb: 4
+  model requests:
+    27 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

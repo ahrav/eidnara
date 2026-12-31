@@ -1,0 +1,35 @@
+{
+  "tag_name": "eidnara-2026.12.29",
+  "name": "Eidnara, release of 29 December 2026",
+  "published_at": "2026-12-29T23:05:00Z",
+  "assets": [
+    {
+      "name": "eidnara-cli-0.1.0.tgz",
+      "size": 869735
+    },
+    {
+      "name": "eidnara-host-linux-x64-gnu-0.1.0.tgz",
+      "size": 377311794
+    },
+    {
+      "name": "eidnara-opencode-0.1.0.tgz",
+      "size": 1547128
+    },
+    {
+      "name": "eidnara-pi-0.1.0.tgz",
+      "size": 687245
+    },
+    {
+      "name": "eidnara-shm-native-0.1.0.tgz",
+      "size": 15447
+    },
+    {
+      "name": "SHA256SUMS",
+      "size": 466
+    },
+    {
+      "name": "the-checks-of-this-release.md",
+      "size": 8067
+    }
+  ]
+}

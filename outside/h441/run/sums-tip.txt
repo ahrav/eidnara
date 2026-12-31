@@ -1,0 +1,13 @@
+pta | b: files=0 rows=0 own-model-requests=0 | f: files=0 rows=0 own-model-requests=0 | r: files=1 rows=6 own-model-requests=2 | tool calls=3
+ota | b: files=0 rows=0 own-model-requests=0 | f: files=0 rows=0 own-model-requests=0 | r: files=1 rows=6 own-model-requests=2 | tool calls=3
+pt0 | b: files=1 rows=6 own-model-requests=2 | f: files=1 rows=6 own-model-requests=2 | r: files=1 rows=6 own-model-requests=2 | tool calls=3
+ot0 | b: files=1 rows=6 own-model-requests=2 | f: files=1 rows=6 own-model-requests=2 | r: files=1 rows=6 own-model-requests=2 | tool calls=3
+ptb | b: files=0 rows=0 own-model-requests=0 | f: files=0 rows=0 own-model-requests=0 | r: files=1 rows=7 own-model-requests=2 | tool calls=5
+otb | b: files=0 rows=0 own-model-requests=0 | f: files=0 rows=0 own-model-requests=0 | r: files=1 rows=7 own-model-requests=2 | tool calls=5
+ptu | b: files=0 rows=0 own-model-requests=0 | f: files=0 rows=0 own-model-requests=0 | r: files=0 rows=0 own-model-requests=0 | tool calls=3
+otu | b: files=0 rows=0 own-model-requests=0 | f: files=0 rows=0 own-model-requests=0 | r: files=0 rows=0 own-model-requests=0 | tool calls=3
+ptw | b: files=1 rows=1 own-model-requests=1 | f: files=0 rows=0 own-model-requests=0 | r: files=3 rows=2 own-model-requests=1 | tool calls=4
+otw | b: files=1 rows=1 own-model-requests=1 | f: files=0 rows=0 own-model-requests=0 | r: files=3 rows=2 own-model-requests=1 | tool calls=4
+ptv | b: files=3 rows=4 own-model-requests=2 | f: files=1 rows=1 own-model-requests=0 | r: files=3 rows=2 own-model-requests=1 | tool calls=4
+otv | b: files=3 rows=4 own-model-requests=2 | f: files=1 rows=1 own-model-requests=0 | r: files=3 rows=2 own-model-requests=1 | tool calls=4
+otq | b: files=0 rows=0 own-model-requests=0 | f: files=1 rows=5 own-model-requests=2 | r: files=1 rows=6 own-model-requests=2 | tool calls=2

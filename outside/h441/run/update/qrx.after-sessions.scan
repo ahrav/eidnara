@@ -1,0 +1,39 @@
+TEXT zqqrxb
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqqrxb: 5
+  model requests:
+    2 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqqrxf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    rows with zqqrxf: 0
+  model requests:
+    none
+TEXT zqqrxr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/85/579a9dd214c018caa22a22f10ec699fed256ede3e959fd92263b1b9efcc000 eidnara/context/kernel/kernel.sqlite eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 2 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqqrxr: 7
+  model requests:
+    3 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    4 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

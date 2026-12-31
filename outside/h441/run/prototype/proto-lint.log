@@ -1,0 +1,38 @@
+$ biome check .
+src/lib/prompts.ts:356:26 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    355 │ // `Option<T>` resolves differently for primitive and object values, so the wrapper casts the structurally correct option at the Clack boundary.
+  > 356 │ type ClackOptionsArray = any;
+        │                          ^^^
+    357 │ 
+    358 │ function toClackOption(opt: SelectOption): { label: string; value: string; hint?: string } {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/lib/schema-url.test.ts format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    44 44 │       it("leaves this build's own address and a user's own value as they are", () => {
+    45 45 │           expect(schemaLine(RELEASE, "eidnara-2026.12.29")).toBeUndefined();
+    46    │ - ········expect(schemaLine("https://example.test/eidnara.schema.json",·"eidnara-2026.12.29")).toBeUndefined();
+       46 │ + ········expect(
+       47 │ + ············schemaLine("https://example.test/eidnara.schema.json",·"eidnara-2026.12.29"),
+       48 │ + ········).toBeUndefined();
+    47 49 │           expect(schemaLine("./eidnara.schema.json", undefined)).toBeUndefined();
+    48 50 │           expect(schemaLine(7, undefined)).toBeUndefined();
+  
+
+Checked 109 files in 244ms. No fixes applied.
+Found 1 error.
+Found 1 warning.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+
+error: script "lint" exited with code 1
+lint exit=1

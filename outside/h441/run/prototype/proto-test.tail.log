@@ -1,0 +1,12 @@
+bun test v1.3.14 (0d9b296a)
+
+src/index.test.ts:
+[...]
+(skip) envFirstHomeDir > ignores HOME and follows os.homedir() on Windows
+
+ 1085 pass
+ 3 skip
+ 0 fail
+ 6674 expect() calls
+Ran 1088 tests across 49 files. [93.59s]
+test exit=0

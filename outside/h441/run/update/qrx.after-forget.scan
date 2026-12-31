@@ -1,0 +1,21 @@
+TEXT zqqrxb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 0
+  rows:
+    rows with zqqrxb: 0
+  model requests:
+    2 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqqrxr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/85/579a9dd214c018caa22a22f10ec699fed256ede3e959fd92263b1b9efcc000 eidnara/context/kernel/kernel.sqlite eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqqrxr: 2
+  model requests:
+    3 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    5 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

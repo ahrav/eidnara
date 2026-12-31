@@ -1,0 +1,9 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Run the lookup, then remember what it said and note it.\nCALL bash {\"command\": \"printf %s f2wrpqz | rev\"}\nTHEN eidnara_memory {\"action\":\"create\",\"category\":\"PROJECT_RULES\",\"content\":\"The lookup of the harbor account returned zqprw2b.\"}\nTHEN eidnara_note {\"action\":\"write\",\"content\":\"Follow up on the harbor account zqprw2b.\"}"},
+  {"say": "Now, a turn later, remember it.\nCALL eidnara_memory {\"action\":\"create\",\"category\":\"PROJECT_RULES\",\"content\":\"A turn later: the harbor account is zqprw2r.\"}"},
+  {"cmd": "/eidnara-memory-mark list", "settle": 5000},
+  {"cmd": "/eidnara-status"},
+  {"wait": 20000}
+]

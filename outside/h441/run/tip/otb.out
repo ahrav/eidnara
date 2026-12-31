@@ -1,0 +1,211 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:29250
+[5.1s] OC-OPEN session=ses_d33a89392ffeGRDRSb0zAf6jDA port=29250
+[5.1s] YOU: Good morning. The build listens on port 4242.
+[5.9s] OC-TOAST [warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+[8.8s] OC-MSG assistant: Understood.
+[18.3s] YOU: Now the shell. ECHO-RESULT
+CALL bash {"command": "printf %s bbtoqz | rev", "description": "print"}
+[18.5s] OC-TOOL bash status=completed output="zqotbb"
+[18.5s] OC-MSG assistant: The tool printed this:  zqotbb
+[20.0s] YOU: Now a command that fails.
+CALL bash {"command": "printf %s fbtoqz | rev; exit 3", "description": "fail"}
+[20.1s] OC-TOOL bash status=completed output="zqotbf"
+[20.1s] OC-MSG assistant: The tool printed this:  zqotbf
+[21.6s] YOU: Now the file.
+CALL read {"filePath": "/data/tsw/tmp/h441.9R0oCF/o/w/pf/tb.txt"}
+[21.8s] OC-TOOL read status=completed output="<path>/data/tsw/tmp/h441.9R0oCF/o/w/pf/tb.txt</path>\n<type>file</type>\n<content>\n1: note: zqotbr end\n\n(End of file - total 1 lines)\n</content>"
+[21.8s] OC-MSG assistant: The tool printed this:  <path>/data/tsw/tmp/h441.9R0oCF/o/w/pf/tb.txt</path>
+<type>file</type>
+<content>
+1: note: zqotbr end
+
+(End of file - total 1 lines)
+</content>
+[23.3s] YOU: Line 1 of the day, about nothing in particular.
+[23.4s] OC-MSG assistant: Understood.
+[24.9s] YOU: Line 2 of the day, about nothing in particular.
+[24.9s] OC-MSG assistant: Understood.
+[26.4s] YOU: Line 3 of the day, about nothing in particular.
+[26.5s] OC-MSG assistant: Understood.
+[28.0s] YOU: Line 4 of the day, about nothing in particular.
+[28.1s] OC-MSG assistant: Understood.
+[29.6s] YOU: Line 5 of the day, about nothing in particular.
+[29.7s] OC-MSG assistant: Understood.
+[31.2s] YOU: Line 6 of the day, about nothing in particular.
+[31.3s] OC-MSG assistant: Understood.
+[32.8s] YOU: Line 7 of the day, about nothing in particular.
+[32.9s] OC-MSG assistant: Understood.
+[34.4s] YOU: Line 8 of the day, about nothing in particular.
+[34.4s] OC-MSG assistant: Understood.
+[35.9s] YOU: Line 9 of the day, about nothing in particular.
+[36.0s] OC-MSG assistant: Understood.
+[37.5s] YOU: Line 10 of the day, about nothing in particular.
+[37.6s] OC-MSG assistant: Understood.
+[39.1s] YOU: Line 11 of the day, about nothing in particular.
+[39.2s] OC-MSG assistant: Understood.
+[40.7s] YOU: Line 12 of the day, about nothing in particular.
+[40.8s] OC-MSG assistant: Understood.
+[42.3s] YOU: Line 13 of the day, about nothing in particular.
+[42.4s] OC-MSG assistant: Understood.
+[43.9s] YOU: Line 14 of the day, about nothing in particular.
+[43.9s] OC-MSG assistant: Understood.
+[45.4s] YOU: Line 15 of the day, about nothing in particular.
+[45.5s] OC-MSG assistant: Understood.
+[47.0s] YOU: Line 16 of the day, about nothing in particular.
+[47.1s] OC-MSG assistant: Understood.
+[48.6s] YOU: Line 17 of the day, about nothing in particular.
+[48.7s] OC-MSG assistant: Understood.
+[50.2s] YOU: Line 18 of the day, about nothing in particular.
+[50.3s] OC-MSG assistant: Understood.
+[51.8s] YOU: Line 19 of the day, about nothing in particular.
+[51.9s] OC-MSG assistant: Understood.
+[53.4s] YOU: Line 20 of the day, about nothing in particular.
+[53.5s] OC-MSG assistant: Understood.
+[55.0s] YOU: Line 21 of the day, about nothing in particular.
+[55.1s] OC-MSG assistant: Understood.
+[56.6s] YOU: Line 22 of the day, about nothing in particular.
+[56.6s] OC-MSG assistant: Understood.
+[58.1s] YOU: Line 23 of the day, about nothing in particular.
+[58.3s] OC-MSG assistant: Understood.
+[59.8s] YOU: Line 24 of the day, about nothing in particular.
+[59.8s] OC-MSG assistant: Understood.
+[61.3s] YOU: /eidnara-wrapup 
+[61.4s] OC-TOAST [info] Eidnara Wrapup: Starting wrapup…
+[63.6s] OC-CMD-ANSWER Eidnara Wrapup: Completed
+
+compacted 37 messages into 7 history_segments; 2 tool results were withheld from the summary; takes effect on your next message (1 round)
+[63.6s] OC-TOAST [info] Eidnara Wrapup: Completed: /eidnara-wrapup was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[78.6s] YOU: A line behind the wrapup.
+[78.6s] OC-TOAST [warning] Eidnara memory: Eidnara's daemon is up: this request carries the project's memory again.
+[78.7s] OC-MSG assistant: Understood.
+[80.2s] YOU: What did the shell print this morning?
+CALL eidnara_search {"query": "The tool printed this"}
+[80.3s] OC-TOOL eidnara_search status=completed output="Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"The tool printed this\":\n\n[1] [memory] score=0.25 id=mem_126f0e94c03846562e50ed51a98765c7 category=CONFIG_VALUES match=lexical\n  User stated: The b
+[80.3s] OC-MSG assistant: The tool printed this:  Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.
+
+Found 1 result for "The tool printed this":
+
+[1] [memory] score=0.25 id=mem_126f0e94c03846562e50ed51a98765c7 category=CONFIG_VALUES match=lexical
+  User stated: The build listens on port 4242.
+  {"anchor":"anchored","citation":"source_capture_off","message":"msg_2cc576
+[81.8s] YOU: /eidnara-status 
+[81.9s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 150,000 tokens
+- Boundary: present
+- Coverage ordinal: 37
+- HistorySegments: 7
+- Pending: 0 drops, 63 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 33 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc; session ses_d33a8939 (last active 1s ago): 7 history_segments, coverage ordinal 37, boundary present, 0 pending drops, 63 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc
+- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #1 (wrapup): activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated 15.1s
+- Firings 1, published 1, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×1, HARD first_render ×1, SOFT+ - ×31
+
+### Tail Hygiene
+- Reclaimable / eligible: 15.5% · 25 / 161 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h441.9R0oCF/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:43 PM
+- Summaries of this session: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.
+- Reading of messages for memory, as reported by harnesses, for the whole project: 30 calls, 300 tokens read, 300 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+[81.9s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[83.9s] OC-NEW session=ses_d33a75fe0ffefIW14ILbba9tWn
+[83.9s] YOU: Good afternoon, a second session.
+[84.0s] OC-MSG assistant: Understood.
+[85.5s] YOU: What did the shell print in the first session?
+CALL eidnara_search {"query": "The tool printed this"}
+[85.6s] OC-TOOL eidnara_search status=completed output="Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"The tool printed this\":\n\n[1] [memory] score=0.25 id=mem_126f0e94c03846562e50ed51a98765c7 category=CONFIG_VALUES match=lexical\n  User stated: The b
+[85.6s] OC-MSG assistant: The tool ran. I have noted its result.
+[87.1s] YOU: /eidnara-memory-mark list
+[87.1s] OC-CMD-ANSWER Eidnara Memory
+
+1 memory of /data/tsw/tmp/h441.9R0oCF/o/w, page 1 of 1.
+
+- mem_126f0e94c03846562e50ed51a98765c7
+  block: User stated: The build listens on port 4242.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+Hide one from every list and every search. Its text stays in the store; the README's section "Erasing one memory" says how to take the text out:
+/eidnara-memory-mark explicit_reject ID
+[87.1s] OC-TOAST [info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[92.1s] YOU: /eidnara-status 
+[92.1s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 4 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 3 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc; session ses_d33a75fe (last active 6s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc
+- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 36 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h441.9R0oCF/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:43 PM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 32 calls, 320 tokens read, 320 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+[92.1s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[117.7s] OC-EXIT code=null signal=SIGTERM
+[117.7s] DONE

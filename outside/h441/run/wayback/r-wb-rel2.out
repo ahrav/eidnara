@@ -1,0 +1,110 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:31518
+[5.0s] OC-OPEN session=ses_d33a83925ffeDqgfmccGymNYAI port=31518
+[5.0s] YOU: Back on the earlier build, going on with the session.
+[9.0s] OC-MSG assistant: Understood.
+[10.5s] YOU: A second line on the earlier build.
+[10.6s] OC-MSG assistant: Understood.
+[12.1s] YOU: Line 1 of the day, about nothing in particular.
+[12.2s] OC-MSG assistant: Understood.
+[13.7s] YOU: Line 2 of the day, about nothing in particular.
+[13.8s] OC-MSG assistant: Understood.
+[15.3s] YOU: Line 3 of the day, about nothing in particular.
+[15.4s] OC-MSG assistant: Understood.
+[16.9s] YOU: Line 4 of the day, about nothing in particular.
+[16.9s] OC-MSG assistant: Understood.
+[18.4s] YOU: Line 5 of the day, about nothing in particular.
+[18.5s] OC-MSG assistant: Understood.
+[20.0s] YOU: Line 6 of the day, about nothing in particular.
+[20.1s] OC-MSG assistant: Understood.
+[21.6s] YOU: Line 7 of the day, about nothing in particular.
+[21.7s] OC-MSG assistant: Understood.
+[23.2s] YOU: Line 8 of the day, about nothing in particular.
+[23.3s] OC-MSG assistant: Understood.
+[24.8s] YOU: Line 9 of the day, about nothing in particular.
+[24.9s] OC-MSG assistant: Understood.
+[26.4s] YOU: Line 10 of the day, about nothing in particular.
+[26.5s] OC-MSG assistant: Understood.
+[28.0s] YOU: Line 11 of the day, about nothing in particular.
+[28.1s] OC-MSG assistant: Understood.
+[29.6s] YOU: Line 12 of the day, about nothing in particular.
+[29.6s] OC-MSG assistant: Understood.
+[31.1s] YOU: Line 13 of the day, about nothing in particular.
+[31.2s] OC-MSG assistant: Understood.
+[32.7s] YOU: Line 14 of the day, about nothing in particular.
+[32.8s] OC-MSG assistant: Understood.
+[34.3s] YOU: Line 15 of the day, about nothing in particular.
+[34.4s] OC-MSG assistant: Understood.
+[35.9s] YOU: Line 16 of the day, about nothing in particular.
+[36.0s] OC-MSG assistant: Understood.
+[37.5s] YOU: Line 17 of the day, about nothing in particular.
+[37.6s] OC-MSG assistant: Understood.
+[39.1s] YOU: Line 18 of the day, about nothing in particular.
+[39.1s] OC-MSG assistant: Understood.
+[40.6s] YOU: Line 19 of the day, about nothing in particular.
+[40.7s] OC-MSG assistant: Understood.
+[42.2s] YOU: Line 20 of the day, about nothing in particular.
+[42.3s] OC-MSG assistant: Understood.
+[43.8s] YOU: Line 21 of the day, about nothing in particular.
+[43.9s] OC-MSG assistant: Understood.
+[45.4s] YOU: Line 22 of the day, about nothing in particular.
+[45.5s] OC-MSG assistant: Understood.
+[47.0s] YOU: Line 23 of the day, about nothing in particular.
+[47.1s] OC-MSG assistant: Understood.
+[48.6s] YOU: Line 24 of the day, about nothing in particular.
+[48.7s] OC-MSG assistant: Understood.
+[50.2s] YOU: /eidnara-wrapup 
+[50.2s] OC-TOAST [info] Eidnara Wrapup: Starting wrapup…
+[52.4s] OC-CMD-ANSWER Eidnara Wrapup: Completed
+
+compacted 37 messages into 8 history_segments; takes effect on your next message (1 round)
+[52.4s] OC-TOAST [info] Eidnara Wrapup: Completed: /eidnara-wrapup was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[67.4s] YOU: A line behind the wrapup.
+[67.5s] OC-MSG assistant: Understood.
+[69.0s] YOU: /eidnara-status 
+[69.1s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 150,000 tokens
+- Boundary: present
+- Coverage ordinal: 37
+- HistorySegments: 8
+- Pending: 0 drops, 60 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 27 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h441.9R0oCF/r/c/eidnara/eidnara.jsonc; session ses_d33a8392 (last active 1s ago): 8 history_segments, coverage ordinal 37, boundary present, 0 pending drops, 60 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h441.9R0oCF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h441.9R0oCF/r/c/eidnara/eidnara.jsonc
+- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #1 (wrapup): activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated 15.1s
+- Firings 1, published 1, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×24
+
+### Tail Hygiene
+- Reclaimable / eligible: 15.5% · 25 / 161 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h441.9R0oCF/r/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara's daemon since it started, Dec 31, 2026, 1:53 PM
+- Summaries of this session: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.
+- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.
+[69.1s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[89.6s] OC-EXIT code=null signal=SIGTERM
+[89.6s] DONE

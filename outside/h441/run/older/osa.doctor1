@@ -1,0 +1,47 @@
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 1daa8e147f3d9bc5d1c2339b87ac22821c4e375df610ebf5460c788668d85d37)
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h441.9R0oCF/o/c/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+■  FAIL Could not load Eidnara config: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+│
+◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h441.9R0oCF/inst/node_modules/@eidnara/opencode)
+│
+●  Project: /data/tsw/tmp/h441.9R0oCF/o/w. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: unresolved (Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+■  FAIL The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+│
+▲  WARN OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew
+│
+●  Pasted blocks, by the files that doctor reads: cannot tell: the Eidnara config does not load.
+│
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h441.9R0oCF/inst/node_modules/@eidnara/opencode)
+│
+●  Log file: /data/tsw/tmp/h441.9R0oCF/o/t/eidnara-1001/opencode/eidnara.log (0 KB)
+│
+●  Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 8 / WARN 1 / FAIL 2
+│
+└  Found 2 issue(s) that need manual attention.
+

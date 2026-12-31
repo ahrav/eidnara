@@ -1,0 +1,6 @@
+[
+  {"say": "Back on the earlier build, going on with the session."},
+  {"say": "A second line on the earlier build."},
+  {"cmd": "eidnara-status"},
+  {"wait": 15000}
+]

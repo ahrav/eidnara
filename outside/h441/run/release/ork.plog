@@ -1,0 +1,1 @@
+[2026-12-31T13:53:03.265Z] [eidnara] Eidnara is off: Unknown Eidnara configuration key "compaction.edits" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart OpenCode after fixing the file.

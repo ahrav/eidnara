@@ -1,0 +1,7 @@
+[
+  {"say": "A session to tidy up in."},
+  {"answers": ["*first", "yes", "yes"]},
+  {"cmd": "/eidnara-forget", "settle": 12000},
+  {"cmd": "/eidnara-forget", "settle": 6000},
+  {"wait": 35000}
+]

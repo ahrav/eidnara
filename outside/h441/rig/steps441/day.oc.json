@@ -1,0 +1,18 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s @RB@ | rev\", \"description\": \"print\"}"},
+  {"say": "Now a command that fails.\nCALL bash {\"command\": \"printf %s @RF@ | rev; exit 3\", \"description\": \"fail\"}"},
+  {"say": "Now the file.\nCALL read {\"filePath\": \"@S@/@U@/w/pf/@N@.txt\"}"},
+@FILL@
+  {"cmd": "eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"say": "What did the shell print this morning?\nCALL eidnara_search {\"query\": \"The tool printed this\"}"},
+  {"cmd": "eidnara-status"},
+  {"newsession": true},
+  {"say": "Good afternoon, a second session."},
+  {"say": "What did the shell print in the first session?\nCALL eidnara_search {\"query\": \"The tool printed this\"}"},
+  {"cmd": "eidnara-memory-mark", "args": "list", "settle": 5000},
+  {"cmd": "eidnara-status"},
+  {"wait": @WAIT@}
+]

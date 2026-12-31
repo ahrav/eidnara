@@ -1,0 +1,1296 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "title": "Eidnara Configuration",
+  "description": "Configuration schema for the @eidnara/opencode plugin. Place as .eidnara/eidnara.jsonc in your project root or eidnara.jsonc under ~/.config/eidnara/.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "disabled_hooks": {
+      "description": "Accepted without effect: Eidnara has no hook that an ID turns off.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "command": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "subtask": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "enabled": {
+      "default": true,
+      "description": "Enable Eidnara (default: true)",
+      "type": "boolean"
+    },
+    "allow_home_project": {
+      "default": false,
+      "description": "Allow Eidnara sessions launched from the exact canonical home directory. The home session uses its deterministic dir: identity so pre-gate memories reconnect. USER-LEVEL ONLY: project config is ignored. The home identity is excluded from registry seed exports, never resolves descendants by containment, and cannot join a workspace.",
+      "type": "boolean"
+    },
+    "language": {
+      "description": "Output language for Eidnara's generated content and guidance, as a 2-letter ISO 639-1 code (e.g. \"tr\", \"es\", \"de\", \"ja\", \"pt\"). When set, the history_summarizer, memory_classifier, context_researcher, and the agent-guidance block instruct the model to write its PROSE in this language while keeping all structural tokens (XML tags, the five memory category names, code identifiers, file paths) in English. USER-LEVEL ONLY (ignored in project config for security). Unset = today's behavior (model mirrors the conversation; English scaffolding). Changing it triggers one cache re-materialization; existing history_segments/memories keep their original language until naturally rewritten.",
+      "type": "string",
+      "pattern": "^\\s*(?:[aA][aA]|[aA][bB]|[aA][eE]|[aA][fF]|[aA][kK]|[aA][mM]|[aA][nN]|[aA][rR]|[aA][sS]|[aA][vV]|[aA][yY]|[aA][zZ]|[bB][aA]|[bB][eE]|[bB][gG]|[bB][hH]|[bB][iI]|[bB][mM]|[bB][nN]|[bB][oO]|[bB][rR]|[bB][sS]|[cC][aA]|[cC][eE]|[cC][hH]|[cC][oO]|[cC][rR]|[cC][sS]|[cC][uU]|[cC][vV]|[cC][yY]|[dD][aA]|[dD][eE]|[dD][vV]|[dD][zZ]|[eE][eE]|[eE][lL]|[eE][nN]|[eE][oO]|[eE][sS]|[eE][tT]|[eE][uU]|[fF][aA]|[fF][fF]|[fF][iI]|[fF][jJ]|[fF][oO]|[fF][rR]|[fF][yY]|[gG][aA]|[gG][dD]|[gG][lL]|[gG][nN]|[gG][uU]|[gG][vV]|[hH][aA]|[hH][eE]|[hH][iI]|[hH][oO]|[hH][rR]|[hH][tT]|[hH][uU]|[hH][yY]|[hH][zZ]|[iI][aA]|[iI][dD]|[iI][eE]|[iI][gG]|[iI][iI]|[iI][kK]|[iI][nN]|[iI][oO]|[iI][sS]|[iI][tT]|[iI][uU]|[iI][wW]|[jJ][aA]|[jJ][iI]|[jJ][vV]|[jJ][wW]|[kK][aA]|[kK][gG]|[kK][iI]|[kK][jJ]|[kK][kK]|[kK][lL]|[kK][mM]|[kK][nN]|[kK][oO]|[kK][rR]|[kK][sS]|[kK][uU]|[kK][vV]|[kK][wW]|[kK][yY]|[lL][aA]|[lL][bB]|[lL][gG]|[lL][iI]|[lL][nN]|[lL][oO]|[lL][tT]|[lL][uU]|[lL][vV]|[mM][gG]|[mM][hH]|[mM][iI]|[mM][kK]|[mM][lL]|[mM][nN]|[mM][oO]|[mM][rR]|[mM][sS]|[mM][tT]|[mM][yY]|[nN][aA]|[nN][bB]|[nN][dD]|[nN][eE]|[nN][gG]|[nN][lL]|[nN][nN]|[nN][oO]|[nN][rR]|[nN][vV]|[nN][yY]|[oO][cC]|[oO][jJ]|[oO][mM]|[oO][rR]|[oO][sS]|[pP][aA]|[pP][iI]|[pP][lL]|[pP][sS]|[pP][tT]|[qQ][uU]|[rR][mM]|[rR][nN]|[rR][oO]|[rR][uU]|[rR][wW]|[sS][aA]|[sS][cC]|[sS][dD]|[sS][eE]|[sS][gG]|[sS][hH]|[sS][iI]|[sS][kK]|[sS][lL]|[sS][mM]|[sS][nN]|[sS][oO]|[sS][qQ]|[sS][rR]|[sS][sS]|[sS][tT]|[sS][uU]|[sS][vV]|[sS][wW]|[tT][aA]|[tT][eE]|[tT][gG]|[tT][hH]|[tT][iI]|[tT][kK]|[tT][lL]|[tT][nN]|[tT][oO]|[tT][rR]|[tT][sS]|[tT][tT]|[tT][wW]|[tT][yY]|[uU][gG]|[uU][kK]|[uU][rR]|[uU][zZ]|[vV][eE]|[vV][iI]|[vV][oO]|[wW][aA]|[wW][oO]|[xX][hH]|[yY][iI]|[yY][oO]|[zZ][aA]|[zZ][hH]|[zZ][uU])\\s*$"
+    },
+    "principal": {
+      "description": "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this name and serves them to sessions of the same project that set the same one. It is no password. USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. OpenCode reads this key each time its server starts Eidnara for a directory: restart the server after you change it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\0]*$"
+    },
+    "history_summarizer": {
+      "description": "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "Primary model ID (e.g. 'claude-sonnet-4-6')",
+          "type": "string"
+        },
+        "temperature": {
+          "description": "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "top_p": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "prompt": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "string"
+        },
+        "tools": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "disable": {
+          "description": "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, no memory is taken from new messages, and no memory is reviewed, also not by a model that memory.statement_reading or memory_reviewer names. To have the review alone, take the summarizer's models out in place of this key. The harness's own compaction may be off as well. Takes a literal true or false.",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "string"
+        },
+        "mode": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "string",
+          "enum": [
+            "subagent",
+            "primary",
+            "all"
+          ]
+        },
+        "color": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "maxSteps": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "permission": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "object",
+          "properties": {
+            "edit": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              ]
+            },
+            "bash": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              ]
+            },
+            "webfetch": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "allow",
+                "deny"
+              ]
+            },
+            "doom_loop": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "allow",
+                "deny"
+              ]
+            },
+            "external_directory": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ask",
+                  "allow",
+                  "deny"
+                ]
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "maxTokens": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "number"
+        },
+        "variant": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "string"
+        },
+        "fallback_models": {
+          "description": "Fallback model IDs if primary is unavailable",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "module_model": {
+          "description": "USER-LEVEL ONLY. Model the Eidnara daemon runs the history_summarizer with. When set to a non-blank literal model id, it and module_fallback_models replace model and fallback_models as the summarizer chain. {env:} and {file:} references are not supported in chain keys.",
+          "type": "string"
+        },
+        "module_fallback_models": {
+          "description": "USER-LEVEL ONLY. Fallback models for module_model, used only when module_model is set.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "context_limit_tokens": {
+          "description": "USER-LEVEL ONLY. Context window, in tokens, the Eidnara daemon assumes for the history_summarizer model when sizing its chunks (default 128000).",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "thinking_level": {
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "string",
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "disallowed_tools": {
+          "default": [],
+          "description": "Accepted without effect: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "*",
+              "read",
+              "aft_outline",
+              "aft_zoom",
+              "aft_search"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "cache_ttl": {
+      "default": "5m",
+      "description": "Cache TTL: string (a whole number with s, m or h, e.g. \"5m\", \"1h\", \"30s\"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: \"5m\", \"model-id\": \"10m\" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to \"never\" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "default": {
+              "default": "5m",
+              "type": "string",
+              "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\d+[smh]|0+|\\d{5,}|[Nn][Ee][Vv][Ee][Rr])\\s*$|\\{(?:env|file):[^}]+\\}"
+          }
+        }
+      ]
+    },
+    "prompt_surface": {
+      "default": {
+        "default": "full"
+      },
+      "description": "Prompt-surface presets: default is full; models use bare model IDs, provider/model, or provider/* routing keys. Guidance and tool-description overrides are user-level only. On OpenCode and Pi, per-model routing applies to the guidance block only: tool descriptions are registered once per process, so they follow the default preset (a v1 plugin-surface limitation; per-model tool descriptions are planned for the OpenCode v2 plugin API once the SDK stabilizes).",
+      "type": "object",
+      "properties": {
+        "default": {
+          "default": "full",
+          "description": "Fallback prompt-surface preset (\"full\" or \"light\").",
+          "type": "string",
+          "enum": [
+            "full",
+            "light"
+          ]
+        },
+        "models": {
+          "description": "Literal per-model routing. Keys are bare model IDs, provider/model, or provider/*; matching is case-sensitive and preserves additional slashes in model IDs.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[^\\s/*](?:[^/*]*[^\\s/*])?(?:\\/(?:\\*|[^\\s/*](?:(?:[^/*]|\\/(?=[^/*]))*[^\\s/*])?))?$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "full",
+              "light"
+            ]
+          }
+        },
+        "guidance_override_path": {
+          "description": "USER-LEVEL ONLY path to a complete primary guidance section. Relative paths resolve from the user config file.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "tool_descriptions": {
+          "description": "USER-LEVEL ONLY top-level description overrides keyed by eidnara_* tool ID; parameter schemas and descriptions are unchanged.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "output_reserve": {
+      "description": "User-only output-token reservation override. Number or per-model object ({ default: 16384, \"provider/model\": 8192 }); 0 disables reservation. Takes precedence over every derived source: an explicit value here always wins against catalog output limits, provider window-geometry facts, and the 25%-of-context fallback (usable window = context window minus this reserve). When unset, Eidnara reserves the catalog output limit (capped at 25% of context) for shared-window providers and keeps proven separate-quota Google/Gemini windows unchanged.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "properties": {
+            "default": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "default"
+          ],
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "models": {
+      "description": "User-only Fusiform window-overlay settings. The path defaults to <dataDir>/fusiform/window-overlay.json.",
+      "type": "object",
+      "properties": {
+        "window_overlay_path": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false
+    },
+    "toast_duration_ms": {
+      "default": 5000,
+      "description": "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (0, or 500 to 60000, default: 5000)",
+      "anyOf": [
+        {
+          "type": "number",
+          "const": 0
+        },
+        {
+          "type": "number",
+          "minimum": 500,
+          "maximum": 60000
+        }
+      ]
+    },
+    "execute_threshold_percentage": {
+      "default": 65,
+      "description": "Context percentage that forces queued operations to execute. Number or per-model object ({ default: 65, \"provider/model\": 45 }); `default` falls back to DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE when omitted. Values above 90 are rejected because the runtime caps at 90% of the output-reserved safe window (MAX_EXECUTE_THRESHOLD). Default: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 90
+        },
+        {
+          "type": "object",
+          "properties": {
+            "default": {
+              "type": "number",
+              "minimum": 20,
+              "maximum": 90
+            }
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 90
+          }
+        }
+      ]
+    },
+    "execute_threshold_tokens": {
+      "description": "Absolute token thresholds per model. When matched, overrides execute_threshold_percentage for that model. Accepts `default` for all models or per-model keys. Values above 90% × context_limit are clamped with a warning log. Min 5_000, max 2_000_000.",
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "number",
+          "minimum": 5000,
+          "maximum": 2000000
+        }
+      },
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 5000,
+        "maximum": 2000000
+      }
+    },
+    "protected_tags": {
+      "description": "Number of recent tags to protect from dropping (min: 1, max: 100, default: 20)",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "clear_reasoning_age": {
+      "default": 50,
+      "description": "Clear reasoning/thinking blocks older than N tags (default: 50)",
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 9007199254740991
+    },
+    "history_budget_percentage": {
+      "default": 0.15,
+      "description": "Fraction of usable context (context_limit × execute_threshold) reserved for the session history block (default: 0.15)",
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.5
+    },
+    "history_summarizer_timeout_ms": {
+      "default": 300000,
+      "description": "Accepted without effect: the Eidnara daemon sets the time of each call itself.",
+      "type": "number",
+      "minimum": 60000
+    },
+    "commit_cluster_trigger": {
+      "default": {
+        "enabled": true,
+        "min_clusters": 3
+      },
+      "description": "Accepted without effect: the Eidnara daemon can begin a summary after three clusters of commits, whatever stands here.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Accepted without effect: the trigger is always on.",
+          "type": "boolean"
+        },
+        "min_clusters": {
+          "default": 3,
+          "description": "Accepted without effect: the number is always 3.",
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "system_prompt_injection": {
+      "default": {
+        "enabled": true,
+        "skip_signatures": [
+          "<!-- eidnara: skip -->"
+        ]
+      },
+      "description": "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory and user-profile delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "When false, Eidnara adds no guidance to any system prompt (default: true). It does not change the blocks in messages.",
+          "type": "boolean"
+        },
+        "skip_signatures": {
+          "default": [
+            "<!-- eidnara: skip -->"
+          ],
+          "description": "When this call's own system prompt contains one of these nonempty strings, Eidnara adds no guidance to it. Message blocks are unchanged. Put the default \"<!-- eidnara: skip -->\" in a custom agent's system prompt to opt that agent out of guidance.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sqlite": {
+      "default": {
+        "cache_size_mb": 64,
+        "mmap_size_mb": 0
+      },
+      "description": "Accepted without effect: the Eidnara daemon sets up its databases itself.",
+      "type": "object",
+      "properties": {
+        "cache_size_mb": {
+          "default": 64,
+          "description": "Accepted without effect: the Eidnara daemon sets up its databases itself.",
+          "type": "number",
+          "minimum": 2,
+          "maximum": 2048
+        },
+        "mmap_size_mb": {
+          "default": 0,
+          "description": "Accepted without effect: the Eidnara daemon sets up its databases itself.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8192
+        }
+      },
+      "additionalProperties": false
+    },
+    "storage": {
+      "default": {
+        "enforce_private_permissions": true
+      },
+      "description": "Accepted without effect: Eidnara keeps its directories and files private to their owner, and false loosens nothing.",
+      "type": "object",
+      "properties": {
+        "enforce_private_permissions": {
+          "default": true,
+          "description": "Accepted without effect: Eidnara keeps its directories and files private to their owner, and false loosens nothing.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "host": {
+      "description": "User-only LocalEmbeddings daemon connection settings.",
+      "type": "object",
+      "properties": {
+        "connection_file": {
+          "description": "Path to the owner-only host connection file.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "connection_file"
+      ],
+      "additionalProperties": false
+    },
+    "shadow_embedding": {
+      "default": {
+        "enabled": false
+      },
+      "description": "Accepted without effect.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Accepted without effect.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "source_capture": {
+      "default": {
+        "enabled": false
+      },
+      "description": "User-only exact source capture of message text and tool results, and the consent for failed-command facts; neither reaches a tool that retention.transient_tools names.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out, and so is the model's answer to them. Project values are ignored with a warning. A session that names its person is left out.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "retention": {
+      "description": "User-only retention of tool results.",
+      "type": "object",
+      "properties": {
+        "transient_tools": {
+          "description": "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result, or of the model's first answer to a request that carried it, is stored, summarized or captured; the harness's own transcript still holds both. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+          "maxItems": 64,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "contradiction_candidates": {
+      "default": {
+        "enabled": false
+      },
+      "description": "User-only write-time contradiction candidates.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "User-only: score each settled source publication against the project's live memory decisions and keep the lexical overlaps as derived candidate rows a reviewer can confirm with a dispute, and sweep rows that can no longer be served (default: false). Project values are ignored with a warning.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "verifier": {
+      "default": {
+        "enabled": false
+      },
+      "description": "User-only attestation verifier.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "User-only: re-read the repository bytes a memory decision cites at its anchored commit, attest a decision whose bytes match and mark stale one whose bytes differ, in a bounded background pass (default: false). Project values are ignored with a warning.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "memory_reviewer": {
+      "default": {
+        "enabled": false,
+        "apply": "contest",
+        "review": "session"
+      },
+      "description": "Model review of stored memories. Set in the user's file. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing. A session that names its person is left out.",
+          "type": "boolean"
+        },
+        "model": {
+          "description": "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
+        },
+        "stage1_model": {
+          "description": "User-only: the provider/model of the small chat model that decides stage 1 of each review, whether later messages may have changed the memory, as a literal; {env:} and {file:} references are not supported. A small, fast model of the provider you already use is the intended value, for example the current Claude Haiku. Absent, a Claude review model whose id names its tier after claude- gives the Haiku of the same provider and version (amazon-bedrock/global.anthropic.claude-opus-5-5 gives amazon-bedrock/global.anthropic.claude-haiku-5-5), and any other review model answers stage 1 itself. If the derived model fails its first request, stage 1 uses the review model until the daemon restarts.",
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
+        },
+        "apply": {
+          "default": "contest",
+          "description": "User-only: what the daemon does with a change proposal that stage 1 flagged, that states low uncertainty, and that cites a later message. contest marks a replaced memory as disputed, which moves it from automatic delivery to explicit search and can be undone; apply retires or revises it; propose leaves every proposal for review.accept, and keeps the per-memory review whatever memory_reviewer.review says. In contest and apply, a user statement that a later statement replaces in part stays delivered and its line names the later statement, and a session review writes its changes as memory_reviewer.review describes. A literal mode only: a value holding an {env:} or {file:} reference is ignored with a warning and the default stands (default: contest).",
+          "type": "string",
+          "enum": [
+            "propose",
+            "contest",
+            "apply"
+          ]
+        },
+        "classifier": {
+          "description": "User-only: the provider/model of a typed classifier that decides stage 1 in place of the small chat model, for example typesafe/jev-latest, as a literal; {env:} and {file:} references are not supported. A harness that can call it answers the daemon's classifier work, which sends the memory and the messages under review to the classifier's provider. Absent, or on a harness that cannot call a classifier, the small chat model decides.",
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
+        },
+        "review": {
+          "default": "session",
+          "description": "User-only: what the switch reviews. session: once a session has ended (ten minutes after its last message, when a newer session starts, or when a host drains the reviewer at its end) the review model reads the session's user messages beside the statements the project delivers (at most 256 a pass) and names each statement a later message replaced, narrowed, made moot, or, for work in progress, ended. When the daemon's grounding and commit checks pass, a replaced or moot finding the model reads with high confidence as the user's own whole sentences, not ending at the message's cut, takes the old statement from automatic delivery to explicit search with what changed it (a replacement delivers the user's later sentence in its place); on work in progress such a finding, or an ended finding under the same conditions, ends the work; a narrowed finding, and any finding short of those conditions, leaves the statement delivered with its line marked contested. memory: each stored memory is reviewed one by one when later messages may have changed it, as stage 1 and the review model decide. apply propose keeps the memory review. A literal mode only: a value holding an {env:} or {file:} reference is ignored with a warning and the default stands (default: session).",
+          "type": "string",
+          "enum": [
+            "session",
+            "memory"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "project_docs": {
+      "description": "User-only repository documents Eidnara reads and, with source capture, retains.",
+      "type": "object",
+      "properties": {
+        "files": {
+          "description": "User-only: the repository documents, as paths relative to the project root, that Eidnara reads for the prompt block and, when source_capture.enabled is set, retains as Kernel source descriptors (default: [\"ARCHITECTURE.md\", \"STRUCTURE.md\"]). At most 8 entries, each 1 to 512 bytes with no control character, of at most 16 '/'-separated components with no '.' or '..' component, no '.eidnara' or '.git' component in any letter case, and no leading '/'; an empty list reads no documents; a refused entry or a duplicate keeps the default. Each path resolves beneath the root without following a symlink. Project values are ignored with a warning.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "temporal_awareness": {
+      "default": true,
+      "description": "Inject wall-clock gap markers (<!-- +Xm -->) between user messages where > 5 min elapsed since the previous message, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and \"how long ago\" across multi-day sessions. Graduated from experimental.temporal_awareness; default: true (set false to opt out).",
+      "type": "boolean"
+    },
+    "keep_subagents": {
+      "default": false,
+      "description": "Debug: keep the child sessions Eidnara spawns for its own subagents (history_summarizer, memory_classifier, context_researcher, memory-migration) instead of deleting them on success. Useful for short-term inspection/data collection — their full transcript (prompt, tool calls, token usage, output) stays in the host session store. Kept sessions accumulate until manually cleared; leave false for normal use. Requires a restart to take effect.",
+      "type": "boolean"
+    },
+    "fail_closed_blocking": {
+      "default": true,
+      "description": "Accepted without effect: no prompt is held back where Eidnara cannot open its store.",
+      "type": "boolean"
+    },
+    "compaction": {
+      "default": {
+        "enabled": true,
+        "edits": false
+      },
+      "description": "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "When false, Eidnara stops managing the context window and keeps its knowledge layer: memory and docs/user-profile/key-files injection through additive m[0]/m[1], raw-message FTS indexing, memory_classifier, notes, eidnara_search, and eidnara_memory remain available. Eidnara's history_summarizer/history_segment preparation, tagging, markers, pruning, folding, drops, strips, splicing, synthetic context-management todos, temporal markers, nudges, and fail-closed blocking stop. fail_closed_blocking is inert: a transform failure passes the input messages through without blocking or cancelling. This setting does not enable native compaction: OpenCode's compaction.auto / compaction.prune or Pi's equivalent owns the window, or nothing does. Eidnara's compaction.enabled in eidnara.jsonc is distinct from OpenCode's compaction.auto / compaction.prune in opencode.jsonc; they are different files and different owners. On the first turn after disabling, a long session may trigger one native compaction cycle; Eidnara removes only its own marker boundary, leaves native boundaries and stored history_segments intact, and does no pre-trimming mitigation. Marker cleanup is lazy per session, so an unresumed session is cleaned when it is next resumed. If compaction is enabled again, run /eidnara-wrapup when the history_summarizer is runnable to catch up. OpenCode peer verification against v1.18.4 confirms native compaction covers child sessions: subagents receive additive memory/docs injection and no Eidnara reclaim in this mode, so keep subagent tasks small or leave compaction.enabled on for long subagent runs. This is boot-resolved and requires a process restart; project-tier compaction.enabled is stripped so a cloned repository cannot disable the user's setting. The sidebar reports raw usage as Context: <pct>% · native compaction or Context: <pct>% · no active compaction and does not show an Eidnara execute-threshold fill. /eidnara-wrapup, /eidnara-recomp, and /eidnara-flush refuse without context-management side effects. Raw content hidden by a native boundary before Eidnara's first pass is not retroactively indexed. With compaction.edits set to true, tagging and the agent's drops go on, and subagents receive no docs.",
+          "type": "boolean"
+        },
+        "edits": {
+          "default": false,
+          "description": "When true, the agent keeps eidnara_reduce in a session that Eidnara does not summarize (default: false). Read from the user's file alone.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "todowrite": {
+      "default": {
+        "enabled": true,
+        "overlay": true
+      },
+      "description": "Pi-only todowrite tool and overlay controls. Pi registers tools and widgets at extension boot, so changing this after /cd requires /reload or restart.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Pi only: register Eidnara's todowrite task-list tool. Disable if you use your own todo extension. OpenCode ships its own built-in todowrite; this setting has no effect there.",
+          "type": "boolean"
+        },
+        "overlay": {
+          "default": true,
+          "description": "Pi only: show the persistent todo overlay above the editor while tasks are active.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pi": {
+      "description": "Pi-only child-process extension controls. This setting is user-level only; project configuration cannot choose which extensions a user's subagent children load.",
+      "type": "object",
+      "properties": {
+        "subagent_extensions": {
+          "description": "User-only allowlist of Pi extensions for Eidnara subagent children. When set, children use --no-extensions and load only these entries (plus Eidnara's scoped child extension where applicable). Relative paths resolve from ~/.pi/agent, matching Pi's settings.json package location. Unset preserves normal Pi extension discovery.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "smart_drops": {
+      "default": false,
+      "description": "Content-aware reclaim of provably-superseded tool output, layered on the existing execute-pass auto-drop. When on: superseded todowrite (keep newest 1), spent eidnara_reduce (keep newest 3), and zero-value meta (bash_status, bash_kill, eidnara_note read/dismiss) outputs are dropped; older edits to a file are compressed to a filePath-preserving marker while the newest edit per file stays full. Only acts on passes already busting the cache, so it never originates a cache bust. Honors the protected-tag reserve. Experimental: opt-in, default off until cache stability is proven; when off the wire is byte-identical to the positional-only reclaim. Requires a restart.",
+      "type": "boolean"
+    },
+    "terse_text_compression": {
+      "default": {
+        "enabled": false,
+        "min_chars": 500
+      },
+      "description": "Age-tier terse_text_compression compression for long user/assistant text parts. Active for primary sessions when enabled; never for subagents. Oldest 20% of eligible tags (outside protected tail) go to ultra, next 20% to full, next 20% to lite, newest 40% untouched. Graduated from experimental.terse_text_compression; opt-in, default off (lossy).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%). A project value may only turn it off: a project true is ignored with a warning unless the user config turns it on.",
+          "type": "boolean"
+        },
+        "min_chars": {
+          "default": 500,
+          "description": "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500. A project value may only raise it: a lower one is ignored with a warning.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000
+        }
+      },
+      "additionalProperties": false
+    },
+    "memory": {
+      "default": {
+        "enabled": true,
+        "injection_budget_tokens": 4000,
+        "auto_inject": {
+          "enabled": true
+        },
+        "auto_promote": true,
+        "auto_capture": true,
+        "statement_reading": {
+          "enabled": false,
+          "changes": false
+        },
+        "retrieval_count_promotion_threshold": 3,
+        "auto_search": {
+          "enabled": true,
+          "score_threshold": 0.6,
+          "min_prompt_chars": 20
+        },
+        "git_commit_indexing": {
+          "enabled": false,
+          "since_days": 365,
+          "max_commits": 2000
+        }
+      },
+      "description": "Cross-session memory configuration",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. A false in the project file at the root of the innermost checkout that holds a session's directory holds for that session too.",
+          "type": "boolean"
+        },
+        "injection_budget_tokens": {
+          "default": 4000,
+          "description": "Token budget for memory injection on session start (min: 500, max: 20000, default: 4000). Only user configuration can set this budget; project values are ignored with a warning.",
+          "type": "number",
+          "minimum": 500,
+          "maximum": 20000
+        },
+        "auto_inject": {
+          "default": {
+            "enabled": true
+          },
+          "description": "Automatic memory injection into the cached prompt prefix. The daemon reads this key itself.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "description": "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "auto_promote": {
+          "default": true,
+          "description": "Automatically promote eligible session facts into memory (default: true). Capture, and with it the named-file records of a Pi session, needs this switch on. A project value may only turn it off: a project true over a user false is ignored with a warning.",
+          "type": "boolean"
+        },
+        "auto_capture": {
+          "default": true,
+          "description": "Extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again. While retention.transient_tools names a tool, the model's answer to that tool's result is left out, and any other answer is read once a later request of the session follows it.",
+          "type": "boolean"
+        },
+        "pasted_text": {
+          "description": "Pasted blocks of user messages kept for explicit search. The daemon reads this key itself.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "User-only: store fenced blocks that a message of the user holds, each with the paragraph of that message before it, as project memories for eidnara_search, at most four a message (default: false). A report such as a sentence of the user's followed by a pasted log, payload, or command output is then found by a later session that searches for what the sentence names. The memory is a verbatim copy of the redacted message text the capture queue holds, made with no additional model call: the message still goes through the ordinary extraction call, but no model judges the copy when it is stored, so a request in the message not to keep it does not apply to it. A memory holds at most 1024 bytes, the length one search result shows; a report that does not fit keeps its paragraph and the first lines of its block and ends with a line holding an ellipsis and a closing fence. The daemon finds blocks by a line rule of its own, not as Markdown: a fence line counts only at the start of a line. Nothing is stored for a fragment of a long message (the plugins send a message over 16 KiB as fragments); for a message that holds a block that never closes, a carriage return without a line feed, an indented line that would open a block or close the open one without its indent, or, outside a block, a line that starts with < (the rule reads the redacted text, so a secret that began such a line and was replaced by a placeholder like <REDACTED:password> counts); for a block whose paragraph is missing or ends in a list item, a heading, or a quoted line; for a block whose first line does not fit beside its paragraph; or while no extraction answer for the message has been accepted. The same block sent twice is stored twice. Such a memory is labeled, stays out of the <project-memory> block, and is a project memory fact, which session deletion leaves in place as it leaves any captured memory and which has no retention deadline. With memory_reviewer.enabled, a memory review selects no such memory; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Needs memory.enabled, memory.auto_promote, and memory.auto_capture. The daemon reads the key from your user configuration file as it stands when it stores: once when the extraction answer for a message arrives and again when the memory is written, for every session alike, so a change needs no reconnect. After you turn the key off no session stores a pasted block, also for messages sent earlier that were still waiting; a message that was waiting while the key was off stores its block if the key is on when its extraction answer arrives. A user configuration file the daemon cannot read or parse counts as off. Turning the key off erases no stored memory. Project values are ignored with a warning.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "statement_reading": {
+          "default": {
+            "enabled": false,
+            "changes": false
+          },
+          "description": "Capture's statement reading. The daemon reads these keys itself. history_summarizer.disable turns it off.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "User-only: before a user message that reaches capture whole is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds up to one model request per such message, and none for a message whose reading prompt passes the prompt ceiling or that finds no slot among the held readings; a request that is cancelled, whose provider is unavailable, or whose lease lapses is issued once more, and a message still queued without a frozen plan when the daemon restarts is read again. Needs memory.auto_capture. Project values are ignored with a warning.",
+              "type": "boolean"
+            },
+            "model": {
+              "description": "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. White space around it and beside its first slash is no part of the name, which has at most 512 bytes and no control characters. Absent, the model that an extraction issued in place of the reading would name.",
+              "type": "string",
+              "pattern": "^(?![\\s\\S]*\\{(?:env|file):)\\s*(?:[^\\s/][^/]*\\/[\\s\\S]*\\S)?\\s*$"
+            },
+            "changes": {
+              "default": false,
+              "description": "User-only: after its statement reading, read each user message beside the statements the project delivers, in one more request, for the words that replace or narrow one of them (default: false). The first replacement of a statement that the reading is sure of, in message order, is stored as the user's statement, and when the link meets the checks an extractor's replacement meets and the statement is approved as any user statement is, it is delivered and retires the statement it replaces. Any other change is stored for explicit search, and delivered when the statement reading named the same words, and under the same checks is shown beside the delivered statement as contesting it. A replacement whose link fails its checks is stored for explicit search, and a change is left out when it names a statement the extraction no longer carries or one that a later message of the same extraction replaces. Issued only while the project delivers a statement to compare with, at most twice for a message while the daemon holds its reading. Needs memory.statement_reading.enabled. Project values are ignored with a warning.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "retrieval_count_promotion_threshold": {
+          "default": 3,
+          "description": "Accepted without effect: no count of retrievals changes a memory.",
+          "type": "number",
+          "minimum": 1
+        },
+        "auto_search": {
+          "default": {
+            "enabled": true,
+            "score_threshold": 0.6,
+            "min_prompt_chars": 20
+          },
+          "description": "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "description": "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+              "type": "boolean"
+            },
+            "score_threshold": {
+              "default": 0.6,
+              "description": "Top hit score must reach this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
+              "type": "number",
+              "minimum": 0.3,
+              "maximum": 0.95
+            },
+            "min_prompt_chars": {
+              "default": 20,
+              "description": "Skip hint when user message is shorter than this (min: 5, max: 500, default: 20)",
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 500
+            }
+          },
+          "additionalProperties": false
+        },
+        "git_commit_indexing": {
+          "default": {
+            "enabled": false,
+            "since_days": 365,
+            "max_commits": 2000
+          },
+          "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
+              "type": "boolean"
+            },
+            "since_days": {
+              "default": 365,
+              "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
+              "type": "number",
+              "minimum": 7,
+              "maximum": 3650
+            },
+            "max_commits": {
+              "default": 2000,
+              "description": "Accepted without effect: commits are not indexed, and eidnara_search finds none.",
+              "type": "number",
+              "minimum": 100,
+              "maximum": 20000
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "context_researcher": {
+      "description": "The researcher that `/eidnara-aug` runs",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "Primary model ID (e.g. 'claude-sonnet-4-6')",
+          "type": "string"
+        },
+        "temperature": {
+          "description": "Sampling temperature (0-2)",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "top_p": {
+          "description": "Nucleus sampling top_p (0-1)",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "prompt": {
+          "description": "Additional system prompt text",
+          "type": "string"
+        },
+        "tools": {
+          "description": "Tool enable/disable overrides",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "disable": {
+          "description": "Disable this agent",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "Agent description",
+          "type": "string"
+        },
+        "mode": {
+          "description": "Agent mode (subagent, primary, or all)",
+          "type": "string",
+          "enum": [
+            "subagent",
+            "primary",
+            "all"
+          ]
+        },
+        "color": {
+          "description": "Hex color for the agent (e.g. '#a1b2c3')",
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "maxSteps": {
+          "description": "Maximum tool-call steps per invocation (positive integer)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "permission": {
+          "description": "Per-tool permission overrides",
+          "type": "object",
+          "properties": {
+            "edit": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              ]
+            },
+            "bash": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              ]
+            },
+            "webfetch": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "allow",
+                "deny"
+              ]
+            },
+            "doom_loop": {
+              "type": "string",
+              "enum": [
+                "ask",
+                "allow",
+                "deny"
+              ]
+            },
+            "external_directory": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ask",
+                  "allow",
+                  "deny"
+                ]
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "allow",
+                    "deny"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "maxTokens": {
+          "description": "Pi's context_researcher does not read it, and OpenCode is handed it as an agent setting.",
+          "type": "number"
+        },
+        "variant": {
+          "description": "OpenCode reasoning variant (e.g. for extended thinking)",
+          "type": "string"
+        },
+        "fallback_models": {
+          "description": "Fallback model IDs if primary is unavailable",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "description": "Timeout for context_researcher calls in milliseconds (0 for no limit, or 1000 and more, default: 30000)",
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "minimum": 1000
+            }
+          ]
+        },
+        "system_prompt": {
+          "description": "Custom system prompt for context_researcher",
+          "type": "string"
+        },
+        "thinking_level": {
+          "description": "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
+          "type": "string",
+          "enum": [
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,17 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s bkrpqz | rev\"}"},
+  {"say": "Now a command that fails.\nCALL bash {\"command\": \"printf %s fkrpqz | rev; exit 3\"}"},
+  {"say": "Now the file.\nCALL read {\"path\": \"pf/rk.txt\"}"},
+  {"say": "Line 1 of the day, about nothing in particular."},
+  {"say": "Line 2 of the day, about nothing in particular."},
+  {"answers": ["yes"]},
+  {"cmd": "/eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"cmd": "/eidnara-status"},
+  {"newsession": true},
+  {"say": "Good afternoon, a second session."},
+  {"cmd": "/eidnara-status"},
+  {"wait": 20000}
+]

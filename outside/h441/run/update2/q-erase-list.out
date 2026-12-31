@@ -1,0 +1,32 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2cc74-dad5-70fa-b23c-39c3dfef3ecc file=/data/tsw/tmp/h441.9R0oCF/q/h/.pi/agent/sessions/--data-tsw-tmp-h441.9R0oCF-q-w--/2026-12-31T14-15-39-990Z_01a2cc74-dad5-70fa-b23c-39c3dfef3ecc.jsonl
+[0.4s] YOU: A session to look at the memories in.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-UI-DETAIL {}
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-UI-DETAIL {}
+[1.3s] PI-UI setStatus: ""
+[1.3s] PI-UI-DETAIL {}
+[1.3s] PI-MSG assistant: Understood.
+[1.3s] PI-UI setStatus: ""
+[1.3s] PI-UI-DETAIL {}
+[1.3s] PI-UI setStatus: ""
+[1.3s] PI-UI-DETAIL {}
+[2.8s] YOU: /eidnara-memory-mark list
+[2.8s] PI-UI notify(info): "## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h441.9R0oCF/q/w, page 1 of 1.\n\n- mem_349b4d2017969863ac7b4c30f295698b\n  block: User stated: The build listens on port 4242.\n- mem_97ec4488da9e1f0468203eea78d01a34\n  not in block (written with the memory tool; a search finds it): The lookup of the harbor account returned zqqrx2r.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"
+[2.8s] PI-UI-DETAIL {}
+[2.8s] PI-CMD disposition="handled"
+[12.8s] PI-UI setWidget: ""
+[12.8s] PI-UI-DETAIL {}
+[12.8s] PI-UI setStatus: ""
+[12.8s] PI-UI-DETAIL {}
+[12.8s] PI-UI setStatus: ""
+[12.8s] PI-UI-DETAIL {}
+[12.8s] PI-EXIT code=0 signal=null
+[12.8s] DONE

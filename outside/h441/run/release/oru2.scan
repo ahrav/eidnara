@@ -1,0 +1,81 @@
+== case oru2 at 14:04:18 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": "bash" },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[61.8s] OC-TOAST [info] Eidnara Wrapup: Starting wrapup…
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: ▲  WARN [user config] /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   0: │  Summary: PASS 9 / WARN 1 / FAIL 0
+   0: └  Nothing failed, but 1 warning stands above. Look for WARN.
+   1: ▲  WARN [user config] /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   1: │  Summary: PASS 10 / WARN 1 / FAIL 0
+   1: └  Nothing failed, but 1 warning stands above. Look for WARN.
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T14:02:35Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T14:02:35Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:35Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:37Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+   2026-12-31T14:02:37Z daemon: source capture memory decisions: decisions_anchored (1)
+   2026-12-31T14:02:45Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:46Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:47Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:47Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:49Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:49Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+   2026-12-31T14:02:50Z daemon: config warning: /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+TEXT zqoru2b
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqoru2b: 5
+  model requests:
+    30 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqoru2f
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqoru2f: 5
+  model requests:
+    28 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqoru2r
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db cache_state.core_state: 1 row(s)
+    context/store.db history_segments.content: 1 row(s)
+    context/store.db history_segments.p1: 1 row(s)
+    context/store.db history_segments.p2: 1 row(s)
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqoru2r: 5
+  model requests:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x history_summarizer tools=0 | # History Summarizer Summarize older conversation messages for a codin
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

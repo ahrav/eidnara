@@ -1,0 +1,41 @@
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /home/tsw/.pi/agent/install/releases/1.10.0/node_modules/.bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 7906a9ae4ef9f335988e971dfe13b5c2df5929f57e77d173e0e4be7d1876fa01)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h441.9R0oCF/p/h/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h441.9R0oCF/inst/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h441.9R0oCF/p/w/.eidnara/eidnara.jsonc
+│
+▲  WARN [user config] /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+│
+●  INFO Project: /data/tsw/tmp/h441.9R0oCF/p/w. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h441.9R0oCF/p/t/eidnara-1001/pi/eidnara.log (92 KB)
+│
+●  INFO Last plugin log line: [2026-12-31T13:45:03.120Z] fact connection_let_go {"how":"release"}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy). Bedrock calls that the daemon makes through Pi go to http://127.0.0.1:46017.
+
+│
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+│
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+

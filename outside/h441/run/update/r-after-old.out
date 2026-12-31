@@ -1,0 +1,55 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:24297
+[5.0s] OC-OPEN session=ses_d33b90101ffeRsxHH10p9je2jD port=24297
+[5.0s] YOU: Back in the first session, behind the update.
+[6.2s] OC-MSG assistant: Understood.
+[7.7s] YOU: /eidnara-status 
+[7.7s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 150,000 tokens
+- Boundary: present
+- Coverage ordinal: 35
+- HistorySegments: 7
+- Pending: 0 drops, 60 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 32 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h441.9R0oCF/r/c/eidnara/eidnara.jsonc; session ses_d33b9010 (last active 2s ago): 7 history_segments, coverage ordinal 35, boundary present, 0 pending drops, 60 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h441.9R0oCF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h441.9R0oCF/r/c/eidnara/eidnara.jsonc
+- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #1 (wrapup): activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated 15.0s
+- Firings 1, published 1, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×2, HARD first_render ×1, SOFT+ - ×28
+
+### Tail Hygiene
+- Reclaimable / eligible: 22.4% · 39 / 174 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h441.9R0oCF/r/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:38 PM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 30 tokens read, 30 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+[7.7s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[9.7s] YOU: A second line in the first session, behind the update.
+[9.8s] OC-MSG assistant: Understood.
+[19.9s] OC-EXIT code=null signal=SIGTERM
+[19.9s] DONE

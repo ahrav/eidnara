@@ -1,0 +1,96 @@
+== case psa at 14:13:46 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "retention": { "transient_tools": ["bash"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[3.0s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention\" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+[41.1s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention\" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+1:[3.0s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention\" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+38:[41.1s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention\" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: FAIL Pi Eidnara config does not load: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 1
+   0: └  Doctor found failures
+   1: FAIL Pi Eidnara config does not load: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+   1: ●  INFO Last plugin log line: [2026-12-31T14:13:17.712Z] [eidnara][pi] Eidnara is off: Unknown Eidnara configuration key "retention" in /data/<USER>/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Run /reload after fixing the file.
+   1: │  Summary: PASS 8 / WARN 0 / FAIL 1
+   1: └  Doctor found failures
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+TEXT zqpsab
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    2 | import { Database } from "bun:sqlite";
+    3 | import { closeSync, openSync, readdirSync, readSync } from "node:fs";
+    4 | import { join, relative } from "node:path";
+    5 | const [root, text, show] = process.argv.slice(2) as [string, string, string | undefined];
+    6 | const magic = "SQLite format 3\0";
+    7 | const files = readdirSync(root, { recursive: true, withFileTypes: true })
+                      ^
+    ENOENT: no such file or directory, scandir '/data/tsw/tmp/h441.9R0oCF/p/d/eidnara'
+        path: "/data/tsw/tmp/h441.9R0oCF/p/d/eidnara",
+     syscall: "scandir",
+       errno: -2,
+        code: "ENOENT"
+    
+          at /data/tsw/tmp/h441.9R0oCF/rig/rows.ts:7:15
+    
+    Bun v1.3.14 (Linux x64)
+  model requests:
+    10 x conversation tools=4 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqpsaf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    2 | import { Database } from "bun:sqlite";
+    3 | import { closeSync, openSync, readdirSync, readSync } from "node:fs";
+    4 | import { join, relative } from "node:path";
+    5 | const [root, text, show] = process.argv.slice(2) as [string, string, string | undefined];
+    6 | const magic = "SQLite format 3\0";
+    7 | const files = readdirSync(root, { recursive: true, withFileTypes: true })
+                      ^
+    ENOENT: no such file or directory, scandir '/data/tsw/tmp/h441.9R0oCF/p/d/eidnara'
+        path: "/data/tsw/tmp/h441.9R0oCF/p/d/eidnara",
+     syscall: "scandir",
+       errno: -2,
+        code: "ENOENT"
+    
+          at /data/tsw/tmp/h441.9R0oCF/rig/rows.ts:7:15
+    
+    Bun v1.3.14 (Linux x64)
+  model requests:
+    8 x conversation tools=4 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqpsar
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    2 | import { Database } from "bun:sqlite";
+    3 | import { closeSync, openSync, readdirSync, readSync } from "node:fs";
+    4 | import { join, relative } from "node:path";
+    5 | const [root, text, show] = process.argv.slice(2) as [string, string, string | undefined];
+    6 | const magic = "SQLite format 3\0";
+    7 | const files = readdirSync(root, { recursive: true, withFileTypes: true })
+                      ^
+    ENOENT: no such file or directory, scandir '/data/tsw/tmp/h441.9R0oCF/p/d/eidnara'
+        path: "/data/tsw/tmp/h441.9R0oCF/p/d/eidnara",
+     syscall: "scandir",
+       errno: -2,
+        code: "ENOENT"
+    
+          at /data/tsw/tmp/h441.9R0oCF/rig/rows.ts:7:15
+    
+    Bun v1.3.14 (Linux x64)
+  model requests:
+    6 x conversation tools=4 | You are a coding assistant running inside pi, a coding agent harness. 

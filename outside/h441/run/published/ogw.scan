@@ -1,0 +1,54 @@
+== case ogw at 14:22:59 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["bash"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 4
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 10 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 11 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T14:22:14Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T14:22:16Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+   2026-12-31T14:22:16Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqogwb
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/84/6c494d378b72d12346bcef0424cb37b03a12e45c9c67375660ee80a8951e33 eidnara/context/kernel/kernel.sqlite-wal eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    context/store.db changefeed.full_row_snapshot: 1 row(s)
+    context/store.db notes.content: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqogwb: 4
+  model requests:
+    5 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    2 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqogwf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqogwf: 0
+  model requests:
+    4 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqogwr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/0d/68c66388eca0b0240ac5dab110b3ba4423f25bad91647dc34ac720b3c3d19d eidnara/context/kernel/kernel.sqlite-wal eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqogwr: 2
+  model requests:
+    2 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

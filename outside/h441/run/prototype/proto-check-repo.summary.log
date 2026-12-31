@@ -1,0 +1,61 @@
+$ scripts/forbid-comment-markers.sh && bun run typecheck && bun run lint && bun run test && bun run build && git diff --exit-code -- packages/opencode-plugin/src/tui-compiled && ! git ls-files --others -- packages/opencode-plugin/src/tui-compiled | grep .
+$ tsc -p tsconfig.json && bun run --cwd packages/shm-native typecheck && bun run --cwd packages/fs-observer typecheck && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin typecheck && bun run --cwd packages/pi-plugin typecheck && bun run --cwd packages/cli typecheck 
+$ tsc --noEmit
+$ tsc --noEmit
+$ tsc -p tsconfig.build.json
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+$ tsc -p ../fs-observer/tsconfig.build.json && tsc --noEmit
+$ tsc --noEmit
+$ tsc --noEmit -p tsconfig.json
+$ bun run --cwd packages/fs-observer lint && bun run --cwd packages/opencode-plugin lint && bun run --cwd packages/pi-plugin lint && bun run --cwd packages/cli lint && bun run --cwd packages/e2e-tests lint
+$ biome check .
+$ biome check .
+$ biome check .
+$ biome check .
+$ biome check .
+$ bun run --cwd packages/shm-native test && bun run --cwd packages/fs-observer test && bun run --cwd packages/opencode-plugin test && bun run --cwd packages/pi-plugin test && bun run --cwd packages/cli test && bun run --cwd packages/e2e-tests test && bun test ./scripts
+$ bun test tests
+ 30 pass
+ 0 fail
+Ran 30 tests across 1 file. [45.00ms]
+$ bun test
+ 47 pass
+ 0 fail
+Ran 47 tests across 2 files. [2.92s]
+$ bun test
+ 7806 pass
+ 2 skip
+ 0 fail
+Ran 7808 tests across 238 files. [218.48s]
+$ bun test
+ 1830 pass
+ 0 fail
+Ran 1830 tests across 59 files. [92.74s]
+$ bun test
+ 1085 pass
+ 3 skip
+ 0 fail
+Ran 1088 tests across 49 files. [93.98s]
+$ bun run ensure:plugin-dist && bun test scripts src
+$ test -f ../opencode-plugin/dist/index.js || bun run --cwd ../opencode-plugin build
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclaratio
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+ 1283 pass
+ 25 skip
+ 0 fail
+Ran 1308 tests across 85 files. [160.32s]
+ 307 pass
+ 0 fail
+Ran 307 tests across 17 files. [17.51s]
+$ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packages/pi-plugin build && bun run --cwd packages/cli build
+$ bun build index.ts --outfile index.js --target node --format esm
+$ tsc -p tsconfig.build.json
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclaratio
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-t
+$ rm -rf dist
+$ bun run clean && REF=$(git describe --tags --exact-match --match 'eidnara-*' HEAD 2>/dev/null || echo main) && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' --define __EIDNARA_BUILD_REF__=\"$REF\" && bun build src/dispatch.ts --outfile dist/di
+$ rm -rf dist
+check:repo exit=0

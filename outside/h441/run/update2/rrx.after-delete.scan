@@ -1,0 +1,20 @@
+TEXT zqrrxb
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    rows with zqrrxb: 0
+  model requests:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqrrxr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/36/b673e6149dc60a119bbe18bb7d11e0d8961554847c4698b70585b3e0f71ffc eidnara/context/kernel/kernel.sqlite 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqrrxr: 1
+  model requests:
+    26 x conversation tools=15 | You are OpenCode, the best coding agent on the planet. You are an inte
+    26 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

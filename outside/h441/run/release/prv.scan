@@ -1,0 +1,55 @@
+== case prv at 13:32:19 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[6.4s] PI-UI notify(warning): "This request went out without the project's memory: Eidnara's daemon is not up yet."
+[19.1s] PI-UI notify(info): "## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h441.9R0oCF/p/w, page 1 of 1.\n\n- mem_70dad49d537667e6c4a8de68b1cb9cf4\n  block: User stated: The build listens on port 4242.\n- mem_2322245a346be41be8931a3186874905\n  not in block (written with the memory tool; a search finds it): A turn later: the harbor account is zqprvr.\n- mem_c5a60284a366fdcbd76a02da96b04f26\n  not in block (written with the memory tool; a search finds it): The lookup of the harbor account returned zqprvb.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 4
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: │  Summary: PASS 8 / WARN 0 / FAIL 0
+   1: │  Summary: PASS 9 / WARN 0 / FAIL 0
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+   2026-12-31T13:31:34Z daemon: memory_reviewer activation gate closed: no activation record
+   2026-12-31T13:31:35Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+   2026-12-31T13:31:35Z daemon: source capture memory decisions: decisions_anchored (1)
+TEXT zqprvb
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/f7/a391f99c29cb9c8c99657a756c24df403e7c9c89903526a6f0ad9e06df7563 eidnara/context/kernel/kernel.sqlite-wal eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    context/store.db changefeed.full_row_snapshot: 1 row(s)
+    context/store.db notes.content: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqprvb: 4
+  model requests:
+    5 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    2 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too
+TEXT zqprvf
+  files under the data root (Eidnara's): eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    rows with zqprvf: 1
+  model requests:
+    4 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+TEXT zqprvr
+  files under the data root (Eidnara's): eidnara/context/kernel/artifacts/objects/7a/a71d12b6b93220dea6f462a58104d4e0e96fd916b32730d097ae6ceee0ebc7 eidnara/context/kernel/kernel.sqlite-wal eidnara/context/store.db 
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 1
+  rows:
+    context/store.db tags.source_bytes: 1 row(s)
+    context/kernel/kernel.sqlite decisions.decision_payload: 1 row(s)
+    rows with zqprvr: 2
+  model requests:
+    2 x conversation tools=9 | You are a coding assistant running inside pi, a coding agent harness. 
+    1 x memory_capture tools=0 | Extract durable project memory from conversation text. You have no too

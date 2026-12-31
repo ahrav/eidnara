@@ -1,0 +1,40 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2cc57-b41d-77cd-ba0e-9c507179b87d file=/data/tsw/tmp/h441.9R0oCF/q/h/.pi/agent/sessions/--data-tsw-tmp-h441.9R0oCF-q-w--/2026-12-31T13-43-49-534Z_01a2cc57-b41d-77cd-ba0e-9c507179b87d.jsonl
+[0.4s] YOU: Back on the earlier build, going on with the session.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[3.4s] PI-UI setStatus: ""
+[3.4s] PI-UI-DETAIL {}
+[3.4s] PI-UI setStatus: ""
+[3.4s] PI-UI-DETAIL {}
+[3.5s] PI-MSG assistant: Understood.
+[3.5s] PI-UI setStatus: ""
+[3.5s] PI-UI-DETAIL {}
+[3.5s] PI-UI setStatus: ""
+[3.5s] PI-UI-DETAIL {}
+[5.0s] YOU: A second line on the earlier build.
+[5.0s] PI-UI setStatus: ""
+[5.0s] PI-UI-DETAIL {}
+[5.0s] PI-UI setStatus: ""
+[5.0s] PI-UI-DETAIL {}
+[5.0s] PI-MSG assistant: Understood.
+[5.0s] PI-UI setStatus: ""
+[5.0s] PI-UI-DETAIL {}
+[5.1s] PI-UI setStatus: ""
+[5.1s] PI-UI-DETAIL {}
+[6.5s] YOU: /eidnara-status
+[6.6s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 10 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h441.9R0oCF/q/w\n- Memories: 2, 1+ by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+[6.6s] PI-UI-DETAIL {}
+[6.6s] PI-CMD disposition="handled"
+[27.6s] PI-UI setWidget: ""
+[27.6s] PI-UI-DETAIL {}
+[27.6s] PI-UI setStatus: ""
+[27.6s] PI-UI-DETAIL {}
+[27.6s] PI-UI setStatus: ""
+[27.6s] PI-UI-DETAIL {}
+[27.6s] PI-EXIT code=0 signal=null
+[27.6s] DONE

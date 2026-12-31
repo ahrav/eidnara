@@ -1,0 +1,99 @@
+== case osa at 14:13:47 UTC; the person's file:
+   {
+     "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+     "context_researcher": { "disable": true },
+     "retention": { "transient_tools": ["bash"] },
+     "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+     "memory": { "pasted_text": { "enabled": false } }
+   }
+== what the session said (notices, errors):
+[23.6s] OC-SESSION-ERROR {"sessionID":"ses_d338ddd05ffeVNKIu9EbsuvMYi","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-wrapup\". Available commands: init, review, customize-opencode"}}}
+[40.2s] OC-SESSION-ERROR {"sessionID":"ses_d338ddd05ffeVNKIu9EbsuvMYi","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-status\". Available commands: init, review, customize-opencode"}}}
+[43.8s] OC-SESSION-ERROR {"sessionID":"ses_d338d4bfbffeuVCBqlAugIda8R","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-status\". Available commands: init, review, customize-opencode"}}}
+== lines of the session that hold 'transient', 'retention', 'source', 'review' (first 12):
+== tool calls run: 3
+== the doctor before the start / behind the day: lines with transient|retention|source_capture|reviewer|WARN|FAIL|Summary
+   0: ■  FAIL Could not load Eidnara config: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+   0: ●  Fold authority: unresolved (Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.)
+   0: ■  FAIL The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+   0: ▲  WARN OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew
+   0: │  Summary: PASS 8 / WARN 1 / FAIL 2
+   1: ■  FAIL Could not load Eidnara config: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+   1: ●  Fold authority: unresolved (Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.)
+   1: ■  FAIL The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+   1: ▲  WARN OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew
+   1: │  Summary: PASS 8 / WARN 1 / FAIL 2
+== daemon status: lines with transient|source|review|retention
+== the daemon's log: lines with transient|retention|source_capture|reviewer|warning (first 12)
+TEXT zqosab
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    2 | import { Database } from "bun:sqlite";
+    3 | import { closeSync, openSync, readdirSync, readSync } from "node:fs";
+    4 | import { join, relative } from "node:path";
+    5 | const [root, text, show] = process.argv.slice(2) as [string, string, string | undefined];
+    6 | const magic = "SQLite format 3\0";
+    7 | const files = readdirSync(root, { recursive: true, withFileTypes: true })
+                      ^
+    ENOENT: no such file or directory, scandir '/data/tsw/tmp/h441.9R0oCF/o/d/eidnara'
+        path: "/data/tsw/tmp/h441.9R0oCF/o/d/eidnara",
+     syscall: "scandir",
+       errno: -2,
+        code: "ENOENT"
+    
+          at /data/tsw/tmp/h441.9R0oCF/rig/rows.ts:7:15
+    
+    Bun v1.3.14 (Linux x64)
+  model requests:
+    8 x conversation tools=11 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqosaf
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    2 | import { Database } from "bun:sqlite";
+    3 | import { closeSync, openSync, readdirSync, readSync } from "node:fs";
+    4 | import { join, relative } from "node:path";
+    5 | const [root, text, show] = process.argv.slice(2) as [string, string, string | undefined];
+    6 | const magic = "SQLite format 3\0";
+    7 | const files = readdirSync(root, { recursive: true, withFileTypes: true })
+                      ^
+    ENOENT: no such file or directory, scandir '/data/tsw/tmp/h441.9R0oCF/o/d/eidnara'
+        path: "/data/tsw/tmp/h441.9R0oCF/o/d/eidnara",
+     syscall: "scandir",
+       errno: -2,
+        code: "ENOENT"
+    
+          at /data/tsw/tmp/h441.9R0oCF/rig/rows.ts:7:15
+    
+    Bun v1.3.14 (Linux x64)
+  model requests:
+    6 x conversation tools=11 | You are OpenCode, the best coding agent on the planet. You are an inte
+TEXT zqosar
+  files under the data root (Eidnara's): NONE
+  other files under the data home      : none
+  tmp/cache/config                     : none
+  the harness's own store, files       : 2
+  rows:
+    2 | import { Database } from "bun:sqlite";
+    3 | import { closeSync, openSync, readdirSync, readSync } from "node:fs";
+    4 | import { join, relative } from "node:path";
+    5 | const [root, text, show] = process.argv.slice(2) as [string, string, string | undefined];
+    6 | const magic = "SQLite format 3\0";
+    7 | const files = readdirSync(root, { recursive: true, withFileTypes: true })
+                      ^
+    ENOENT: no such file or directory, scandir '/data/tsw/tmp/h441.9R0oCF/o/d/eidnara'
+        path: "/data/tsw/tmp/h441.9R0oCF/o/d/eidnara",
+     syscall: "scandir",
+       errno: -2,
+        code: "ENOENT"
+    
+          at /data/tsw/tmp/h441.9R0oCF/rig/rows.ts:7:15
+    
+    Bun v1.3.14 (Linux x64)
+  model requests:
+    4 x conversation tools=11 | You are OpenCode, the best coding agent on the planet. You are an inte

@@ -1,0 +1,88 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:38566
+[5.1s] OC-OPEN session=ses_d33a336f2ffex3sf5uWFJPTgu4 port=38566
+[5.1s] YOU: Good morning. The build listens on port 4242.
+[5.9s] OC-TOAST [warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+[8.8s] OC-MSG assistant: Understood.
+[18.3s] YOU: Run the lookup, then remember what it said and note it.
+CALL bash {"command": "printf %s fvtoqz | rev", "description": "lookup"}
+THEN eidnara_memory {"action":"create","category":"PROJECT_RULES","content":"The lookup of the harbor account returned zqotvb."}
+THEN eidnara_note {"action":"write","conte
+[18.6s] OC-TOOL bash status=completed output="zqotvf"
+[18.6s] OC-TOOL eidnara_memory status=completed output="{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":6,\"knownAsOf\":6,\"objectId\":\"mem_1d7ed445448b48082751500b00dbeb66\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentenc
+[18.6s] OC-TOOL eidnara_note status=completed output="Saved session note #1."
+[18.6s] OC-MSG assistant: The tool ran. I have noted its result.
+[20.1s] YOU: Now, a turn later, remember it.
+CALL eidnara_memory {"action":"create","category":"PROJECT_RULES","content":"A turn later: the harbor account is zqotvr."}
+[20.2s] OC-TOOL eidnara_memory status=completed output="{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":10,\"knownAsOf\":10,\"objectId\":\"mem_c6ae4ac39b4487d62afe56c264da91e2\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sente
+[20.2s] OC-MSG assistant: The tool ran. I have noted its result.
+[21.7s] YOU: /eidnara-memory-mark list
+[21.7s] OC-CMD-ANSWER Eidnara Memory
+
+3 memories of /data/tsw/tmp/h441.9R0oCF/o/w, page 1 of 1.
+
+- mem_dc256877ee496ebb2cbcd8c7efba6361
+  block: User stated: The build listens on port 4242.
+- mem_c6ae4ac39b4487d62afe56c264da91e2
+  not in block (written with the memory tool; a search finds it): A turn later: the harbor account is zqotvr.
+- mem_1d7ed445448b48082751500b00dbeb66
+  not in block (written with the memory tool; a search finds it): The lookup of the harbor account returned zqotvb.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+Hide one from every list and every search. Its text stays in the store; the README's section "Erasing one memory" says how to take the text out:
+/eidnara-memory-mark explicit_reject ID
+[21.7s] OC-TOAST [info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[26.7s] YOU: /eidnara-status 
+[26.8s] OC-CMD-ANSWER Eidnara Status
+
+### Module Cache
+- Usage: 3,000 / 150,000 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 9 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 5 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc; session ses_d33a336f (last active 6s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h441.9R0oCF/o/c/eidnara/eidnara.jsonc
+- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1, SOFT+ - ×4
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 111 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h441.9R0oCF/o/w
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:49 PM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 30 tokens read, 30 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
+[26.8s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+eidnara doctor
+[52.3s] OC-EXIT code=null signal=SIGTERM
+[52.3s] DONE

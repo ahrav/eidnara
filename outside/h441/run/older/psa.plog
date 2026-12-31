@@ -1,0 +1,2 @@
+[2026-12-31T14:12:39.588Z] [eidnara][pi] Eidnara is off: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Run /reload after fixing the file.
+[2026-12-31T14:13:17.712Z] [eidnara][pi] Eidnara is off: Unknown Eidnara configuration key "retention" in /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Run /reload after fixing the file.

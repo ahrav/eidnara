@@ -1,0 +1,43 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:32663
+[5.1s] OC-OPEN session=ses_d338ddd05ffeVNKIu9EbsuvMYi port=32663
+[5.1s] YOU: Good morning. The build listens on port 4242.
+[6.1s] OC-MSG assistant: Understood.
+[15.6s] YOU: Now the shell. ECHO-RESULT
+CALL bash {"command": "printf %s basoqz | rev", "description": "print"}
+[15.7s] OC-TOOL bash status=completed output="zqosab"
+[15.7s] OC-MSG assistant: The tool printed this: zqosab
+[17.2s] YOU: Now a command that fails.
+CALL bash {"command": "printf %s fasoqz | rev; exit 3", "description": "fail"}
+[17.4s] OC-TOOL bash status=completed output="zqosaf"
+[17.4s] OC-MSG assistant: The tool printed this: zqosaf
+[18.9s] YOU: Now the file.
+CALL read {"filePath": "/data/tsw/tmp/h441.9R0oCF/o/w/pf/sa.txt"}
+[19.0s] OC-TOOL read status=completed output="<path>/data/tsw/tmp/h441.9R0oCF/o/w/pf/sa.txt</path>\n<type>file</type>\n<content>\n1: note: zqosar end\n\n(End of file - total 1 lines)\n</content>"
+[19.0s] OC-MSG assistant: The tool printed this: <path>/data/tsw/tmp/h441.9R0oCF/o/w/pf/sa.txt</path>
+<type>file</type>
+<content>
+1: note: zqosar end
+
+(End of file - total 1 lines)
+</content>
+[20.5s] YOU: Line 1 of the day, about nothing in particular.
+[20.5s] OC-MSG assistant: Understood.
+[22.0s] YOU: Line 2 of the day, about nothing in particular.
+[22.1s] OC-MSG assistant: Understood.
+[23.6s] YOU: /eidnara-wrapup 
+[23.6s] OC-CMD-ANSWER {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_a99a8bb9"}}
+[23.6s] OC-SESSION-ERROR {"sessionID":"ses_d338ddd05ffeVNKIu9EbsuvMYi","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-wrapup\". Available commands: init, review, customize-opencode"}}}
+[38.6s] YOU: A line behind the wrapup.
+[38.7s] OC-MSG assistant: Understood.
+[40.2s] YOU: /eidnara-status 
+[40.2s] OC-CMD-ANSWER {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_95fa5e56"}}
+[40.2s] OC-SESSION-ERROR {"sessionID":"ses_d338ddd05ffeVNKIu9EbsuvMYi","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-status\". Available commands: init, review, customize-opencode"}}}
+[42.2s] OC-NEW session=ses_d338d4bfbffeuVCBqlAugIda8R
+[42.2s] YOU: Good afternoon, a second session.
+[42.2s] OC-MSG assistant: Understood.
+[43.8s] YOU: /eidnara-status 
+[43.8s] OC-CMD-ANSWER {"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_90294842"}}
+[43.8s] OC-SESSION-ERROR {"sessionID":"ses_d338d4bfbffeuVCBqlAugIda8R","error":{"name":"UnknownError","data":{"message":"Command not found: \"eidnara-status\". Available commands: init, review, customize-opencode"}}}
+[69.3s] OC-EXIT code=null signal=SIGTERM
+[69.3s] DONE

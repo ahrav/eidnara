@@ -1,0 +1,55 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2cc57-b41d-77cd-ba0e-9c507179b87d file=/data/tsw/tmp/h441.9R0oCF/q/h/.pi/agent/sessions/--data-tsw-tmp-h441.9R0oCF-q-w--/2026-12-31T13-43-49-534Z_01a2cc57-b41d-77cd-ba0e-9c507179b87d.jsonl
+[0.4s] YOU: Good morning, a day on the newer build.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.3s] YOU: Now the shell. ECHO-RESULT
+CALL bash {"command": "printf %s bbwqqz | rev"}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall bash>
+[2.3s] PI-TOOL bash isError=false result={"content":[{"type":"text","text":"zqqwbb"}],"structuredContent":{"output":"zqqwbb","truncated":false,"exit_code":0,"wall_time_seconds":0}}
+[2.3s] PI-MSG assistant: The tool printed this:  zqqwbb
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.4s] PI-UI setStatus: ""
+[2.4s] PI-UI-DETAIL {}
+[3.8s] YOU: A line behind the shell.
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[3.9s] PI-MSG assistant: Understood.
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[3.9s] PI-UI setStatus: ""
+[3.9s] PI-UI-DETAIL {}
+[5.4s] YOU: /eidnara-status
+[5.4s] PI-UI notify(info): "## Eidnara Status\n\n### Module Cache\n- Usage: 3,000 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 10 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h441.9R0oCF/q/w\n- Memories: 2, 1+ by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:38 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 8 calls, 80 tokens read, 80 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+[5.4s] PI-UI-DETAIL {}
+[5.4s] PI-CMD disposition="handled"
+[23.4s] PI-UI setWidget: ""
+[23.4s] PI-UI-DETAIL {}
+[23.4s] PI-UI setStatus: ""
+[23.4s] PI-UI-DETAIL {}
+[23.4s] PI-UI setStatus: ""
+[23.4s] PI-UI-DETAIL {}
+[23.4s] PI-EXIT code=0 signal=null
+[23.4s] DONE

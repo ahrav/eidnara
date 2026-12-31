@@ -1,0 +1,466 @@
+[2026-12-31T13:29:39.867Z] [eidnara][pi] loaded | harness=pi | project=git:76fedcda5aeff9d2be0ac3c67da0b27349b174ad | dir=/data/tsw/tmp/h441.9R0oCF/p/w
+[2026-12-31T13:29:39.869Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc
+[2026-12-31T13:29:39.869Z] [eidnara][pi] WARN config: [user config] /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+[2026-12-31T13:29:39.869Z] fact configuration {"state":"admitted","warnings":1,"enabled":true}
+[2026-12-31T13:29:39.870Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T13:29:39.872Z] [eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos
+[2026-12-31T13:29:39.872Z] [eidnara][pi] registered todowrite overlay
+[2026-12-31T13:29:39.873Z] [eidnara][pi] registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered model-invisible eidnara-status entry renderer
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered /eidnara-status
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered eidnara status line
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered /eidnara-flush
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered /eidnara-recomp
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered /eidnara-wrapup
+[2026-12-31T13:29:39.874Z] [eidnara][pi] registered /eidnara-forget
+[2026-12-31T13:29:39.875Z] [eidnara][pi] registered /eidnara-memory-mark
+[2026-12-31T13:29:39.876Z] [eidnara][pi] registered context transform handler
+[2026-12-31T13:29:40.035Z] [managed-start] pi offers its own files
+[2026-12-31T13:29:40.065Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] system prompt hash initialized: 3b11935a4f9b11f26afc7491404b8fde (len=3361)
+[2026-12-31T13:29:43.068Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust session 01a2cc4a-b1a5-76ad-b5be-47ebfb24b663 pass declined: discovery_declined (WaiterDetachedError: managed startup waiter detached: deadline)
+[2026-12-31T13:29:43.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=1 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=3002.8 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:3002.8 work=scanned:0 charged:0 retained:0
+[2026-12-31T13:29:43.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"declined","declined":"discovery_declined","served_from":"raw","applied":false,"elapsed_ms":3003,"daemon_ms":0,"messages":1}
+[2026-12-31T13:29:52.665Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.6ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T13:29:52.666Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=0.8ms
+[2026-12-31T13:29:52.666Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:29:52.667Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.7ms
+[2026-12-31T13:29:52.667Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.3ms
+[2026-12-31T13:29:52.694Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=26.3ms page=1/1
+[2026-12-31T13:29:52.694Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=22.2 apply_once=11.7 request_to_handler=6.0 projection_cache_lookup=0.0 projection=0.2 selection=0.0 build_output=0.0 store_commit=10.1 trigger=4.4 trigger_boundary=0.0 trigger_eval=0.1 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T13:29:52.694Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:29:52.696Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.9ms
+[2026-12-31T13:29:52.696Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:52.697Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.6ms
+[2026-12-31T13:29:52.697Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=HARD reason=first_render served_from=transform in=3 out=3 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=1214 invocation_charged=434 history_budget=14625 elapsed=41.3 ms module=22.2 ms stages=prefix_guard:2.1 prepare:0.8 wire_build:0.7 wire_messages:3 serialize:0.3 transport:26.3 transport_pages:1 transport_bytes:2695 apply:2.4 other:8.8 work=scanned:0 charged:17865 retained:7798
+[2026-12-31T13:29:52.697Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":41,"daemon_ms":22,"messages":3}
+[2026-12-31T13:29:52.722Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.2ms phase=capture boundary_index=0 verified=2 taped=true
+[2026-12-31T13:29:52.723Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=0.2ms
+[2026-12-31T13:29:52.723Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:29:52.723Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:29:52.723Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T13:29:52.735Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=12.1ms page=1/1
+[2026-12-31T13:29:52.735Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=7.6 apply_once=4.9 request_to_handler=5.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.0 store_commit=4.4 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=7.0
+[2026-12-31T13:29:52.735Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T13:29:52.736Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:29:52.736Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:52.736Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.2ms
+[2026-12-31T13:29:52.736Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=5 out=5 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2052 invocation_charged=734 history_budget=14625 elapsed=15.7 ms module=7.6 ms stages=prefix_guard:1.6 prepare:0.2 wire_build:0.3 wire_messages:5 serialize:0.0 transport:12.0 transport_pages:1 transport_bytes:3620 apply:0.8 other:0.7 work=scanned:0 charged:31731 retained:12698
+[2026-12-31T13:29:52.737Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":16,"daemon_ms":8,"messages":5}
+[2026-12-31T13:29:54.277Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.7ms phase=capture boundary_index=0 verified=4 taped=true
+[2026-12-31T13:29:54.278Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:29:54.278Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:29:54.279Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T13:29:54.279Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T13:29:54.293Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.6ms page=1/1
+[2026-12-31T13:29:54.293Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=8.9 apply_once=4.8 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=4.2 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=9.0
+[2026-12-31T13:29:54.293Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T13:29:54.294Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:29:54.294Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:54.294Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:29:54.294Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=7 out=7 applied=true project_memory_epoch=none row_version=4 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2797 invocation_charged=1000 history_budget=14625 elapsed=18.8 ms module=8.9 ms stages=prefix_guard:1.0 prepare:1.5 wire_build:0.2 wire_messages:7 serialize:0.0 transport:14.6 transport_pages:1 transport_bytes:4434 apply:0.7 other:0.8 work=scanned:0 charged:44183 retained:16921
+[2026-12-31T13:29:54.294Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":19,"daemon_ms":9,"messages":7}
+[2026-12-31T13:29:54.313Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.6ms phase=capture boundary_index=0 verified=6 taped=true
+[2026-12-31T13:29:54.313Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=0.2ms
+[2026-12-31T13:29:54.313Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T13:29:54.314Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:29:54.314Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T13:29:54.325Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=11.7ms page=1/1
+[2026-12-31T13:29:54.325Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=7.3 apply_once=4.6 request_to_handler=5.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=4.0 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=11.0
+[2026-12-31T13:29:54.326Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:29:54.326Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:29:54.326Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:54.327Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:29:54.327Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=9 out=9 applied=true project_memory_epoch=none row_version=5 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=3672 invocation_charged=1313 history_budget=14625 elapsed=14.6 ms module=7.3 ms stages=prefix_guard:1.0 prepare:0.2 wire_build:0.3 wire_messages:9 serialize:0.0 transport:11.7 transport_pages:1 transport_bytes:5343 apply:0.8 other:0.5 work=scanned:0 charged:58445 retained:21930
+[2026-12-31T13:29:54.327Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":15,"daemon_ms":7,"messages":9}
+[2026-12-31T13:29:55.852Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.9ms phase=capture boundary_index=0 verified=8 taped=true
+[2026-12-31T13:29:55.853Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.6ms
+[2026-12-31T13:29:55.853Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T13:29:55.854Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T13:29:55.854Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T13:29:55.869Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.3ms page=1/1
+[2026-12-31T13:29:55.869Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.7 apply_once=4.4 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=3.8 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=13.0
+[2026-12-31T13:29:55.869Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T13:29:55.870Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.6ms
+[2026-12-31T13:29:55.870Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:55.870Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:29:55.870Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=11 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=4411 invocation_charged=1577 history_budget=14625 elapsed=19.7 ms module=9.7 ms stages=prefix_guard:1.3 prepare:1.6 wire_build:0.2 wire_messages:11 serialize:0.0 transport:15.3 transport_pages:1 transport_bytes:6151 apply:0.7 other:0.5 work=scanned:0 charged:70829 retained:26131
+[2026-12-31T13:29:55.870Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":20,"daemon_ms":10,"messages":11}
+[2026-12-31T13:29:55.883Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.6ms phase=capture boundary_index=0 verified=10 taped=true
+[2026-12-31T13:29:55.883Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=0.2ms
+[2026-12-31T13:29:55.883Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T13:29:55.883Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T13:29:55.883Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T13:29:55.894Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=11.0ms page=1/1
+[2026-12-31T13:29:55.894Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=7.1 apply_once=4.4 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=3.7 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=15.0
+[2026-12-31T13:29:55.895Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T13:29:55.895Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.5ms
+[2026-12-31T13:29:55.895Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:55.895Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:29:55.895Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=13 out=13 applied=true project_memory_epoch=none row_version=7 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=5245 invocation_charged=1874 history_budget=14625 elapsed=13.4 ms module=7.1 ms stages=prefix_guard:1.0 prepare:0.2 wire_build:0.2 wire_messages:13 serialize:0.0 transport:11.0 transport_pages:1 transport_bytes:7018 apply:0.6 other:0.4 work=scanned:0 charged:84677 retained:31019
+[2026-12-31T13:29:55.895Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":13,"daemon_ms":7,"messages":13}
+[2026-12-31T13:29:57.421Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=12 taped=true
+[2026-12-31T13:29:57.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:29:57.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:29:57.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:29:57.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T13:29:57.438Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.5ms page=1/1
+[2026-12-31T13:29:57.438Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=8.9 apply_once=4.6 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=3.9 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=17.0
+[2026-12-31T13:29:57.438Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:29:57.439Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.6ms
+[2026-12-31T13:29:57.439Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:57.439Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:29:57.439Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=15 out=15 applied=true project_memory_epoch=none row_version=8 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=5965 invocation_charged=2132 history_budget=14625 elapsed=18.7 ms module=8.9 ms stages=prefix_guard:1.2 prepare:1.5 wire_build:0.3 wire_messages:15 serialize:0.0 transport:14.5 transport_pages:1 transport_bytes:7805 apply:0.7 other:0.5 work=scanned:0 charged:96879 retained:35175
+[2026-12-31T13:29:57.439Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":19,"daemon_ms":9,"messages":15}
+[2026-12-31T13:29:58.968Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=14 taped=true
+[2026-12-31T13:29:58.969Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.6ms
+[2026-12-31T13:29:58.970Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:29:58.970Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:29:58.970Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:29:58.985Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.7ms page=1/1
+[2026-12-31T13:29:58.985Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=8.9 apply_once=4.8 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=4.1 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=19.0
+[2026-12-31T13:29:58.985Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:29:58.985Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.6ms
+[2026-12-31T13:29:58.986Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:29:58.986Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:29:58.986Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=17 out=17 applied=true project_memory_epoch=none row_version=9 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=6654 invocation_charged=2378 history_budget=14625 elapsed=19.0 ms module=8.9 ms stages=prefix_guard:1.3 prepare:1.6 wire_build:0.3 wire_messages:17 serialize:0.1 transport:14.7 transport_pages:1 transport_bytes:8560 apply:0.6 other:0.5 work=scanned:0 charged:108767 retained:39240
+[2026-12-31T13:29:58.986Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":19,"daemon_ms":9,"messages":17}
+[2026-12-31T13:30:00.511Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=16 taped=true
+[2026-12-31T13:30:00.512Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:00.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:00.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:00.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:00.528Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.7ms page=1/1
+[2026-12-31T13:30:00.528Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.0 apply_once=5.0 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=4.3 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=21.0
+[2026-12-31T13:30:00.528Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:30:00.529Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:00.529Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:00.529Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:30:00.529Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=19 out=19 applied=true project_memory_epoch=none row_version=10 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=7343 invocation_charged=2623 history_budget=14625 elapsed=19.1 ms module=9.0 ms stages=prefix_guard:1.3 prepare:1.5 wire_build:0.3 wire_messages:19 serialize:0.1 transport:14.7 transport_pages:1 transport_bytes:9315 apply:0.7 other:0.5 work=scanned:0 charged:120655 retained:43305
+[2026-12-31T13:30:00.529Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":19,"daemon_ms":9,"messages":19}
+[2026-12-31T13:30:02.054Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=18 taped=true
+[2026-12-31T13:30:02.055Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.6ms
+[2026-12-31T13:30:02.056Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:02.056Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:02.056Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:02.070Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.1ms page=1/1
+[2026-12-31T13:30:02.070Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=8.4 apply_once=4.0 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.1 store_commit=3.3 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=23.0
+[2026-12-31T13:30:02.070Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:30:02.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:02.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:02.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:30:02.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=21 out=21 applied=true project_memory_epoch=none row_version=11 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=8032 invocation_charged=2869 history_budget=14625 elapsed=18.5 ms module=8.4 ms stages=prefix_guard:1.3 prepare:1.6 wire_build:0.3 wire_messages:21 serialize:0.1 transport:14.1 transport_pages:1 transport_bytes:10070 apply:0.7 other:0.5 work=scanned:0 charged:132543 retained:47370
+[2026-12-31T13:30:02.071Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":19,"daemon_ms":8,"messages":21}
+[2026-12-31T13:30:03.596Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=20 taped=true
+[2026-12-31T13:30:03.598Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:03.598Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:03.598Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:03.598Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:03.613Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.1ms page=1/1
+[2026-12-31T13:30:03.613Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.4 apply_once=5.1 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.3 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=25.0
+[2026-12-31T13:30:03.614Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:03.614Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:03.615Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:03.615Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:03.615Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=23 out=23 applied=true project_memory_epoch=none row_version=12 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=8721 invocation_charged=3115 history_budget=14625 elapsed=19.6 ms module=9.4 ms stages=prefix_guard:1.4 prepare:1.5 wire_build:0.3 wire_messages:23 serialize:0.1 transport:15.1 transport_pages:1 transport_bytes:10826 apply:0.7 other:0.5 work=scanned:0 charged:144431 retained:51435
+[2026-12-31T13:30:03.615Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":20,"daemon_ms":9,"messages":23}
+[2026-12-31T13:30:05.139Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.8ms phase=capture boundary_index=0 verified=22 taped=true
+[2026-12-31T13:30:05.141Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:05.141Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:05.141Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:05.141Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:05.155Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=13.9ms page=1/1
+[2026-12-31T13:30:05.155Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=8.2 apply_once=4.9 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.1 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=27.0
+[2026-12-31T13:30:05.156Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:30:05.156Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:05.157Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:05.157Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:05.157Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=25 out=25 applied=true project_memory_epoch=none row_version=13 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=9410 invocation_charged=3362 history_budget=14625 elapsed=18.2 ms module=8.2 ms stages=prefix_guard:1.4 prepare:1.5 wire_build:0.3 wire_messages:25 serialize:0.1 transport:13.9 transport_pages:1 transport_bytes:11581 apply:0.7 other:0.4 work=scanned:0 charged:156319 retained:55500
+[2026-12-31T13:30:05.157Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":18,"daemon_ms":8,"messages":25}
+[2026-12-31T13:30:06.681Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.0ms phase=capture boundary_index=0 verified=24 taped=true
+[2026-12-31T13:30:06.683Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:06.683Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:06.684Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:06.684Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:06.701Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=17.3ms page=1/1
+[2026-12-31T13:30:06.701Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=11.6 apply_once=7.8 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=7.0 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=29.0
+[2026-12-31T13:30:06.701Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T13:30:06.702Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:06.702Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:06.702Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:06.702Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=27 out=27 applied=true project_memory_epoch=none row_version=14 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=10099 invocation_charged=3608 history_budget=14625 elapsed=21.8 ms module=11.6 ms stages=prefix_guard:1.6 prepare:1.5 wire_build:0.3 wire_messages:27 serialize:0.1 transport:17.3 transport_pages:1 transport_bytes:12336 apply:0.7 other:0.4 work=scanned:0 charged:168207 retained:59565
+[2026-12-31T13:30:06.702Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":12,"messages":27}
+[2026-12-31T13:30:08.226Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.9ms phase=capture boundary_index=0 verified=26 taped=true
+[2026-12-31T13:30:08.227Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:08.228Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:08.228Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:08.228Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:08.243Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.4ms page=1/1
+[2026-12-31T13:30:08.243Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.5 apply_once=5.3 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.2 store_commit=4.4 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=31.0
+[2026-12-31T13:30:08.244Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:08.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:08.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:08.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:08.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=29 out=29 applied=true project_memory_epoch=none row_version=15 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=10788 invocation_charged=3854 history_budget=14625 elapsed=20.0 ms module=9.5 ms stages=prefix_guard:1.6 prepare:1.5 wire_build:0.3 wire_messages:29 serialize:0.1 transport:15.4 transport_pages:1 transport_bytes:13091 apply:0.8 other:0.4 work=scanned:0 charged:180095 retained:63630
+[2026-12-31T13:30:08.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":20,"daemon_ms":9,"messages":29}
+[2026-12-31T13:30:09.768Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.0ms phase=capture boundary_index=0 verified=28 taped=true
+[2026-12-31T13:30:09.770Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:09.770Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:09.771Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:09.771Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:09.785Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.6ms page=1/1
+[2026-12-31T13:30:09.785Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.0 apply_once=4.8 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.0 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=33.0
+[2026-12-31T13:30:09.786Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:09.787Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:09.787Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:09.787Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:09.787Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=31 out=31 applied=true project_memory_epoch=none row_version=16 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=11477 invocation_charged=4100 history_budget=14625 elapsed=19.7 ms module=9.0 ms stages=prefix_guard:1.7 prepare:1.5 wire_build:0.3 wire_messages:31 serialize:0.1 transport:14.6 transport_pages:1 transport_bytes:13846 apply:1.1 other:0.5 work=scanned:0 charged:191983 retained:67695
+[2026-12-31T13:30:09.787Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":20,"daemon_ms":9,"messages":31}
+[2026-12-31T13:30:11.317Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.1ms phase=capture boundary_index=0 verified=30 taped=true
+[2026-12-31T13:30:11.319Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:11.319Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:11.319Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:11.320Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:11.334Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.5ms page=1/1
+[2026-12-31T13:30:11.334Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=8.9 apply_once=5.1 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.2 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=35.0
+[2026-12-31T13:30:11.334Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:11.335Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:11.335Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:11.335Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:11.335Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=33 out=33 applied=true project_memory_epoch=none row_version=17 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=12167 invocation_charged=4347 history_budget=14625 elapsed=19.4 ms module=8.9 ms stages=prefix_guard:1.8 prepare:1.5 wire_build:0.3 wire_messages:33 serialize:0.1 transport:14.5 transport_pages:1 transport_bytes:14602 apply:0.8 other:0.4 work=scanned:0 charged:203881 retained:71763
+[2026-12-31T13:30:11.335Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":19,"daemon_ms":9,"messages":33}
+[2026-12-31T13:30:12.859Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.2ms phase=capture boundary_index=0 verified=32 taped=true
+[2026-12-31T13:30:12.861Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:12.861Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:12.861Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:12.861Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:12.876Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.0ms page=1/1
+[2026-12-31T13:30:12.876Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.4 apply_once=5.4 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.2 store_commit=4.4 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=37.0
+[2026-12-31T13:30:12.877Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:12.877Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T13:30:12.878Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=publish
+[2026-12-31T13:30:12.878Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:12.878Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=35 out=35 applied=true project_memory_epoch=none row_version=18 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=12857 invocation_charged=4593 history_budget=14625 elapsed=20.0 ms module=9.4 ms stages=prefix_guard:1.9 prepare:1.4 wire_build:0.3 wire_messages:35 serialize:0.1 transport:15.0 transport_pages:1 transport_bytes:15358 apply:0.9 other:0.4 work=scanned:0 charged:215779 retained:75831
+[2026-12-31T13:30:12.878Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":20,"daemon_ms":9,"messages":35}
+[2026-12-31T13:30:14.403Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.3ms phase=capture boundary_index=0 verified=34 taped=true
+[2026-12-31T13:30:14.404Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:14.405Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:14.405Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T13:30:14.405Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:14.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=17.6ms page=1/1
+[2026-12-31T13:30:14.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=12.0 apply_once=5.9 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.8 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=39.0
+[2026-12-31T13:30:14.423Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:14.424Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T13:30:14.424Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:14.424Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:14.424Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=37 out=37 applied=true project_memory_epoch=none row_version=19 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=13547 invocation_charged=4839 history_budget=14625 elapsed=22.8 ms module=12.0 ms stages=prefix_guard:2.1 prepare:1.4 wire_build:0.3 wire_messages:37 serialize:0.1 transport:17.6 transport_pages:1 transport_bytes:16114 apply:0.8 other:0.4 work=scanned:0 charged:227677 retained:79899
+[2026-12-31T13:30:14.424Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":23,"daemon_ms":12,"messages":37}
+[2026-12-31T13:30:15.949Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.4ms phase=capture boundary_index=0 verified=36 taped=true
+[2026-12-31T13:30:15.950Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:15.950Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:15.951Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:15.951Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:15.967Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=16.5ms page=1/1
+[2026-12-31T13:30:15.968Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=10.7 apply_once=5.7 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.8 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=41.0
+[2026-12-31T13:30:15.968Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:15.969Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.9ms
+[2026-12-31T13:30:15.969Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:15.969Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:15.969Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=39 out=39 applied=true project_memory_epoch=none row_version=20 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=14237 invocation_charged=5085 history_budget=14625 elapsed=21.9 ms module=10.7 ms stages=prefix_guard:2.3 prepare:1.4 wire_build:0.4 wire_messages:39 serialize:0.1 transport:16.5 transport_pages:1 transport_bytes:16870 apply:0.9 other:0.4 work=scanned:0 charged:239575 retained:83967
+[2026-12-31T13:30:15.969Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":11,"messages":39}
+[2026-12-31T13:30:17.494Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.2ms phase=capture boundary_index=0 verified=38 taped=true
+[2026-12-31T13:30:17.495Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:17.496Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:17.496Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:17.496Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:17.511Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=14.9ms page=1/1
+[2026-12-31T13:30:17.511Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.2 apply_once=5.0 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.1 store_commit=4.1 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=43.0
+[2026-12-31T13:30:17.512Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:17.512Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.9ms
+[2026-12-31T13:30:17.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:17.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:17.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=41 out=41 applied=true project_memory_epoch=none row_version=21 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=14927 invocation_charged=5332 history_budget=14625 elapsed=20.1 ms module=9.2 ms stages=prefix_guard:2.0 prepare:1.4 wire_build:0.4 wire_messages:41 serialize:0.1 transport:14.9 transport_pages:1 transport_bytes:17626 apply:0.9 other:0.4 work=scanned:0 charged:251473 retained:88035
+[2026-12-31T13:30:17.513Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":20,"daemon_ms":9,"messages":41}
+[2026-12-31T13:30:19.037Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.2ms phase=capture boundary_index=0 verified=40 taped=true
+[2026-12-31T13:30:19.039Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.5ms
+[2026-12-31T13:30:19.039Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:19.040Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:19.040Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:19.055Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.7ms page=1/1
+[2026-12-31T13:30:19.055Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.9 apply_once=5.6 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.2 store_commit=4.5 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=45.0
+[2026-12-31T13:30:19.056Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:19.057Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:19.057Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:19.057Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:30:19.057Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=43 out=43 applied=true project_memory_epoch=none row_version=22 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=15617 invocation_charged=5578 history_budget=14625 elapsed=21.2 ms module=9.9 ms stages=prefix_guard:2.1 prepare:1.5 wire_build:0.4 wire_messages:43 serialize:0.1 transport:15.7 transport_pages:1 transport_bytes:18382 apply:1.0 other:0.4 work=scanned:0 charged:263371 retained:92103
+[2026-12-31T13:30:19.057Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":21,"daemon_ms":10,"messages":43}
+[2026-12-31T13:30:20.583Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.3ms phase=capture boundary_index=0 verified=42 taped=true
+[2026-12-31T13:30:20.585Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:20.585Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:20.586Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:20.586Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:20.603Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=17.5ms page=1/1
+[2026-12-31T13:30:20.603Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=11.9 apply_once=6.6 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.2 store_commit=5.6 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=47.0
+[2026-12-31T13:30:20.604Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:20.605Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:20.605Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:20.605Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:20.605Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=45 out=45 applied=true project_memory_epoch=none row_version=23 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=16307 invocation_charged=5825 history_budget=14625 elapsed=23.2 ms module=11.9 ms stages=prefix_guard:2.3 prepare:1.4 wire_build:0.4 wire_messages:45 serialize:0.1 transport:17.5 transport_pages:1 transport_bytes:19138 apply:1.0 other:0.4 work=scanned:0 charged:275269 retained:96171
+[2026-12-31T13:30:20.605Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":23,"daemon_ms":12,"messages":45}
+[2026-12-31T13:30:22.130Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.4ms phase=capture boundary_index=0 verified=44 taped=true
+[2026-12-31T13:30:22.132Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:22.132Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:22.133Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:22.133Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:22.149Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.7ms page=1/1
+[2026-12-31T13:30:22.149Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.9 apply_once=5.5 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.3 store_commit=4.3 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=49.0
+[2026-12-31T13:30:22.149Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:22.150Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:22.150Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:22.150Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:22.150Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=47 out=47 applied=true project_memory_epoch=none row_version=24 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=16997 invocation_charged=6072 history_budget=14625 elapsed=21.6 ms module=9.9 ms stages=prefix_guard:2.4 prepare:1.4 wire_build:0.4 wire_messages:47 serialize:0.1 transport:15.7 transport_pages:1 transport_bytes:19894 apply:1.0 other:0.5 work=scanned:0 charged:287167 retained:100239
+[2026-12-31T13:30:22.150Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":10,"messages":47}
+[2026-12-31T13:30:23.676Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.4ms phase=capture boundary_index=0 verified=46 taped=true
+[2026-12-31T13:30:23.677Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:23.678Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T13:30:23.678Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:23.678Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:23.694Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.8ms page=1/1
+[2026-12-31T13:30:23.694Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=10.2 apply_once=5.9 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.2 store_commit=4.7 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=51.0
+[2026-12-31T13:30:23.694Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T13:30:23.695Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:23.696Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:23.696Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:30:23.696Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=49 out=49 applied=true project_memory_epoch=none row_version=25 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=17687 invocation_charged=6318 history_budget=14625 elapsed=21.5 ms module=10.2 ms stages=prefix_guard:2.3 prepare:1.4 wire_build:0.4 wire_messages:49 serialize:0.1 transport:15.8 transport_pages:1 transport_bytes:20650 apply:1.0 other:0.4 work=scanned:0 charged:299065 retained:104307
+[2026-12-31T13:30:23.696Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":21,"daemon_ms":10,"messages":49}
+[2026-12-31T13:30:25.222Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.4ms phase=capture boundary_index=0 verified=48 taped=true
+[2026-12-31T13:30:25.223Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:25.224Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T13:30:25.224Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T13:30:25.224Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:25.244Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=20.1ms page=1/1
+[2026-12-31T13:30:25.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=14.3 apply_once=6.8 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.3 store_commit=5.5 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=53.0
+[2026-12-31T13:30:25.245Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=apply
+[2026-12-31T13:30:25.246Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:25.246Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:25.246Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:25.246Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=51 out=51 applied=true project_memory_epoch=none row_version=26 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=18377 invocation_charged=6564 history_budget=14625 elapsed=25.9 ms module=14.3 ms stages=prefix_guard:2.4 prepare:1.4 wire_build:0.4 wire_messages:51 serialize:0.1 transport:20.1 transport_pages:1 transport_bytes:21406 apply:1.0 other:0.4 work=scanned:0 charged:310963 retained:108375
+[2026-12-31T13:30:25.247Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":26,"daemon_ms":14,"messages":51}
+[2026-12-31T13:30:26.771Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.4ms phase=capture boundary_index=0 verified=50 taped=true
+[2026-12-31T13:30:26.772Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:26.773Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T13:30:26.773Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T13:30:26.773Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:26.789Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.6ms page=1/1
+[2026-12-31T13:30:26.789Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.9 apply_once=5.5 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.2 selection=0.0 build_output=0.3 store_commit=4.2 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=55.0
+[2026-12-31T13:30:26.789Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=apply
+[2026-12-31T13:30:26.790Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T13:30:26.791Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=publish
+[2026-12-31T13:30:26.791Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:26.791Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=53 out=53 applied=true project_memory_epoch=none row_version=27 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=19067 invocation_charged=6810 history_budget=14625 elapsed=21.5 ms module=9.9 ms stages=prefix_guard:2.5 prepare:1.4 wire_build:0.5 wire_messages:53 serialize:0.1 transport:15.6 transport_pages:1 transport_bytes:22162 apply:1.0 other:0.4 work=scanned:0 charged:322861 retained:112443
+[2026-12-31T13:30:26.791Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":10,"messages":53}
+[2026-12-31T13:30:28.315Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.4ms phase=capture boundary_index=0 verified=52 taped=true
+[2026-12-31T13:30:28.317Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:28.317Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T13:30:28.318Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T13:30:28.318Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:28.334Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.6ms page=1/1
+[2026-12-31T13:30:28.334Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.9 apply_once=5.7 request_to_handler=7.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.2 store_commit=4.4 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=57.0
+[2026-12-31T13:30:28.334Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=apply
+[2026-12-31T13:30:28.335Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.1ms
+[2026-12-31T13:30:28.336Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=publish
+[2026-12-31T13:30:28.336Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:28.336Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=55 out=55 applied=true project_memory_epoch=none row_version=28 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=19757 invocation_charged=7057 history_budget=14625 elapsed=21.7 ms module=9.9 ms stages=prefix_guard:2.6 prepare:1.4 wire_build:0.5 wire_messages:55 serialize:0.1 transport:15.6 transport_pages:1 transport_bytes:22918 apply:1.1 other:0.4 work=scanned:0 charged:334759 retained:116511
+[2026-12-31T13:30:28.336Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":10,"messages":55}
+[2026-12-31T13:30:29.860Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.6ms phase=capture boundary_index=0 verified=54 taped=true
+[2026-12-31T13:30:29.861Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:29.862Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T13:30:29.862Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T13:30:29.862Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:29.878Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=16.0ms page=1/1
+[2026-12-31T13:30:29.878Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=10.3 apply_once=6.0 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.2 selection=0.0 build_output=0.3 store_commit=4.7 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=59.0
+[2026-12-31T13:30:29.879Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=apply
+[2026-12-31T13:30:29.880Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.2ms
+[2026-12-31T13:30:29.880Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=publish
+[2026-12-31T13:30:29.880Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:29.880Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=57 out=57 applied=true project_memory_epoch=none row_version=29 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=20447 invocation_charged=7303 history_budget=14625 elapsed=22.2 ms module=10.3 ms stages=prefix_guard:2.7 prepare:1.4 wire_build:0.5 wire_messages:57 serialize:0.1 transport:16.0 transport_pages:1 transport_bytes:23674 apply:1.2 other:0.4 work=scanned:0 charged:346657 retained:120579
+[2026-12-31T13:30:29.880Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":10,"messages":57}
+[2026-12-31T13:30:31.405Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.6ms phase=capture boundary_index=0 verified=56 taped=true
+[2026-12-31T13:30:31.407Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:31.407Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T13:30:31.408Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T13:30:31.408Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:31.429Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=20.6ms page=1/1
+[2026-12-31T13:30:31.429Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=14.8 apply_once=7.0 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.2 selection=0.0 build_output=0.2 store_commit=5.7 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=61.0
+[2026-12-31T13:30:31.429Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=apply
+[2026-12-31T13:30:31.430Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.1ms
+[2026-12-31T13:30:31.431Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=publish
+[2026-12-31T13:30:31.431Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:31.431Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=59 out=59 applied=true project_memory_epoch=none row_version=30 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=21137 invocation_charged=7550 history_budget=14625 elapsed=27.0 ms module=14.8 ms stages=prefix_guard:2.8 prepare:1.4 wire_build:0.5 wire_messages:59 serialize:0.1 transport:20.6 transport_pages:1 transport_bytes:24430 apply:1.1 other:0.5 work=scanned:0 charged:358555 retained:124647
+[2026-12-31T13:30:31.431Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":27,"daemon_ms":15,"messages":59}
+[2026-12-31T13:30:32.956Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.5ms phase=capture boundary_index=0 verified=58 taped=true
+[2026-12-31T13:30:32.957Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=1.4ms
+[2026-12-31T13:30:32.958Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=wire-build
+[2026-12-31T13:30:32.958Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T13:30:32.958Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:32.974Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=15.3ms page=1/1
+[2026-12-31T13:30:32.974Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=9.6 apply_once=5.4 request_to_handler=8.0 projection_cache_lookup=0.0 projection=0.1 selection=0.0 build_output=0.3 store_commit=4.0 trigger=0.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=63.0
+[2026-12-31T13:30:32.974Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=apply
+[2026-12-31T13:30:32.975Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=1.1ms
+[2026-12-31T13:30:32.976Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=publish
+[2026-12-31T13:30:32.976Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T13:30:32.976Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=SOFT+ reason=none served_from=transform in=61 out=61 applied=true project_memory_epoch=none row_version=31 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=21827 invocation_charged=7797 history_budget=14625 elapsed=21.5 ms module=9.6 ms stages=prefix_guard:2.7 prepare:1.4 wire_build:0.5 wire_messages:61 serialize:0.1 transport:15.3 transport_pages:1 transport_bytes:25186 apply:1.1 other:0.4 work=scanned:0 charged:370453 retained:128715
+[2026-12-31T13:30:32.976Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":22,"daemon_ms":10,"messages":61}
+[2026-12-31T13:30:34.495Z] [eidnara][pi-status] /eidnara-wrapup: ## Eidnara Wrapup  Starting wrapup…
+[2026-12-31T13:30:35.094Z] [eidnara][pi-status] /eidnara-wrapup: ## Eidnara Wrapup  compacted 40 messages into 7 history_segments; takes effect on your next message (1 round)
+[2026-12-31T13:30:50.111Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=4.8ms phase=capture boundary_index=0 verified=60 taped=true
+[2026-12-31T13:30:50.113Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prepare elapsed=2.2ms
+[2026-12-31T13:30:50.114Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=1.0ms phase=wire-build
+[2026-12-31T13:30:50.115Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.wire_build elapsed=1.1ms
+[2026-12-31T13:30:50.115Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T13:30:50.143Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.transport elapsed=27.9ms page=1/1
+[2026-12-31T13:30:50.143Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust module stages: handler=19.7 apply_once=9.3 request_to_handler=12.0 projection_cache_lookup=0.0 projection=0.2 selection=0.1 build_output=0.1 store_commit=5.9 trigger=4.0 trigger_boundary=0.1 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.1 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=25.0
+[2026-12-31T13:30:50.144Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.9ms phase=apply
+[2026-12-31T13:30:50.147Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=2.1ms
+[2026-12-31T13:30:50.147Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.prefix_guard elapsed=0.7ms phase=publish
+[2026-12-31T13:30:50.147Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T13:30:50.147Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] rust pass: decision=HARD reason=coverage_fold served_from=transform in=63 out=63 applied=true project_memory_epoch=none row_version=37 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=10045 invocation_charged=3588 history_budget=14625 elapsed=41.4 ms module=19.7 ms stages=prefix_guard:7.3 prepare:2.2 wire_build:1.1 wire_messages:63 serialize:0.1 transport:27.9 transport_pages:1 transport_bytes:25919 apply:2.1 other:0.7 work=scanned:0 charged:316413 retained:54829
+[2026-12-31T13:30:50.147Z] [eidnara][01a2cc4a-b1a5-76ad-b5be-47ebfb24b663] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":41,"daemon_ms":20,"messages":63}
+[2026-12-31T13:30:50.169Z] [eidnara][pi] eviction deferred: Nothing to compact (session too small)
+[2026-12-31T13:30:51.698Z] [eidnara][pi-status] /eidnara-status: ## Eidnara Status  ### Module Cache - Usage: 3,000 / 150,000 tokens - Boundary: present - Coverage ordinal: 40 - HistorySegments: 7 - AWS credentials: <REDACTED:credentials> - Context: 3k / 150k usable (2.0%) — window 200k − 50k output reserve [shared_upfront]  ### Tail Hygiene - Reclaimable / eligible: 15.5% · 25 / 161 tok - Reasoning is excluded from both terms.  ### Memory Project - /data/tsw/tmp/h441.9R0oCF/p/w - Memories: 1  **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.  ### Model calls of Eidnara's daemon since it started, Dec 31, 2026, 1:29 PM - Summaries of this session: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning. - Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill.
+[2026-12-31T13:30:55.703Z] fact connection_let_go {"how":"release"}
+[2026-12-31T13:30:55.704Z] fact connection_let_go {"how":"release"}
+[2026-12-31T13:30:56.096Z] [eidnara][pi] loaded | harness=pi | project=git:76fedcda5aeff9d2be0ac3c67da0b27349b174ad | dir=/data/tsw/tmp/h441.9R0oCF/p/w
+[2026-12-31T13:30:56.099Z] [eidnara][pi] config loaded from: /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc
+[2026-12-31T13:30:56.099Z] [eidnara][pi] WARN config: [user config] /data/tsw/tmp/h441.9R0oCF/p/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+[2026-12-31T13:30:56.099Z] fact configuration {"state":"admitted","warnings":1,"enabled":true}
+[2026-12-31T13:30:56.100Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T13:30:56.102Z] [eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos
+[2026-12-31T13:30:56.102Z] [eidnara][pi] registered todowrite overlay
+[2026-12-31T13:30:56.102Z] [eidnara][pi] registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)
+[2026-12-31T13:30:56.103Z] [eidnara][pi] registered model-invisible eidnara-status entry renderer
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered /eidnara-status
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered eidnara status line
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered /eidnara-flush
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered /eidnara-recomp
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered /eidnara-wrapup
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered /eidnara-forget
+[2026-12-31T13:30:56.104Z] [eidnara][pi] registered /eidnara-memory-mark
+[2026-12-31T13:30:56.106Z] [eidnara][pi] registered context transform handler
+[2026-12-31T13:30:56.206Z] [managed-start] pi offers its own files
+[2026-12-31T13:30:56.237Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] system prompt hash initialized: 3b11935a4f9b11f26afc7491404b8fde (len=3361)
+[2026-12-31T13:30:56.383Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.prefix_guard elapsed=1.7ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T13:30:56.384Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.prepare elapsed=0.8ms
+[2026-12-31T13:30:56.384Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T13:30:56.385Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T13:30:56.385Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.serialize elapsed=0.3ms
+[2026-12-31T13:30:56.401Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.transport elapsed=15.9ms page=1/1
+[2026-12-31T13:30:56.401Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] rust module stages: handler=11.1 apply_once=4.9 request_to_handler=6.0 projection_cache_lookup=0.0 projection=0.0 selection=0.0 build_output=0.0 store_commit=4.3 trigger=3.3 trigger_boundary=0.0 trigger_eval=0.0 projection_cache_store=0.0 native_attach=0.0 retained_size=0.0 snapshot_store=0.0 post_attach=0.0 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=3.0
+[2026-12-31T13:30:56.401Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T13:30:56.403Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.apply elapsed=1.6ms
+[2026-12-31T13:30:56.403Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T13:30:56.404Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T13:30:56.404Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=1 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=1741 invocation_charged=623 history_budget=14625 elapsed=164.0 ms module=11.1 ms stages=prefix_guard:2.0 prepare:0.7 wire_build:0.5 wire_messages:1 serialize:0.3 transport:15.9 transport_pages:1 transport_bytes:1700 apply:2.3 other:142.3 work=scanned:0 charged:8039 retained:7369
+[2026-12-31T13:30:56.404Z] [eidnara][01a2cc4b-e62b-71a0-a565-aaa89b45d6ec] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":164,"daemon_ms":11,"messages":1}
+[2026-12-31T13:30:57.997Z] [eidnara][pi-status] /eidnara-status: ## Eidnara Status  ### Module Cache - Usage: 0 tokens - Boundary: absent - Coverage ordinal: none - HistorySegments: 0 - AWS credentials: <REDACTED:credentials> - Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]  ### Tail Hygiene - Reclaimable / eligible: 0.0% · 0 / 7 tok - Reasoning is excluded from both terms.  ### Memory Project - /data/tsw/tmp/h441.9R0oCF/p/w - Memories: 1  **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+[2026-12-31T13:31:24.002Z] fact connection_let_go {"how":"release"}
+[2026-12-31T13:31:24.003Z] fact connection_let_go {"how":"release"}

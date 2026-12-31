@@ -1,0 +1,5 @@
+[
+  {"say": "A session to look at the memories in."},
+  {"cmd": "/eidnara-memory-mark list", "settle": 5000},
+  {"wait": 3000}
+]

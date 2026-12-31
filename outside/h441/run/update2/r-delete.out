@@ -1,0 +1,6 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:38671
+[5.0s] OC-OPEN session=ses_d33b90101ffeRsxHH10p9je2jD port=38671
+[5.0s] OC-DELETE true
+[53.5s] OC-EXIT code=null signal=SIGTERM
+[53.5s] DONE

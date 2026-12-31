@@ -1,0 +1,7 @@
+[
+  {"say": "Good morning, a day on the newer build."},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s bbwrqz | rev\", \"description\": \"print\"}"},
+  {"say": "A line behind the shell."},
+  {"cmd": "eidnara-status"},
+  {"wait": 12000}
+]

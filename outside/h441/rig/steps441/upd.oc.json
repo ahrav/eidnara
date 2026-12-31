@@ -1,0 +1,12 @@
+[
+  {"say": "Good morning. The build listens on port 4242."},
+  {"wait": 8000},
+  {"say": "Now the shell. ECHO-RESULT\nCALL bash {\"command\": \"printf %s @RB@ | rev\", \"description\": \"print\"}"},
+  {"say": "Run the lookup, then remember what it said.\nCALL bash {\"command\": \"printf %s @RF@ | rev\", \"description\": \"lookup\"}\nTHEN eidnara_memory {\"action\":\"create\",\"category\":\"PROJECT_RULES\",\"content\":\"The lookup of the harbor account returned @R@.\"}"},
+@FILL@
+  {"cmd": "eidnara-wrapup", "settle": 15000},
+  {"say": "A line behind the wrapup."},
+  {"cmd": "eidnara-memory-mark", "args": "list", "settle": 5000},
+  {"cmd": "eidnara-status"},
+  {"wait": @WAIT@}
+]

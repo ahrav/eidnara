@@ -1,0 +1,7 @@
+[
+  {"say": "Good afternoon, a new session behind the update."},
+  {"say": "What do you know about the harbor account?\nCALL eidnara_search {\"query\": \"harbor account lookup\"}"},
+  {"cmd": "eidnara-memory-mark", "args": "list", "settle": 5000},
+  {"cmd": "eidnara-status"},
+  {"wait": 5000}
+]
