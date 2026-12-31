@@ -1,7 +1,8 @@
 //! Outside seat h469 (explore, fields): a measurement and no test of the tree. One gateway's Find over a fixed set of
 //! eight live memories while dead rows of the same scope grow, by kind: `corr`, superseded revisions of the live
 //! memories themselves; `retired`, retired memories that hold the query's term; `foreign`, retired memories that hold
-//! none of it; `filler`, live memories that hold none of it, as the control that a dead row is held against. It prints
+//! none of it; `filler`, live memories that hold none of it, as the control that a dead row is held against; `stale`, live
+//! memories that hold the term and are marked stale, which a Find answers with the label `outdated`. It prints
 //! one line a stage and a question: the rows, the results, the source's report and the times.
 //!
 //! Run by name, a kind a process:
@@ -65,8 +66,15 @@ async fn asked(gateway: &Gateway, handle: &str, query: &str, limit: u32) -> Stri
     let first = times.remove(0);
     times.sort_by(f64::total_cmp);
     let report = &last["sources"][0];
+    // The results of the last Find that carry the label of a memory marked stale.
+    let outdated = last["results"].as_array().map_or(0, |results| {
+        let stale = results
+            .iter()
+            .filter(|result| result["label"] == "outdated");
+        stale.count()
+    });
     format!(
-        "results={counts:?} outcome={} gap={} first_ms={first:.3} median_ms={:.3} least_ms={:.3}",
+        "results={counts:?} outdated={outdated} outcome={} gap={} first_ms={first:.3} median_ms={:.3} least_ms={:.3}",
         report["outcome"],
         report["gap"],
         times[times.len() / 2],
@@ -151,8 +159,8 @@ async fn h469_dead_rows_table() {
                     commit(format!("h469-corr-{revision}"), operations).await;
                     made += LIVE;
                 }
-                "retired" | "foreign" | "filler" => {
-                    let word = if kind == "retired" {
+                "retired" | "foreign" | "filler" | "stale" => {
+                    let word = if kind == "retired" || kind == "stale" {
                         "liveterm"
                     } else {
                         "otherword"
@@ -167,7 +175,14 @@ async fn h469_dead_rows_table() {
                         })
                         .collect();
                     commit(format!("h469-put-{made}"), inserts).await;
-                    if kind != "filler" {
+                    if kind == "stale" {
+                        // The records stay live and are marked stale, which the gateway answers as `outdated`.
+                        let marks = ids
+                            .iter()
+                            .map(|id| json!({"op": "disposition", "object_id": id, "event": "mark_stale"}))
+                            .collect();
+                        commit(format!("h469-mark-{made}"), marks).await;
+                    } else if kind != "filler" {
                         let retires = ids
                             .iter()
                             .map(|id| json!({"op": "retire_decision", "object_id": id}))
@@ -176,7 +191,9 @@ async fn h469_dead_rows_table() {
                     }
                     made += batch;
                 }
-                other => panic!("H469_KIND is corr, retired, foreign or filler, not {other}"),
+                other => {
+                    panic!("H469_KIND is corr, retired, foreign, filler or stale, not {other}")
+                }
             }
         }
         seeding += begun.elapsed();
@@ -187,6 +204,7 @@ async fn h469_dead_rows_table() {
         for (name, query, limit) in [
             ("term-8", "liveterm", 8),
             ("term-16", "liveterm", 16),
+            ("term-32", "liveterm", 32),
             ("absent-8", "absentterm", 8),
         ] {
             println!(
