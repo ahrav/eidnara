@@ -394,8 +394,9 @@ What stands:
 - The gateway's tool mode on `main`, which release 1 does not have: a harness that can only call tools reaches Find and
   Read through it.
 - Version 2 beside version 1 on `main`: a host adds the memory of further workspaces to a binding (`reach`) and ends a
-  binding or a part of it (`end`); an answer says who can read a memory and whom it applies to; a record that is one
-  person's own is served to that person alone.
+  binding or a part of it (`end`); an answer says who can read a memory, and whom it applies to where the store
+  names one; a record that is one person's own is served to a binding of that person's name alone, and the name is no
+  password.
 - One Find ranks memory together with the records that a host sends with it, and reports on each source apart.
 - A user lists tools whose results are not to be kept.
 - One memory can be erased, a project's memory deleted, and a workspace's memory written to a file.

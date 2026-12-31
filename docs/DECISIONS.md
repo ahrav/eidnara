@@ -2923,9 +2923,12 @@ exception and no precedent.
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
   48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own.
 - Choice, beyond D24:
-  - **Version 2 grows beside version 1.** A build of `main` serves both, and what release 1 published keeps its bytes.
+  - **Version 2 grows beside version 1.** A build of `main` serves both. The pinned build and each case file that
+    release 1 published keep their bytes; the release's file has gained its `install` member and entries for cases
+    that the pinned build does not serve.
     What only a build of `main` serves stands in a section of its own in the contract.
-  - **What a person said as theirs is served under their name alone.**
+  - **What a person said as theirs is found and read under their name alone.** An operator's export of the workspace
+    holds it too.
   - **A host's own records stay the host's.** Eidnara ranks what the host sends with a question and keeps none of it.
     For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
     the host fetches the record itself ahead of showing it.
@@ -2939,4 +2942,5 @@ exception and no precedent.
   since its arm for Pi could take a failed attempt for a turn's answer. The cure is a change of that program, and the
   run is made anew behind it.
 - Evidence: `docs/portable-contract.md`; the parent specifications #1324 and #2032; the isolation target
-  `crates/daemon/tests/portable_isolation/`; `docs/evaluator.md`; #2568 for the arm's first cure.
+  `crates/daemon/tests/portable_isolation/`; `docs/evaluator.md`; #2568 for a first change of that arm, behind which
+  it still took the first end of a turn.
