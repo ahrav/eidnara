@@ -1,0 +1,42 @@
+# Outside seat h430: the second reading of the 41 host-side probes against the published case files, made by a helper agent that was not shown the seat's own table (12:20 to 12:33 UTC on 31 December). Fields: probe, carried, file and steps, why.
+1.1	yes	fixtures-version-2/own-note@d52946016b steps 3,5,7,8	alice binds `a` as alice under version 2, finds and reads the note put as her own.
+1.2	yes	fixtures-version-2/own-note@d52946016b steps 2,10,12	bob binds the same workspace; one Find includes alice's note to the workspace and excludes her own.
+1.3	yes	fixtures-version-2/own-note@d52946016b step 14	bob's Read of alice's own note answers `missing`, equal to an unwritten key.
+1.5	yes	fixtures/pair-no-directory steps 5,8,10 (24,31,34 once b holds notes)	Two workspaces with no directory; the second finds none of the first's and reads its key `missing`. The file uses one principal `p` for both.
+1.6	in part	fixtures/bind-second steps 3-4,7-8; fixtures/pair-no-directory steps 4-6,24	bind-second holds `already_bound` for a Bind of another workspace and the first binding serving on, but its second gateway binds the same workspace and `b` is empty. No file can count the daemon's connections.
+2.1	yes	fixtures/pair-no-directory steps 4,23,32	The first workspace's gateway finds its own, excludes the other's under one query, and reads the other's key `missing`.
+2.2	yes	fixtures/pair-no-directory steps 5,24	The second workspace's gateway finds its own ten and excludes the first's.
+2.3	in part	fixtures-version-2/end-of-a-binding steps 4,6,8; fixtures/bind-second steps 3-4	Bind, one `reach`, and one Find over `memory` and the alias with a note under each source are held. The `already_bound` Bind of another workspace stands only in a version 1 file, ahead of no `reach`.
+2.4	no	-	The format holds four gateways at most, cannot count connections, and no file expects `daemon_busy`.
+2.5	in part	fixtures-version-2/write-acceptance-of-an-unmapped-workspace steps 0-3,6-8,16-18	Another id with no statement finds nothing (carol) and bob finds alice's record under the same id, but both ids stand at one directory. Two directories of one checkout cannot be stated.
+3.1	yes	fixtures-version-2/write-of-a-key-out-of-reach steps 6-10,20-22	A binding of `a` corrects and retires an unwritten key and a key of `b`, all answered alike, and `b`'s note is read and found as before. The writer is the contract's `write` (answer `missing`), not the seeding function.
+3.2	yes	fixtures/pair-no-directory steps 5,24,31,34	The second workspace finds its own alone and reads the first's keys `missing`.
+3.3	yes	fixtures-version-2/author-of-a-note steps 1,3-5 (also own-note@d52946016b steps 10,12)	bob binds the workspace where alice wrote, and finds and reads her note to the workspace.
+3.4	no	-	A case runs on one store, so a data root for each organization cannot be stated.
+3.5	no	-	Same: the same workspace id under a second data root cannot be stated.
+3.6	yes	fixtures/pair-no-directory steps 6,11-15 (again 16-22)	A named Find reports `complete` and `current`; puts go into the other workspace while the gateway runs; the Find sent again is `equal_to` the first.
+4.1	yes	fixtures-version-2/shared-case-2-in-a-repository steps 0-2,4-5,7,9	alice and bob map two workspace ids to one directory and both find the project's record. The writer is a put statement, not a plugin.
+4.2	yes	fixtures-version-2/shared-case-2-in-a-repository steps 3,5,9,10	alice finds her own note of the mapped project; bob's Find excludes it and his Read answers `missing`.
+4.3	in part	fixtures-version-2/write-again-by-two-principals steps 2-3,5-6,20-22	alice and bob each put equal text and get a record each, and a version 2 Find holds each to its author. They bind one unmapped workspace, not two ids mapped to a project, and write with `write`.
+4.4	in part	fixtures/pair-one-mapped steps 4-10,23-24; fixtures/identity-project steps 13-14,19,21	A mapped binding finds nothing of an unmapped workspace's memory, and that workspace's own gateway finds it. The files use two ids; one id bound mapped and then unmapped cannot be stated.
+4.5	yes	fixtures/identity-project steps 1,3-6	A further workspace id and principal maps the directory, is bound, and finds and reads the project's record. Membership is not a thing a case states.
+4.6	no	-	One workspace id at two directories cannot be stated. The nearest file, write-acceptance-of-an-unmapped-workspace steps 2-8, has bob find alice's record under one unmapped id at one directory.
+4.7	no	-	One store per case: a second data root cannot be stated.
+4.8	no	-	One store per case: a third data root cannot be stated.
+4.9	in part	fixtures-version-2/write-of-a-key-out-of-reach steps 3,13-14,23-25	bob's correct and retire of alice's own note answer `missing`, and alice then reads and finds it. Both bind one unmapped workspace, and the writer is `write`.
+5.1	yes	fixtures-version-2/end-of-a-binding steps 9-15	`end` answers `ended`; Find and Read are then `denied`, each `equal_to` the answer of a gateway that never bound; a second `end` is `denied`.
+5.2	no	-	The run sends one step and waits for its answer, so several lines ahead of a close and an exit status cannot be stated.
+5.4	yes	fixtures/denied steps 4-5,18 (19 for a Read)	A Find on `g` under the handle of another gateway of the same workspace reports `denied` with no result. Version 1, one principal, and the other gateway still runs.
+5.5	yes	fixtures/read-restart steps 2-8	Behind a close, the same Bind is bound again and finds and reads the note. No file binds behind an `end` of a binding.
+5.10	in part	fixtures-version-2/end-of-an-alias steps 8,11,13,15-16,18-19,30 (also shared-case-3-fresh-run-behind-an-end steps 3-6,10-14)	The lines are all held: reach, Read of the alias's note, `end` answering `ended`, Read `denied`, a further Find, own note still `content`. What the client holds cannot be read.
+5.11	in part	fixtures/read-missing steps 5,9-11; fixtures-version-2/end-of-an-alias steps 15-16,19	A note read on a live binding reads `missing` once retired, and an ended alias's key reads `denied`, in two files. No file has both on one binding, and the client's holdings cannot be read.
+6.1	yes	fixtures-version-2/end-of-a-binding steps 4-5,8,20	Two Binds equal in every member are both bound while both run, and each finds the note. The suite refuses a handle issued twice.
+6.5	yes	fixtures/pair-equal-directories steps 0-10,24; fixtures/pair-one-mapped steps 0-10	A second id at the same directory with no statement finds nothing of the first id's memory, nor of the project mapped there.
+6.6	in part	fixtures/pair-equal-directories steps 5,8,10,24-25	The Bind and answers are those of 6.5 plus its own memory found. Replacing the checkout at the path cannot be stated.
+6.7	no	-	One workspace id bound at a second directory cannot be stated: a name is declared once with one directory.
+6.9	no	-	One store per case: equal keys under two data roots cannot be stated.
+6.10	no	-	One store per case.
+6.22	yes	fixtures/workspaces-that-read-alike steps 0-9	The ids `Jose\u0301` and `Jos\u00e9`: each finds its own alone and reads the other's key `missing`.
+6.23	yes	fixtures/workspaces-that-read-alike steps 12-21	The ids `alice ` and `alice`, the same checks.
+6.24	yes	fixtures/workspaces-that-read-alike steps 24-33	The ids `Carol` and `carol`, the same checks.
+6.25	yes	fixtures/workspaces-that-read-alike steps 36-45	The ids `\u043escar` and `oscar`, the same checks.

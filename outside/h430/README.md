@@ -48,3 +48,17 @@ The providers of `run.sh`: `scripted`, `scripted-v2`, `scripted-write`, `pinned`
 checkout's debug `eidnara-host` with a development payload), `tip` (the build of `install-build.sh`), and the
 prototype's `two-scripted`, `two-dev-marked`, `two-pinned-marked` and `two-tip-marked`; `two-dev` and `two-pinned` are
 the prototype without the key marks, which the suite's run refuses.
+
+## The tables
+
+- `tables/isolation-rows-by-reader.tsv`: the 87 rows of the isolation target's tables with the reader of each, by the
+  lists in the head of `crates/daemon/tests/portable_isolation.rs` (`sets.awk`).
+- `tables/probe-to-case-file.tsv`: the 41 host-side probes against the published case files, with the verdict of two
+  readings: `-first-reading.tsv` is the seat's, `-second-reading.tsv` a helper agent's, made without the first.
+- `tables/census-of-case-files.tsv`: what each of the 134 published case files holds of principals, workspaces,
+  projects, reaches and ends (`census.jq`).
+- `tables/mapped-status.tsv`: the result of each case file that the mapping names, on each provider.
+
+One commit of this branch is no record: `340f656ba3` adds one step to
+`crates/portable-conformance/fixtures-version-2/own-note.json`, as the request
+`OUTSIDE-use-published-two-users-case-passes-a-client-that-crosses-them` says.
