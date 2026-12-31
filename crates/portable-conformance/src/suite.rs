@@ -149,10 +149,10 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
     report(provider, cases, host_revision, Case::needs)
 }
 
-/// Runs cases as [`run`] does, for a provider whose `seed` applies a caution and a hide, the two marks, though its Bind
-/// lists no Find on [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): neither adds the need of that Find, and a Find of the
-/// source still does. A case fails at a mark that `seed` refuses, as `BuildProvider`'s does, and at a Find or a Read that
-/// returns a hidden memory all the same.
+/// Runs the cases that [`Case::check`] takes as [`run`] does, for a provider whose `seed` applies a caution and a hide, the
+/// two marks, though its Bind lists no Find on [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): what it must list leaves out a
+/// mark's need of that Find, which the check still weighs, and not a Find's own. A case fails at a mark that `seed` refuses,
+/// as `BuildProvider`'s does, and at a Find or a Read that returns a hidden memory all the same.
 pub fn run_with_marks(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
     report(provider, cases, host_revision, Case::needs_without_marks)
 }

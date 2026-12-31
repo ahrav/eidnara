@@ -479,11 +479,12 @@ impl BuildProvider {
         }
     }
 
-    /// The object id of the latest record that the open case stored under `key`, for a caller that files an event of the
-    /// product on it; `None` where the case holds no such record.
-    #[must_use]
-    pub fn head_object_id(&self, key: &str) -> Option<&str> {
-        (self.store.memories.get(key)).map(|kept| kept.head.object_id.as_str())
+    /// The object id of the record that a setup statement of the open case last stored, where `key` and `revision` are its
+    /// pair and this run's daemon is up, for a caller that files an event of the product on it. A contract `write` moves
+    /// no pair here: behind a `correct` or a `retire` of one the id is the older record's, and a `put` of one has none.
+    pub fn head_object_id(&self, key: &str, revision: u64) -> Result<&str, ProviderError> {
+        self.runs_its_own_daemon()?;
+        Ok(&self.kept(key, revision)?.head.object_id)
     }
 
     /// Stops the daemon where a stop is owed, and returns whether the host command's `stop` says that it ended a running

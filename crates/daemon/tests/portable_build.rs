@@ -349,7 +349,7 @@ fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files()
     let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
     cases.retain(|case| names.contains(&case.name));
     let build = Build::new();
-    let mut provider = stating::Stating::new(build.provider(), &build.data_root());
+    let mut provider = stating::Stating::new(&build);
     let report = run_with_marks(&mut provider, &cases, HOST_REVISION);
     provider
         .stop()
@@ -362,6 +362,64 @@ fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files()
         assert_eq!(case.result, *expected, "{file}");
     }
     assert!(report.passed);
+}
+
+/// The test provider marks the pair that a statement names, on this run's daemon alone. It refuses, each ahead of a
+/// connect, a caution and a hide of the pair ahead of a correction, a hide of an existing project's memory and one behind
+/// its own stop; the control is a hide of the corrected pair, which is filed. Rejects a provider that marks by the key
+/// alone, one that asks no guard, whose error behind the stop is a failed connect's, and one that sends a project's memory
+/// to another root, whose error is the daemon's.
+#[test]
+fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
+    let build = Build::new();
+    let mut provider = stating::Stating::new(&build);
+    let opened = provider.open(None).expect("the build starts");
+    let mapped = Statement::Workspace {
+        workspace: "mapped".to_owned(),
+        directory: Some(format!("{}/p", opened.root)),
+        existing_project: true,
+        resolves: true,
+        has_repository: true,
+    };
+    for workspace in [Statement::workspace("plain"), mapped] {
+        provider.seed(&workspace).expect("a workspace");
+    }
+    let mut put = |workspace: &str| {
+        let stored = provider.seed(&recorded_put(workspace));
+        stored.expect("a put").expect("a pair")
+    };
+    let [first, of_a_project] = ["plain", "mapped"].map(&mut put);
+    let correct = Statement::Correct {
+        key: first.key.clone(),
+        revision: first.revision,
+        summary: "kilo".to_owned(),
+        rationale: "corrected".to_owned(),
+    };
+    let latest = provider.seed(&correct).expect("a correction");
+    let latest = latest.expect("a pair");
+    let hide = |Stored { key, revision }: &Stored| Statement::Hide {
+        key: key.clone(),
+        revision: *revision,
+    };
+    let caution = |caution| Statement::Caution {
+        key: first.key.clone(),
+        revision: first.revision,
+        caution,
+    };
+    let of_no_pair = "no memory is stored under that pair";
+    for (refused, words) in [
+        (caution(Caution::Outdated), of_no_pair),
+        (caution(Caution::Disputed), of_no_pair),
+        (hide(&first), of_no_pair),
+        (hide(&of_a_project), "an existing project's memory"),
+    ] {
+        let said = provider.seed(&refused).expect_err(words).0;
+        assert!(said.contains(words), "{refused:?}: {said}");
+    }
+    assert_eq!(provider.seed(&hide(&latest)), Ok(None));
+    provider.stop().expect("the daemon stops");
+    let said = provider.seed(&hide(&latest)).expect_err("a stop").0;
+    assert!(said.contains("no daemon of this run"), "{said}");
 }
 
 /// The lane of generated sequences on a real build: the sequence of each seed of `0..SEQUENCES` runs on the scripted
@@ -2354,10 +2412,16 @@ fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_cas
     for act in [&recorded_erase("o-2"), &delete("plain")] {
         assert!(provider.seed(act).is_err(), "on another root: {act:?}");
     }
+    assert!(
+        provider.head_object_id("o-2", 1).is_err(),
+        "on another root"
+    );
     assert!(!root.join("calls").exists());
     std::fs::remove_dir(&root).expect("the other root goes");
     std::fs::rename(&kept, &root).expect("the root is back");
     assert_eq!(acts(), 0);
+    let head = provider.head_object_id("o-2", 1);
+    assert_eq!(head.expect("the root is back"), "o-2");
     provider
         .set_store(&StoreState::Restarted)
         .expect("a restart");

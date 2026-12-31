@@ -2,8 +2,8 @@
 //! seeding mode files neither. This one files the product's own event on the memory: a disposition of `kernel.commit`,
 //! sent on a plugin's route of the daemon that the provider started. It hands on the calls of version 1 alone.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{commit_request, route_identity};
@@ -17,13 +17,18 @@ use portable_contract::{
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
-/// A real build's provider that states a caution and a hide itself, of a memory whose workspace is no existing project.
+use super::Build;
+
+/// A real build's provider that states a caution and a hide itself, of a memory that every principal of its workspace
+/// reads and whose workspace is no existing project. It refuses the mark of any other ahead of a connect.
 pub struct Stating {
     inner: BuildProvider,
     /// The publication of the daemon under the provider's data root.
     connection_file: PathBuf,
-    /// The project root under which the memory of each key stands.
+    /// The project root under which the memory of each key stands, for each memory that this provider marks.
     roots: HashMap<String, PathBuf>,
+    /// The workspaces of the open case that are existing projects.
+    projects: HashSet<String>,
     /// The events sent so far in the run, each under a request id of its own.
     sent: usize,
 }
@@ -33,14 +38,15 @@ fn failed(what: &str, cause: impl std::fmt::Debug) -> ProviderError {
 }
 
 impl Stating {
-    /// `inner` over the data root at `data_root`, its real path.
-    pub fn new(inner: BuildProvider, data_root: &Path) -> Self {
-        let runtime_dir = host_runtime::runtime_dir_path(Some(data_root));
+    /// Over the provider of `build` and the publication under its data root.
+    pub fn new(build: &Build) -> Self {
+        let runtime_dir = host_runtime::runtime_dir_path(Some(&build.data_root()));
         let runtime_dir = runtime_dir.expect("the daemon's runtime directory");
         Self {
-            inner,
+            inner: build.provider(),
             connection_file: runtime_dir.join(host_runtime::CONNECTION_FILE_NAME),
             roots: HashMap::new(),
+            projects: HashSet::new(),
             sent: 0,
         }
     }
@@ -49,12 +55,18 @@ impl Stating {
         self.inner.stop()
     }
 
-    /// Sends `event` once, on the latest record under `key`, whatever revision the statement names. Fails unless the
-    /// answer is available and holds the mark `word`, not denied: an available answer also holds a mark that the daemon
-    /// denied.
-    fn file(&mut self, key: &str, event: &str, word: &str) -> Result<(), ProviderError> {
-        let stored = (self.inner.head_object_id(key)).zip(self.roots.get(key));
-        let (object_id, root) = stored.ok_or_else(|| failed("no memory under the key", key))?;
+    /// Sends `event` once, on the record stored under the pair of `key` and `revision`. Fails unless the answer is
+    /// available, was not replayed and holds the mark `word` of that record, not denied: an available answer also holds a
+    /// mark that the daemon denied.
+    fn file(
+        &mut self,
+        (key, revision): (&str, u64),
+        event: &str,
+        word: &str,
+    ) -> Result<(), ProviderError> {
+        let object_id = self.inner.head_object_id(key, revision)?;
+        let unmarked = "no mark is stated of an existing project's memory or of a principal's own";
+        let root = (self.roots.get(key)).ok_or_else(|| failed(unmarked, key))?;
         self.sent += 1;
         let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
         if event != "mark_stale" {
@@ -93,11 +105,15 @@ impl Stating {
         };
         let runtime = tokio::runtime::Runtime::new();
         let runtime = runtime.map_err(|cause| failed("a runtime", cause))?;
-        let response = runtime.block_on(exchange)?;
-        let answer = serde_json::from_slice::<Value>(&response.body);
+        let response = runtime.block_on(exchange);
+        // A drop of the runtime waits for a read of the publication that outlived its connect's deadline.
+        runtime.shutdown_background();
+        let answer = serde_json::from_slice::<Value>(&response?.body);
         let answer = answer.map_err(|cause| failed("an event's answer", cause))?;
         let mark = &answer["dispositions"][0];
         let is_filed = answer["state"]["kind"] == "available"
+            && answer["receipt"]["replayed"] == false
+            && mark["object_id"] == object_id
             && mark["disposition"] == word
             && mark["denied"] == false;
         is_filed.then_some(()).ok_or_else(|| failed(event, answer))
@@ -115,26 +131,46 @@ impl Provider for Stating {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.roots.clear();
+        self.projects.clear();
         self.inner.open(scan_bound)
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
-        let (key, event, word) = match statement {
-            Statement::Caution { key, caution, .. } => match caution {
-                Caution::Outdated => (key, "mark_stale", "stale"),
-                Caution::Disputed => (key, "mark_disputed", "disputed"),
+        let (key, revision, event, word) = match statement {
+            Statement::Caution {
+                key,
+                revision,
+                caution,
+            } => match caution {
+                Caution::Outdated => (key, revision, "mark_stale", "stale"),
+                Caution::Disputed => (key, revision, "mark_disputed", "disputed"),
             },
-            Statement::Hide { key, .. } => (key, "contradict", "contradicted"),
+            Statement::Hide { key, revision } => (key, revision, "contradict", "contradicted"),
             _ => {
                 let stored = self.inner.seed(statement)?;
-                if let (Statement::Put { workspace, .. }, Some(stored)) = (statement, &stored) {
-                    let root = unmapped_root(workspace);
-                    self.roots.insert(stored.key.clone(), root);
+                match (statement, &stored) {
+                    (
+                        Statement::Workspace {
+                            workspace,
+                            existing_project: true,
+                            ..
+                        },
+                        _,
+                    ) => {
+                        self.projects.insert(workspace.clone());
+                    }
+                    (Statement::Put { workspace, memory }, Some(stored))
+                        if !memory.own && !self.projects.contains(workspace) =>
+                    {
+                        let root = unmapped_root(workspace);
+                        self.roots.insert(stored.key.clone(), root);
+                    }
+                    _ => {}
                 }
                 return Ok(stored);
             }
         };
-        self.file(key, event, word).map(|()| None)
+        self.file((key, *revision), event, word).map(|()| None)
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
