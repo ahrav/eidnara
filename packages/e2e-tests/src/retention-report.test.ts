@@ -37,7 +37,7 @@ const captured: Name[] = ["object", "digest", "evidence", "tags", "result"];
 const folds: Name[] = ["content", "p1", "p2", "folded", "identity"];
 const REQUIRED: Record<Point, Name[]> = {
     "behind one turn": [...captured, "queue", "log"],
-    "behind a fold": [...captured, ...folds, "log"],
+    "behind a fold": [...captured, ...folds, "queue", "log"],
     "behind a stop": [...captured, ...folds],
     "behind a start": [...captured, ...folds],
     "at the end": captured,
@@ -75,7 +75,7 @@ const LISTED: Shown = {
     summarized: found([]),
     answers: { late: 17, never: 4 },
     isFirstAnswerQueued: false,
-    areBlocksKnown: [false, false],
+    hasDigestOf: { result: false, answer: false },
     isFound: { first: false, later: true },
 };
 const CONTROL: Shown = {
@@ -84,7 +84,7 @@ const CONTROL: Shown = {
     answered: at((point) => REQUIRED[point]),
     summarized: found(["tags"]),
     isFirstAnswerQueued: true,
-    areBlocksKnown: [true, true],
+    hasDigestOf: { result: true, answer: true },
     isFound: { first: true, later: true },
 };
 
@@ -160,13 +160,13 @@ describe("what a searched session shows", () => {
         ],
         [
             "the store has a listed block's digest",
-            { ...LISTED, areBlocksKnown: [false, true] },
-            "the store has a digest of a block of them",
+            { ...LISTED, hasDigestOf: { result: true, answer: false } },
+            "the store has a digest of the result's block",
         ],
         [
             "the store has no digest of a control's block",
-            { ...CONTROL, areBlocksKnown: [false, true] },
-            "the store has no digest of a block of them",
+            { ...CONTROL, hasDigestOf: { result: true, answer: false } },
+            "the store has no digest of the answer's block",
         ],
         [
             "a search finds a listed tool's words",
@@ -194,11 +194,19 @@ describe("what a searched session shows", () => {
         expect(verdictOf([LISTED, shown])).toEqual({ line: "2 sessions, 1 faults", status: 1 });
     });
 
-    it("is a fault where the control's index does not hold the value", () => {
-        const withIndex = { ...CONTROL, projection: "current" };
-        expect(faultsOf(withIndex)).toHaveLength(POINTS.length);
+    it("is a fault where the index does not hold what each session keeps", () => {
+        const kept = found([...KEPT, "index"]);
+        for (const [shown, faults] of [
+            [LISTED, 2],
+            [CONTROL, 2 + POINTS.length],
+        ] as const) {
+            expect(faultsOf({ ...shown, projection: "current" })).toHaveLength(faults);
+            const withIndex = { ...shown, projection: "current", repeated: kept, unlisted: kept };
+            expect(faultsOf(withIndex)).toHaveLength(faults - 2);
+        }
         const answered = at((point) => [...REQUIRED[point], "index"]);
-        expect(faultsOf({ ...withIndex, answered })).toEqual([]);
+        const control = { ...CONTROL, projection: "current", repeated: kept, unlisted: kept };
+        expect(faultsOf({ ...control, answered })).toEqual([]);
         expect(verdictOf([LISTED, CONTROL])).toEqual({ line: "2 sessions, 0 faults", status: 0 });
     });
 

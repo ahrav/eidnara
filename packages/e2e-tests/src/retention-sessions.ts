@@ -61,7 +61,7 @@ const LATER_WORDS = "cobalt kettle pier";
 
 /** `ANSWERED` stands in the first line and in the last, since what is cut keeps one of them. */
 const LEDGER = [
-    `The harbor ledger, made up from its first line on, opens with ${ANSWERED}.`,
+    `${ANSWERED} opens the harbor ledger, which is made up from its first line on.`,
     `Row two stands behind a null byte: \0${ANSWERED}.`,
     `Row three is spelled in base64: ${Buffer.from(`row three is ${ANSWERED}`).toString("base64")}`,
     `Row four is ${REPEATED}.`,
@@ -302,7 +302,8 @@ async function walk(
     await awaitStore(host, env.workdir);
 
     const { live } = product.peers;
-    // A text leaves the capture queue once it is read for memory, so the reading waits until the queue is searched.
+    // A text leaves the capture queue once it is read for memory, and the daemon then writes the store's log back. So the
+    // reading waits until both are searched behind the fold.
     const isQueueSearched = Promise.withResolvers<void>();
     live.holds = ({ caller }) =>
         caller === "memory_capture" ? isQueueSearched.promise : undefined;
@@ -363,16 +364,21 @@ async function walk(
         byOwner(await scan(root, value, texts, { leftOut }));
     /** A block as the daemon writes it, whose digest it keeps of any but a transient one. */
     const block = (kind: object) => canonicalJson({ kind });
-    const blocks = [
-        block({
-            type: "tool_result",
-            id: CALL_ID,
-            tool_name: LISTED_TOOL,
-            output: session.output,
-        }),
-        block({ type: "text", text: FIRST_ANSWER }),
+    const resultBlock = block({
+        type: "tool_result",
+        id: CALL_ID,
+        tool_name: LISTED_TOOL,
+        output: session.output,
+    });
+    const answerBlock = block({ type: "text", text: FIRST_ANSWER });
+    const answered = [
+        LEDGER,
+        BESIDE,
+        `${LEDGER}\n${BESIDE}`,
+        FIRST_ANSWER,
+        resultBlock,
+        answerBlock,
     ];
-    const answered = [LEDGER, BESIDE, `${LEDGER}\n${BESIDE}`, FIRST_ANSWER, ...blocks];
     const look = () => search(ANSWERED, ...answered);
     /** The ids of the model's messages that say something. */
     const answerIds = () =>
@@ -398,14 +404,22 @@ async function walk(
     );
     await settle();
     const behindOneTurn = await look();
-    live.holds = undefined;
-    isQueueSearched.resolve();
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
     await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
     await laterSession(talk);
     await settle();
     const behindFold = await look();
+    live.holds = undefined;
+    isQueueSearched.resolve();
+    await turn("What comes next?", "Nothing does.");
+    await waitFor(
+        "the reading of the queue for memory",
+        () => captureJobs(env.dataDir).every(({ text }) => text === "") || undefined,
+        WAIT_MS,
+        talk.diagnostics,
+    );
+    await settle();
 
     // SIGTERM, which the daemon takes for a clean stop. `stop()` of the fixture would remove the data home.
     await host.terminateHost();
@@ -447,7 +461,10 @@ async function walk(
         summarized,
         answers: { late, never: ids.length - late },
         isFirstAnswerQueued: rows.has(firstAnswer),
-        areBlocksKnown: blocks.map((text) => identities.includes(sha256(text))),
+        hasDigestOf: {
+            result: identities.includes(sha256(resultBlock)),
+            answer: identities.includes(sha256(answerBlock)),
+        },
         isFound,
         projection,
     };

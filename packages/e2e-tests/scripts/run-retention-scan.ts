@@ -7,8 +7,8 @@
  * Where a payload is built, it runs the four once more with search admission installed.
  *
  * Run it with `TMPDIR` set to a directory of the run. Its real path has 41 bytes at most and does not lie below `/tmp`,
- * whose files a host may keep in memory, and no directory above it holds a repository or what Pi or OpenCode would read.
- * From the repository's root:
+ * whose files a host may keep in memory, and neither it nor a directory above it holds a repository or what Pi or
+ * OpenCode would read. From the repository's root:
  *
  *     bun packages/e2e-tests/scripts/run-retention-scan.ts
  *

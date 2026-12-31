@@ -42,7 +42,7 @@ export interface Shown {
     readonly answers: { readonly late: number; readonly never: number };
     readonly isFirstAnswerQueued: boolean;
     /** Whether the store has the digest of the block of the result, and of that of the first answer, behind the start. */
-    readonly areBlocksKnown: readonly boolean[];
+    readonly hasDigestOf: { readonly result: boolean; readonly answer: boolean };
     /** Whether the plugin's search tool answered words of the first answer, and of the later one, with a text that holds one. */
     readonly isFound: { readonly first: boolean; readonly later: boolean };
     /** The state of the search index at the end, where the run builds one. */
@@ -85,22 +85,19 @@ const KEPT = [
     TAGS,
     ...SEGMENTS,
 ];
+const QUEUE = `${STORE}: cell memory_capture_jobs.text: value`;
 const LOG = `${STORE}-wal: bytes: value`;
-/** The digest of a block with the names around its text. A pass writes it of a message that an earlier one was shown. */
+/** The digest of a block with the names around its text. A pass writes it of each message but the one that the model is
+ * still writing, in which OpenCode keeps a tool's result, so behind one turn it is not asked for. */
 const IDENTITY = `${STORE}: cell block_identities.identities: hex digest`;
 /** What the result alone holds in base64, so the answer does not stand in for it. */
 const RESULT = `${TAGS} as base64`;
 const FOLDED_RESULT = `${SEGMENTS[0]} as base64`;
 /** Where a control session's value has to stand at least, which shows that the scan sees. */
 const HELD: Record<Point, readonly string[]> = {
-    // The queue holds a text until it is read for memory, and that waits for this search alone.
-    "behind one turn": [
-        ...KEPT.filter((place) => !SEGMENTS.includes(place)),
-        `${STORE}: cell memory_capture_jobs.text: value`,
-        LOG,
-        RESULT,
-    ],
-    "behind a fold": [...KEPT, LOG, IDENTITY, RESULT, FOLDED_RESULT],
+    // The queue holds a text until it is read for memory, and that waits until the search behind the fold is done.
+    "behind one turn": [...KEPT.filter((place) => !SEGMENTS.includes(place)), QUEUE, LOG, RESULT],
+    "behind a fold": [...KEPT, QUEUE, LOG, IDENTITY, RESULT, FOLDED_RESULT],
     // A stop writes the log back and removes it.
     "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
     "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
@@ -126,6 +123,7 @@ export function faultsOf(shown: Shown): string[] {
     const requires = (held: boolean, fault: string) => {
         if (!held) faults.push(fault);
     };
+    const index = shown.projection === undefined ? [] : [INDEX];
     for (const point of POINTS) {
         const found = shown.answered[point];
         requires(found.harness.length > 0, `${point} the harness's own files hold no value`);
@@ -133,25 +131,26 @@ export function faultsOf(shown: Shown): string[] {
             for (const place of all(found)) faults.push(`${point} the value stands in ${place}`);
             continue;
         }
-        const index = shown.projection === undefined ? [] : [INDEX];
         for (const place of missing(found, [...HELD[point], ...index]))
             faults.push(`${point} the control's value does not stand in ${place}`);
     }
-    for (const place of missing(shown.repeated, KEPT))
+    for (const place of missing(shown.repeated, [...KEPT, ...index]))
         faults.push(`what a later answer repeats does not stand in ${place}`);
-    for (const place of missing(shown.unlisted, KEPT))
+    for (const place of missing(shown.unlisted, [...KEPT, ...index]))
         faults.push(`what an unlisted tool returned does not stand in ${place}`);
     if (isListed && !shown.isSummarized)
         for (const place of all(shown.summarized))
             faults.push(`a value of the result alone stands in ${place}`);
-    const named = (is: boolean) => (is ? "a" : "no");
-    requires(isQueued !== isListed, `the first answer has ${named(isQueued)} row in the queue`);
-    for (const isKnown of shown.areBlocksKnown)
-        requires(isKnown !== isListed, `the store has ${named(isKnown)} digest of a block of them`);
+    const article = (is: boolean) => (is ? "a" : "no");
+    requires(isQueued !== isListed, `the first answer has ${article(isQueued)} row in the queue`);
+    for (const block of ["result", "answer"] as const) {
+        const has = shown.hasDigestOf[block];
+        requires(has !== isListed, `the store has ${article(has)} digest of the ${block}'s block`);
+    }
     requires(shown.answers.late > 0, "no answer has a row in the queue");
     requires(
         isFound.first !== isListed,
-        `the search for the first answer's words found ${named(isFound.first)} hit`,
+        `the search for the first answer's words found ${article(isFound.first)} hit`,
     );
     requires(isFound.later, "the search for the later answer's words found no hit");
     return faults;
@@ -210,7 +209,7 @@ export function verdictOf(sessions: readonly Shown[]): { line: string; status: n
 export const PREAMBLE: readonly string[] = [
     `Each session is searched at five points: ${POINTS.map((point, n) => `${n + 1} ${point}`).join(", ")}.`,
     "The stop and the start are the daemon's. It runs at every point but the third.",
-    "The capture queue holds a text at the first point alone: its reading for memory waits for that search and takes the text out.",
+    "The capture queue holds the value at the first two points alone: the reading for memory waits until they are searched, and takes the text out.",
     "A later answer is kept as any text is, and so is a summary that the harness itself makes, which brings the content back.",
     "What a plugin writes into the harness's own files is not told from what the harness writes there.",
     `The scan does not see ${UNSEEN.join("; ")}.`,
