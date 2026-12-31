@@ -2927,8 +2927,9 @@ exception and no precedent.
     release 1 published keep their bytes; the release's file has gained its `install` member and entries for cases
     that the pinned build does not serve.
     What only a build of `main` serves stands in a section of its own in the contract.
-  - **What a person said as theirs is found and read under their name alone.** An operator's export of the workspace
-    can hold it too; what an export leaves out stands in the README.
+  - **What a person said as theirs in a session that names them is found and read under that name alone.** What was
+    captured with no name set belongs to the project, and each of its sessions finds it. An operator's export of the
+    workspace can hold both; what an export leaves out stands in the README.
   - **A host's own records stay the host's.** Eidnara ranks what the host sends with a question and keeps none of it.
     For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
     the host fetches the record itself ahead of showing it.
