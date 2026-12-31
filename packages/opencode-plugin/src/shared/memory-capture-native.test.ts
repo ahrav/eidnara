@@ -1385,6 +1385,17 @@ describe("memory capture drain", () => {
             expect(claims).toEqual(["failed", "failed"]);
         });
 
+        // Rejects a turn that is over and takes the opening of its own session with it.
+        it("goes on with an earlier turn and then the opening of a session whose own turn is over by then", async () => {
+            const { ends, claims, trigger, endPause } = refusing({ texts: ["A fact."] });
+            await trigger({ sessionId: "failed" });
+            await trigger({ sessionId: "same", isOver: () => true });
+            await trigger({ sessionId: "same", isOpening: true });
+            ends.push("answered");
+            await endPause();
+            expect(claims).toEqual(["failed", "failed", "failed", "same"]);
+        });
+
         // Rejects a pause that holds a harness open at its end, and one that asks behind the close.
         it("is waited for by nothing that settles, and is over with a close", async () => {
             const { drain, claims, trigger, endPause } = refusing();

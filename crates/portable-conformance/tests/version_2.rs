@@ -6,6 +6,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+mod own_cases;
+
 use portable_conformance::{
     CaptureCallForm, Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
     Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step, StoreState, Stored,
@@ -29,7 +31,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 72);
+    assert_eq!(own, 83);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -272,7 +274,8 @@ enum Fault {
     RanksByTheFirstText,
     /// A result of `host_records` holds the revision that the key was first sent at.
     AnswersTheFirstRevision,
-    /// A Find of `host_records` that carries no candidates is answered `complete` from the last one sent ahead of it.
+    /// A Find of `host_records` that carries no candidate, with no member or an empty list, is answered `complete` from the
+    /// last one sent ahead of it.
     AnswersKeptCandidates,
     /// An `end` that answers `ended` ends nothing.
     EndsNothing,
@@ -1219,6 +1222,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let mut cases: HashMap<PathBuf, (Case, bool)> = files
         .into_iter()
         .zip(cases.into_iter().map(|case| (case, false)))
+        .filter(|(file, _)| !own_cases::holds_in_references(file))
         .collect();
     for (fault, file, step) in rows.into_iter().chain(writes) {
         let file = dir.join(file).with_extension("json");
@@ -1231,7 +1235,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "{fault:?} at step {step}: {result:?}"
         );
     }
-    let files: Vec<&PathBuf> = (cases.iter())
+    let files: BTreeSet<&PathBuf> = (cases.iter())
         .filter(|(_, (_, has_a_fault))| !has_a_fault)
         .map(|(file, _)| file)
         .collect();
@@ -1665,6 +1669,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
                 WriteForm::Put(_) => (String::new(), 0),
                 WriteForm::Correct(form) => (form.key.clone(), form.revision),
                 WriteForm::Retire(form) => (form.key.clone(), form.revision),
+                WriteForm::Refer(_) => panic!("no row sends one"),
             };
             let key = if named == "sent" { sent } else { named.clone() };
             let revision = revision(at);
@@ -2038,6 +2043,7 @@ fn a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_
                         (sent.key.clone(), sent.revision, sent.revision + 1)
                     }
                     WriteForm::Retire(sent) => (sent.key.clone(), sent.revision, sent.revision),
+                    WriteForm::Refer(_) => panic!("no step sends one"),
                 };
                 WriteBody::Answered(match word {
                     "written" => WriteOutcome::Written {
@@ -2297,6 +2303,47 @@ fn case_of_a_write(versions: Value, form: &str, expect: &str) -> Case {
         {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
             "form": {form: members}, "expect": {expect: named}}}]);
     serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
+}
+
+/// The scripted provider answers `denied` for the host's records on a binding of version 2 that leaves the source or Find
+/// out, whether the Find carries no `candidates` member, an empty list or a candidate, and `memory` as the binding allows
+/// it. Rejects a provider that asks for the member ahead of the binding.
+#[test]
+fn a_refused_source_is_denied_with_and_without_the_hosts_candidates() {
+    let mut steps = json!([{"workspace": {"name": "a"}},
+        {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
+            "writer": "assistant", "lineage": "m"}}]);
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let denied = |source| json!({"source": source, "outcome": "denied"});
+    for (gateway, sources, operation, count, of_memory) in [
+        ("g", json!(["memory"]), "find", 1, complete),
+        (
+            "h",
+            json!(["memory", "host_records"]),
+            "read",
+            0,
+            denied("memory"),
+        ),
+    ] {
+        let steps = steps.as_array_mut().expect("the steps");
+        steps.push(json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p", "host_session": "s",
+            "versions": [2], "sources": sources, "operations": [operation], "expect": {"bound": {"version": 2}}}}));
+        let candidate =
+            json!({"source": "host_records", "key": "k", "revision": 1, "fields": ["delta"]});
+        for candidates in [None, Some(json!([])), Some(json!([candidate]))] {
+            let mut find = json!({"gateway": gateway, "query": "delta", "sources": ["host_records", "memory"], "limit": 5,
+                "deadline_ms": 1000, "expect": {"count": count, "sources": [denied("host_records"), of_memory]}});
+            if let Some(candidates) = candidates {
+                find["candidates"] = candidates;
+            }
+            steps.push(json!({"find": find}));
+        }
+    }
+    let case: Case =
+        serde_json::from_value(json!({"name": "t", "steps": steps})).expect("it decodes");
+    assert_eq!(case.check(), Ok(()));
+    let result = &run(&mut ScriptedProvider::both_versions(), &[case], "t").cases[0].result;
+    assert_eq!(*result, CaseResult::Pass);
 }
 
 fn text_of(file: &str) -> Value {
@@ -3452,6 +3499,8 @@ impl Provider for Faulty {
             let later = std::mem::replace(&mut self.has_bound, true);
             if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
                 capabilities.iter_mut().for_each(|of| of.retention = None);
+                capabilities
+                    .retain(|of| *version == 2 && !as_version_1 || of.source != "host_references");
             }
             if self.fault == Some(Fault::NamesNoClassForMemory) {
                 capabilities[0].retention = None;
@@ -3668,6 +3717,7 @@ impl Provider for Faulty {
                     key: retire.key,
                     revision: retire.revision,
                 },
+                WriteForm::Refer(_) => panic!("no statement seeds one"),
             };
             self.inner.seed(&statement)?;
         }
@@ -3675,6 +3725,7 @@ impl Provider for Faulty {
             WriteForm::Put(_) => ("put", None),
             WriteForm::Correct(form) => ("correct", Some((&form.key, form.revision))),
             WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
+            WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
@@ -3844,7 +3895,7 @@ impl Provider for Faulty {
                 match &mut at_the_head.request.form {
                     WriteForm::Correct(CorrectForm { revision: sent, .. })
                     | WriteForm::Retire(RetireForm { revision: sent, .. }) => *sent = *revision,
-                    WriteForm::Put(_) => {}
+                    WriteForm::Put(_) | WriteForm::Refer(_) => {}
                 }
                 if self.has(Fault::NamesNoHead) {
                     *revision += 1;
@@ -4047,7 +4098,8 @@ impl Provider for Faulty {
             places.truncate(limit);
             sent.request.limit = 32;
         }
-        if self.has(Fault::AnswersKeptCandidates) && sent.request.candidates.is_none() {
+        let carries_none = sent.request.candidates.as_ref().is_none_or(Vec::is_empty);
+        if self.has(Fault::AnswersKeptCandidates) && carries_none {
             sent.request.candidates = Some(self.candidates.last().cloned().into_iter().collect());
         }
         (self.candidates).extend(sent.request.candidates.iter().flatten().cloned());

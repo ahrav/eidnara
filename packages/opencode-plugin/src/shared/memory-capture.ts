@@ -1913,8 +1913,10 @@ export function createMemoryCaptureDrain(
     /** The next pass, which serves the opening of its own session as well. */
     function take(entry: Running): MemoryCaptureScope | undefined {
         for (const next of [...entry.turns.splice(0).reverse(), ...entry.openings.values()]) {
-            entry.openings.delete(next.sessionId);
-            if (!next.isOver?.()) return next;
+            const isOver = next.isOver?.() ?? false;
+            // Behind a turn that is over, an opening of its session answers for itself.
+            if (!isOver || next.isOpening) entry.openings.delete(next.sessionId);
+            if (!isOver) return next;
         }
     }
     function hold(entry: Running, scope: MemoryCaptureScope): void {
