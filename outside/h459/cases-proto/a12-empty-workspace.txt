@@ -1,0 +1,12 @@
+# case a12-empty-workspace, at 17:42:26 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:48412 ada  'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (0 bytes)
+--- standard error (2 lines)
+usage: live_question <service ip>:<port> <person> <workspace> <query> <gateway program> [<gateway argument>...]
+live_question: the workspace is not of 1 to 256 bytes
+--- status 2, 3 ms from 1798738946368
+--- the service's log
+{"t_ms":1798738946299,"listening":48412}

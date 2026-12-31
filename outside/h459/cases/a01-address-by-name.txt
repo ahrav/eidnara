@@ -1,0 +1,11 @@
+# case a01-address-by-name, at 17:08:39 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question localhost:47401 ada ws-live 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (0 bytes)
+--- standard error (1 lines)
+usage: live_question <service address> <person> <workspace> <query> <gateway program> [<gateway argument>...]
+--- status 2, 3 ms from 1798736919630
+--- the service's log
+{"t_ms":1798736919561,"listening":47401}

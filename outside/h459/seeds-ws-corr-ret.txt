@@ -1,0 +1,16 @@
+ws-corr opens {"object_id":"mem_5cb3c0516e19e709bc7503c273ee4c48","revision":1}
+ws-corr leave {"object_id":"mem_5748b64d0872c2d6f237dc3e077759f9","revision":1}
+ws-corr lifts {"object_id":"mem_37f797369062e09ae60819257e9bb4f7","revision":1}
+ws-ret opens {"object_id":"mem_9bc2764d90661f10ca586ca143709bc5","revision":1}
+ws-ret leave {"object_id":"mem_50d5608b0d9ec814e352339dc046090d","revision":1}
+ws-ret lifts {"object_id":"mem_3a086f46b627010688ade32dbe88bca6","revision":1}
+ws-corr2 opens {"object_id":"mem_4e586d21536129890ac9a3bf02b56909","revision":1}
+ws-corr2 leave {"object_id":"mem_df9b413a27d30ee356cd841c1e1d26f6","revision":1}
+ws-corr2 lifts {"object_id":"mem_a5dc6135c291413757f60a8d999d81cb","revision":1}
+ws-stop opens {"object_id":"mem_77d45503c57f31ccfbbb9a23b3f0d97e","revision":1}
+ws-stop leave {"object_id":"mem_db10beb036edfc9a036512ad40449cd2","revision":1}
+ws-stop lifts {"object_id":"mem_3c2a9a151667bc22d71773f63773ae4e","revision":1}
+ws-new opens {"object_id":"mem_5b9194db149baf09678d2e8e23f09047","revision":1}
+ws-new leave {"object_id":"mem_5680edb88740a81d6b65eec2868cb584","revision":1}
+ws-new lifts {"object_id":"mem_6111c000f9d331ddd624882808e3da5e","revision":1}
+ws-two opens {"object_id":"mem_31bb56f153e23ecab69ba809c8413a59","revision":1}

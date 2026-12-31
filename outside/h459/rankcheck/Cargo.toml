@@ -1,0 +1,10 @@
+# Outside seat h459: the contract crate's own ranking function over a service's records, with no gateway.
+[package]
+name = "rankcheck"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+portable-contract = { path = "/data/tsw/tmp/h459.IC7pb3/eid/crates/portable-contract" }
+
+[workspace]

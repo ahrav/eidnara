@@ -1,0 +1,19 @@
+# case c10-denied-at-records, at 17:05:02 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true,"rules":[{"ask":"records","do":"denied"}],"after":[]}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:47210 ada ws-live 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (606 bytes)
+{"results":[{"key":"mem_c92519c5af58af53c848cff35002f6a6","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"mem_5cb711f3e1fd9782a0bed91f1eaec116","label":"inferred","revision":1,"source":"memory","text":"the crane operator is on leave until march","told":"content"},{"key":"mem_4147db12e4022c47f9fda13f39045274","label":"inferred","revision":1,"source":"memory","text":"the harbor opens at six","told":"content"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"outcome":"denied","source":"host_records"}]}
+--- standard error (6 lines)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3082,"wait_us":402,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1410,"wait_us":13}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":485,"wait_us":23}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":412,"wait_us":7}
+{"event":"answered","request_id":"c5","outcome":"content","duration_us":367,"wait_us":8}
+{"event":"input_ended"}
+--- status 0, 18 ms from 1798736702582
+--- the service's log
+{"t_ms":1798736702513,"listening":47210}
+{"t_ms":1798736702586,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798736702587,"ask":"records","nth":1,"person":"ada","key":null,"did":"denied by rule","bytes":9}

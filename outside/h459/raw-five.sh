@@ -1,0 +1,7 @@
+#!/bin/bash
+export XDG_CONFIG_HOME=/data/tsw/tmp/h459.IC7pb3/cfg XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data
+coproc GW { /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway 2> /dev/null; }
+ask() { printf '%s\n' "$1" >&"${GW[1]}"; IFS= read -r said <&"${GW[0]}"; printf '%s\n' "$said"; }
+ask '{"bind":{"request_id":"b1","versions":[2],"workspace":"ws-none","principal":"ada","host_session":"raw","sources":["host_records"],"operations":["find"]}}' > /data/tsw/tmp/h459.IC7pb3/raw-five.bound; handle=$(jq -r .handle /data/tsw/tmp/h459.IC7pb3/raw-five.bound)
+C='[{"source":"host_records","key":"tide-table","revision":3,"fields":["the harbor tide turns at nine"]},{"source":"host_records","key":"crane-rota","revision":5,"fields":["the harbor crane is serviced on friday"]},{"source":"host_records","key":"canteen","revision":1,"fields":["the canteen serves soup"]},{"source":"host_records","key":"berth-0002","revision":1,"fields":["the harbor crane at berth 2"]},{"source":"host_records","key":"berth-0001","revision":1,"fields":["the harbor crane at berth 1"]}]'
+ask "{\"find\":{\"request_id\":\"f1\",\"handle\":\"$handle\",\"query\":\"harbor crane\",\"sources\":[\"host_records\"],\"limit\":32,\"deadline_ms\":5000,\"candidates\":$C}}" > /data/tsw/tmp/h459.IC7pb3/raw-five.found; jq -r ".results[].key" /data/tsw/tmp/h459.IC7pb3/raw-five.found; jq -c ".sources" /data/tsw/tmp/h459.IC7pb3/raw-five.found >&2

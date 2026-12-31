@@ -1,0 +1,2 @@
+usage: live_question <service address> <person> <workspace> <query> <gateway program> [<gateway argument>...]
+status 2

@@ -1,0 +1,1 @@
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null},"all":true,"after":[{"ask":"record","nth":1,"first":true,"run":["/data/tsw/tmp/h459.IC7pb3/hook-correct.sh"]}]}

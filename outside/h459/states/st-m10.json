@@ -1,0 +1,1 @@
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"}],"readers":{"ada":null},"all":true,"rules":[{"ask":"record","nth":1,"do":"denied"}],"after":[{"ask":"record","nth":1,"first":true,"run":["/data/tsw/tmp/h459.IC7pb3/hook-two.sh"]}]}

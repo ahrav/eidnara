@@ -1,0 +1,46 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+
+running 6 tests
+test live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1 ... FAILED
+test live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end ... FAILED
+test live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories ... FAILED
+test live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text ... ok
+test live_question::an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories ... ok
+test live_question::behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_whose_access_ended ... ok
+
+failures:
+
+---- live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1 stdout ----
+
+thread 'live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1' (37233) panicked at crates/daemon/tests/portable_gateway/live_question.rs:404:9:
+assertion `left == right` failed: ["harbor", "ada", "ws-alpha"]
+  left: (2, [], ["usage: live_question <service address> <person> <workspace> <query> <gateway program> [<gateway argument>...]"])
+ right: (2, [], ["usage: live_question <service ip>:<port> <person> <workspace> <query> <gateway program> [<gateway argument>...]", "live_question: the service's address is no <ip>:<port>"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end stdout ----
+
+thread 'live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end' (37236) panicked at crates/daemon/tests/portable_gateway/live_question.rs:476:9:
+assertion `left == right` failed: a line feed inside an answer
+  left: (0, [Object {"results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("unavailable"), "source": String("host_records")}]}], [])
+ right: (0, [Object {"results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("unavailable"), "source": String("host_records")}]}], ["live_question: the service's answer is not of the form"])
+
+---- live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories stdout ----
+no line at access
+
+thread 'live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories' (37237) panicked at crates/daemon/tests/portable_gateway/live_question.rs:234:9:
+assertion `left == right` failed
+  left: Object {"results": Array [Object {"key": String("mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"), "revision": Number(1), "source": String("memory"), "text": String("harbor lantern quay at night"), "told": String("content")}, Object {"key": String("mem_1c676e792a08eeb518aec6c089b39127"), "label": String("inferred"), "revision": Number(1), "source": String("memory"), "text": String("harbor"), "told": String("content")}], "said": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("unavailable"), "source": String("host_records")}]}
+ right: Object {"results": Array [Object {"key": String("mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"), "revision": Number(1), "source": String("memory"), "text": String("harbor lantern quay at night"), "told": String("content")}, Object {"key": String("mem_1c676e792a08eeb518aec6c089b39127"), "label": String("inferred"), "revision": Number(1), "source": String("memory"), "text": String("harbor"), "told": String("content")}], "said": Array [String("live_question: the service ended its answer ahead of a line feed")], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("unavailable"), "source": String("host_records")}]}
+
+
+failures:
+    live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1
+    live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end
+    live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories
+
+test result: FAILED. 3 passed; 3 failed; 0 ignored; 0 measured; 377 filtered out; finished in 1.59s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+exit 101

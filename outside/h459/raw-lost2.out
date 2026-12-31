@@ -1,0 +1,2 @@
+{"request_id":"b1","version":2,"capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-stop","principal":"ada"}}
+{"request_id":"f2","results":[{"source":"host_records","key":"crane-rota","revision":5},{"source":"host_records","key":"tide-table","revision":3}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}

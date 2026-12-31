@@ -1,0 +1,21 @@
+# case c13-a-key-twice, at 17:05:03 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"crane-rota","revision":6,"text":"the harbor crane is serviced on monday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true,"rules":[],"after":[]}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:47213 ada ws-live 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (874 bytes)
+{"results":[{"key":"mem_c92519c5af58af53c848cff35002f6a6","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"crane-rota","revision":5,"source":"host_records","text":"the harbor crane is serviced on friday","told":"content"},{"key":"mem_5cb711f3e1fd9782a0bed91f1eaec116","label":"inferred","revision":1,"source":"memory","text":"the crane operator is on leave until march","told":"content"},{"key":"mem_4147db12e4022c47f9fda13f39045274","label":"inferred","revision":1,"source":"memory","text":"the harbor opens at six","told":"content"},{"key":"tide-table","revision":3,"source":"host_records","text":"the harbor tide turns at nine","told":"content"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"fetched_at_ms":1798736703016,"outcome":"partial","source":"host_records"}]}
+--- standard error (6 lines)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3318,"wait_us":373,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1438,"wait_us":27}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":519,"wait_us":12}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":464,"wait_us":8}
+{"event":"answered","request_id":"c5","outcome":"content","duration_us":396,"wait_us":6}
+{"event":"input_ended"}
+--- status 0, 21 ms from 1798736703011
+--- the service's log
+{"t_ms":1798736702943,"listening":47213}
+{"t_ms":1798736703015,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798736703017,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":272}
+{"t_ms":1798736703026,"ask":"record","nth":1,"person":"ada","key":"crane-rota","did":"answered","bytes":92}
+{"t_ms":1798736703028,"ask":"record","nth":2,"person":"ada","key":"tide-table","did":"answered","bytes":83}

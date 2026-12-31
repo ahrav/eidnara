@@ -1,0 +1,15 @@
+# case a11-empty-data-root, at 17:08:40 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/nowhere live_question 127.0.0.1:47411 ada ws-live 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (0 bytes)
+--- standard error (3 lines)
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":379,"wait_us":356}
+{"event":"input_ended"}
+live_question: the Bind was refused; see the gateway's log
+--- status 1, 12 ms from 1798736920964
+--- the service's log
+{"t_ms":1798736920895,"listening":47411}
+{"t_ms":1798736920968,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798736920970,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":254}

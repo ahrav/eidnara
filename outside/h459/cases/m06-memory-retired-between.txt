@@ -1,0 +1,22 @@
+# case m06-memory-retired-between, at 17:07:16 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null},"all":true,"after":[{"ask":"record","nth":1,"first":true,"run":["/data/tsw/tmp/h459.IC7pb3/hook-retire.sh"]}]}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:47316 ada ws-ret 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (728 bytes)
+{"results":[{"key":"mem_3a086f46b627010688ade32dbe88bca6","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"crane-rota","revision":5,"source":"host_records","text":"the harbor crane is serviced on friday","told":"content"},{"key":"mem_50d5608b0d9ec814e352339dc046090d","label":"inferred","revision":1,"source":"memory","text":"the crane operator is on leave until march","told":"content"},{"key":"tide-table","revision":3,"source":"host_records","text":"the harbor tide turns at nine","told":"content"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"fetched_at_ms":1798736836400,"outcome":"complete","source":"host_records"}]}
+--- standard error (6 lines)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3504,"wait_us":400,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1571,"wait_us":30}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":479,"wait_us":11}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":809,"wait_us":16}
+{"event":"answered","request_id":"c5","outcome":"missing","duration_us":236,"wait_us":7}
+{"event":"input_ended"}
+--- status 0, 35 ms from 1798736836395
+--- the service's log
+{"t_ms":1798736836327,"listening":47316}
+{"t_ms":1798736836400,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798736836401,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":254}
+{"t_ms":1798736836424,"ran":"/data/tsw/tmp/h459.IC7pb3/hook-retire.sh","status":0,"stdout":"{\"object_id\":\"mem_9bc2764d90661f10ca586ca143709bc5\",\"revision\":1}\n","stderr":""}
+{"t_ms":1798736836424,"ask":"record","nth":1,"person":"ada","key":"crane-rota","did":"answered","bytes":92}
+{"t_ms":1798736836426,"ask":"record","nth":2,"person":"ada","key":"tide-table","did":"answered","bytes":83}

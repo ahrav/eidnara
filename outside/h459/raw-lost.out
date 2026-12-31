@@ -1,0 +1,4 @@
+{"request_id":"b1","version":2,"capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-stop","principal":"ada"}}
+{"request_id":"f1","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"}]}
+
+/data/tsw/tmp/h459.IC7pb3/raw-lost.sh: line 13: GW[1]: ambiguous redirect

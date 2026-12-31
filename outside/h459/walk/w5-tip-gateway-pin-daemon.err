@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"another_build","duration_us":3022,"wait_us":381}
+{"event":"another_build","message":"the daemon under this data root is of another build: stop it and start this build's"}
+{"event":"input_ended"}
+live_question: the Bind was refused; see the gateway's log

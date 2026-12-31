@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"c1","outcome":"unsupported_version","duration_us":77,"wait_us":418}
+{"event":"input_ended"}
+live_question: the Bind was refused; see the gateway's log

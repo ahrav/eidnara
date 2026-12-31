@@ -1,0 +1,29 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+
+running 6 tests
+test live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1 ... FAILED
+test live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text ... ok
+test live_question::an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories ... ok
+test live_question::behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_whose_access_ended ... ok
+test live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories ... ok
+test live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end ... ok
+
+failures:
+
+---- live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1 stdout ----
+
+thread 'live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1' (38396) panicked at crates/daemon/tests/portable_gateway/live_question.rs:404:9:
+assertion `left == right` failed: ["127.0.0.1:45395", "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp", "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"]
+  left: (2, [], ["usage: live_question <service ip>:<port> <person> <workspace> <query> <gateway program> [<gateway argument>...]", "live_question: the person is not of 1 to 256 bytes"])
+ right: (1, [], ["live_question: the gateway did not start"])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 377 filtered out; finished in 5.55s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+exit 101

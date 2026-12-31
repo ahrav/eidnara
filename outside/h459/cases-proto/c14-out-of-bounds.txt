@@ -1,0 +1,22 @@
+# case c14-out-of-bounds, at 17:43:58 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"crane-kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","revision":1,"text":"the harbor crane has a key of 513 bytes"},{"key":"crane-old","revision":9007199254740992,"text":"the harbor crane has a revision of 2^53"},{"key":"crane-long","revision":1,"text":"the harbor crane xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:48214 ada ws-new 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (1049 bytes)
+{"results":[{"key":"mem_acfad083902cd3eea4824682ee79ca43","label":"inferred","revision":1,"source":"memory","text":"the harbor crane is out of order since this morning","told":"content"},{"key":"mem_6111c000f9d331ddd624882808e3da5e","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"crane-rota","revision":5,"source":"host_records","text":"the harbor crane is serviced on friday","told":"content"},{"key":"mem_5680edb88740a81d6b65eec2868cb584","label":"inferred","revision":1,"source":"memory","text":"the crane operator is on leave until march","told":"content"},{"key":"mem_5b9194db149baf09678d2e8e23f09047","label":"inferred","revision":1,"source":"memory","text":"the harbor opens at six","told":"content"},{"key":"tide-table","revision":3,"source":"host_records","text":"the harbor tide turns at nine","told":"content"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"fetched_at_ms":1798739038045,"outcome":"partial","source":"host_records"}]}
+--- standard error (8 lines)
+live_question: the host did not send 3 of the service's records
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3265,"wait_us":411,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1633,"wait_us":25}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":541,"wait_us":11}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":437,"wait_us":7}
+{"event":"answered","request_id":"c5","outcome":"content","duration_us":403,"wait_us":7}
+{"event":"answered","request_id":"c6","outcome":"content","duration_us":410,"wait_us":7}
+{"event":"input_ended"}
+--- status 0, 21 ms from 1798739038041
+--- the service's log
+{"t_ms":1798739037972,"listening":48214}
+{"t_ms":1798739038045,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798739038046,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":5030}
+{"t_ms":1798739038057,"ask":"record","nth":1,"person":"ada","key":"crane-rota","did":"answered","bytes":92}
+{"t_ms":1798739038058,"ask":"record","nth":2,"person":"ada","key":"tide-table","did":"answered","bytes":83}

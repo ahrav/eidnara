@@ -1,0 +1,20 @@
+# case m03-daemon-stopped-between-find-and-read, at 17:07:27 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null},"all":true,"after":[{"ask":"record","nth":1,"first":true,"run":["/data/tsw/tmp/h459.IC7pb3/hook-stop.sh"]}]}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:47303 ada ws-stop 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (0 bytes)
+--- standard error (6 lines)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3383,"wait_us":408,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1736,"wait_us":28}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":522,"wait_us":11}
+{"event":"answered","request_id":"c4","outcome":"unavailable","duration_us":52,"wait_us":54}
+{"event":"daemon_lost"}
+live_question: the Read was not served; see the gateway's log
+--- status 1, 257 ms from 1798736847411
+--- the service's log
+{"t_ms":1798736847342,"listening":47303}
+{"t_ms":1798736847415,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798736847417,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":254}
+{"t_ms":1798736847664,"ran":"/data/tsw/tmp/h459.IC7pb3/hook-stop.sh","status":0,"stdout":"{\"schema\":\"eidnara.daemon/v1\",\"command\":\"stop\",\"ok\":true,\"state\":\"stopped\",\"reason\":\"stopped\",\"remediation\":null,\"effects\":null,\"checks\":[{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"skip\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":null,\"wire\":null,\"context\":\"0.1.0\",\"local_em","stderr":""}
+{"t_ms":1798736847664,"ask":"record","nth":1,"person":"ada","key":"crane-rota","did":"answered","bytes":92}

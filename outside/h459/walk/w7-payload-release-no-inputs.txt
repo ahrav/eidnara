@@ -1,0 +1,2 @@
+eidnara-host payload: no locally compiled release shm_native addon found; run `bun run --cwd packages/shm-native build:native` first
+status 1

@@ -1,0 +1,20 @@
+# case c04-closed-at-access, at 17:42:23 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true,"rules":[{"ask":"access","do":"close"}],"after":[]}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:48204 ada ws-new 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway
+--- standard output (786 bytes)
+{"results":[{"key":"mem_acfad083902cd3eea4824682ee79ca43","label":"inferred","revision":1,"source":"memory","text":"the harbor crane is out of order since this morning","told":"content"},{"key":"mem_6111c000f9d331ddd624882808e3da5e","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"mem_5680edb88740a81d6b65eec2868cb584","label":"inferred","revision":1,"source":"memory","text":"the crane operator is on leave until march","told":"content"},{"key":"mem_5b9194db149baf09678d2e8e23f09047","label":"inferred","revision":1,"source":"memory","text":"the harbor opens at six","told":"content"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"outcome":"unavailable","source":"host_records"}]}
+--- standard error (8 lines)
+live_question: the service ended its answer ahead of a line feed
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3300,"wait_us":401,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"unavailable","duration_us":1583,"wait_us":25}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":526,"wait_us":8}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":449,"wait_us":7}
+{"event":"answered","request_id":"c5","outcome":"content","duration_us":377,"wait_us":7}
+{"event":"answered","request_id":"c6","outcome":"content","duration_us":385,"wait_us":6}
+{"event":"input_ended"}
+--- status 0, 19 ms from 1798738943812
+--- the service's log
+{"t_ms":1798738943743,"listening":48204}
+{"t_ms":1798738943816,"ask":"access","nth":1,"person":"ada","key":null,"did":"closed with no line"}

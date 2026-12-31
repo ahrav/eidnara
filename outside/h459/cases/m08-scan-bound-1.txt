@@ -1,0 +1,19 @@
+# case m08-scan-bound-1, at 17:08:12 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:47308 ada ws-live 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway --scan-bound 1
+--- standard output (580 bytes)
+{"results":[{"key":"mem_c92519c5af58af53c848cff35002f6a6","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"crane-rota","revision":5,"source":"host_records","text":"the harbor crane is serviced on friday","told":"content"},{"key":"tide-table","revision":3,"source":"host_records","text":"the harbor tide turns at nine","told":"content"}],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"memory"},{"fetched_at_ms":1798736892633,"outcome":"complete","source":"host_records"}]}
+--- standard error (4 lines)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3443,"wait_us":393,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"partial","duration_us":3297,"wait_us":29}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":417,"wait_us":11}
+{"event":"input_ended"}
+--- status 0, 22 ms from 1798736892628
+--- the service's log
+{"t_ms":1798736892559,"listening":47308}
+{"t_ms":1798736892633,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798736892634,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":254}
+{"t_ms":1798736892645,"ask":"record","nth":1,"person":"ada","key":"crane-rota","did":"answered","bytes":92}
+{"t_ms":1798736892646,"ask":"record","nth":2,"person":"ada","key":"tide-table","did":"answered","bytes":83}

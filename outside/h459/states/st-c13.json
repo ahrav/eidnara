@@ -1,0 +1,1 @@
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"crane-rota","revision":6,"text":"the harbor crane is serviced on monday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true,"rules":[],"after":[]}
