@@ -1304,6 +1304,134 @@ describe("eidnara_memory human authority", () => {
     });
 });
 
+describe("eidnara_memory under a permission rule of OpenCode", () => {
+    /** The tool with every action admitted, in a context whose `ask` records each question and then answers it. */
+    function asking(answer: () => void = () => {}) {
+        const { kernel, kernelClient, transport } = harness();
+        const asked: unknown[] = [];
+        /** The daemon calls made while a question stood open. */
+        const sentWhileOpen: number[] = [];
+        const definition = createEidnaraMemoryTools({
+            kernelClient,
+            resolveProjectPath: () => PROJECT,
+            allowedActions: [...EIDNARA_MEMORY_ACTIONS],
+        }).eidnara_memory;
+        const ask = async (question: unknown) => {
+            asked.push(question);
+            await Bun.sleep(1);
+            sentWhileOpen.push(transport.calls.length);
+            answer();
+        };
+        const execute = (args: Record<string, unknown>, callID?: string) =>
+            definition.execute(
+                args as never,
+                { sessionID: SESSION, directory: ROOT, callID, agent: "primary", ask } as never,
+            ) as Promise<string>;
+        return { execute, asked, sentWhileOpen, transport, kernel };
+    }
+
+    function question(action: EidnaraMemoryAction, objectId?: string) {
+        return {
+            permission: "eidnara_memory",
+            patterns: [action],
+            always: [action],
+            metadata: objectId === undefined ? { action } : { action, objectId },
+        };
+    }
+
+    test("a create is asked for once, ahead of every call to the daemon", async () => {
+        const tool = asking();
+        const text = await tool.execute(createArgs("Asked first."), "call-ask-create");
+        expect(tool.asked).toEqual([question("create")]);
+        expect(tool.sentWhileOpen).toEqual([0]);
+        expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+    });
+
+    test("a rejected question leaves the tool as it came, and nothing reaches the daemon", async () => {
+        const rejection = new Error("The user rejected permission to use this specific tool call.");
+        const tool = asking(() => {
+            throw rejection;
+        });
+        const outcome = await tool.execute(createArgs("Refused."), "call-ask-reject").then(
+            (text) => ({ text }),
+            (error: unknown) => ({ error }),
+        );
+        expect(outcome).toEqual({ error: rejection });
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("each other write is asked for under its own action, with the id that the call names", async () => {
+        for (const [args, expected] of [
+            [
+                { action: "revise", objectId: "mem_a", content: "A, revised." },
+                question("revise", "mem_a"),
+            ],
+            [{ action: "archive", objectId: "mem_a" }, question("archive", "mem_a")],
+            [
+                { action: "merge", objectIds: ["mem_a", "mem_b"], content: "A and B." },
+                question("merge"),
+            ],
+            [
+                {
+                    action: "dispute",
+                    objectId: "mem_a",
+                    event: "mark_disputed",
+                    evidenceId: "ev-1",
+                },
+                question("dispute", "mem_a"),
+            ],
+        ] as const) {
+            const tool = asking();
+            for (const object_id of ["mem_a", "mem_b"]) {
+                tool.kernel.seedDecision({
+                    object_id,
+                    decision_kind: "ARCHITECTURE",
+                    summary: `${object_id}.`,
+                });
+            }
+            const text = await tool.execute(args, `call-ask-${args.action}`);
+            expect(tool.asked).toEqual([expected]);
+            expect(tool.sentWhileOpen).toEqual([0]);
+            expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+        }
+    });
+
+    test("get and candidates are asked for nothing", async () => {
+        const tool = asking();
+        await tool.execute({ action: "get", objectIds: ["mem_a"] }, "call-ask-get");
+        await tool.execute({ action: "candidates", objectId: "mem_a" }, "call-ask-candidates");
+        expect(tool.transport.methods()).toEqual(["kernel.read", "review.candidates"]);
+        expect(tool.asked).toEqual([]);
+    });
+
+    test("a write that the tool itself refuses is asked for nothing", async () => {
+        const tool = asking();
+        for (const [args, callID, error] of [
+            [{ action: "approve" }, "call-ask-approve", "human-host-owned"],
+            [
+                { action: "create", category: "ARCHITECTURE" },
+                "call-ask-empty",
+                "create requires non-empty content",
+            ],
+            [createArgs("No call id."), undefined, "requires a stable tool-call identity"],
+        ] as const) {
+            expect(await tool.execute(args, callID)).toContain(error);
+        }
+        expect(tool.asked).toEqual([]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a second delivery of one call id is asked for again and takes effect once", async () => {
+        const tool = asking();
+        const args = createArgs("Delivered twice.");
+        const first = parseJson<CommitJson>(await tool.execute(args, "call-ask-twice"));
+        const second = parseJson<CommitJson>(await tool.execute(args, "call-ask-twice"));
+        expect(tool.asked).toEqual([question("create"), question("create")]);
+        expect([first.outcome, second.outcome]).toEqual(["applied", "already applied"]);
+        expect(tool.kernel.liveRows()).toHaveLength(1);
+    });
+});
+
 describe("eidnara_memory action allowlist", () => {
     function toolWith(allowedActions: EidnaraMemoryAction[] | undefined) {
         const kernel = new FakeKernel();

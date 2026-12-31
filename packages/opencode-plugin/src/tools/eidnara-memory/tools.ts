@@ -184,6 +184,15 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 if (!toolCallId && isEidnaraMemoryMutation(action)) {
                     return "Error: eidnara_memory mutation requires a stable tool-call identity.";
                 }
+                // OpenCode asks nothing for a plugin's tool by itself, so the person's `permission` rule holds only through this question. A context may lack `ask`.
+                if (isEidnaraMemoryMutation(action) && typeof toolContext.ask === "function") {
+                    await toolContext.ask({
+                        permission: EIDNARA_MEMORY_TOOL_NAME,
+                        patterns: [action],
+                        always: [action],
+                        metadata: args.objectId ? { action, objectId: args.objectId } : { action },
+                    });
+                }
                 const client = deps.kernelClient({
                     sessionId: toolContext.sessionID,
                     projectRoot: resolveProjectRootDirectory(directory),
