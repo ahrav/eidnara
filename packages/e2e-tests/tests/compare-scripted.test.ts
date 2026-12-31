@@ -16,11 +16,15 @@
  *                  lacks the value of 2 of the 3 tasks that have one. A task is one call.
  *   keyed          One search a task finds each statement of an earlier session, a replaced value beside the current
  *                  one: 4 of 4, and no input lacks its value. A task is two calls, the first for the tool.
- *   Eidnara        Its memory block holds what the user stated in earlier sessions: 4 of 4 with one call a task. In the
- *                  last one the model searches first, which is one more call of each kind.
+ *   Eidnara        Its memory block holds what the user stated in earlier sessions and no rule that a later sentence
+ *                  corrected, since the scripted extractor names the rule that each correction replaces: 4 of 4 with
+ *                  one call a task. In the last one the model searches first, which is one more call of each kind.
  *
  * No request carries a replaced value alone, so no answer is one. Task 002 has such a value on the fresh project, 001
- * and 002 on the aged one: stale answers are 0 of 1 and 0 of 2. No task calls a tool twice with the same arguments. The
+ * and 002 on the aged one: stale answers are 0 of 1 and 0 of 2. The correction of 002 names the value that it replaces,
+ * so every request that holds it holds that value; the one of 001 names none. Stale evidence is therefore 1 of 1 and
+ * 2 of 2 for the keyed means, whose search finds each earlier turn, and 1 of 1 and 1 of 2 for Eidnara, whose block
+ * holds the corrections alone. No task calls a tool twice with the same arguments. The
  * tokens of the six cells add up to the usage that the model gave its answers to the agent.
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
@@ -215,7 +219,13 @@ const TRUTH: ScriptedTruth = {
         required: now,
         replaced,
     })),
-    captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
+    captures: Object.values(SAID).map((quote) => ({
+        category: "PROJECT_RULES",
+        quote,
+        // The words of the stored rule that the sentence corrects, by which the extractor names it.
+        ...(quote === SAID.port && { replaces: `${PORT.subject} is ${PORT.before}` }),
+        ...(quote === SAID.limit && { replaces: `${LIMIT.subject} is ${LIMIT.before}` }),
+    })),
 };
 
 /** The reason beside a `retrieval` that was not seen. */
@@ -556,11 +566,18 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const { age, means } of cells) {
             const scores = main.scores(means, age);
             const missed = means === "none" ? 2 : 0;
+            const replaced = age === "fresh" ? 1 : 2;
             expect({ age, means, ...scores }).toMatchObject({
                 correctness: of(right[means] as number, 4),
                 missed_evidence: of(missed, 3),
                 unseen_inputs: 0,
-                stale_answers: of(0, age === "fresh" ? 1 : 2),
+                stale_answers: of(0, replaced),
+                // The keyed search finds a replaced rule beside its correction; Eidnara's block holds the corrections alone.
+                stale_evidence: of(
+                    { none: 0, keyed: replaced, eidnara: 1 }[means as string] ?? 0,
+                    replaced,
+                ),
+                unseen_stale_inputs: 0,
                 duplicate_actions: 0,
                 // The harness alone holds nothing of an earlier session from the first stage on.
                 lost: { capture: missed, retrieval: 0, selection: 0, indeterminate: 0 },
@@ -663,9 +680,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 expect(lived?.fused_searches).toEqual([false]);
                 // The daemon's fixture is started without the fused route, so its status has nothing to say of one.
                 members.push("fused_searches", "search_route", "stored_memories");
-                // Each statement of an earlier session was stored, the replaced one of the aged project too.
-                const said = [SAID.port, SAID.limitBefore, SAID.limit, SAID.topic];
-                const inAged = [SAID.portBefore, SAID.other];
+                // Each statement of an earlier session was stored, and the search is served no rule that a later
+                // sentence corrected: the first value of the limit, and on the aged project that of the port.
+                const said = [SAID.port, SAID.limit, SAID.topic];
+                const inAged = [SAID.other];
                 expect(lived?.stored_memories).toEqual({
                     count: said.length + (age === "aged" ? inAged.length : 0),
                 });
@@ -736,12 +754,15 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(textOf(eidnara?.stages.model_input)).toContain(prompt);
             expect(textOf(eidnara?.stages.selection)).not.toContain(prompt);
         }
-        // The value replaced on the aged project alone is in the log of that project alone.
+        // The value replaced on the aged project alone is in the log of that project alone. Eidnara serves it on
+        // neither project: the sentence that corrected it names no earlier value, and the rule that held it is replaced.
         const port = (age: Age) => textOf(main.record("keyed", age).rows[0]?.stages.retrieval);
-        const held = (age: Age) => textOf(main.record("eidnara", age).rows[0]?.stages.capture);
-        for (const stage of [port, held]) {
-            expect(stage("fresh")).not.toContain(PORT.before);
-            expect(stage("aged")).toContain(PORT.before);
+        expect(port("fresh")).not.toContain(PORT.before);
+        expect(port("aged")).toContain(PORT.before);
+        for (const age of AGES) {
+            const { capture, model_input } = main.record("eidnara", age).rows[0]?.stages ?? {};
+            for (const stage of [capture, model_input])
+                expect(textOf(stage)).not.toContain(PORT.before);
         }
     });
 
