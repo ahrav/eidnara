@@ -1788,10 +1788,11 @@ open session keeps the name it has, for what it is given and for what it capture
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
 under none, is not captured under another while what was captured of it is kept. A session that Eidnara served under
-one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
-set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on that data
-root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where that one
-is refused too. A session of an earlier release is kept apart only from the first message on that is sent under a name.
+one name is refused under another, in whatever folder, and so is its deletion: set the earlier name, or none, to go on
+with it. In OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next
+OpenCode on that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is
+given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
+is sent under a name.
 
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
 its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,
