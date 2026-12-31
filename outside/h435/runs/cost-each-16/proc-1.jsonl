@@ -1,0 +1,16 @@
+{"root":"e16-0","pid":287661,"rss_kb":146528,"pss_kb":144120,"pss_anon_kb":112736,"threads":8,"fds":210,"cpu_ticks":111,"children":0}
+{"root":"e16-1","pid":287926,"rss_kb":136732,"pss_kb":134239,"pss_anon_kb":102772,"threads":8,"fds":214,"cpu_ticks":112,"children":0}
+{"root":"e16-2","pid":288059,"rss_kb":140004,"pss_kb":137525,"pss_anon_kb":106332,"threads":8,"fds":208,"cpu_ticks":111,"children":0}
+{"root":"e16-3","pid":288203,"rss_kb":136532,"pss_kb":134052,"pss_anon_kb":102788,"threads":8,"fds":202,"cpu_ticks":110,"children":0}
+{"root":"e16-4","pid":288264,"rss_kb":139144,"pss_kb":136664,"pss_anon_kb":105408,"threads":8,"fds":205,"cpu_ticks":110,"children":0}
+{"root":"e16-5","pid":288318,"rss_kb":132532,"pss_kb":130122,"pss_anon_kb":98368,"threads":8,"fds":208,"cpu_ticks":110,"children":0}
+{"root":"e16-6","pid":288444,"rss_kb":142420,"pss_kb":139940,"pss_anon_kb":107844,"threads":9,"fds":209,"cpu_ticks":110,"children":0}
+{"root":"e16-7","pid":288504,"rss_kb":145228,"pss_kb":142812,"pss_anon_kb":111420,"threads":9,"fds":208,"cpu_ticks":113,"children":0}
+{"root":"e16-8","pid":288711,"rss_kb":137988,"pss_kb":135504,"pss_anon_kb":103336,"threads":9,"fds":209,"cpu_ticks":112,"children":0}
+{"root":"e16-9","pid":288782,"rss_kb":143096,"pss_kb":140640,"pss_anon_kb":108340,"threads":9,"fds":211,"cpu_ticks":114,"children":0}
+{"root":"e16-10","pid":288842,"rss_kb":133720,"pss_kb":131051,"pss_anon_kb":98448,"threads":9,"fds":218,"cpu_ticks":112,"children":0}
+{"root":"e16-11","pid":289032,"rss_kb":139040,"pss_kb":136371,"pss_anon_kb":104232,"threads":9,"fds":207,"cpu_ticks":113,"children":0}
+{"root":"e16-12","pid":289223,"rss_kb":140420,"pss_kb":137980,"pss_anon_kb":106592,"threads":8,"fds":214,"cpu_ticks":109,"children":0}
+{"root":"e16-13","pid":289331,"rss_kb":135212,"pss_kb":132741,"pss_anon_kb":101088,"threads":8,"fds":212,"cpu_ticks":109,"children":0}
+{"root":"e16-14","pid":289387,"rss_kb":135492,"pss_kb":132999,"pss_anon_kb":101600,"threads":8,"fds":203,"cpu_ticks":109,"children":0}
+{"root":"e16-15","pid":289443,"rss_kb":139556,"pss_kb":137127,"pss_anon_kb":105408,"threads":8,"fds":200,"cpu_ticks":110,"children":0}

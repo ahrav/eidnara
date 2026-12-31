@@ -1,0 +1,12 @@
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"e7a54f61a89de8757a4311e64310eebd8a5fede8db6b8118ba1a4edccc4455aa","behind":"B alone"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"e7a54f61a89de8757a4311e64310eebd8a5fede8db6b8118ba1a4edccc4455aa","behind":"B alone asked"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A written"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A written asked"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A archived"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A archived asked"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A restored"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A restored asked"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A transferred"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A transferred asked"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A deleted at its source"}
+{"act":"digest","workspace":"ws-b","root":"d52c8ea1b2feb9ec5e6f0faf","done":true,"files":419,"bytes":15667751,"digest":"b12cce14607f6705607ac1597724d24b670a597921660fbf620747bf727733f9","behind":"A deleted at its source asked"}

@@ -1,0 +1,8 @@
+{"root":"ax1","marker":"alfaqz","root_exists":true,"occurrences":60000,"files":20001,"kernel":30000,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-restored"}
+{"root":"ax1","marker":"bravoqz","root_exists":true,"occurrences":0,"files":0,"kernel":0,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-restored"}
+{"root":"bx1","marker":"alfaqz","root_exists":true,"occurrences":0,"files":0,"kernel":0,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-restored"}
+{"root":"bx1","marker":"bravoqz","root_exists":true,"occurrences":1203,"files":401,"kernel":603,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-restored"}
+{"root":"ax1","marker":"alfaqz","root_exists":false,"occurrences":0,"files":0,"state":"a-removed"}
+{"root":"ax1","marker":"bravoqz","root_exists":false,"occurrences":0,"files":0,"state":"a-removed"}
+{"root":"bx1","marker":"alfaqz","root_exists":true,"occurrences":0,"files":0,"kernel":0,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-removed"}
+{"root":"bx1","marker":"bravoqz","root_exists":true,"occurrences":1203,"files":401,"kernel":603,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-removed"}

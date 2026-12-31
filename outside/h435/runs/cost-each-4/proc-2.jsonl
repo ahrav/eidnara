@@ -1,0 +1,4 @@
+{"root":"e4-0","pid":253301,"rss_kb":138040,"pss_kb":135640,"pss_anon_kb":103924,"threads":8,"fds":210,"cpu_ticks":110,"children":0}
+{"root":"e4-1","pid":253436,"rss_kb":145592,"pss_kb":143132,"pss_anon_kb":111236,"threads":8,"fds":214,"cpu_ticks":110,"children":0}
+{"root":"e4-2","pid":253724,"rss_kb":138176,"pss_kb":135708,"pss_anon_kb":104504,"threads":8,"fds":208,"cpu_ticks":109,"children":0}
+{"root":"e4-3","pid":253929,"rss_kb":138148,"pss_kb":135680,"pss_anon_kb":103508,"threads":8,"fds":202,"cpu_ticks":109,"children":0}

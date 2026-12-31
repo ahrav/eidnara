@@ -1,0 +1,13 @@
+{"stores":0,"open_ms":0.00,"read_ms":0.00,"tip":0,"objects":0,"rss_kb":2828,"threads":1,"descriptors":4}
+{"stores":1,"open_ms":24.00,"read_ms":2.27,"tip":207,"objects":1005,"rss_kb":12500,"threads":1,"descriptors":17}
+{"stores":2,"open_ms":15.40,"read_ms":2.55,"tip":207,"objects":1005,"rss_kb":16716,"threads":1,"descriptors":30}
+{"stores":3,"open_ms":17.67,"read_ms":2.54,"tip":207,"objects":1005,"rss_kb":22108,"threads":1,"descriptors":43}
+{"stores":4,"open_ms":118.24,"read_ms":2.95,"tip":207,"objects":1005,"rss_kb":27508,"threads":1,"descriptors":56}
+{"stores":4,"read_round":2,"read_ms_a_store":0.970,"rss_kb":38532,"threads":1,"descriptors":56}
+{"stores":4,"read_round":3,"read_ms_a_store":0.726,"rss_kb":38548,"threads":1,"descriptors":56}
+{"stores":4,"read_round":4,"read_ms_a_store":0.697,"rss_kb":38548,"threads":1,"descriptors":56}
+{"stores":4,"read_round":5,"read_ms_a_store":0.701,"rss_kb":38548,"threads":1,"descriptors":56}
+{"stores":4,"read_round":6,"read_ms_a_store":0.697,"rss_kb":38548,"threads":1,"descriptors":56}
+{"stores":4,"read_round":7,"read_ms_a_store":0.697,"rss_kb":38548,"threads":1,"descriptors":56}
+{"stores":4,"read_round":8,"read_ms_a_store":0.692,"rss_kb":38548,"threads":1,"descriptors":56}
+{"stores":4,"read_round":9,"read_ms_a_store":0.691,"rss_kb":38548,"threads":1,"descriptors":56}

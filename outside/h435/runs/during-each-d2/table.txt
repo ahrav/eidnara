@@ -1,0 +1,17 @@
+window | seconds | loop | finds | median | p95 | p99 | max | over 10 ms | not complete or empty
+idle, B alone | 20.0 | v1 | 400 | 1.25 | 1.77 | 1.89 | 2.08 | 0 | 0
+A written by eight writers | 161.9 | v1 | 3238 | 1.38 | 1.86 | 2.04 | 3.67 | 0 | 0
+idle, A holds its records | 20.0 | v1 | 400 | 1.32 | 1.76 | 1.92 | 1.95 | 0 | 0
+A archived | 0.1 | v1 | 1 | 1.49 | 1.49 | 1.49 | 1.49 | 0 | 0
+idle, A archived | 20.0 | v1 | 400 | 1.29 | 1.74 | 1.88 | 1.93 | 0 | 0
+A restored | 0.1 | v1 | 1 | 1.10 | 1.10 | 1.10 | 1.10 | 0 | 0
+A deleted | 1.1 | v1 | 22 | 1.49 | 1.84 | 1.86 | 1.86 | 0 | 0
+idle, A deleted | 20.0 | v1 | 400 | 1.33 | 1.81 | 1.91 | 2.03 | 0 | 0
+idle, B alone | 20.0 | v2 | 400 | 1.19 | 1.69 | 1.81 | 2.14 | 0 | 0
+A written by eight writers | 161.9 | v2 | 3238 | 1.28 | 1.73 | 1.93 | 2.96 | 0 | 0
+idle, A holds its records | 20.0 | v2 | 400 | 1.26 | 1.64 | 1.81 | 1.86 | 0 | 0
+A archived | 0.1 | v2 | 1 | 1.28 | 1.28 | 1.28 | 1.28 | 0 | 0
+idle, A archived | 20.0 | v2 | 400 | 1.34 | 1.78 | 1.87 | 1.91 | 0 | 0
+A restored | 0.1 | v2 | 1 | 0.85 | 0.85 | 0.85 | 0.85 | 0 | 0
+A deleted | 1.1 | v2 | 22 | 1.39 | 1.65 | 1.99 | 1.99 | 0 | 0
+idle, A deleted | 20.0 | v2 | 400 | 1.30 | 1.69 | 1.85 | 2.07 | 0 | 0

@@ -1,0 +1,5 @@
+{"root":"e4-0","workspace":"ws-0","marker":"w0qz","start":0,"count":150,"par":4,"failed":0,"resent":0,"written":150,"ms":594,"per_s":253}
+{"root":"e4-1","workspace":"ws-1","marker":"w1qz","start":0,"count":150,"par":4,"failed":0,"resent":0,"written":150,"ms":602,"per_s":249}
+{"root":"e4-2","workspace":"ws-2","marker":"w2qz","start":0,"count":150,"par":4,"failed":0,"resent":0,"written":150,"ms":595,"per_s":252}
+{"root":"e4-3","workspace":"ws-3","marker":"w3qz","start":0,"count":150,"par":4,"failed":0,"resent":0,"written":150,"ms":605,"per_s":248}
+{"root":"e4-0","workspace":"ws-0","marker":"w0qzpat","start":0,"count":1,"par":1,"failed":0,"resent":0,"written":1,"ms":14,"per_s":70}

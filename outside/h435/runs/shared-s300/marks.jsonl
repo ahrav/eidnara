@@ -1,0 +1,6 @@
+{"root":"ss300","marker":"alfaqz","root_exists":true,"occurrences":1800,"files":601,"kernel":900,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-restored"}
+{"root":"ss300","marker":"bravoqz","root_exists":true,"occurrences":1203,"files":401,"kernel":603,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-restored"}
+{"root":"ss300","marker":"alfaqz","root_exists":true,"occurrences":0,"files":0,"kernel":0,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-deleted"}
+{"root":"ss300","marker":"bravoqz","root_exists":true,"occurrences":1203,"files":401,"kernel":603,"kernel_wal":0,"store":0,"store_wal":0,"state":"a-deleted"}
+{"root":"ss300","marker":"alfaqz","root_exists":true,"occurrences":0,"files":0,"kernel":0,"kernel_wal":0,"store":0,"store_wal":0,"state":"stopped"}
+{"root":"ss300","marker":"bravoqz","root_exists":true,"occurrences":1203,"files":401,"kernel":603,"kernel_wal":0,"store":0,"store_wal":0,"state":"stopped"}
