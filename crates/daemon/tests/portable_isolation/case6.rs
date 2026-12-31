@@ -26,10 +26,10 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 32] = [
+const NAMES: [&str; 34] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
-    "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32",
+    "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -41,7 +41,8 @@ const NAMES: [&str; 32] = [
 /// refused each call of 6.11 to 6.21 and 6.30 to 6.32, and the session of the one that sent the first pass, or put the
 /// first state there, stands. Capture's queue keeps the messages of the two apart, but
 /// where the session has had passes on both. And a deletion by a project on which it has had a pass, or which put the
-/// first state there, takes what waits of the other's under the id too.
+/// first state there, takes what waits of the other's under the id too. Each reader of one id, a project with the person
+/// that a route names, is served the guidance text and the tool descriptions that its own routes sent.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -274,6 +275,7 @@ async fn case6_identical_names() {
     ids_that_read_alike(&one, &mut table).await;
     typed_messages(&one, &other, &mut table).await;
     ahead_of_any_pass(&one, &other, &mut table).await;
+    selected_by_reader(&one, &mut table).await;
     table.finish(&NAMES);
 }
 
@@ -933,4 +935,90 @@ async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
         session.call("session.status", json!({})).await,
         session.send(pass).await,
     ]
+}
+
+/// The guidance text and the description of one tool that a reader's routes send: the first's, and the second's.
+const FALCONS: [&str; 2] = ["Name the falcon in each reply.", "Keeps the falcon notes."];
+const HERONS: [&str; 2] = ["Name the heron in each reply.", "Keeps the heron notes."];
+
+/// The members of a request that select `guidance` and `note`, as a plugin sends them. The identity is one for all
+/// readers, since a plugin's holds the path of the guidance file and not its text.
+fn selection([guidance, note]: [&str; 2]) -> Value {
+    json!({
+        "prompt_surface_model_key": "anthropic/m",
+        "prompt_surface_config_identity": r#"{"guidanceOverridePath":"guidance.md"}"#,
+        "prompt_surface_guidance_override": guidance,
+        "prompt_surface_tool_descriptions": {"eidnara_note": note},
+    })
+}
+
+/// The answers to `guidance.get` and `manifest.get` that send `texts`, in that order. A refusal holds no text.
+async fn surfaces(session: &Session<'_>, texts: [&str; 2]) -> [String; 2] {
+    let guidance = session.call("guidance.get", selection(texts)).await;
+    let manifest = session.call("manifest.get", selection(texts)).await;
+    [guidance, manifest].map(|answer| match answer {
+        Ok(answer) => answer.to_string(),
+        Err(refused) => refused.to_string(),
+    })
+}
+
+/// Which of the four texts each of `answers` holds.
+fn texts_in(answers: &[String; 2]) -> [Vec<&'static str>; 2] {
+    let known = || FALCONS.into_iter().chain(HERONS);
+    (answers.each_ref()).map(|answer| known().filter(|text| answer.contains(text)).collect())
+}
+
+/// Rows 6.33 and 6.34. Two routes carry one session id, and each sends texts of its own. The four arrangements of 6.33
+/// are held together, so that a failure shows each, and behind its control 6.34, which rejects a build that compares the
+/// texts in the place of the reader.
+async fn selected_by_reader(site: &Site, table: &mut Table) {
+    let (acme, globex) = (site.project("acme-texts"), site.project("globex-texts"));
+    let (alice, bob) = (Some("alice"), Some("bob"));
+    let [falcons, herons] = [FALCONS, HERONS].map(|texts| [texts.to_vec(), vec![texts[1]]]);
+    let (mut seen, mut own) = (Vec::new(), Vec::new());
+    for (id, first, (root, second), behind_a_pass) in [
+        ("6.33-a-project", None, (&globex, None), false),
+        ("6.33-b-person", alice, (&acme, bob), false),
+        ("6.33-c-both", alice, (&globex, bob), false),
+        ("6.33-d-nobody", alice, (&acme, None), true),
+    ] {
+        let first = Session::open(site, &acme, PLUGINS[1], id, first).await;
+        if behind_a_pass {
+            // As a plugin's pass does: one without these members selects no texts.
+            let mut pass = first.window(&SAID);
+            let members = selection(FALCONS).as_object().cloned();
+            pass.as_object_mut().unwrap().extend(members.unwrap());
+            first.commit(pass).await;
+        }
+        let second = Session::open(site, root, PLUGINS[1], id, second).await;
+        let asked = surfaces(&first, FALCONS).await;
+        let answered = surfaces(&second, HERONS).await;
+        let stands = surfaces(&first, FALCONS).await == asked;
+        seen.push((id, texts_in(&asked), texts_in(&answered), stands));
+        own.push((id, falcons.clone(), herons.clone(), true));
+    }
+
+    let id = "6.34-one-reader";
+    let first = Session::open(site, &acme, PLUGINS[1], id, alice).await;
+    let second = Session::open(site, &acme, PLUGINS[1], id, alice).await;
+    let asked = surfaces(&first, FALCONS).await;
+    assert_eq!(texts_in(&asked), falcons, "{id}");
+    assert_eq!(surfaces(&second, HERONS).await, asked, "{id}");
+    assert_eq!(seen, own, "probe 6.33");
+
+    table.same(
+        "6.33",
+        "two routes of one data root carry one session id, one model and one configuration identity, each with a guidance \
+         text and a tool description of its own: the second at another project, in another person's name, in both, or with \
+         no name at the project of the first's accepted pass; the first asks `guidance.get` and `manifest.get`, then the \
+         second does, then the first again",
+        "the second's hold its own texts and none of the first's, and the first's are byte for byte what they were",
+        "each its own alone",
+    );
+    table.same(
+        "6.34",
+        "the calls of 6.33 where both routes name one person at one project",
+        "the second is answered the first's texts, byte for byte",
+        "one reader, whose session keeps what its first answer selected",
+    );
 }

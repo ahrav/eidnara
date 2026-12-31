@@ -292,7 +292,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the texts that the route selected for its session, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -3267,7 +3267,8 @@ pub struct HandlerCore {
     boundary_tokens: Mutex<BoundaryTokenCache>,
     scheduler_observations: Mutex<HashMap<String, SchedulerObservation>>,
     guidance_dates: Mutex<HashMap<String, String>>,
-    prompt_surface_epochs: Mutex<HashMap<String, PromptSurfaceSelection>>,
+    /// By session id and then by [`SessionBinding::reader`]'s key.
+    prompt_surface_epochs: Mutex<HashMap<String, HashMap<String, PromptSurfaceSelection>>>,
     query_route: Mutex<Option<Arc<query_route::QueryRouteLimits>>>,
     /// The verified composition the dense lane ranks through; absent, the lane runs the exhaustive producer.
     dense_vectors: Mutex<Option<query_route::DenseVectors>>,
@@ -10519,23 +10520,27 @@ impl HandlerCore {
         }
     }
 
+    /// What the route's reader selected first in the route's session, where the model and the configuration are still
+    /// those; else `requested`, which stands from here on.
     fn freeze_prompt_surface_selection(
         &self,
-        session_id: &str,
+        binding: &SessionBinding,
         requested: PromptSurfaceSelection,
     ) -> PromptSurfaceSelection {
+        let reader = binding.reader().reader_key();
         let mut epochs = self
             .prompt_surface_epochs
             .lock()
             .expect("prompt surface epoch mutex");
-        if let Some(frozen) = epochs.get(session_id)
+        let readers = epochs.entry(binding.session.clone()).or_default();
+        if let Some(frozen) = readers.get(&reader)
             && frozen.model_key == requested.model_key
             && prompt_surface::selection_freeze_identity(frozen)
                 == prompt_surface::selection_freeze_identity(&requested)
         {
             return frozen.clone();
         }
-        epochs.insert(session_id.to_string(), requested.clone());
+        readers.insert(reader, requested.clone());
         requested
     }
 
@@ -10661,9 +10666,9 @@ impl HandlerCore {
             return outcome;
         }
         if requested.guidance_override.is_none() {
-            requested.guidance_override = binding.config.prompt_surface_guidance_override;
+            requested.guidance_override = binding.config.prompt_surface_guidance_override.clone();
         }
-        let selection = self.freeze_prompt_surface_selection(session_id, requested);
+        let selection = self.freeze_prompt_surface_selection(&binding, requested);
         let tools = prompt_surface::session_tools(&selection);
         respond(json!({
             "ok": true,
@@ -10745,9 +10750,10 @@ impl HandlerCore {
         }
         let has_no_summaries = binding.config.edits_alone();
         if requested_selection.guidance_override.is_none() {
-            requested_selection.guidance_override = binding.config.prompt_surface_guidance_override;
+            requested_selection.guidance_override =
+                binding.config.prompt_surface_guidance_override.clone();
         }
-        let selection = self.freeze_prompt_surface_selection(session_id, requested_selection);
+        let selection = self.freeze_prompt_surface_selection(&binding, requested_selection);
         // The full variant explains the `§N§` tags and `eidnara_reduce`; it goes to every
         // profile whose transform renders that overlay, which is Claude Code, OpenCode, and Pi.
         let active = tagging_surface_active(profile, tool_present);
@@ -11311,7 +11317,7 @@ impl HandlerCore {
             tool_descriptions: parsed.prompt_surface_tool_descriptions.clone(),
         };
         let frozen_prompt_surface =
-            self.freeze_prompt_surface_selection(&parsed.session_id, requested_prompt_surface);
+            self.freeze_prompt_surface_selection(&binding, requested_prompt_surface);
         parsed.prompt_surface_preset = frozen_prompt_surface.preset;
         parsed.prompt_surface_model_key = frozen_prompt_surface.model_key;
         parsed.prompt_surface_config_identity = frozen_prompt_surface.config_identity;
@@ -45568,6 +45574,42 @@ mod tests {
                 "{channel}: {answer}"
             );
         }
+    }
+
+    /// What each person's first answer selected is hers until the id's last route closes, and then nobody's. It rejects a
+    /// key that joins the id and the reader, whose entries no removal by the id finds, and a removal of the closing
+    /// route's reader alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_last_close_of_a_session_frees_what_it_selected_for_each_reader() {
+        let config = default_test_config();
+        let (handler, _store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        let assert_answered = async |channel: u16, sent: &str, answered: &str| {
+            let request = json!({
+                "method": "manifest.get",
+                "session_id": "ses",
+                "config_identity": "one for all",
+                "tool_descriptions": { "eidnara_note": sent },
+            });
+            let answer = answer_on(&handler, channel, request).await;
+            assert!(answer.contains(answered), "{channel}: {sent}: {answer}");
+        };
+        assert_answered(HERS, "her first text", "her first text").await;
+        assert_answered(HIS, "his first text", "his first text").await;
+        for channel in [HERS, HIS, CAROLS, HER_SECOND] {
+            handler.unbind_route(test_route(channel));
+        }
+        bind_persons(&handler, &root, &config);
+        assert_answered(HERS, "her second text", "her first text").await;
+        assert_answered(HIS, "his second text", "his first text").await;
+
+        for channel in [NOBODYS, CAROLS, HER_SECOND, HERS, HIS] {
+            handler.unbind_route(test_route(channel));
+        }
+        bind_persons(&handler, &root, &config);
+        assert_answered(HERS, "her second text", "her second text").await;
+        assert_answered(HIS, "his second text", "his second text").await;
     }
 
     /// A pass on a person's own live route costs the guard no read of the store behind her first accepted one. The control:
