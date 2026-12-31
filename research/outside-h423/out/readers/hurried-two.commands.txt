@@ -1,0 +1,7 @@
+grep -n -E '^#{1,4} ' /data/tsw/checkout/docs/portable-contract.md
+sed -n '1064,1073p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '632,693p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '990,1020p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '1211,1267p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '595,611p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '1074,1087p' /data/tsw/checkout/docs/portable-contract.md
