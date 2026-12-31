@@ -466,6 +466,7 @@ mod tests {
             stands_alone: false,
             lead: None,
             typed_before: None,
+            adds_only_a_mark: false,
         }
     }
 

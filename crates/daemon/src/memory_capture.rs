@@ -48,7 +48,8 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::{
-    FRAGMENT_CONTEXT_BYTES, SECRET_PLACEHOLDER, find_windowed_durable_text, redact_durable_text,
+    FRAGMENT_CONTEXT_BYTES, SECRET_PLACEHOLDER, find_windowed_durable_text, first_redaction_token,
+    redact_durable_text,
 };
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
@@ -307,6 +308,22 @@ pub struct CapturedMemory {
     /// (`ExistingCaptureMemory::is_later_statement_for`). Only the daemon sets it (`keep_for_search`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typed_before: Option<String>,
+    /// Whether the parse released its replacement since its quotation adds a placeholder alone to the memory it named
+    /// ([`release_unsupported_targets`]). No plan holds it: the class that it gives is settled before the freeze.
+    #[serde(skip)]
+    pub(crate) adds_only_a_mark: bool,
+}
+
+impl CapturedMemory {
+    /// Keeps for search, with no contest, a memory that a released correction froze into, unless another one gave it a
+    /// replacement.
+    fn keep_for_search_behind_a_mark(&mut self) {
+        self.adds_only_a_mark &= self.replaces.is_none();
+        if self.adds_only_a_mark {
+            self.contests.clear();
+            self.lifetime = Some(Lifetime::Request);
+        }
+    }
 }
 
 /// Keeps a statement that the user typed before the stored rule `later` for explicit search alone. It replaces,
@@ -1187,6 +1204,7 @@ fn parse_capture_batch(
                 &replaced,
                 &|memory| states(index, memory),
                 &mut given_way,
+                Some(&mut unlinked),
             );
             // Words are a lasting statement on a change reading's word only
             // while they replace the statement it named: with that link
@@ -1557,7 +1575,7 @@ fn widened_beside<'t>(
 
 /// Whether widening leaves a proposal's quotation as it is: one that names
 /// a replacement or a contest, or whose replacement of a later statement was
-/// released. The extractor judged that relation from the
+/// released, or one that adds a placeholder alone. The extractor judged that relation from the
 /// clause it quoted, and only a correction quoted in whole sentences
 /// replaces a memory served automatically. [`join_sentence_runs`] can still
 /// give such a proposal the run its whole sentences belong to.
@@ -1566,6 +1584,7 @@ fn keeps_quotation(memory: &CapturedMemory) -> bool {
         || !memory.also_replaces.is_empty()
         || !memory.contests.is_empty()
         || memory.typed_before.is_some()
+        || memory.adds_only_a_mark
 }
 
 /// Whether `previous` is an approved memory whose statement differs from
@@ -1670,6 +1689,11 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
 /// ([`keep_for_search`]); one that shares none loses the link alone. The later statement is taken off a user's list of
 /// further targets, and a contest of it is dropped once the duplicate link beside that contest is judged. It takes none
 /// of the contests that a memory may record.
+///
+/// A user's quotation that holds a placeholder and otherwise no content word that its replacement target lacks corrects
+/// nothing that a reader can follow. It loses every link ahead of the checks that would make a contest of one or refuse
+/// the source, and is kept for search. Its provided replacement targets are pushed to `marked`, whose absence turns this
+/// rule off.
 fn release_unsupported_targets(
     memories: &mut [CapturedMemory],
     source: &CaptureMessage,
@@ -1677,6 +1701,7 @@ fn release_unsupported_targets(
     replaced: &BTreeSet<String>,
     states: &dyn Fn(&CapturedMemory) -> bool,
     given_way: &mut Vec<(String, String)>,
+    mut marked: Option<&mut Vec<Unlinked>>,
 ) -> usize {
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
@@ -1711,6 +1736,24 @@ fn release_unsupported_targets(
             memory.also_replaces.retain(|target| !later(target));
         }
         let replacing = memory.replaces.is_some();
+        let adds_no_word = |previous: &ExistingCaptureMemory| {
+            first_redaction_token(&memory.quote).is_some()
+                && quoted_words(&memory.quote).is_subset(&content_words(&previous.content))
+        };
+        if user
+            && let Some(marked) = marked.as_deref_mut()
+            && (memory.replaces.as_deref().and_then(provided)).is_some_and(adds_no_word)
+        {
+            let targets = memory.replaces.take().into_iter();
+            let targets = targets.chain(std::mem::take(&mut memory.also_replaces));
+            let targets = targets.filter(|target| provided(target).is_some());
+            marked.extend(targets.map(|target| (memory.quote.clone(), target)));
+            memory.duplicate_of = None;
+            memory.adds_only_a_mark = true;
+            memory.keep_for_search_behind_a_mark();
+            released += named;
+            continue;
+        }
         // Replacing an automatic target requires a whole user quotation and
         // either a memory that outlives its task or a target marked
         // `current_work`.
@@ -1845,6 +1888,7 @@ fn dropped_links(
         &BTreeSet::new(),
         &|_| true,
         &mut Vec::new(),
+        None,
     );
     let targets = checked.replaces.into_iter().chain(checked.also_replaces);
     targets.map(|id| (memory.quote.clone(), id)).collect()
@@ -16118,9 +16162,9 @@ mod tests {
         }
     }
 
-    /// The model takes two statements for one because each hides a secret of
-    /// one kind. The older one stays, approved or not, and no contest is
-    /// written down for it.
+    /// The two statements hide a value of one kind each, so the model takes them for one. The older one stays, approved or
+    /// not, and no contest is written down for it. The third statement replaces it by its word "now" alone: without a
+    /// word of its own it would be released as well.
     #[test]
     fn a_mark_in_both_makes_no_two_statements_one() {
         let hidden = |name: &str| format!("{name}=<REDACTED:password>");
@@ -16175,6 +16219,311 @@ mod tests {
                 assert_eq!(links(&same, automatic), ["mem_older"], "{same}");
             }
         }
+    }
+
+    /// A user's message whose one proposal quotes `quote` and replaces `mem_rule`, with the members of `more` in it too.
+    fn corrected(
+        quote: &str,
+        message: &str,
+        more: Value,
+        existing: &[ExistingCaptureMemory],
+    ) -> CapturedMessage {
+        let source = CaptureMessage {
+            id: "native-1".into(),
+            role: CaptureRole::User,
+            text: message.into(),
+            own_id: true,
+        };
+        let mut memory = json!({"category": "PROJECT_RULES", "content": "A rule.", "quote": quote,
+            "speaker": "user", "lifetime": "lasting", "replaces": "mem_rule"});
+        memory
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let answer =
+            json!({"version": 1, "decisions": [{"message_id": "native-1", "memories": [memory]}]});
+        let prose = Prose::of(message);
+        let states =
+            |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
+        parse_extraction_batch(&answer.to_string(), &[source], existing, &states)
+            .unwrap()
+            .remove(0)
+            .unwrap()
+    }
+
+    fn offered_rule(id: &str, text: &str) -> ExistingCaptureMemory {
+        ExistingCaptureMemory {
+            id: id.into(),
+            category: "PROJECT_RULES".into(),
+            content: format!("{USER_STATED}: {text}"),
+            can_replace: true,
+            source_revision: 1,
+            created_commit_seq: 1,
+            automatic: true,
+            contested: false,
+            current_work: false,
+            lead: None,
+            stated_in: None,
+        }
+    }
+
+    const DEPLOYS: &str = "The deploy job signs in with the release account.";
+
+    /// Every link of a proposal, and its class.
+    fn links_of(memory: &CapturedMemory) -> (Vec<&str>, Option<Lifetime>) {
+        let links = memory.replaces.iter().chain(&memory.also_replaces);
+        let links = links.chain(&memory.duplicate_of).chain(&memory.contests);
+        (links.map(String::as_str).collect(), memory.lifetime)
+    }
+
+    /// It rejects a rule that keeps out every statement with a placeholder, one that reads a cut marker as a placeholder,
+    /// and one that compares whole texts. From "always" to "never" and from one digit to another are the stated limit:
+    /// neither is a content word.
+    #[test]
+    fn a_correction_that_adds_a_placeholder_alone_is_told_from_one_that_adds_a_word() {
+        let masked = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+        let sakura = "テストは必ず桜サーバーで実行してください。";
+        for (rule, quote, is_released) in [
+            (DEPLOYS, masked, true),
+            (
+                DEPLOYS,
+                "The deploy job signs in with the release account: <REDACTED:password>.",
+                true,
+            ),
+            (
+                DEPLOYS,
+                "The deploy job signs in <AWS_ACCESS_KEY_ID_REDACTED>.",
+                true,
+            ),
+            (
+                masked,
+                "The deploy job signs in with the release account <REDACTED:token>.",
+                true,
+            ),
+            (
+                "Always sign in with the release account.",
+                "Never sign in with the release account <REDACTED:key>.",
+                true,
+            ),
+            (
+                "Keep 3 replicas of the index.",
+                "Keep 5 replicas of the index <REDACTED:key>.",
+                true,
+            ),
+            (
+                sakura,
+                "テストは必ず桜サーバーで実行しましょう<REDACTED:key>。",
+                true,
+            ),
+            (
+                DEPLOYS,
+                "The deploy job signs in with the staging account <GITHUB_TOKEN_REDACTED>.",
+                false,
+            ),
+            (
+                masked,
+                "The deploy job now signs in with the release account <GITHUB_TOKEN_REDACTED>.",
+                false,
+            ),
+            (
+                "Keep the marker <REDACTED:key in the template file.",
+                "Keep the marker <REDACTED:key in the template.",
+                false,
+            ),
+            (DEPLOYS, "The deploy job signs in.", false),
+            (
+                sakura,
+                "テストは必ず桜サーバーで毎日実行してください<REDACTED:key>。",
+                false,
+            ),
+        ] {
+            let parsed = corrected(quote, quote, json!({}), &[offered_rule("mem_rule", rule)]);
+            let held = (quote.to_owned(), "mem_rule".to_owned());
+            let expected = match is_released {
+                true => ((vec![], Some(Lifetime::Request)), vec![held]),
+                false => ((vec!["mem_rule"], Some(Lifetime::Lasting)), vec![]),
+            };
+            assert_eq!(
+                (links_of(&parsed.memories[0]), parsed.unlinked),
+                expected,
+                "{quote}"
+            );
+        }
+    }
+
+    /// It rejects a release behind the rule that makes a contest of a refused replacement, one that leaves the class as
+    /// the extractor gave it, and one that hands on a target that was not offered.
+    #[test]
+    fn a_released_correction_keeps_no_link_and_hands_on_each_offered_target() {
+        let quote = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+        let offered = |current_work: bool| {
+            let rule = offered_rule("mem_rule", DEPLOYS);
+            [
+                ExistingCaptureMemory {
+                    current_work,
+                    ..rule
+                },
+                offered_rule(
+                    "mem_echo",
+                    "The deploy job signs in with the release account daily.",
+                ),
+                offered_rule("mem_note", "The release account is shared."),
+            ]
+        };
+        let links = json!({"also_replaces": ["mem_echo", "mem_gone"], "contests": ["mem_note"], "duplicate_of": "mem_note"});
+        let behind_a_colon = format!("Correction on the deploy: the plan changed. {quote}");
+        let classes = ["lasting", "request", "current_work", "status", "unsettled"];
+        let cases = classes.map(|class| (Some(class), quote, false));
+        for (class, message, current_work) in cases.into_iter().chain([
+            (None, quote, false),
+            (Some("lasting"), quote, true),
+            (Some("lasting"), &behind_a_colon, false),
+        ]) {
+            let mut more = links.clone();
+            more["lifetime"] = json!(class);
+            let parsed = corrected(quote, message, more, &offered(current_work));
+            let case = format!("{class:?}, {current_work}: {message}");
+            assert_eq!(
+                links_of(&parsed.memories[0]),
+                (vec![], Some(Lifetime::Request)),
+                "{case}"
+            );
+            // A quotation that is no whole statement hands them on twice, and the hold keeps each once.
+            let told: BTreeSet<_> = parsed.unlinked.iter().map(|(_, id)| id.as_str()).collect();
+            assert_eq!(told, BTreeSet::from(["mem_echo", "mem_rule"]), "{case}");
+        }
+    }
+
+    /// An assistant's correction still contests, and an item of a list, which has no standing, still hands on its target.
+    #[test]
+    fn a_placeholder_alone_releases_nothing_but_a_users_replacement_of_an_offered_memory() {
+        let quote = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+        let rule = [offered_rule("mem_rule", DEPLOYS)];
+        for target in [Value::Null, json!("mem_gone")] {
+            let parsed = corrected(quote, quote, json!({"replaces": target}), &rule);
+            let expected = (vec![], Some(Lifetime::Lasting));
+            assert_eq!(links_of(&parsed.memories[0]), expected, "{target}");
+            assert!(parsed.unlinked.is_empty(), "{target}");
+        }
+
+        let source = CaptureMessage {
+            id: "native-1".into(),
+            role: CaptureRole::Assistant,
+            text: quote.into(),
+            own_id: true,
+        };
+        let answer = json!({"version": 1, "decisions": [{"message_id": "native-1", "memories": [
+            {"category": "PROJECT_RULES", "content": "A rule.", "quote": quote, "replaces": "mem_rule"}
+        ]}]});
+        let parsed =
+            parse_capture_output_with_existing(&answer.to_string(), &[source], &rule).unwrap();
+        assert_eq!(parsed[0].memories[0].contests, ["mem_rule"]);
+
+        let listed = format!("Notes:\n\n- {quote}\n- Logs rotate every night.");
+        let parsed = corrected(quote, &listed, json!({}), &rule);
+        let expected = (vec![], Some(Lifetime::Lasting));
+        assert_eq!(links_of(&parsed.memories[0]), expected);
+        assert_eq!(parsed.unlinked, [(quote.to_owned(), "mem_rule".to_owned())]);
+    }
+
+    /// A second source with a word of its own is refused there, since the first one claims the rule.
+    #[test]
+    fn a_placeholder_alone_refuses_no_source_behind_an_earlier_correction() {
+        let first = "The deploy job signs in with the staging account.";
+        let quote = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+        let source = |id: &str, text: &str| CaptureMessage {
+            id: id.into(),
+            role: CaptureRole::User,
+            text: text.into(),
+            own_id: true,
+        };
+        for (second, is_refused) in [
+            (quote.to_owned(), false),
+            (quote.replace("job", "robot"), true),
+        ] {
+            let row = |id: &str, quote: &str| {
+                json!({"message_id": id, "memories": [{"category": "PROJECT_RULES", "content": "A rule.",
+                    "quote": quote, "speaker": "user", "lifetime": "lasting", "replaces": "mem_rule"}]})
+            };
+            let answer = json!({"version": 1, "decisions": [row("m1", first), row("m2", &second)]});
+            let messages = [source("m1", first), source("m2", &second)];
+            let existing = [offered_rule("mem_rule", DEPLOYS)];
+            let parsed = parse_batch(&answer.to_string(), &messages, &existing).unwrap();
+            assert_eq!(
+                parsed[0].as_ref().unwrap().memories[0].replaces.as_deref(),
+                Some("mem_rule")
+            );
+            assert_eq!(parsed[1].is_err(), is_refused, "{second}");
+            if let Ok(parsed) = &parsed[1] {
+                assert_eq!(
+                    links_of(&parsed.memories[0]),
+                    (vec![], Some(Lifetime::Request))
+                );
+                assert_eq!(parsed.unlinked.len(), 1);
+            }
+        }
+    }
+
+    /// It holds in either order, and a copy that replaces another memory keeps its replacement and its class.
+    #[test]
+    fn a_copy_that_freezes_with_a_released_correction_is_kept_for_search_with_it() {
+        let quote = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+        let rule = [offered_rule("mem_rule", DEPLOYS)];
+        let released = corrected(quote, quote, json!({}), &rule).memories.remove(0);
+        let copy = corrected(quote, quote, json!({"replaces": null}), &rule)
+            .memories
+            .remove(0);
+        let replacing = CapturedMemory {
+            replaces: Some("mem_other".into()),
+            ..copy.clone()
+        };
+        let contesting = CapturedMemory {
+            contests: vec!["mem_rule".into()],
+            stands_alone: true,
+            ..copy.clone()
+        };
+        for three in [
+            [&released, &contesting, &replacing],
+            [&replacing, &released, &contesting],
+        ] {
+            let frozen = native::collapse_quotations(USER_STATED, three.map(Clone::clone).into());
+            let expected = (vec!["mem_other", "mem_rule"], Some(Lifetime::Lasting));
+            assert_eq!(links_of(&frozen[0]), expected);
+        }
+        for (other, expected) in [
+            (copy, (vec![], Some(Lifetime::Request))),
+            (contesting, (vec![], Some(Lifetime::Request))),
+            (replacing, (vec!["mem_other"], Some(Lifetime::Lasting))),
+        ] {
+            for order in [
+                [released.clone(), other.clone()],
+                [other.clone(), released.clone()],
+            ] {
+                let frozen = native::collapse_quotations(USER_STATED, order.into());
+                assert_eq!(frozen.len(), 1);
+                assert_eq!(links_of(&frozen[0]), expected);
+                assert_eq!(frozen[0].adds_only_a_mark, frozen[0].replaces.is_none());
+            }
+        }
+    }
+
+    /// An earlier build froze such plans. A check at the commit would refuse or change them.
+    #[test]
+    fn a_frozen_replacement_by_a_placeholder_alone_publishes_as_frozen() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (rule, plan) = stated_job("rule", &[DEPLOYS.to_owned()]);
+        publish_plan(&kernel, &project, &rule, &plan);
+        let quote = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+        let (correction, mut plan) = stated_job("correction", &[quote.to_owned()]);
+        plan.existing = offered_to(&kernel, &project, DEPLOYS);
+        plan.memories[0].replaces = Some(published_id(&rule, 0));
+        publish_plan(&kernel, &project, &correction, &plan);
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [format!("{USER_STATED}: {quote}")]
+        );
     }
 
     #[test]
@@ -17063,6 +17412,7 @@ mod tests {
             stands_alone: false,
             lead: None,
             typed_before: None,
+            adds_only_a_mark: false,
         }
     }
 

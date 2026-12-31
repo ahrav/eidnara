@@ -3297,11 +3297,7 @@ speaker and place rules (above) and does not meet the
 statement rule replaces no fact served on `auto_inject` and takes no
 replacement claim: each such target
 named in `replaces` or `also_replaces` becomes a contest candidate, and when the
-`replaces` target is one, every target of the proposal that the request provided does; the contest check (below) decides which candidates are recorded. Targets that become contests are counted after the contests the proposal names, the `replaces` target before the `also_replaces` targets, and a target past the fourth is released under the rule below: that fact stays as it is served and the proposal records no contest on it. A user statement
-whose `replaces` target is released contests that target when the request provided the target and the Kernel
-serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement;
-a target the request did not provide becomes no contest, and neither does a later statement or any target that the rule
-for a later statement releases (below). A
+`replaces` target is one, every target of the proposal that the request provided does; the contest check (below) decides which candidates are recorded. Targets that become contests are counted after the contests the proposal names, the `replaces` target before the `also_replaces` targets, and a target past the fourth is released under the rule below: that fact stays as it is served and the proposal records no contest on it. A user statement whose `replaces` target is released contests that target when the request provided the target and the Kernel serves it on `auto_inject`, under the contest checks and the contest rule (below), which decide whether the two values are shown as a disagreement; a target the request did not provide becomes no contest, and neither does a later statement or any target that the rule for a later statement releases (below), nor a target released under the rule below for a quotation with a placeholder and no content word that the target's text lacks after blanking the placeholders. A
 user's statement classed `current_work`, `request`, or `status` replaces no fact served
 on `auto_inject` except live work in progress:
 each other such target it names in `replaces` or `also_replaces` becomes a contest
@@ -3353,7 +3349,8 @@ proposed fact to a reference memory that fails its check is released and the
 fact is still stored: a `replaces` target that is unprovided, protected,
 already claimed by an earlier fact of the same source, of another category,
 or shares no content word with the quotation is released with its
-`also_replaces` targets; a user's replacement of a target an earlier source
+`also_replaces` targets; a user's `replaces` target that the request provided is also released with its `also_replaces` targets, ahead of each rule that would make a contest of one of them or refuse the source, where the quotation holds a placeholder and, with its placeholders left out, no content word that the target's text lacks: the proposal then keeps no `contests` target either and takes the class `request`, and so does each proposal without a `replaces` target that freezes with it as one memory;
+a user's replacement of a target an earlier source
 of the batch already replaces is refused with its source, which is extracted
 again in the next drain against the committed replacement, so two corrections
 of one fact are stored in order; an

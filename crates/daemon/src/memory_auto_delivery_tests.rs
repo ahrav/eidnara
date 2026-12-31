@@ -28121,3 +28121,267 @@ async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_reti
     erase(&handler, &project, &repeated).await;
     assert_eq!(holding(&key), Ok(None));
 }
+
+const RELEASE_ACCOUNT: &str = "The deploy job signs in with the release account.";
+
+/// Each correction restates a rule and adds a value. The rule stays in the next session's block with no contest on its
+/// line, the correction is found by an explicit search alone, and the session is told of the rule once. It rejects a
+/// dropped correction, a rule retired with no replacement, and a contest. No file of the stores holds the value or its
+/// digest.
+#[tokio::test]
+async fn a_correction_whose_only_new_value_is_a_placeholder_replaces_no_rule() {
+    let mixed = "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc6Hd0Jf5Gs8".repeat(3);
+    let slack = ["xoxb", "123456789012", "210987654321", &mixed[..24]].join("-");
+    for (rule, restated, value, mark) in [
+        (
+            RELEASE_ACCOUNT,
+            "The deploy job signs in with the release account {}.",
+            made_up_token(),
+            "<GITHUB_TOKEN_REDACTED>",
+        ),
+        (
+            "The nightly export uploads to the archive bucket.",
+            "The nightly export uploads to the archive bucket with {}.",
+            ["AKIA", "Q7ZT3KP2LM4XW2VB"].concat(),
+            "<AWS_ACCESS_KEY_ID_REDACTED>",
+        ),
+        (
+            "The staging gateway asks for the shared password.",
+            "The staging gateway asks for the shared password: {}",
+            mixed[..24].to_owned(),
+            "<REDACTED:password>",
+        ),
+        (
+            "Mirror the issue tracker from the group account.",
+            "Mirror the issue tracker from the group account ({}).",
+            ["glpat", "-", &mixed[..20]].concat(),
+            "<GITLAB_TOKEN_REDACTED>",
+        ),
+        (
+            "Publish the client package from the release branch.",
+            "Always publish the client package from the release branch with {}.",
+            ["npm", "_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat(),
+            "<NPM_TOKEN_REDACTED>",
+        ),
+        (
+            "The release bot posts to the build channel.",
+            "The release bot posts to the build channel as {}.",
+            slack,
+            "<SLACK_TOKEN_REDACTED>",
+        ),
+        (
+            "The map page loads tiles through the proxy.",
+            "The map page loads tiles through the proxy, {}.",
+            ["AIza", &mixed[..35]].concat(),
+            "<GOOGLE_API_KEY_REDACTED>",
+        ),
+        (
+            "The summary job calls the model through the gateway.",
+            "The summary job calls the model through the gateway: {}.",
+            ["sk-ant-", "api03-", &mixed[..93], "AA"].concat(),
+            "<ANTHROPIC_API_KEY_REDACTED>",
+        ),
+    ] {
+        let (handler, _store, dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", rule).await;
+        let typed = restated.replace("{}", &value);
+        let kept = restated.replace("{}", mark);
+        enqueue(&handler, 32, "says", &[("m2", "user", &typed)]).await;
+        extract_correction(&handler, &[("m2", "user", &kept)], (&kept, &[rule])).await;
+
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            line_of(&block, &stated(rule)).starts_with(&first),
+            "{block}"
+        );
+        assert!(!block.contains("REDACTED"), "{block}");
+        let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        found.sort();
+        let mut both = [(rule, "visible"), (&*kept, "labeled")]
+            .map(|(text, visibility)| (stated(text), visibility.to_owned()));
+        both.sort();
+        assert_eq!(found, both);
+        assert!(contested_by(&handler, &project, &first).is_none(), "{kept}");
+        assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{kept}");
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([first])]
+        );
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{kept}");
+
+        let digest = kernel_route_fixtures::sha256_hex(value.as_bytes());
+        let holding = |text: &str| files_that_hold(dir.path(), text);
+        assert_eq!((holding(&value), holding(&digest)), (0, 0), "{kept}");
+        assert!(holding(mark) > 0, "the look finds what is stored");
+    }
+}
+
+/// The object that says which observation contests the row.
+fn contested_by(handler: &Handler, project: &Path, id: &str) -> Option<Value> {
+    let rows = memory_rows(handler, project);
+    let row = rows.iter().find(|row| row.0 == id).unwrap();
+    row.3.get("contested_by").cloned()
+}
+
+/// How many files below `directory` hold `text`.
+fn files_that_hold(directory: &Path, text: &str) -> usize {
+    let entries = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path());
+    entries
+        .map(|path| match path.is_dir() {
+            true => files_that_hold(&path, text),
+            false => {
+                let bytes = std::fs::read(path).unwrap_or_default();
+                usize::from(memchr::memmem::find(&bytes, text.as_bytes()).is_some())
+            }
+        })
+        .sum()
+}
+
+/// The further target stands and is told beside the first one.
+#[tokio::test]
+async fn a_correction_that_adds_a_placeholder_alone_is_told_by_each_rule_it_named() {
+    let echo = "The deploy job signs in with the release account each night.";
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", RELEASE_ACCOUNT).await;
+    let second = say_whole(&handler, (FIRST, "s1"), "m2", echo).await;
+    let kept = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+    correct(&handler, "m3", kept, (kept, &[RELEASE_ACCOUNT, echo])).await;
+
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        block.contains(RELEASE_ACCOUNT) && block.contains(echo),
+        "{block}"
+    );
+    assert!(!block.contains("REDACTED"), "{block}");
+    let told = corrected(&handler, 32, "says").await;
+    assert_eq!(told, [Value::Null, json!([first, second])]);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// A clause that corrects a rule by a placeholder alone stands in one sentence with another fact. The extractor names
+/// both. The other fact widens to the sentence and is delivered, as it was, since the clause stays as quoted. It rejects
+/// a release that widens the clause: the two would freeze as one memory for search.
+#[tokio::test]
+async fn a_new_fact_beside_a_released_clause_is_still_delivered() {
+    let clause = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>";
+    let sentence = format!("{clause}, and exports go to the staging cluster.");
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", RELEASE_ACCOUNT).await;
+    let messages = [("m2", "user", sentence.as_str())];
+    enqueue(&handler, 32, "says", &messages).await;
+    drain(&handler, 33, "works", &messages, |_, existing| {
+        let target = offered_id(existing, &stated(RELEASE_ACCOUNT), None);
+        let new_fact = classed("exports go to the staging cluster", "lasting");
+        vec![replacing(clause, &target), new_fact]
+    })
+    .await;
+    let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    found.sort();
+    let mut kept = [
+        (stated(RELEASE_ACCOUNT), "visible".to_owned()),
+        (stated(&sentence), "visible".to_owned()),
+        (stated(clause), "labeled".to_owned()),
+    ];
+    kept.sort();
+    assert_eq!(found, kept);
+    let told = corrected(&handler, 32, "says").await;
+    assert_eq!(told, [Value::Null, json!([first])]);
+}
+
+/// A statement reading calls the words lasting, under their category or another one, a change reading or the extractor
+/// names the rule, and another proposal can quote the sentence or a clause of it with no link, with a contest of the rule
+/// or as its repeat. None of it is delivered, contests the rule, or leaves the words out of the store. It rejects a class
+/// that is given to the proposal with the link alone, and one that is given ahead of the widening.
+#[tokio::test]
+async fn no_other_reading_of_the_words_delivers_a_correction_that_adds_a_placeholder_alone() {
+    let kept = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+    let clause = "signs in with the release account <GITHUB_TOKEN_REDACTED>";
+    let sure = json!([{"quote": kept, "changes": "s1", "how": "replaces", "speaker": "user", "sure": true}]);
+    let narrows = json!([{"quote": kept, "changes": "s1", "how": "narrows", "speaker": "user", "sure": true}]);
+    let elsewhere =
+        json!({"quote": kept, "holds": "lasting", "speaker": "user", "category": "CONSTRAINTS"});
+    let no_period = lasting(kept.trim_end_matches('.'), None);
+    let same = lasting(kept, None);
+    let copy = |quote: &str| {
+        json!({"category": "PROJECT_RULES", "content": "A copy.", "quote": quote, "speaker": "user",
+            "lifetime": "lasting"})
+    };
+    let with = |member: &str, quote: &str| {
+        let mut copy = copy(quote);
+        copy["content"] = json!(member);
+        copy[member] = json!("the rule");
+        copy
+    };
+    let replaces = || with("replaces", kept);
+    for (case, proposes, changes, statement) in [
+        ("a change alone", vec![], &sure, &same),
+        ("a copy", vec![copy(kept)], &sure, &same),
+        ("a clause", vec![copy(clause)], &sure, &same),
+        (
+            "a clause beside the extractor's",
+            vec![copy(clause), replaces()],
+            &json!([]),
+            &same,
+        ),
+        ("a narrowing", vec![replaces()], &narrows, &same),
+        ("a contest", vec![with("contests", kept)], &sure, &same),
+        ("a repeat", vec![with("duplicate_of", kept)], &sure, &same),
+        ("another category", vec![replaces()], &json!([]), &elsewhere),
+        ("no period", vec![replaces()], &json!([]), &no_period),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", RELEASE_ACCOUNT).await;
+        let config = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled: true,
+                changes: true,
+                ..Default::default()
+            },
+            ..capture_config()
+        };
+        bind(&handler, 7, &project, "ses", config.clone());
+        bind(&handler, 32, &project, "says", config);
+        enqueue(&handler, 32, "says", &[("m2", "user", kept)]).await;
+        drain_capture(&handler, &|system, prompt| {
+            if system == memory_capture::STATEMENT_READING_SYSTEM_PROMPT {
+                return Ok(json!({ "statements": [statement] }).to_string());
+            }
+            if system == memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT {
+                return Ok(json!({ "changes": changes }).to_string());
+            }
+            let mut memories = json!(proposes);
+            for memory in memories.as_array_mut().unwrap() {
+                let target = &prompt["existing_memories"][0]["id"];
+                for (member, id) in [
+                    ("replaces", target.clone()),
+                    ("contests", json!([target])),
+                    ("duplicate_of", target.clone()),
+                ] {
+                    if let Some(named) = memory.get_mut(member) {
+                        *named = id;
+                    }
+                }
+            }
+            let id = &prompt["messages"][0]["id"];
+            let decision = json!({"message_id": id, "memories": memories});
+            Ok(json!({"version": 1, "decisions": [decision]}).to_string())
+        })
+        .await;
+        let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        found.sort();
+        let mut both = [(RELEASE_ACCOUNT, "visible"), (kept, "labeled")]
+            .map(|(text, visibility)| (stated(text), visibility.to_owned()));
+        both.sort();
+        assert_eq!(found, both, "{case}");
+        assert_eq!(
+            memory_id(&handler, &project, &stated(RELEASE_ACCOUNT)),
+            first,
+            "{case}"
+        );
+        assert!(contested_by(&handler, &project, &first).is_none(), "{case}");
+        let told = corrected(&handler, 32, "says").await;
+        assert_eq!(told, [Value::Null, json!([first])], "{case}");
+    }
+}

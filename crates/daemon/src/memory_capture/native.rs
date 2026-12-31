@@ -1247,10 +1247,12 @@ pub(super) fn collapse_quotations(
                         kept.contests.push(target);
                     }
                 }
+                kept.adds_only_a_mark |= memory.adds_only_a_mark;
             }
             None => memories.push(memory),
         }
     }
+    (memories.iter_mut()).for_each(CapturedMemory::keep_for_search_behind_a_mark);
     memories
 }
 
@@ -2695,8 +2697,9 @@ impl CaptureWork {
                                      joined: &CapturedMemory,
                                      reading,
                                      outlives| {
-                // A run can itself carry the replacement of the old value.
-                if memory.replaces.is_some() {
+                // A run can itself carry the replacement of the old value, and a
+                // correction that was released is no repeat of what it named.
+                if memory.replaces.is_some() || memory.adds_only_a_mark {
                     return true;
                 }
                 let key = super::quotation_key(&memory.quote);
@@ -3270,7 +3273,8 @@ impl CaptureWork {
 /// first of these that applies decides:
 ///
 /// - A memory that is kept for search as typed before a later statement
-///   ([`super::keep_for_search`]) holds the words. The statement adds nothing.
+///   ([`super::keep_for_search`]), or as a correction that adds a placeholder
+///   alone, holds the words. The statement adds nothing.
 /// - A change a reading named stores the statement's quotation and still
 ///   names a memory. The statement adds nothing. Unless another memory
 ///   delivers the words (next), the change takes the statement's lead and,
@@ -3346,13 +3350,14 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     let late: Vec<String> = (memories.iter())
-        .filter(|memory| memory.typed_before.is_some())
+        .filter(|memory| memory.typed_before.is_some() || memory.adds_only_a_mark)
         .map(|memory| memory.quote.clone())
         .collect();
     for mut statement in read {
         // Words that are kept for search, since the user typed them before a
-        // rule that stands, are delivered under no reading either. A block shows
-        // a lead ahead of its statement, so no lead brings them in.
+        // rule that stands or since they add a placeholder alone to one, are
+        // delivered under no reading either. A block shows a lead ahead of its
+        // statement, so no lead brings them in.
         if (late.iter()).any(|late| super::holds_in_place(text, late, &statement.quote)) {
             continue;
         }

@@ -221,6 +221,7 @@ pub(super) fn parse_changes(
                 stands_alone: true,
                 lead: None,
                 typed_before: None,
+                adds_only_a_mark: false,
             },
         ));
     }
@@ -359,6 +360,7 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
             stands_alone: true,
             lead: lead.map(str::to_owned),
             typed_before: None,
+            adds_only_a_mark: false,
         });
     }
     statements.sort_by_key(|statement| {
@@ -721,6 +723,7 @@ mod tests {
             stands_alone: false,
             lead: None,
             typed_before: None,
+            adds_only_a_mark: false,
         }
     }
 
