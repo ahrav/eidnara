@@ -1,0 +1,19 @@
+use portable_conformance::{
+    ScriptedProvider, ThroughProgram, Variation, comparison, fixtures_dir, load_cases, run,
+};
+
+fn main() {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let (dir, program) = (std::path::PathBuf::from(&args[0]), args[1..].to_vec());
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let at_interface = run(&mut ScriptedProvider::new(), &cases, "h461");
+    for vary in [&[][..], &Variation::ALL[..]] {
+        let provider = ThroughProgram::new(ScriptedProvider::new(), program.clone(), Vec::new(), dir.clone());
+        let through = run(&mut provider.varied(vary), &cases, "h461");
+        let differ = comparison(&at_interface, &through);
+        println!(
+            "the tag's suite, {} variations: run passed {}, cases {}, differ from the run at the interface {}",
+            vary.len(), through.passed, through.cases.len(), differ.len()
+        );
+    }
+}

@@ -1,0 +1,17 @@
+== h133's client
+the tag's suite, 0 variations: run passed true, cases 37, differ from the run at the interface 0
+the tag's suite, 7 variations: run passed true, cases 37, differ from the run at the interface 0
+== the tag's own client_filter
+the tag's suite, 0 variations: run passed true, cases 37, differ from the run at the interface 0
+the tag's suite, 7 variations: run passed true, cases 37, differ from the run at the interface 0
+== h325's client
+the tag's suite, 0 variations: run passed true, cases 37, differ from the run at the interface 0
+the tag's suite, 7 variations: run passed true, cases 37, differ from the run at the interface 0
+== h414's client
+the tag's suite, 0 variations: run passed true, cases 37, differ from the run at the interface 0
+the tag's suite, 7 variations: run passed true, cases 37, differ from the run at the interface 0
+== the tag's client_filter on the tip's suite
+release-1-client_filter	scripted-plain	run passed: true	cases 51: pass 51, fail 0, not served 0	differ or fail: 0	1.3 s
+release-1-client_filter	scripted-varied	run passed: false	cases 51: pass 0, fail 51, not served 0	differ or fail: 51	0.7 s
+     48 the program failed: the client's program delivered an answer that the contract has it discard, for its handle, of no byte through the program
+      3 the program failed: the client's program delivered an answer that the contract has it discard, for its results[0].key, of no byte through the program
