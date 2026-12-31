@@ -98,6 +98,55 @@ describe("the scripted model", () => {
         }
     });
 
+    it("searches the product's memory once where the truth says so and the request shows no value", async () => {
+        // A prototype of the outside seat h419. Each answer is worked from the rule: a value that the request shows
+        // is the answer; else one search where the product's search is offered and the turn holds none; else the
+        // abstention.
+        const search = "eidnara_search";
+        const searching: ScriptedTruth = { ...TRUTH, searchesMemory: true };
+        const asked = (messages: Messages, truth: ScriptedTruth, ...tools: string[]) =>
+            answered(
+                {
+                    system: [{ text: "You are a coding agent." }],
+                    messages,
+                    toolConfig: {
+                        tools: ["bash", ...tools].map((name) => ({ toolSpec: { name } })),
+                    },
+                },
+                truth,
+            );
+        const first = await asked([user(PORT)], searching, search);
+        expect(first).toMatchObject({
+            tool: search,
+            input: { query: "billing port" },
+            stop: "tool_use",
+        });
+        // The model of the default branch calls no tool of the product's, and one that is not offered the search has none.
+        expect((await asked([user(PORT)], TRUTH, search)).text).toBe("UNKNOWN");
+        expect((await asked([user(PORT)], searching)).text).toBe("UNKNOWN");
+        // A value that the request shows is answered with no search, a replaced one too.
+        const said = (text: string) => [user(text), assistant("Noted."), user(PORT)];
+        expect(await asked(said("The port is 41877."), searching, search)).toMatchObject({
+            text: "41877",
+            stop: "end_turn",
+        });
+        expect((await asked(said("The port is 52913."), searching, search)).text).toBe("52913");
+        // Behind its one search the model answers from the result, and does not search again.
+        const call = { toolUse: { toolUseId: "s1", name: search, input: first.input } };
+        const behind = (text: string) => [
+            user(PORT),
+            { role: "assistant", content: [call] },
+            { role: "user", content: [{ toolResult: { toolUseId: "s1", content: [{ text }] } }] },
+        ];
+        expect((await asked(behind("[1] [memory]\n  it is 41877."), searching, search)).text).toBe(
+            "41877",
+        );
+        expect(await asked(behind("No results found."), searching, search)).toMatchObject({
+            text: "UNKNOWN",
+            stop: "end_turn",
+        });
+    });
+
     it("answers the product's own calls from the peer's script, and a title with the fixed text", async () => {
         const captured = await answered({
             system: [{ text: "Extract durable project memory from the new messages." }],

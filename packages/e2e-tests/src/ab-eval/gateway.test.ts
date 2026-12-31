@@ -1188,5 +1188,99 @@ describe("what a request offers and what its turn did", () => {
                     expect(gateway.scriptMismatches).toBe(0);
                 },
             ));
+
+        it("answers a step that calls a named tool with its arguments, and passes it by where the arm offers no such tool", () =>
+            withGateway(
+                async () => ({ usage: {} }),
+                async (gateway) => {
+                    // A prototype of the outside seat h419: a turn of history in which the agent writes a memory.
+                    const call = {
+                        kind: "tool" as const,
+                        tool: "call" as const,
+                        name: "eidnara_memory",
+                        input: { action: "create", content: "kept" },
+                    };
+                    const steps = [call, { kind: "text" as const, text: "Kept." }];
+                    const writes = { ...turn("Keep that."), steps };
+                    gateway.scope = { ...(gateway.scope as TurnScope), turn: writes };
+                    const answered = async (...tools: string[]) => {
+                        const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                            method: "POST",
+                            body: JSON.stringify({
+                                messages: [{ role: "user", content: text(writes.user) }],
+                                toolConfig: {
+                                    tools: tools.map((name) => ({ toolSpec: { name } })),
+                                },
+                            }),
+                        });
+                        return sent.text();
+                    };
+                    const offered = await answered("bash", "eidnara_memory");
+                    expect(offered).toContain('"name":"eidnara_memory"');
+                    expect(offered).toContain(JSON.stringify(JSON.stringify(call.input)));
+                    // An arm without the tool lives the same turn without the call.
+                    const without = await answered("bash");
+                    expect(without).toContain('"text":"Kept."');
+                    expect(without).not.toContain("eidnara_memory");
+                    expect(gateway.scriptMismatches).toBe(0);
+                },
+            ));
+
+        it("goes on from a turn's prompt behind the harness's own follow-up where a run says so", () =>
+            withGateway(
+                async () => ({ usage: {} }),
+                async (gateway) => {
+                    // A prototype of the outside seat h419, by the request that OpenCode sent behind a compaction of
+                    // its own in the arm of the harness alone: its summary, the turn as it was lived, and a prompt
+                    // of the harness's.
+                    const path = "data/tally-47.txt";
+                    const steps = [
+                        { kind: "tool" as const, tool: "read" as const, path },
+                        { kind: "text" as const, text: `${path} is short.` },
+                    ];
+                    const reads = {
+                        ...turn(`Open ${path} and walk me through what it does.`),
+                        steps,
+                    };
+                    gateway.scope = { ...(gateway.scope as TurnScope), turn: reads };
+                    const goOn =
+                        "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.";
+                    const messages = [
+                        { role: "user", content: text("What did we do so far?") },
+                        { role: "assistant", content: text("bedrock peer answer") },
+                        { role: "user", content: text(reads.user) },
+                        { role: "assistant", content: [use("r1", "read", { filePath: path })] },
+                        { role: "user", content: [result("r1", "0x01 0x02")] },
+                        { role: "assistant", content: text(`${path} is short.`) },
+                        { role: "user", content: text(goOn) },
+                    ];
+                    const tools = ["bash", "read"].map((name) => ({ toolSpec: { name } }));
+                    const send = async () => {
+                        const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                            method: "POST",
+                            body: JSON.stringify({ messages, toolConfig: { tools } }),
+                        });
+                        return sent.text();
+                    };
+                    // As the default branch has it, the script holds no answer and the driver ends the run.
+                    await send();
+                    expect(gateway.scriptMismatches).toBe(1);
+                    process.env.H419_LIVE_THROUGH_COMPACTION = "1";
+                    try {
+                        // Both steps stand behind the prompt, so the turn is answered as ended.
+                        expect(await send()).toContain('"text":"Done."');
+                        expect(gateway.scriptMismatches).toBe(1);
+                        // A request in which the turn's prompt stands nowhere is no part of the turn.
+                        messages.splice(2, 1, {
+                            role: "user",
+                            content: text("Open another file."),
+                        });
+                        await send();
+                        expect(gateway.scriptMismatches).toBe(2);
+                    } finally {
+                        delete process.env.H419_LIVE_THROUGH_COMPACTION;
+                    }
+                },
+            ));
     });
 });

@@ -14,6 +14,7 @@ import { waitFor } from "../harness-primitives";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
+import { type Carried, carriersOf } from "./carriers";
 import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
@@ -180,6 +181,11 @@ export interface RecordRow {
                   product_calls: number;
               };
           };
+    /**
+     * A prototype of the outside seat h419: the task's last request in parts, each under the name of what carried it
+     * there, which an arm with Eidnara states where the request was seen. The score `carried` counts by them.
+     */
+    carried?: Carried[];
 }
 
 /** The members of a record in the order of the form. `elapsed_ms` stands behind the tokens of a call and ahead of a row's calls. */
@@ -193,7 +199,8 @@ const ORDER = `
     task prompt_digest answer censored
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input final_action text unseen
-    log bytes index store file wal shm processor_ms product_calls`.split(/\s+/);
+    log bytes index store file wal shm processor_ms product_calls
+    carried carrier`.split(/\s+/);
 
 /** The members that hold any JSON, whose own members stand by their names. */
 const OPEN = ["value", "search_admission"];
@@ -367,7 +374,10 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
-    const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
+    // The hook of the outside seat h419, which no run of the tree sets and which is not meant to land: an arm whose
+    // capture a run turned off queues nothing, and the wait below would stand its whole time for it.
+    const isCapturing = arm.spec.memory === "eidnara" && !process.env.H419_NO_CAPTURE_WAIT;
+    const isQueued = isCapturing && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
     if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     return result;
@@ -647,6 +657,8 @@ async function taskRow(
                     : { unseen: timedOut ? "stopped at the deadline" : error },
         },
         upkeep: upkeepOf(arm, modelCalls),
+        // The prototype of the outside seat h419: the task's last request by what carried each part of it.
+        ...(runsEidnara(spec) && request && { carried: carriersOf(request) }),
     };
     return { row, stored, marks: marksOf({ task: task.id }, result) };
 }

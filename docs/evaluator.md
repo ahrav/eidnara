@@ -4757,6 +4757,7 @@ upkeep:
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
 | `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
+| `carried` | Optional, and a prototype of an outside seat that no ticket has landed: the task's last request in parts, each a `carrier` and its `text`. The driver states it for an arm with Eidnara whose request was seen: `system`, `block` (the project's memory), `updates` (the corrections of memory behind a fold), `summary` (a fold's summaries), `hint` (a search hint), `search:write`, `search:capture`, `search:summary` and `search:other` (each result of the product's search by the source that the result's own words name), `tool:<name>` (what else a tool of the product answered), `history` (all else, which the harness shows by itself), and `offer:product` and `offer:harness` (the tool lists, which hold no value). No reader checks a name, and a row that states none leaves the member out. |
 
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
@@ -4949,6 +4950,14 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
   final action among them, leaves open whether or where one entered. A miss that no
   replaced value reached stands in no count. A replaced value that the required one
   carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
+
+Where rows state `carried`, the prototype's score of the same name counts each correct
+task that has a required value under every carrier whose part holds that value:
+`alone` where no other part of the row holds it, `with_others` where one does. A row
+that states no parts counts nowhere, and an arm none of whose rows count leaves the
+score out. The count says what a request showed and not what the answer needed: a
+second carrier can stand open, and a fold's summary can stand where the harness's own
+history would.
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores

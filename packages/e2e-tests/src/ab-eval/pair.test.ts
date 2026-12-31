@@ -127,6 +127,8 @@ describe("buildPair", () => {
                 const shown = turn.steps.map((step) => {
                     if (step.kind === "text") return step.text;
                     if (step.tool === "read") return aged.files[step.path] as string;
+                    // A generated world holds no call of a named tool.
+                    if (step.tool === "call") return "";
                     expect(step.command).toMatch(/ --run \d{6}$/);
                     return aged.files[logOf(step.command)] as string;
                 });

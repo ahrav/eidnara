@@ -89,7 +89,7 @@ const LOG = /^\.\/scripts\/(test(?!.* --t)|logs(?=.* --t))\.sh (\S+)(?: --tail \
 function shows(world: World, turn: Turn, value: string): boolean {
     const texts = reached(turn).map((step) => {
         if (step.kind === "text") return step.text;
-        if (step.tool === "read") return "";
+        if (step.tool !== "bash") return "";
         const run = LOG.exec(step.command);
         return (run && world.files[`.runs/${run[1]}-${run[2]}-${run[3]}.log`]) ?? "";
     });

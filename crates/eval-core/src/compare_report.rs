@@ -644,8 +644,19 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         };
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
-        let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
+        // A score that the first arm leaves out, as the count by carrier of an arm that states no
+        // parts, is named by the first arm that holds it.
+        let mut named: Vec<&String> = Vec::new();
+        for name in arms
+            .iter()
+            .flat_map(|arm| arm.as_object().into_iter().flatten().map(|(name, _)| name))
+        {
+            if !named.contains(&name) {
+                named.push(name);
+            }
+        }
         let scores = named
+            .into_iter()
             .filter(|name| !["harness", "age", "means", "unseen_inputs"].contains(&name.as_str()));
         text.extend(scores.map(|name| row(name)));
     }

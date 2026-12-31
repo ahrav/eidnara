@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 
 use eval_core::{
-    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedStages, ComparedToolCall,
-    ComparisonFault, ComparisonLabels, ComparisonLabelsSchema, ComparisonManifest,
-    ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore, ComparisonScores,
-    ComparisonStage, ComparisonThresholds, LivedRun, MemoryMeans, ProjectAge, QualityScores, Ratio,
-    ReplacedValues, ScoreRefused, ScoredMeans, StageCounts, StageText, Tally, TaskLabel,
-    ThresholdBound, ThresholdVerdict, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
+    BoundDirection, CallOwner, CarriedCount, CarriedPart, CellDisagreement, CensorReason,
+    ComparedStages, ComparedToolCall, ComparisonFault, ComparisonLabels, ComparisonLabelsSchema,
+    ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore,
+    ComparisonScores, ComparisonStage, ComparisonThresholds, LivedRun, MemoryMeans, ProjectAge,
+    QualityScores, Ratio, ReplacedValues, ScoreRefused, ScoredMeans, StageCounts, StageText, Tally,
+    TaskLabel, ThresholdBound, ThresholdVerdict, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
     parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
     parse_comparison_thresholds, quality_scores, score_comparison,
 };
@@ -47,6 +47,7 @@ fn row(answer: &str) -> ComparisonRow {
             final_action: text(answer),
         },
         upkeep: Upkeep::None,
+        carried: None,
     }
 }
 
@@ -1398,4 +1399,56 @@ fn a_fresh_and_an_aged_record_are_each_scored_at_their_age() {
     };
     assert_eq!(at_least_half(ProjectAge::Fresh), ThresholdVerdict::NotMet);
     assert_eq!(at_least_half(ProjectAge::Aged), ThresholdVerdict::Met);
+}
+
+/// Rejects a count that credits every part of a correct row (the history would count 3), one that
+/// counts a wrong answer whose request held the value (the block would count 2 alone), one that
+/// finds the value inside a longer number, one that counts a row which states no parts, and one
+/// that counts a task with nothing settled. A prototype of the outside seat h419.
+#[test]
+fn a_correct_task_counts_under_each_carrier_that_holds_its_value() {
+    let port = || label(Some("48213"), &[]);
+    let carried = |answer: &str, parts: &[(&str, &str)]| {
+        let part = |(carrier, text): &(&str, &str)| CarriedPart {
+            carrier: carrier.to_string(),
+            text: text.to_string(),
+        };
+        ComparisonRow {
+            carried: Some(parts.iter().map(part).collect()),
+            ..row(answer)
+        }
+    };
+    let block = ("block", "the port is 48213");
+    let scores = fresh(vec![
+        // The block alone holds the value: the history holds a longer number.
+        (
+            carried("48213", &[block, ("history", "the port is 482130")]),
+            port(),
+        ),
+        // Two carriers hold it, and the history does not.
+        (
+            carried(
+                "48213",
+                &[
+                    block,
+                    ("summary", "port 48213."),
+                    ("history", "which port?"),
+                ],
+            ),
+            port(),
+        ),
+        // A wrong answer counts nowhere, though the block held the value.
+        (carried("unknown", &[block]), port()),
+        // A correct answer whose parts do not hold the value counts under no carrier.
+        (carried("48213", &[("history", "which port?")]), port()),
+        // A row that states no parts counts nowhere.
+        (row("48213"), port()),
+        // A task with nothing settled has no value to carry.
+        (carried("unknown", &[block]), label(None, &[])),
+    ]);
+    let count = |alone, with_others| CarriedCount { alone, with_others };
+    let counted = [("block", count(1, 1)), ("summary", count(0, 1))];
+    let counted = counted.map(|(carrier, count)| (carrier.to_string(), count));
+    assert_eq!(scores.carried, BTreeMap::from(counted));
+    assert_eq!(scores.correctness, of(5, 6));
 }

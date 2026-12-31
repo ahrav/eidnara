@@ -8,6 +8,8 @@ export const LABELS_SCHEMA = "eval-compare-labels/v1";
 export type WorkflowStep =
     | { tool: "read"; path: string }
     | { tool: "bash"; command: string; description: string }
+    /** A prototype of the outside seat h419: a call of the tool `name` with its arguments as written. */
+    | { tool: "call"; name: string; input: Record<string, unknown> }
     | { text: string };
 
 /** A turn of history that is lived as written, or the place where one task is asked. */
@@ -98,9 +100,13 @@ function checkStep(value: unknown, at: string, last: boolean): void {
     let names = ["text"];
     if (tool === "read") names = ["tool", "path"];
     else if (tool === "bash") names = ["tool", "command", "description"];
+    else if (tool === "call") names = ["tool", "name", "input"];
     else if (tool !== undefined) refuse(`${at}.tool`, "is not a tool of the form");
     const step = members(value, at, names);
-    for (const name of names) string(step[name], `${at}.${name}`);
+    for (const name of names) {
+        if (name === "input") object(step[name], `${at}.${name}`);
+        else string(step[name], `${at}.${name}`);
+    }
     if (!last && tool === undefined) refuse(at, "is a text ahead of another step");
 }
 
