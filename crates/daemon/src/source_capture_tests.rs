@@ -12,6 +12,12 @@ use crate::harness_sources::MAX_SOURCE_BATCH_UNITS;
 use crate::source_capture::{Count, Settlement};
 
 const SESSION: &str = "ses";
+
+/// The control of a row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field): true where
+/// `EIDNARA_FAULT_CONTROL` names `row`. The test then leaves its fault out, and has to fail.
+fn fault_control(row: &str) -> bool {
+    std::env::var("EIDNARA_FAULT_CONTROL").is_ok_and(|named| named == row)
+}
 /// A literal that must never reach a log line, a counter, or the health report.
 const SENTINEL: &str = "capture-sentinel-7f3a";
 
@@ -2016,10 +2022,12 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     assert!(objects(&captured).iter().all(|stands| *stands));
 
     // F23, an application-fault cut: the Kernel retirement commits, then the delete returns before the memory store's delete of the session.
-    handler
-        .source_capture
-        .stop_after_retirement
-        .store(true, std::sync::atomic::Ordering::Release);
+    if !fault_control("delete-stop") {
+        handler
+            .source_capture
+            .stop_after_retirement
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
     let stopped = delete_session(&handler, SESSION).await;
     assert_eq!(stopped["error"], "injected_stop", "{stopped}");
     assert!(

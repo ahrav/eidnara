@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { faultControl } from "../src/fault-control";
 import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
@@ -223,13 +224,17 @@ async function typeThree(run: Run, away: boolean, extracts: boolean): Promise<st
     );
     const left = Date.now();
     if (away) await run.stack.crashHost();
-    await run.h.sendPrompt(WHILE_AWAY, { timeoutMs: 120_000 });
+    // The control of the stale update types two messages that correct nothing in the corrections' place.
+    const [second, third] = faultControl("no-correction")
+        ? ["Thanks, that works.", "Thanks again, that is all."]
+        : [WHILE_AWAY, BEHIND];
+    await run.h.sendPrompt(second, { timeoutMs: 120_000 });
     if (away) {
         await run.stack.restartHost();
         await awaitStore(run.stack, run.env.workdir);
         await Bun.sleep(Date.now() - left + PAST_CONNECT_BACKOFF_MS);
     }
-    await run.h.sendPrompt(BEHIND, { timeoutMs: 120_000 });
+    await run.h.sendPrompt(third, { timeoutMs: 120_000 });
     return sessionId;
 }
 
@@ -270,7 +275,9 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
     async function queued(): Promise<string[]> {
         const run = await open(false);
         try {
-            const sessionId = await typeThree(run, true, false);
+            // The control of the crash leaves the daemon running throughout.
+            const away = !faultControl("daemon-away-queued");
+            const sessionId = await typeThree(run, away, false);
             const texts = () => typedRows(run.dataDir, sessionId).map((row) => row.text);
             return await waitFor(
                 "the rows of the statements typed while no daemon ran and behind its return",
@@ -304,7 +311,8 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
 
     // The next session is given the last port, and not the one the user corrected.
     it("gives the next session the last statement where the daemon was away for the second", async () => {
-        const block = await laterSessionBlock(true);
+        // The control of the crash leaves the daemon running throughout.
+        const block = await laterSessionBlock(!faultControl("daemon-away-block"));
         expect(block).toContain(`User stated: ${BEHIND}`);
         expect(block).not.toContain(WHILE_AWAY);
     }, 600_000);

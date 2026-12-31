@@ -1,0 +1,46 @@
+# The controls of the fault registry (`fault-cases.tsv`): for a row of that file, what stands in its fault's place in a
+# second run of the same test, which then has to fail. A test that passes its control does not tell its fault from no
+# fault: its row names the case and does not show that the case was exercised. `scripts/fault-controls.ts` runs each
+# row here twice, plain and under its control, and fails where a plain run does not pass, where a control passes
+# that reads `fails`, and where one fails that reads `passes`. A prototype of an outside seat (h433): no job runs it.
+#
+# Four fields with a tab between:
+#   evidence   the evidence of a row of `fault-cases.tsv`, as that row writes it.
+#   control    for a test, the word that `EIDNARA_FAULT_CONTROL` holds in the control's run: the test reads it and puts
+#              the twin in the fault's place. For a fixture, the edit that makes the twin of the case file: `drop:<i>`
+#              takes the steps of those indexes out (`drop:2,3`), `set:<i>.<member>...=<JSON>` sets one value of step
+#              `<i>`, and `unset:<member>` takes that member out of every request.
+#   twin       what the control puts in the fault's place, in a sentence.
+#   expects    `fails`, or `passes:<closer>` where the row is known not to tell its fault, with what closes it.
+#
+# Rows of the registry with no row here: the two of `eval_fault.rs`, whose kill is an episode of the campaign's own
+# runner and whose test asserts the signal of the kill itself; the three of `compare-scripted.test.ts`, whose arms
+# the comparison's driver makes; `cassette-replay.test.ts::refuses to persist a planted credential and writes no
+# cassette`, which fails where it runs without the test above it; and the case `adapters-and-old-stores`.
+crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	case1	The first user binds a second time in the second's place.	fails
+crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.12	1.12	The second route names the first's person.	fails
+crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names	case6	The second organization's host binds a workspace id of its own.	fails
+crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.11	6.11	The second route stands on the first's project.	fails
+crates/portable-conformance/fixtures/denied.json	unset:handle_of	Each request carries the handle of its own gateway.	fails
+crates/portable-conformance/fixtures/rebind-to-another-workspace.json	set:7.bind.workspace="a"	The second Bind names the first workspace again.	fails
+crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.2	5.2	The host reads each answer and closes the input behind them.	passes:#2603
+crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.1	5.1	The `end` line is not sent.	fails
+crates/portable-conformance/fixtures/read-changed.json	drop:5	The memory is not corrected.	fails
+crates/portable-conformance/fixtures/changed-after-two-corrections.json	drop:2,3	The memory is not corrected.	fails
+crates/portable-conformance/fixtures/find-stale.json	drop:9	The derived source does not fall behind.	fails
+crates/portable-conformance/fixtures/find-stale-corrected.json	drop:4	The derived source does not fall behind.	fails
+packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout	no-correction	The second and the third message correct nothing.	fails
+packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them	daemon-away-queued	The daemon runs throughout.	passes:unfiled
+packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second	daemon-away-block	The daemon runs throughout.	passes:unfiled
+crates/daemon/src/source_capture_tests.rs::session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores	delete-stop	The stop between the two stores is not armed.	fails
+crates/portable-contract/tests/transport.rs::a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone	cancel-before	The first cancel is not sent.	fails
+crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped	answer-behind	The peer sends no cancel.	fails
+crates/portable-contract/src/client.rs::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer	cancel-hand-off	No cancel is sent.	fails
+crates/portable-contract/src/client.rs::an_answer_decoded_behind_a_cancel_is_dropped	cancel-on-decode	No cancel is sent.	fails
+crates/daemon/tests/portable_gateway/scripted.rs::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call	shed	The first Find holds the gateway no time.	fails
+packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss	cassette-replay	The second session is lived fresh, with no cassette.	fails
+crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.3	6.3	The second write has another name.	fails
+crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.7	1.7	The second write has another name.	fails
+crates/daemon/tests/portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	product-off	The user's file leaves the product on.	fails
+crates/daemon/tests/portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	memory-off-bytes	The user's file leaves memory on.	fails
+packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	eidnara-left-on	Eidnara is left on, with the settings of every other test of the file.	passes:unfiled

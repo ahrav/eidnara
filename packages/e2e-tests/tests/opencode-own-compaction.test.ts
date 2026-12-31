@@ -22,6 +22,7 @@
  */
 
 import { afterEach, describe, expect, it } from "bun:test";
+import { faultControl } from "../src/fault-control";
 
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
@@ -251,9 +252,10 @@ describe.skipIf(!rustPrereqs.ok)(
         }, 600_000);
 
         it("with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary", async () => {
+            // The control of the registry's row leaves Eidnara on, with the settings of every other test here.
             h = await RustTestHarness.create({
                 modelContextLimit: 30_000,
-                eidnaraConfig: { enabled: false },
+                eidnaraConfig: faultControl("eidnara-left-on") ? {} : { enabled: false },
             });
             const sessionId = await h.createSession();
             const turn = turnOf(h, sessionId);

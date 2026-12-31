@@ -27,6 +27,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
+use crate::support::fault_control;
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -4329,8 +4330,10 @@ async fn a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule() {
 async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call() {
     let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
+    // The control of the registry's row holds the gateway no time: no line waits past its deadline.
+    let held_ms = if fault_control("shed") { 0 } else { 1251 };
     fixture.script(vec![
-        read(1251, page(vec![], false)),
+        read(held_ms, page(vec![], false)),
         read(0, page(vec![], false)),
         chain(0, chain_state("absent")),
         read(10, page(vec![], false)),

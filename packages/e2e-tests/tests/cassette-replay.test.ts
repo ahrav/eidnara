@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { faultControl } from "../src/fault-control";
 import { CassetteOracle, CassetteRefused } from "../src/mock-provider/cassette-oracle";
 import { RustTestHarness } from "../src/rust-harness";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -158,7 +159,10 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
         // Replay in a fresh session with the scripted block loaded with sentinels.
         const oracle = await replayer(cassettePath);
         h.mock.reset();
-        h.mock.useCassette({ oracle, mode: "replay", namespace: NAMESPACE });
+        // The control of the replay lives the second session fresh: the scripted block answers it.
+        if (!faultControl("cassette-replay")) {
+            h.mock.useCassette({ oracle, mode: "replay", namespace: NAMESPACE });
+        }
         h.mock.script([{ text: "SENTINEL", usage: USAGE }]);
         h.mock.setDefault({ text: "DEFAULT", usage: USAGE });
         const replaySession = await h.createSession();

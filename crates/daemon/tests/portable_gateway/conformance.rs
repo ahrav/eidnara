@@ -899,6 +899,24 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
+/// The control of a fixture row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field), through
+/// the library. `scripts/fault-controls.ts` writes the row's case file with its fault taken out into a directory of its
+/// own, names it in `EIDNARA_FAULT_CONTROL_CASES` and runs this test: a case file that still passes does not tell its
+/// fault from no fault. The script runs the row's own file through this test first, which has to pass.
+#[test]
+#[ignore = "run by scripts/fault-controls.ts, which sets EIDNARA_FAULT_CONTROL_CASES"]
+fn the_case_files_of_a_fault_control_pass_through_the_library() {
+    let dir = std::env::var_os("EIDNARA_FAULT_CONTROL_CASES")
+        .expect("EIDNARA_FAULT_CONTROL_CASES names a directory of case files");
+    let cases = load_cases(Path::new(&dir)).expect("the case files load");
+    assert!(!cases.is_empty(), "the directory holds no case file");
+    let report = run(&mut Library::new(), &cases, HOST_REVISION);
+    let not_passed: Vec<_> = (report.cases.iter())
+        .filter(|case| case.result != CaseResult::Pass)
+        .collect();
+    assert!(not_passed.is_empty(), "{not_passed:#?}");
+}
+
 /// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, `write`
 /// among them, each of which is reported as not served with the word that the case names.
 #[test]

@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
+use crate::support::fault_control;
 use crate::support::log_time::text_of;
 
 /// The id of the memory a plugin wrote while memory was on.
@@ -167,6 +168,12 @@ async fn a_project_that_turns_memory_off_is_served_no_more(
     let tool = memory_tool(&daemon, &checkout).await;
     assert!(tool.contains(TOOL_ON), "{tool}");
 
+    // The control of the registry's row leaves the product on: the second Bind is then served the memory.
+    let off = if fault_control("product-off") && off == PRODUCT_OFF {
+        ON
+    } else {
+        off
+    };
     switch_memory(&daemon, &checkout, &tier(&daemon, &checkout), off).await;
     assert_none(&served(&daemon, &mapped("b-off", "ws-switch", &checkout), KEPT).await);
 }
@@ -264,7 +271,13 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     let of_none = served(&daemon, &none, KEPT).await;
     assert_none(&of_none);
 
-    switch_memory(&daemon, &empty, &tier, OFF_BESIDE_A_VALUE).await;
+    // The control of the registry's row leaves memory on: the projects that hold memory then answer with it.
+    let switch = if fault_control("memory-off-bytes") {
+        ON
+    } else {
+        OFF_BESIDE_A_VALUE
+    };
+    switch_memory(&daemon, &empty, &tier, switch).await;
     for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
         let answers = served(&daemon, request, key).await;
         assert_eq!(answers, of_none, "{}", request.workspace);

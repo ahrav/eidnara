@@ -13,6 +13,12 @@ use portable_contract::{
 };
 use serde_json::Value;
 
+/// The control of a row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field): true where
+/// `EIDNARA_FAULT_CONTROL` names `row`. The test then leaves its cancel out, and has to fail.
+fn fault_control(row: &str) -> bool {
+    std::env::var("EIDNARA_FAULT_CONTROL").is_ok_and(|named| named == row)
+}
+
 /// The gateway's side of the two pipes.
 struct Peer {
     requests: BufReader<PipeReader>,
@@ -301,7 +307,9 @@ fn a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone() {
         (requests.split(b'\n').count(), answers)
     });
     let first = client.canceller();
-    first.cancel();
+    if !fault_control("cancel-before") {
+        first.cancel();
+    }
     // The cancel came before the request started, so the request is never written.
     assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
     // The canceller named the first request; the second is no business of it.
@@ -325,7 +333,9 @@ fn an_answer_behind_a_cancel_is_dropped() {
     let (mut client, peer) = connect(|mut peer, canceller| {
         let cancelled = peer.request_id();
         // The request is pending once its line is read.
-        canceller.cancel();
+        if !fault_control("answer-behind") {
+            canceller.cancel();
+        }
         // The cancelled answer comes once the next request is pending, and before that request's own answer.
         let next = peer.request_id();
         peer.send(&read_answer(&cancelled, "missing"));

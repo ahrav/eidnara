@@ -22,6 +22,7 @@ use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
     real_build, set,
 };
+use super::support::fault_control;
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
 const NAMES: [&str; 12] = [
@@ -59,7 +60,10 @@ async fn case5_a_revoked_membership() {
     content(&mut his, &handle, &rota, said);
     let end = json!({"end": {"request_id": "u-1", "handle": handle}});
     let ended_once = json!({"request_id": "u-1", "outcome": "ended"});
-    assert_eq!(his.exchange(&end), ended_once);
+    // The control of 5.1 leaves the binding as it is: the Find behind it is then answered with the note.
+    if !fault_control("5.1") {
+        assert_eq!(his.exchange(&end), ended_once);
+    }
     let denied = |id: &str| json!({"request_id": id, "outcome": "denied"});
     for (handle, find_id, read_id) in [
         (handle.as_str(), "f-1", "r-1"),
@@ -92,7 +96,14 @@ async fn case5_a_revoked_membership() {
         .map(|id| find(id, &handle, "rotation").to_string())
         .collect();
     his.send(finds.join("\n").as_bytes());
+    // The control of 5.2 reads each answer and closes the input behind them: no line waits at the close.
+    let read_first: Vec<String> = if fault_control("5.2") {
+        ids.iter().map(|_| his.answer_line()).collect()
+    } else {
+        Vec::new()
+    };
     let (status, left, log) = his.finish();
+    let left = [read_first, left].concat();
     assert_eq!((status, left.len()), (0, ids.len()), "{log}");
     let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"}});

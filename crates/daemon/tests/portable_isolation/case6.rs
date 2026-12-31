@@ -11,6 +11,7 @@ use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
     ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, real_build, set,
 };
+use super::support::fault_control;
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
 /// tool's own test holds it to them.
@@ -74,8 +75,13 @@ async fn case6_identical_names() {
         "invalid: operation_key_reused".to_owned(),
     ));
     assert_eq!((second, one.seed_commits()), (reused, 1), "probe 6.2");
+    // The control of 6.3 writes the same text under another name: a new write, where the row sends acme's again.
     let equal = SeedStatement::Put {
-        name: "launch",
+        name: if fault_control("6.3") {
+            "launch-2"
+        } else {
+            "launch"
+        },
         memory: SeedMemory::tool("DECISION", falcon),
         writer: &admin.principal,
     };
@@ -128,7 +134,14 @@ async fn case6_identical_names() {
     let theirs = other.write(&admin, "launch", heron).await;
 
     let (mut acme, acme_handle) = one.bound(1, &admin).await;
-    let (mut globex, globex_handle) = one.bound(2, &admin).await;
+    // The control of the case gives globex's host a workspace id of its own: the names are no longer identical.
+    let apart = Who::new("main-2", "admin");
+    let theirs_too = if fault_control("case6") {
+        &apart
+    } else {
+        &admin
+    };
+    let (mut globex, globex_handle) = one.bound(2, theirs_too).await;
     assert_ne!(acme_handle, globex_handle);
     assert_eq!(
         found(&mut globex, &globex_handle, "release"),
@@ -401,7 +414,13 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             assert_eq!(apart.rows(), BTreeMap::new(), "the control 6.14: {id}");
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
 
-            let second = Session::open(site, &globex, plugin, &id, None).await;
+            // The control of 6.11 opens the second route on the first's project: one project, one session.
+            let its_project = if fault_control("6.11") && name == "6.11" {
+                &acme
+            } else {
+                &globex
+            };
+            let second = Session::open(site, its_project, plugin, &id, None).await;
             for answer in converse(&second, said).await {
                 let refused = answer.expect_err("a refused call");
                 assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");

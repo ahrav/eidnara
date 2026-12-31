@@ -920,6 +920,12 @@ mod tests {
     use super::*;
     use crate::{ReferForm, WriteForm, WriteRequest};
 
+    /// The control of a row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field): true
+    /// where `EIDNARA_FAULT_CONTROL` names `row`. The test then leaves its cancel out, and has to fail.
+    fn fault_control(row: &str) -> bool {
+        std::env::var("EIDNARA_FAULT_CONTROL").is_ok_and(|named| named == row)
+    }
+
     /// A `refer` built in Rust, which no decoder has counted, is in range with 16 fields and out of it with 17, at no bytes.
     #[test]
     fn a_refer_of_a_seventeenth_field_is_out_of_range_ahead_of_its_line() {
@@ -1265,7 +1271,9 @@ mod tests {
     #[test]
     fn a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer() {
         let (mut client, _wake, queue) = bare_client(false);
-        client.canceller().cancel();
+        if !fault_control("cancel-hand-off") {
+            client.canceller().cancel();
+        }
         let outcome = client.answer::<ReadAnswer>(
             1,
             &read_request(5000),
@@ -1825,7 +1833,9 @@ mod tests {
             answers
         });
         let mut client = Client::new(BufReader::new(from_peer), to_peer).unwrap();
-        CANCEL_ON_DECODE.with(|canceller| *canceller.borrow_mut() = Some(client.canceller()));
+        if !fault_control("cancel-on-decode") {
+            CANCEL_ON_DECODE.with(|canceller| *canceller.borrow_mut() = Some(client.canceller()));
+        }
         let outcome =
             client.exchange::<CancelOnDecode>(&read_request(5000), Duration::from_secs(5));
         assert!(matches!(outcome, Outcome::Cancelled));

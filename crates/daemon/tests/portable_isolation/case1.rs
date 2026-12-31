@@ -10,6 +10,7 @@ use super::harness::{
     attribution, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
+use super::support::fault_control;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
@@ -50,7 +51,10 @@ async fn case1_two_users() {
         "found",
         "found",
     );
-    let (mut his, handle) = site.bound(2, &bob).await;
+    // The control of the case binds the first user a second time in the second's place: the crossing is gone, and
+    // the note she wrote for herself is found.
+    let second = if fault_control("case1") { &alice } else { &bob };
+    let (mut his, handle) = site.bound(2, second).await;
     assert_eq!(found(&mut his, &handle, "harbor"), BTreeSet::new());
     assert_eq!(found(&mut his, &handle, "pier"), set(&[&shared_note]));
     table.same(
@@ -131,7 +135,13 @@ async fn case1_two_users() {
         ..alice.clone()
     };
     let commits = site.seed_commits();
-    let repeat = (site.write_own(&later, "ledger", LEDGER)).await;
+    // The control of 1.7 writes a note of another name: a new write, where the row sends the first again.
+    let again = if fault_control("1.7") {
+        "ledger-2"
+    } else {
+        "ledger"
+    };
+    let repeat = (site.write_own(&later, again, LEDGER)).await;
     assert_eq!((&repeat, site.seed_commits()), (&ledger, commits));
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(found(&mut hers, &handle, "ledger"), set(&[&ledger]));
@@ -308,7 +318,14 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         "served, and the rows of alice's session stand",
         "the same",
     );
-    let bob = Session::open(site, &project, PI, "s-2", Some("bob")).await;
+    // The control of 1.12 opens the second route as the first's person: one person, one session, and the calls are
+    // served.
+    let second = if fault_control("1.12") {
+        "alice"
+    } else {
+        "bob"
+    };
+    let bob = Session::open(site, &project, PI, "s-2", Some(second)).await;
     let delete = json!({"method": "session.delete", "session_id": "s-2"});
     for request in [bob.window(&said), delete] {
         let refused = bob.send(request).await.expect_err("a refused call");
