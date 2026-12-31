@@ -704,3 +704,6 @@ fn a_road_to_a_model_opens_at_these_places_alone() {
     let known = known.map(|(name, opens, places)| ((name.to_owned(), opens), places));
     assert_eq!(found, BTreeMap::from(known));
 }
+
+#[path = "whose_run_tests.rs"]
+mod whose_run_tests;

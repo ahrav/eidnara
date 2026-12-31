@@ -22241,6 +22241,8 @@ mod tests {
     mod use_outcome_lifecycle_tests;
     #[path = "use_outcome_writer_tests.rs"]
     mod use_outcome_writer_tests;
+    #[path = "whose_work_tests.rs"]
+    mod whose_work_tests;
     #[path = "transform/window_admission.rs"]
     mod window_admission;
     #[path = "window_cap_tests.rs"]
