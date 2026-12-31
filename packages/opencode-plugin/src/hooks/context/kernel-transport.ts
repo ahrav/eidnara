@@ -394,8 +394,9 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         shared && args.tokens
             ? fencedTokenStore(args.config.host?.connection_file, args.tokens)
             : ((enabled ? args.tokens : undefined) ?? shared?.tokenStore ?? new TokenCache());
-    // A client that reads memory as off takes a shared state, and can evict one, once a call of the user's list or a mark
-    // needs it, and not here.
+    // A client that reads memory as off takes a shared state, and can evict one, once one of these needs it, and not here:
+    // a call of the user's list or a mark, the agent's `create`, which asks whom the session's route names ahead of its
+    // commit, and the status's line on whom the session's memory commands read as.
     const transport =
         args.transport ?? shared?.transport ?? liveTransport(args.config.host?.connection_file);
     return new KernelClient({
