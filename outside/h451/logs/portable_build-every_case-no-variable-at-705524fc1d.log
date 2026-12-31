@@ -1,0 +1,10 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.97s
+────────────
+ Nextest run ID 31765b6a-fb2f-493e-98ec-f1a74258591d with nextest profile: ci
+    Starting 2 tests across 1 binary (56 tests skipped)
+        PASS [  15.905s] (1/2) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [  56.939s] (2/2) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+────────────
+     Summary [  56.939s] 2 tests run: 2 passed, 56 skipped
+exit=0
