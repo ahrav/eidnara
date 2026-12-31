@@ -10,9 +10,9 @@ use std::thread;
 use std::time::Duration;
 
 use portable_conformance::{
-    Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
-    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, Step,
-    StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
+    Answers, Case, CaseClient, CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Opened,
+    Provider, ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement,
+    Step, StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
@@ -939,7 +939,7 @@ fn the_comparison_names_a_differing_case_and_each_case_out_of_place() {
     assert_eq!(comparison(&both, &swapped), ["a", "b"]);
     let mut listed = both.clone();
     let capability = serde_json::from_value(json!({"source": "derived", "operation": "find"}));
-    let capability = capability.expect("a capability");
+    let capability = Lacked::Capability(capability.expect("a capability"));
     let case = "b".to_owned();
     listed
         .listed_but_not_served
