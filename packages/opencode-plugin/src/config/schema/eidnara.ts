@@ -70,6 +70,14 @@ export const LanguageCodeSchema = z
     .toLowerCase()
     .refine((s) => isValidLanguageCode(s), LANGUAGE_CODE_MESSAGE);
 
+/**
+ * A text in the form of a token that nothing replaced: a shell's `$NAME`, `${NAME}` or `$(command)`, `%NAME%`, a
+ * placeholder in angle brackets, and `env` or `file` behind a brace in another spelling than `{env:NAME}` and
+ * `{file:path}`. Taken as a name it would be one name for everyone who writes it, each of them told "for this user alone".
+ */
+const UNREPLACED_TOKEN = /^\$|^%[^%]+%$|^<[^<>]*>$|\{\s*(?:env|file)\b/i;
+const UNREPLACED_TOKEN_MESSAGE = "principal is written as a token that Eidnara does not replace";
+
 /** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. A token that nothing closes stands for no name. */
 const PrincipalSchema = z
     .string()
@@ -79,7 +87,8 @@ const PrincipalSchema = z
     .refine(
         (name) => Buffer.byteLength(name) <= 256 && !/\0|\{(?:env|file):/.test(name),
         "principal must be 1 to 256 bytes with no NUL",
-    );
+    )
+    .refine((name) => !UNREPLACED_TOKEN.test(name), UNREPLACED_TOKEN_MESSAGE);
 
 /** PiThinkingLevelSchema maps to Pi's `--thinking` CLI flag.
  * `off` disables reasoning; `minimal` through `max` increase reasoning depth.
@@ -1055,11 +1064,17 @@ export class RefusedConfigError extends Error {}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
-    constructor({ path, substitutionFailures: failures = [] }: ConfigKeySource) {
+    constructor(
+        { path, substitutionFailures: failures = [] }: ConfigKeySource,
+        isUnreplacedToken = false,
+    ) {
         const isNotUtf8 = failures.some((it) => it.isNotUtf8);
         const cause = isNotUtf8
             ? "names a file that is not UTF-8, so its name cannot be read"
-            : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
+            : isUnreplacedToken
+              ? "is written as a token that Eidnara does not replace, such as $NAME, ${NAME}, %NAME% or {ENV:NAME}, " +
+                "and would be one name for everyone who writes it. The forms that are replaced are {env:NAME} and {file:path}"
+              : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
         super(
             `The "principal" in ${shownFilePath(path)} ${cause}. ` +
                 "Without the name, your statements would be stored as the project's. " +
@@ -1100,8 +1115,13 @@ export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unkno
 
 /** Throws where `parse`, of the user file `source`, holds a `principal` that no route takes. */
 export function refuseUnusablePrincipal(parse: EidnaraConfigParse, source: ConfigKeySource): void {
-    if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
-        throw new UnusablePrincipalError(source);
+    if (parse.success) return;
+    const issues = parse.error.issues.filter(({ path }) => path[0] === "principal");
+    if (issues.length > 0)
+        throw new UnusablePrincipalError(
+            source,
+            issues.every(({ message }) => message === UNREPLACED_TOKEN_MESSAGE),
+        );
 }
 
 /**

@@ -1643,6 +1643,26 @@ describe("loadPluginConfig — user-only settings", () => {
         });
     });
 
+    it.each([
+        ["a shell's variable", "$USER"],
+        ["a shell's variable in braces", "${EIDNARA_NAME}"],
+        ["a command substitution", "$(whoami)"],
+        ["a variable of cmd.exe", "%USERNAME%"],
+        ["a placeholder", "<your name>"],
+        ["the token in capitals", "{ENV:EIDNARA_NAME}"],
+        ["the token with a dot", "{env.EIDNARA_NAME}"],
+        ["a file token in capitals", "{FILE:~/name}"],
+    ])("refuses %s as a name and says which forms are replaced", (_title, principal) => {
+        expect(() => loadWithUserConfig(JSON.stringify({ principal }))).toThrow(
+            /is written as a token that Eidnara does not replace.*\{env:NAME\} and \{file:path\}/,
+        );
+    });
+
+    it("keeps a name that holds such a character and is no token", () => {
+        for (const principal of ["a$b", "50%", "<3 alice", "{mirel}", "alice {environment}"])
+            expect(loadWithUserConfig(JSON.stringify({ principal })).principal).toBe(principal);
+    });
+
     it("takes no name with a token of another setting that nothing closes", () => {
         for (const token of ["{env:A", "{file:a"]) {
             const text = `{"language": "${token}", "principal": "alice", "disabled_hooks": ["b}"]}`;
