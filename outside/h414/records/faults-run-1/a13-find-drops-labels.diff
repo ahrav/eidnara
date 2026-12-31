@@ -1,0 +1,4 @@
+392c392
+<         if (caution !== undefined) kept.label = caution;
+---
+>         if (false) kept.label = caution;

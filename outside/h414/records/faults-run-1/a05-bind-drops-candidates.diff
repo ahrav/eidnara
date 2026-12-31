@@ -1,0 +1,4 @@
+248c248
+<   if (candidates !== undefined) kept.candidates = candidates;
+---
+>   if (false) kept.candidates = candidates;

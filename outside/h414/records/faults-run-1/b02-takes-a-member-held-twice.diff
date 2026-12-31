@@ -1,0 +1,8 @@
+181c181
+<   need(all.length <= 1);
+---
+>   ;
+224c224
+<     need(object.all(key).length === 1);
+---
+>     ;

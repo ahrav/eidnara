@@ -1,0 +1,4 @@
+344c344
+<       out.outcome = outcome(["content", "changed", "missing", "denied"]);
+---
+>       out.outcome = outcome(["content", "missing", "denied"]);

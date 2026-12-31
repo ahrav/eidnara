@@ -1,0 +1,4 @@
+481c481
+<   const budget = timed ? (whole(asked.body.all("deadline_ms")[0], 1, 5000) ?? 5000) + GRACE_MS : HOST_WAIT_MS;
+---
+>   const budget = HOST_WAIT_MS;

@@ -1,0 +1,4 @@
+336c336
+<       out.outcome = outcome([...words, "denied"]);
+---
+>       out.outcome = outcome([...words]);

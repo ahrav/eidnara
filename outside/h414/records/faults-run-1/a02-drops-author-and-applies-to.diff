@@ -1,0 +1,4 @@
+271c271
+<   if (version >= 2) {
+---
+>   if (false) {

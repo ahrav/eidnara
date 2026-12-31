@@ -1,0 +1,4 @@
+249c249
+<   if (version >= 2 && ["durable", "reference", "transient"].includes(retention as string)) kept.retention = retention;
+---
+>   if (false && ["durable", "reference", "transient"].includes(retention as string)) kept.retention = retention;

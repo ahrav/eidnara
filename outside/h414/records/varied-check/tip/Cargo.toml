@@ -1,0 +1,14 @@
+# Outside seat h414: does the README's varied line compile against the crates of the tip?
+[package]
+name = "varied-tip"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+portable-conformance = { git = "https://github.com/ahrav/eidnara", rev = "48b33498416c05b87b0650b016a702a856d0877c" }
+
+[workspace]
+
+[features]
+plain = []

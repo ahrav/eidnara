@@ -1,0 +1,2 @@
+passed=false cases=83 pass=20 fail=63 not_served=0 listed_but_not_served=0 contract_version=1 bound_versions={1, 2} build=scripted-provider-0.1.0 host_revision=h414-fault-a01-find-drops-provenance seconds=8.8
+exit 0

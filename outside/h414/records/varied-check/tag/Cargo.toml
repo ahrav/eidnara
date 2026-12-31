@@ -1,0 +1,14 @@
+# Outside seat h414: does the README's varied line compile against the crates of the tag?
+[package]
+name = "varied-tag"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+
+[workspace]
+
+[features]
+plain = []

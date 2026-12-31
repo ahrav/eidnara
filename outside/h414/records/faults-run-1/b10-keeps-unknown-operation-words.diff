@@ -1,0 +1,4 @@
+246c246
+<   const known = operations.filter((word) => typeof word === "string" && OPERATIONS.has(word));
+---
+>   const known = operations;

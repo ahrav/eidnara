@@ -1,0 +1,4 @@
+321c321
+<       const unsupported = version! >= 2 ? member(answer, "unsupported") : undefined;
+---
+>       const unsupported = undefined;

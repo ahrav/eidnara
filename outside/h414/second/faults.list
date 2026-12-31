@@ -1,0 +1,36 @@
+# Outside seat h414: planted faults of the client, one a line: its name, and the sed commands that make it of
+# filter.ts, by line number, with a space between two commands. `a` faults misread a member or a word that the
+# contract defines; `b` faults break a client rule on what to discard, to pass over or to hold an answer to.
+a01-find-drops-provenance	394s#if (asked.version >= 2 \&\& provenance !== undefined)#if (false)#
+a02-drops-author-and-applies-to	271s#if (version >= 2) {#if (false) {#
+a03-bind-drops-unsupported	321s#version! >= 2 ? member(answer, "unsupported") : undefined#undefined#
+a04-bind-drops-retention	249s#if (version >= 2 \&\& #if (false \&\& #
+a05-bind-drops-candidates	248s#if (candidates !== undefined)#if (false)#
+a06-write-reads-changed-as-unavailable	330s#"written", "changed", "missing", "denied"#"written", "missing", "denied"#
+a07-write-reads-missing-as-unavailable	330s#"written", "changed", "missing", "denied"#"written", "changed", "denied"#
+a08-capture-reads-work-as-unavailable	335s#\["idle", "work"\]#["idle"]#
+a09-capture-reads-expired-as-unavailable	335s#\["taken", "expired"\]#["taken"]#
+a10-capture-reads-idle-as-unavailable	335s#\["idle", "work"\]#["work"]#
+a11-reach-reads-denied-as-unavailable	326s#\["reached", "denied"\]#["reached"]#
+a12-end-reads-denied-as-unavailable	328s#\["ended", "denied"\]#["ended"]#
+a13-find-drops-labels	392s#if (caution !== undefined)#if (false)#
+a14-read-drops-label	266s#if (caution !== undefined)#if (false)#
+a15-find-reads-stale-as-current	381s#freshness === "current" ? "current" : "stale"#"current"#
+a16-reads-scope-principal-as-workspace	270s#kept.scope = scope;#kept.scope = "workspace";#
+a17-write-reads-denied-as-unavailable	330s#, "denied"\]#]#
+a18-capture-reads-denied-as-unavailable	336s#\[...words, "denied"\]#[...words]#
+a19-read-reads-changed-as-unavailable	344s#"content", "changed", "missing", "denied"#"content", "missing", "denied"#
+b01-takes-an-answer-under-another-id	498s#if (id !== asked.id) continue;#if (false) continue;#
+b02-takes-a-member-held-twice	181s#need(all.length <= 1);#;# 224s#need(object.all(key).length === 1);#;#
+b03-takes-1.0-as-an-integer	25s#.*#    if (!Number.isInteger(Number(this.raw))) return undefined;#
+b04-holds-no-text-to-its-bound	105s#bytes(value) >= low \&\& bytes(value) <= high#true#
+b05-takes-a-lone-surrogate	105s#value.isWellFormed() \&\& ## 222s#need(key.isWellFormed());#;# 226s#need(value.isWellFormed());#{}# 230s#need(entry.isWellFormed());#{}#
+b06-holds-no-find-to-its-request	400s#if (Array.isArray(asks) \&\& limit !== undefined) {#if (false) {#
+b07-holds-no-read-to-its-request	348s#.*#        ;# 358s#.*#        ;#
+b08-hands-an-unknown-word-on	192s#.*#  return value as string;# 302s#.*#    return word as string;# 381s#freshness === "current" ? "current" : "stale"#freshness#
+b09-keeps-what-is-no-capability	243s#.*#  if (false) return [];#
+b10-keeps-unknown-operation-words	246s#.*#  const known = operations;#
+b11-hands-on-each-member-it-read	501s#.*#      return read === "unoffered" ? undefined : (JSON.parse(utf8.decode(next)) as Kept);#
+b12-waits-past-the-deadline	481s#.*#  const budget = HOST_WAIT_MS;#
+b13-ends-at-a-line-it-cannot-read	503s#.*#      process.exit(1);#
+b14-takes-a-refusal-under-no-id	498s#if (id !== asked.id) continue;#if (id !== undefined \&\& id !== asked.id) continue;#
