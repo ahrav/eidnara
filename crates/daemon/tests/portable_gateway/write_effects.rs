@@ -373,6 +373,66 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
     assert_eq!(daemon.tip().await, tip + 1);
 }
 
+/// R4: two `write_id`s that read alike and differ in bytes name two writes, and two texts that read alike are two contents
+/// under one `write_id`, in each string of the content and in the key. The same write in a line that holds its members in
+/// another order and spells a letter by its escape is the same write. Rejects a gateway that folds the case, trims or
+/// normalizes, and one that tells a write by its line.
+#[tokio::test]
+async fn a_write_is_told_by_the_bytes_of_its_decoded_values() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let content = |category: &str, summary: &str, rationale: &str| json!({"put": {"content": {"category": category, "summary": summary, "rationale": rationale}}});
+    for (what, one, other) in gateway_process::ALIKE {
+        let first = pair_of(&writer.write(one, content(one, one, one)).await);
+        let second = pair_of(&writer.write(other, content(one, one, one)).await);
+        assert_ne!(first.0, second.0, "{what}");
+        let tip = daemon.tip().await;
+        for changed in [
+            content(other, one, one),
+            content(one, other, one),
+            content(one, one, other),
+        ] {
+            let answer = writer.write(one, changed).await;
+            assert_eq!(answer, refused("write_id_reused"), "{what}");
+        }
+        assert_eq!(daemon.tip().await, tip, "{what}");
+    }
+    let kept = pair_of(&writer.write("kept", put("a velvet harbor")).await);
+    pair_of(
+        &writer
+            .write("mended", correct(&kept, "a velvet quay"))
+            .await,
+    );
+    let shouted = (kept.0.to_uppercase(), kept.1);
+    let answer = writer
+        .write("mended", correct(&shouted, "a velvet quay"))
+        .await;
+    assert_eq!(
+        answer,
+        refused("write_id_reused"),
+        "a key in another letter case"
+    );
+    drop(writer);
+
+    let mut gateway = started(&daemon, &[]).await;
+    let bind = json!(Request::Bind(writing(WORKSPACE, "p-1", "s-2")));
+    let handle = gateway_process::handle_of(&gateway.exchange(&bind), "b-1");
+    let mut written = |content: &str| {
+        let line = format!(
+            r#"{{"write":{{"request_id":"w-1","handle":"{handle}","source":"memory","write_id":"in-order","deadline_ms":5000,"put":{{"content":{{{content}}}}}}}}}"#
+        );
+        gateway.send(line.as_bytes());
+        pair_of(&gateway.answer())
+    };
+    let first = written(r#""category":"FACT","summary":"a lamp","rationale":"why""#);
+    let again = written(r#""rationale":"w\u0068y","summary":"a l\u0061mp","category":"FACT""#);
+    assert_eq!(
+        again, first,
+        "the members in another order, a letter by its escape"
+    );
+    assert_eq!(gateway.finish().0, 0);
+}
+
 /// Another daemon on the state that a killed one left.
 async fn restarted(daemon: Daemon) -> Daemon {
     let Daemon {
