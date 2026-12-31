@@ -1,0 +1,88 @@
+auth, before: the Read of x3 on the giving root: {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"carl"}
+### R001 23:10:07 [root u] auth: show
+$ eidnara-host workspace show --workspace auth
+stdout: {"memories":3,"kept_for_one_person":1,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/u
+exit: 0
+
+### R002 23:10:07 [root u] auth: archive
+$ eidnara-host workspace archive --workspace auth --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:10:07Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/u
+exit: 0
+
+### R003 23:10:07 [root u] auth: export
+$ eidnara-host workspace export --workspace auth --operator op-h482 --to $S/carry-r2/auth.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/u
+exit: 0
+
+### R004 23:10:07 [root v] auth: the first import names the one person whom the lines count
+$ eidnara-host workspace import --workspace auth --operator op-h482 --from $S/carry-r2/auth.mem --principal 'ana=anna'
+stdout: {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/v
+exit: 0
+
+auth, behind the first import: the Read of x3 on the receiving root: {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+### R005 23:10:07 [root v] auth: a later import that names carl too
+$ eidnara-host workspace import --workspace auth --operator op-h482 --from $S/carry-r2/auth.mem --principal 'ana=anna' --principal 'carl=carl'
+stdout: {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/v
+exit: 0
+
+auth, behind the later import: the Read of x3 on the receiving root: {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+### R006 23:10:07 [root u] keep: archive
+$ eidnara-host workspace archive --workspace keep --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:10:07Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/u
+exit: 0
+
+### R007 23:10:07 [root u] keep: export
+$ eidnara-host workspace export --workspace keep --operator op-h482 --to $S/carry-r2/keep.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/u
+exit: 0
+
+### R008 23:10:07 [root v] keep: import on the receiving root
+$ eidnara-host workspace import --workspace keep --operator op-h482 --from $S/carry-r2/keep.mem
+stdout: {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/v
+exit: 0
+
+### R009 23:10:07 [root v] keep: the receiving root archives
+$ eidnara-host workspace archive --workspace keep --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:10:07Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/v
+exit: 0
+
+### R010 23:10:07 [root v] keep: the receiving root exports
+$ eidnara-host workspace export --workspace keep --operator op-h482 --to $S/carry-r2/keep-back.mem
+stdout: {"records":4,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/v
+exit: 0
+
+### R011 23:10:07 [root u] keep: the way back while the giving root is archived
+$ eidnara-host workspace import --workspace keep --operator op-h482 --from $S/carry-r2/keep-back.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import refused: the workspace is archived; nothing was written; data root: $S/u
+exit: 1
+
+### R012 23:10:07 [root u] keep: the giving root restores
+$ eidnara-host workspace restore --workspace keep --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/u
+exit: 0
+
+### R013 23:10:07 [root u] keep: the way back behind the restore
+$ eidnara-host workspace import --workspace keep --operator op-h482 --from $S/carry-r2/keep-back.mem
+stdout: {"records":4,"revisions":5,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/u
+exit: 0
+
+### R014 23:10:08 [root u] keep: show the giving root
+$ eidnara-host workspace show --workspace keep
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/u
+exit: 0
+
+keep, behind the way back: the giving root finds: zqKp03 a memory of the workspace that comes back, number 3 ;zqKp04 a memory that the receiving root added ;zqKp01 a memory of the workspace that comes back, number 1 ;zqKp02c the second memory as the receiving root corrected it ;

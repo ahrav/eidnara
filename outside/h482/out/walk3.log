@@ -73,3 +73,21 @@ stdout: {"memories":13,"kept_for_one_person":3,"state":"open"}
 stderr: eidnara-host workspace: read; nothing was written; data root: $S/m
 exit: 0
 
+### R013 23:01:01 [root g] road 1: the delete on g once more, behind its pending of R003
+$ eidnara-host workspace delete-memory --workspace alpha --operator op-h482
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $S/g
+exit: 0
+
+### R014 23:01:01 [root g] road 1: the import again behind the delete's done, same id
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/g
+exit: 1
+
+### R015 23:01:02 [root g] road 1: a free id
+$ eidnara-host workspace import --workspace alpha-3rd --operator op-h482 --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'
+stdout: (empty)
+stderr: eidnara-host workspace: import stopped at line 2: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored; data root: $S/g
+exit: 1
+

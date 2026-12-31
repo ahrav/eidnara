@@ -6,10 +6,11 @@ Nothing. This is an outside seat's finding for the lead: a prototype for the fin
 
 ## What I have
 
-Seat h482 (use, usability), host x86_64 by `uname -m`. Branch `eid-outside/eid-1/outside-h482-usability`, cut from the default branch at ef6c644f22; its first two commits are the prototype, and the seat's records follow them:
+Seat h482 (use, usability), host x86_64 by `uname -m`. Branch `eid-outside/eid-1/outside-h482-usability`, cut from the default branch at ef6c644f22; its first two commits and its fourth are the prototype, and the seat's records stand in the others:
 
 - `5f6e8f4c4a` "Prototype: an import refused over one unlike memory names the file's line": 14 lines added and 8 removed in `crates/portable-gateway/src/import.rs`, 43 added and 20 removed in `crates/daemon/tests/workspace_lifecycle/import.rs`.
 - `9ed678e2d2` "docs(readme): what the first import under a data root decides (prototype of seat h482)": 14 lines added and 4 removed in `README.md`, in the section "Handing one workspace's memory to another data root".
+- `78d07f8325` "docs(readme): an ending of the hand-over that keeps the way back (prototype of seat h482)": 4 lines added and 1 removed in the same section, behind the records' first commit.
 
 ### The code
 
@@ -43,11 +44,12 @@ Checks run on this host at the prototype's head: `cargo test --locked -p daemon 
 
 ### The README prototype
 
-Four additions to the section, each held to a run on the release build of ef6c644f22 (the records named in the findings):
+Five additions to the section, each held to a run on the release build of ef6c644f22 (the records named in the findings):
 
 1. Behind "Each memory keeps its key and its revisions.": "A key is taken once under a data root and stays taken behind an erase and a delete, so the first import under a data root decides, and no later one mends it. Read the id there first with `eidnara-host workspace show`: an id that holds memory takes the file's memories beside its own, and the line does not say so. Name each person in that first import." (`OUTSIDE-use-a-hand-over-gets-one-try-under-a-data-root`)
 2. On the author: "one that a first import stored without its author stays so, also behind a later import that names the person." (`OUTSIDE-use-the-sections-import-line-drops-who-wrote-each-memory`)
 3. On the stop: "It stops as well at a memory whose key another workspace of this data root holds or held, as one of the same id that wrote under the same name: the lines ahead of that one are stored and served, a search reads `complete` over them, and the same command stops there again. Where the workspace holds a memory of the file with another text, as one that both data roots corrected since an earlier file, the import stores nothing and names the file's line: go on as for a memory that the daemon refused." (`OUTSIDE-use-a-root-that-holds-the-same-id-and-names`, `OUTSIDE-use-a-refused-import-names-no-memory`; the last clause needs the code commit)
-4. At the section's end of that paragraph: "For the same reason a file is not read in under the data root that wrote it, under another id or at another path, and not a second time under a data root where what it stored was deleted or erased."
+4. At the end of that paragraph: "For the same reason a file is not read in under the data root that wrote it, under another id or at another path, and not a second time under a data root where what it stored was deleted or erased."
+5. Behind the section's last sentence (`78d07f8325`): "The delete closes the way back, as above. Where the memory may come back, leave the workspace archived here in the delete's place: behind a `workspace restore` a file that the other data root writes later is read in here under the same id, and stores what is new in it." (`walk4.log`, R028 to R033: root d, which gave and kept its memory, took root i's later file under the same id and served root i's correction)
 
 These sentences say what the build does. They do not give a person a second try, name the people of a file, or stop the import ahead of its first line; those are the changes that the findings ask for.

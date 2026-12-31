@@ -1,0 +1,5 @@
+Seat h482 (use, usability), the build and the form of a record as in part 1.
+
+### `walk3.log` (W3): root g, empty (the import done over; R009 reads in a small workspace of root i), and root m, empty (two imports that each name one person)
+
+```

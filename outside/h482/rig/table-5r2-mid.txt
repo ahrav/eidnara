@@ -1,0 +1,7 @@
+```
+
+### `replay2.log` (R2), typed by `rig/replay2.sh`: roots u (giving) and v (receiving), which no line was typed under
+
+Two cases a second time. R001 to R005: a writer whom no line counts. The Read of the memory that `carl` wrote for all answered `"scope":"workspace","author":"carl"` on the giving root before the archive and `"scope":"workspace"` with no `author` on the receiving root, behind the first import (`--principal ana=anna`, `"left_behind":0`) and behind the later one that names `carl` too. R006 to R014: the way back to a giving root that kept its memory: refused while it is archived, `done` behind its restore, and the giving root then finds the receiving root's correction and the memory that the receiving root added. A first run of this script was thrown away whole, with its two data roots: I had named its receiving root by the letter of the seat's scratch directory.
+
+```

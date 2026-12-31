@@ -1,0 +1,7 @@
+```
+
+### `both-tip.log` (BT, roots n to o) and `both-prototype.log` (BP, roots p to q, the prototype's build `sha256: 2117d4da...`): one memory corrected on both roots
+
+In both runs the correction that both roots hold, `mem_4a2eefcd74a3624e59fa628919d9e43c`, stands at line 6 of 8 of the second file (`grep -n`).
+
+```

@@ -1,0 +1,18 @@
+bind: version 2, scope {"workspace":"odd","principal":"h482-nobody"}
+find "zqOdd": 14 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_1f80790b071c99589e0afb1485ee8a06 r1: content FACT | zqOdd09 model kind | {"source_kind":"model","lineage":"memory_capture","lab
+  found [inferred] mem_3b45c7edc998a0be1a57170b794b3453 r1: content FACT |  | rationale: zqOdd13 an empty summary with a rationale | {"source_kind":"a
+  found [inferred] mem_41d543f2045076c8af90d3f5ceb69b47 r1: content FACT | zqOdd06 emoji 😀 and a pair 😀 | {"source_kind":"assistant","lineage":"eidnar
+  found [inferred] mem_462c11d02bb8b5468b06b421a33f7426 r1: content FACT | zqOdd07 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  found [inferred] mem_47e73f318805398c8d7aec1506f57ed0 r1: content FACT | zqOdd03 Grüße aus Köln, 日本語のメモ, مرحبا | rationale: why: naïve café | {"sour
+  found [inferred] mem_628221db06eeb0891bad7cc56f4cadb4 r1: content FACT | zqOdd05 a quote " and a backslash \ and a slash / | {"source_kind":"assista
+  found [inferred] mem_6ec34b24e3675e7512f23004bc6bc6f8 r1: content FACT | zqOdd14 AKIAIOSFODNN7EXAMPLE looks like a key | {"source_kind":"assistant",
+  found [inferred] mem_71b3ffb76cbf34bb7b334802af21506b r1: content FACT | zqOdd11 control  character and zero width ​ joiner | {"source_kind":"assis
+  found [inferred] mem_b36560afce4fc84b66c7d232fe3d7ce8 r1: content FACT | zqOdd10 a lineage of its own | {"source_kind":"assistant","lineage":"my-hos
+  found [inferred] mem_b6c65e2b6343113f2c803bf82fd9841a r1: content A CATEGORY WITH SPACES | zqOdd12 | {"source_kind":"assistant","lineage":"eidnara_m
+  found [inferred] mem_bc720dd3ca5f7cbfb7f2fe42452f6d55 r1: content FACT | zqOdd04 line one
+line two	tab | rationale: a rationale
+with a line feed | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_c6a6826fa13899aee12272cd89e733d3 r1: content note | zqOdd02 a category in small letters | {"source_kind":"assistant","lineage":
+  found [inferred] mem_ecbdc5c5f5e95c981851c296c97e9697 r1: content PREFERENCE | zqOdd08 user kind | {"source_kind":"user","lineage":"user_statement",
+  found [inferred] mem_fac999e5fafbdeafe164a52156dc7e89 r1: content FACT | zqOdd01 plain | {"source_kind":"assistant","lineage":"eidnara_memory","labe

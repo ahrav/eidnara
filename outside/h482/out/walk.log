@@ -242,3 +242,21 @@ stdout: {"memories":2,"kept_for_one_person":0,"state":"open"}
 stderr: eidnara-host workspace: read; nothing was written; data root: $S/a
 exit: 0
 
+### R041 23:01:45 [root d] the receiving root d: the giving root's own seeding put of m01, sent again there behind the import (same name, same words)
+$ eidnara-host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m01","memory":{"category":"FACT","summary":"zqTa01 the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: (empty)
+stderr: eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+exit: 1
+
+### R042 23:01:45 [root d] the same name with other words
+$ eidnara-host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m01","memory":{"category":"FACT","summary":"zqTd01 other words under the same name","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: (empty)
+stderr: eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+exit: 1
+
+### R043 23:01:45 [root d] show
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":3,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/d
+exit: 0
+

@@ -1,14 +1,14 @@
-OUTSIDE use: both-sides table, part 3 of 5: roots d to i, the workspace of 300, and the prototype's case, 65 records
+OUTSIDE use: both-sides table, part 3 of 6: roots d to i (a later file, damaged files, folders, the way back to a root that kept its memory) and roots g and m, 54 records
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, in five parts; the findings are requests of their own. Part 1 says how to read a record and what the short names stand for.
+Nothing. This is an outside seat's result table for the lead, in six parts; the findings are requests of their own. Part 1 says how to read a record and what the short names stand for.
 
 ## What I have
 
 Seat h482 (use, usability), the build and the form of a record as in part 1.
 
-### `walk4.log` (W4): root d, which holds `alpha` as received from root a, gives to root i; damaged files; an archived id; `--directory` on the far side
+### `walk4.log` (W4): root d, which holds `alpha` as received from root a, gives to root i; damaged files; an archived id; `--directory` on the far side; an export of an open workspace and over a file that stands; the way back to a giving root that kept its memory (R028 to R033)
 
 ```
 W4-R001 [d] giving d (holds alpha as received from a), receiving i -: archive | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:25:09Z"} | [archived] | exit 0
@@ -38,56 +38,36 @@ W4-R024 [h] import: a relative path | `import --workspace any --directory q-w2h/
 W4-R025 [h] import: a relative path of the file | `import --workspace any --directory $S/q-w2h/proj --from carry2-h/proj.mem --principal 'ana=anna'` | - | import refused with file_not_read; nothing was written | exit 1
 W4-R026 [i] (c) labels: archive u1 on i | `archive --workspace u1` | {"state":"archived","at":"2026-12-31T22:35:30Z"} | [archived] | exit 0
 W4-R027 [i] (c) export u1 | `export --workspace u1 --to $S/carry4/u1.mem` | {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+W4-R028 [i] the way back while the giving root was not ended: i (which corrected m03 itself) archives | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T23:05:06Z"} | [archived] | exit 0
+W4-R029 [i] i exports | `export --workspace alpha --to $S/carry4-i/back.mem` | {"records":15,"revisions":17,"retired":1,"kept_for_one_person":3,"left_out":all 0,"state":"written"} | [written] | exit 0
+W4-R030 [i] i restores | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
+W4-R031 [d] show d before | `show --workspace alpha` | {"memories":14,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
+W4-R032 [d] d, which gave the memory and kept it: the file of i read in under the same id | `import --workspace alpha --from $S/carry-d/back.mem --principal 'anna=anna' --principal 'benny=benny'` | {"records":15,"revisions":17,"carried_for_one_person":3,"left_behind":0,"state":"done"} | [stands] | exit 0
+W4-R033 [d] show d | `show --workspace alpha` | {"memories":14,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
+W4-R034 [i] --directory: the home directory of the daemon's user | `import --workspace any --directory $S/h-i --from $S/carry4-i/proj.mem --principal 'ana=anna'` | - | import refused with directory_unresolved; nothing was written | exit 1
+W4-R035 [i] --directory: a path with .. in it | `import --workspace any --directory $S/plain/folder/../folder --from $S/carry4-i/proj.mem --principal 'ana=anna'` | {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"} | [stands] | exit 0
+W4-R036 [i] --directory: a plain folder outside any repository, with a trailing slash | `import --workspace any --directory $S/plain/folder/ --from $S/carry4-i/proj.mem --principal 'ana=anna'` | {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"} | [stands] | exit 0
+W4-R037 [i] show by the folder | `show --workspace any --directory $S/plain/folder` | {"memories":7,"kept_for_one_person":1,"state":"open","root":"$S/plain/folder"} | [read] | exit 0
+W4-R038 [i] --directory: a symbolic link to that folder, the same command again | `import --workspace any --directory $S/plain/link --from $S/carry4-i/proj.mem --principal 'ana=anna'` | {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"} | [stands] | exit 0
+W4-R039 [i] show by the link | `show --workspace any --directory $S/plain/link` | {"memories":7,"kept_for_one_person":1,"state":"open","root":"$S/plain/folder"} | [read] | exit 0
 ```
 
-### `walk5.log` (W5): a workspace of 300 memories (root n to o, m, i, b), an interrupt, two imports at once, files that cannot be read
-
-300 seeding statements took 5.8 s, the export 0.04 s for a file of 102,930 bytes and 302 lines, the import 1.2 s; one run each, on this host, with nothing else typed under those roots. R900 to R902 and R910 were typed outside the recording script and are records of the same form. R900 shows nothing of a Ctrl-C: a background child of a non-interactive shell ignores SIGINT, so the import ran to its end. R910 is the valid one, by `rig/intr.ts`, which starts the import with default signal handling: ended by SIGINT 300 ms behind its start, both streams empty; 84 of 300 memories then stood and were served; the same command again stored the rest.
+### `walk3.log` (W3): root g, empty (the import done over; R009 reads in a small workspace of root i), and root m, empty (two imports that each name one person)
 
 ```
-W5-R001 [n] B: a workspace of 300 memories: show | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R002 [n] B: archive | `archive --workspace big` | {"state":"archived","at":"2026-12-31T22:54:26Z"} | [archived] | exit 0
-W5-R003 [n] B: export | `export --workspace big --to $S/carry5/big.mem` | {"records":300,"revisions":300,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
-W5-R004 [o] B: import of 300 on o | `import --workspace big --from $S/carry5/big.mem` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R005 [o] show | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R900 [m] B: import of 300 ended by SIGINT 0.4 s behind its start (typed outside t.sh) [no evidence of a Ctrl-C: a background child of a non-interactive shell ignores SIGINT; R910 is the valid record] | `` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R007 [m] show behind the interrupt | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R008 [m] the same command again | `import --workspace big --from $S/carry5/big.mem` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R009 [m] show | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R901 [i] B: two imports of one file at once, the first (typed outside t.sh) | `` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R902 [i] B: two imports of one file at once, the second | `` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R012 [i] show behind the two | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R013 [i] the same command once more | `import --workspace big --from $S/carry5/big.mem` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R014 [i] show | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R910 [b] B: import of 300 ended by a real SIGINT 300 ms behind its start (rig/intr.ts) | `` | - | - | exit SIGINT
-W5-R016 [b] show behind the interrupt | `show --workspace big` | {"memories":84,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R017 [b] the same command again | `import --workspace big --from $S/carry-b/big.mem` | {"records":300,"revisions":300,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W5-R018 [b] show | `show --workspace big` | {"memories":300,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W5-R019 [c] D: a file that the user may not read (mode 000) | `import --workspace big --from $S/carry-c/noread.mem` | - | import refused with file_not_read; nothing was written | exit 1
-W5-R020 [c] E: a directory in the file's place | `import --workspace big --from $S/carry-c` | - | import refused with file_not_read; nothing was written | exit 1
-W5-R021 [c] E: an empty file | `import --workspace big --from $S/carry-c/empty.mem` | - | import refused: the file is not whole; nothing was written | exit 1
-W5-R022 [c] show: nothing arrived | `show --workspace big` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-```
-
-### `both-tip.log` (BT, roots n to o) and `both-prototype.log` (BP, roots p to q, the prototype's build `sha256: 2117d4da...`): one memory corrected on both roots
-
-In both runs the correction that both roots hold, `mem_4a2eefcd74a3624e59fa628919d9e43c`, stands at line 6 of 8 of the second file (`grep -n`).
-
-```
-BT-R001 [n] archive | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:49:17Z"} | [archived] | exit 0
-BT-R002 [n] export the first file | `export --workspace alpha --to $S/carry-both-n/one.mem` | {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
-BT-R003 [o] import the first file | `import --workspace alpha --from $S/carry-both-n/one.mem` | {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-BT-R004 [n] restore the giving root | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
-BT-R005 [n] archive again | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:49:17Z"} | [archived] | exit 0
-BT-R006 [n] export the second file | `export --workspace alpha --to $S/carry-both-n/two.mem` | {"records":5,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
-BT-R007 [o] the second file, where both roots corrected the fourth memory | `import --workspace alpha --from $S/carry-both-n/two.mem` | - | import refused: the workspace holds a memory of the file with another text; nothing was written | exit 1
-BT-R008 [o] show the receiving root | `show --workspace alpha` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-BP-R001 [p] archive | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:51:42Z"} | [archived] | exit 0
-BP-R002 [p] export the first file | `export --workspace alpha --to $S/carry-both-p/one.mem` | {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
-BP-R003 [q] import the first file | `import --workspace alpha --from $S/carry-both-p/one.mem` | {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-BP-R004 [p] restore the giving root | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
-BP-R005 [p] archive again | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:51:42Z"} | [archived] | exit 0
-BP-R006 [p] export the second file | `export --workspace alpha --to $S/carry-both-p/two.mem` | {"records":5,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
-BP-R007 [q] the second file, where both roots corrected the fourth memory | `import --workspace alpha --from $S/carry-both-p/two.mem` | - | import refused at line 6: the workspace holds a memory of the file with another text; nothing was written | exit 1
-BP-R008 [q] show the receiving root | `show --workspace alpha` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+W3-R001 [g] root g, empty: the section's line as given | `import --workspace alpha --from $S/carry-g/alpha.mem` | {"records":11,"revisions":12,"carried_for_one_person":0,"left_behind":3,"state":"done"} | [stands] / [left behind] | exit 0
+W3-R002 [g] show | `show --workspace alpha` | {"memories":10,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+W3-R003 [g] to do the import over: take the received memory away first | `delete-memory --workspace alpha` | {"cause":"claim_artifacts","joined":[],"state":"pending"} | [again in a few seconds] | exit 1
+W3-R004 [g] show | `show --workspace alpha` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+W3-R005 [g] the import again, with the people named | `import --workspace alpha --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+W3-R006 [g] under a free id | `import --workspace alpha-2nd --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+W3-R007 [g] show alpha | `show --workspace alpha` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+W3-R008 [g] show alpha-2nd | `show --workspace alpha-2nd` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+W3-R009 [g] (c) import u1 on g | `import --workspace u1 --from $S/carry4-g/u1.mem` | {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
+W3-R010 [m] root m, empty: the first import names ana alone | `import --workspace alpha --from $S/carry-m/alpha.mem --principal 'ana=anna'` | {"records":13,"revisions":14,"carried_for_one_person":2,"left_behind":1,"state":"done"} | [stands] / [left behind] | exit 0
+W3-R011 [m] the second import names ben alone | `import --workspace alpha --from $S/carry-m/alpha.mem --principal 'ben=benny'` | {"records":12,"revisions":13,"carried_for_one_person":1,"left_behind":2,"state":"done"} | [stands] / [left behind] | exit 0
+W3-R012 [m] show behind it | `show --workspace alpha` | {"memories":13,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
+W3-R013 [g] road 1: the delete on g once more, behind its pending of R003 | `delete-memory --workspace alpha` | {"joined":[],"state":"done"} | [delete applied] | exit 0
+W3-R014 [g] road 1: the import again behind the delete's done, same id | `import --workspace alpha --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+W3-R015 [g] road 1: a free id | `import --workspace alpha-3rd --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
 ```

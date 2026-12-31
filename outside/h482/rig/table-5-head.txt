@@ -1,0 +1,14 @@
+Seat h482 (use, usability), the build as in part 1. A look (`rig/look.sh`) reads every workspace of a giving and a receiving root. Its first line is the census: `workspace show` of each, as `<root>:<workspace>=<memories>/<kept for one person><o for open, a for archived>`. Its second line holds, for each neighbour, the SHA-256 (12 hex) and the count of its rows in the two stores (every row that holds its scope id or one of its memories' ids, from a dump of every table, but for `kernel.outbox`) and the SHA-256 of what a gateway bound to it answers to one Find and the Reads of its results. Where that line is equal to the one of the look before, it reads `= neighbours: rows and answers as in the look before`.
+
+What the 32 looks show. Around every line of a workspace that was typed right (show, archive, export, import done, stopped or refused, delete-memory, restore, erase-record, on the workspace's own root and on the other) the neighbours' census, rows and answers are equal: 25 of the 32 looks repeat the look before or stand first in their log. The seven that differ (L03, L03b, M00b, M03, N03, N04, P04), by their four causes:
+
+1. L03 and L03b (root d): at L03 the count of rows rose from 83 to 107 for `alpha-2` with equal answers. These are rows of `kernel.outbox`, which the daemon writes and takes by itself; L03b is the same state read without that table (79 rows), as every later look is, and the control L03c, 15 s later with no line typed, is equal to it. A dump of root d at the seat's end holds 0 rows of `kernel.outbox`, where L03 had 28 for `alpha-2`, with no line typed on `alpha-2` between. For root d the first look without `kernel.outbox` is therefore L03b, behind the first import; roots h and k have such a look before and behind their first import (N00 and N01, P01 and P02), equal.
+2. M00b (root f, a control with no line typed, 13 s behind the seeding): 63 rows became 79 for `beta` with equal answers; the store was still writing the rows behind the seeding statements. Every later look of roots f and e is equal to M00b.
+3. M03 and N03 (root f): the answers of `Alpha` changed because the seat archived `Alpha` to hand it over (W2-R027); it is a target there, no neighbour.
+4. N03 and N04 (root h), P04 (root k): `gamma` is the target of the slip (an import under its id, then three erases): 36 rows, then 39, then 42, its answers to its own marker equal throughout. The finding `OUTSIDE-use-an-import-under-an-id-in-use-joins-two-workspaces` is this case.
+
+So a neighbour's rows or answers moved by a line of another workspace in 1 case of the walk, the slip of the id, and in 0 cases where the line named the workspace that was meant.
+
+### `looks-w1.log`: roots a and b
+
+```

@@ -208,3 +208,75 @@ stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out
 stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/i
 exit: 0
 
+### R028 23:05:06 [root i] the way back while the giving root was not ended: i (which corrected m03 itself) archives
+$ eidnara-host workspace archive --workspace alpha --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:05:06Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/i
+exit: 0
+
+### R029 23:05:06 [root i] i exports
+$ eidnara-host workspace export --workspace alpha --operator op-h482 --to $S/carry4-i/back.mem
+stdout: {"records":15,"revisions":17,"retired":1,"kept_for_one_person":3,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/i
+exit: 0
+
+### R030 23:05:06 [root i] i restores
+$ eidnara-host workspace restore --workspace alpha --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/i
+exit: 0
+
+### R031 23:05:06 [root d] show d before
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":3,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/d
+exit: 0
+
+### R032 23:05:06 [root d] d, which gave the memory and kept it: the file of i read in under the same id
+$ eidnara-host workspace import --workspace alpha --operator op-h482 --from $S/carry-d/back.mem --principal 'anna=anna' --principal 'benny=benny'
+stdout: {"records":15,"revisions":17,"carried_for_one_person":3,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/d
+exit: 0
+
+### R033 23:05:06 [root d] show d
+$ eidnara-host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":3,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/d
+exit: 0
+
+### R034 23:07:13 [root i] --directory: the home directory of the daemon's user
+$ eidnara-host workspace import --workspace any --directory $S/h-i --operator op-h482 --from $S/carry4-i/proj.mem --principal 'ana=anna'
+stdout: (empty)
+stderr: eidnara-host workspace: import refused with directory_unresolved; nothing was written; data root: $S/i
+exit: 1
+
+### R035 23:07:14 [root i] --directory: a path with .. in it
+$ eidnara-host workspace import --workspace any --directory $S/plain/folder/../folder --operator op-h482 --from $S/carry4-i/proj.mem --principal 'ana=anna'
+stdout: {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/i
+exit: 0
+
+### R036 23:07:14 [root i] --directory: a plain folder outside any repository, with a trailing slash
+$ eidnara-host workspace import --workspace any --directory $S/plain/folder/ --operator op-h482 --from $S/carry4-i/proj.mem --principal 'ana=anna'
+stdout: {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/i
+exit: 0
+
+### R037 23:07:14 [root i] show by the folder
+$ eidnara-host workspace show --workspace any --directory $S/plain/folder
+stdout: {"memories":7,"kept_for_one_person":1,"state":"open","root":"$S/plain/folder"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/i
+exit: 0
+
+### R038 23:07:14 [root i] --directory: a symbolic link to that folder, the same command again
+$ eidnara-host workspace import --workspace any --directory $S/plain/link --operator op-h482 --from $S/carry4-i/proj.mem --principal 'ana=anna'
+stdout: {"records":7,"revisions":7,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/i
+exit: 0
+
+### R039 23:07:14 [root i] show by the link
+$ eidnara-host workspace show --workspace any --directory $S/plain/link
+stdout: {"memories":7,"kept_for_one_person":1,"state":"open","root":"$S/plain/folder"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/i
+exit: 0
+

@@ -1,0 +1,12 @@
+# seat h482: root l behind the stop half-way (replay-r1.log R032 to R034): what a gateway bound to the half-received workspace answers
+$ bun rig/ask.ts l alpha-from-a anna - zqTa
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"anna"}
+find "zqTa": 4 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_0df6ea463a300fbe25c0745d4631d911 r1: content FACT | zqTa01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_1c4d4ecb87332709682d2dfb55f88f39 r1: content FACT | zqTa02 deploys go out on Tuesdays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_86a0d4bf24b25afcfe60dc92d36ea437 r1: content FACT | zqTa04 tests run with the flag --locked | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b60b9a58cb79f4b20b1092cc332469d0 r1: content FACT | zqTa03 the staging database is named heron | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+
+$ eidnara-host workspace show --workspace alpha-from-a   [root l]
+{"memories":4,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/l

@@ -1,8 +1,8 @@
-OUTSIDE use: both-sides table, part 2 of 5: the second walk (roots f to e and h), 54 records
+OUTSIDE use: both-sides table, part 2 of 6: the second walk (roots f to e and h) and the prototype's case, 70 records
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, in five parts; the findings are requests of their own. Part 1 says how to read a record and what the short names stand for.
+Nothing. This is an outside seat's result table for the lead, in six parts; the findings are requests of their own. Part 1 says how to read a record and what the short names stand for.
 
 ## What I have
 
@@ -63,4 +63,27 @@ W2-R051 [f] E: f archive | `archive --workspace alpha` | {"state":"archived","at
 W2-R052 [f] E: f export the fourth file | `export --workspace alpha --to $S/carry2/alpha-4.mem` | {"records":16,"revisions":18,"retired":2,"kept_for_one_person":4,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"} | [written] | exit 0
 W2-R053 [h] E: the fourth file on h | `import --workspace alpha --from $S/carry2-h/alpha-4.mem --principal 'ana=anna' --principal 'ben=benny'` | {"records":16,"revisions":18,"carried_for_one_person":4,"left_behind":0,"state":"done"} | [stands] | exit 0
 W2-R054 [h] show h | `show --workspace alpha` | {"memories":15,"kept_for_one_person":4,"state":"open"} | [read] | exit 0
+```
+
+### `both-tip.log` (BT, roots n to o) and `both-prototype.log` (BP, roots p to q, the prototype's build `sha256: 2117d4da...`): one memory corrected on both roots
+
+In both runs the correction that both roots hold, `mem_4a2eefcd74a3624e59fa628919d9e43c`, stands at line 6 of 8 of the second file (`grep -n`).
+
+```
+BT-R001 [n] archive | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:49:17Z"} | [archived] | exit 0
+BT-R002 [n] export the first file | `export --workspace alpha --to $S/carry-both-n/one.mem` | {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+BT-R003 [o] import the first file | `import --workspace alpha --from $S/carry-both-n/one.mem` | {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
+BT-R004 [n] restore the giving root | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
+BT-R005 [n] archive again | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:49:17Z"} | [archived] | exit 0
+BT-R006 [n] export the second file | `export --workspace alpha --to $S/carry-both-n/two.mem` | {"records":5,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+BT-R007 [o] the second file, where both roots corrected the fourth memory | `import --workspace alpha --from $S/carry-both-n/two.mem` | - | import refused: the workspace holds a memory of the file with another text; nothing was written | exit 1
+BT-R008 [o] show the receiving root | `show --workspace alpha` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+BP-R001 [p] archive | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:51:42Z"} | [archived] | exit 0
+BP-R002 [p] export the first file | `export --workspace alpha --to $S/carry-both-p/one.mem` | {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+BP-R003 [q] import the first file | `import --workspace alpha --from $S/carry-both-p/one.mem` | {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
+BP-R004 [p] restore the giving root | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
+BP-R005 [p] archive again | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:51:42Z"} | [archived] | exit 0
+BP-R006 [p] export the second file | `export --workspace alpha --to $S/carry-both-p/two.mem` | {"records":5,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+BP-R007 [q] the second file, where both roots corrected the fourth memory | `import --workspace alpha --from $S/carry-both-p/two.mem` | - | import refused at line 6: the workspace holds a memory of the file with another text; nothing was written | exit 1
+BP-R008 [q] show the receiving root | `show --workspace alpha` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
 ```

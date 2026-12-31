@@ -4,7 +4,7 @@
 S=/data/tsw/tmp/h482.IDlIqV
 LOG=${LOG:-$S/out/walk.log}
 root=$1; shift
-n=$(( $(grep -c '^### R' "$LOG" 2>/dev/null || echo 0) + 1 ))
+touch "$LOG"; n=$(( $(grep -c "^### R" "$LOG") + 1 ))
 id=$(printf 'R%03d' $n)
 o=$S/t/o.$$; e=$S/t/e.$$
 $S/rig/host.sh $root "$@" > $o 2> $e < /dev/null; st=$?

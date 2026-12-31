@@ -126,3 +126,123 @@ stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
 stderr: eidnara-host workspace: read; nothing was written; data root: $S/c
 exit: 0
 
+### R023 23:02:16 [root r] a new machine: a data root under which no daemon was ever started; the section's import
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry-r/big.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import refused with daemon_unreachable; nothing was written; data root: $S/r
+exit: 1
+
+### R024 23:02:16 [root r] show there
+$ eidnara-host workspace show --workspace big
+stdout: (empty)
+stderr: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: $S/r
+exit: 1
+
+### R025 23:02:16 [root l] a data root whose daemon was stopped (root l): the import
+$ eidnara-host workspace import --workspace big --operator op-h482 --from $S/carry-r/big.mem
+stdout: (empty)
+stderr: eidnara-host workspace: import refused with daemon_unreachable; nothing was written; data root: $S/l
+exit: 1
+
+### R026 23:03:44 [root n] odd: show
+$ eidnara-host workspace show --workspace odd
+stdout: {"memories":14,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/n
+exit: 0
+
+### R027 23:03:54 [root n] odd: archive
+$ eidnara-host workspace archive --workspace odd --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:03:54Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/n
+exit: 0
+
+### R028 23:03:54 [root n] odd: export
+$ eidnara-host workspace export --workspace odd --operator op-h482 --to $S/carry5/odd.mem
+stdout: {"records":14,"revisions":14,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/n
+exit: 0
+
+### R029 23:03:54 [root o] odd: import on o
+$ eidnara-host workspace import --workspace odd --operator op-h482 --from $S/carry5/odd.mem
+stdout: {"records":14,"revisions":14,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+
+### R030 23:03:54 [root o] odd: show on o
+$ eidnara-host workspace show --workspace odd
+stdout: {"memories":14,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/o
+exit: 0
+
+### R031 23:04:04 [root n] odd: restore on n to read it again
+$ eidnara-host workspace restore --workspace odd --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/n
+exit: 0
+
+### R032 23:04:38 [root n] sec: archive
+$ eidnara-host workspace archive --workspace sec --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:04:38Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/n
+exit: 0
+
+### R033 23:04:38 [root n] sec: export (4 memories, two with a value that the store masked at their write)
+$ eidnara-host workspace export --workspace sec --operator op-h482 --to $S/carry5/sec.mem
+stdout: {"records":4,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/n
+exit: 0
+
+### R034 23:04:39 [root o] sec: import on o
+$ eidnara-host workspace import --workspace sec --operator op-h482 --from $S/carry5/sec.mem
+stdout: {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+
+### R035 23:04:39 [root o] sec: the same command again
+$ eidnara-host workspace import --workspace sec --operator op-h482 --from $S/carry5/sec.mem
+stdout: {"records":4,"revisions":4,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+
+### R036 23:04:39 [root n] sec: restore n
+$ eidnara-host workspace restore --workspace sec --operator op-h482
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/n
+exit: 0
+
+### R037 23:07:45 [root n] auth: show (one memory kept for ana; one that carl wrote for all)
+$ eidnara-host workspace show --workspace auth
+stdout: {"memories":3,"kept_for_one_person":1,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/n
+exit: 0
+
+### R038 23:07:45 [root n] auth: archive
+$ eidnara-host workspace archive --workspace auth --operator op-h482
+stdout: {"state":"archived","at":"2026-12-31T23:07:45Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/n
+exit: 0
+
+### R039 23:07:45 [root n] auth: export
+$ eidnara-host workspace export --workspace auth --operator op-h482 --to $S/carry5/auth.mem
+stdout: {"records":3,"revisions":3,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/n
+exit: 0
+
+### R040 23:07:45 [root o] auth: the first import names the one person whom the lines count
+$ eidnara-host workspace import --workspace auth --operator op-h482 --from $S/carry5/auth.mem --principal 'ana=anna'
+stdout: {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+
+### R041 23:07:45 [root o] auth: show on o
+$ eidnara-host workspace show --workspace auth
+stdout: {"memories":3,"kept_for_one_person":1,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $S/o
+exit: 0
+
+### R042 23:07:45 [root o] auth: a later import that names carl too
+$ eidnara-host workspace import --workspace auth --operator op-h482 --from $S/carry5/auth.mem --principal 'ana=anna' --principal 'carl=carl'
+stdout: {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred; data root: $S/o
+exit: 0
+

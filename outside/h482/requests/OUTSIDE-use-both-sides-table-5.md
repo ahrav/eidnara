@@ -1,107 +1,76 @@
-OUTSIDE use: both-sides table, part 5 of 5: the neighbours at 32 looks: rows and answers equal around every act typed right
+OUTSIDE use: both-sides table, part 5 of 6: the second pass on roots that no line was typed under (j to k and l, u to v), 52 records
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, in five parts; the findings are requests of their own. Part 1 says how to read a record and what the short names stand for.
+Nothing. This is an outside seat's result table for the lead, in six parts; the findings are requests of their own. Part 1 says how to read a record and what the short names stand for.
 
 ## What I have
 
-Seat h482 (use, usability), the build as in part 1. A look (`rig/look.sh`) reads every workspace of a giving and a receiving root. Its first line is the census: `workspace show` of each, as `<root>:<workspace>=<memories>/<kept for one person><o for open, a for archived>`. Its second line holds, for each neighbour, the SHA-256 (12 hex) and the count of its rows in the two stores (every row that holds its scope id or one of its memories' ids, from a dump of every table, but for `kernel.outbox`) and the SHA-256 of what a gateway bound to it answers to one Find and the Reads of its results. Where that line is equal to the one of the look before, it reads `= neighbours: rows and answers as in the look before`.
+Seat h482 (use, usability), the build and the form of a record as in part 1.
 
-What the 32 looks show. Around every line of a workspace that was typed right (show, archive, export, import done, stopped or refused, delete-memory, restore, erase-record, on the workspace's own root and on the other) the neighbours' census, rows and answers are equal: 25 of the 32 looks repeat the look before or stand first in their log. The seven that differ (L03, L03b, M00b, M03, N03, N04, P04), by their four causes:
+### `replay-r1.log` (RP), typed by `rig/replay.sh`: root j gives; root k holds `alpha-2`, `gamma` and Q/proj2; root l holds another organization's own `alpha` under the names m05, m08 and p01
 
-1. L03 and L03b (root d): at L03 the count of rows rose from 83 to 107 for `alpha-2` with equal answers. These are rows of `kernel.outbox`, which the daemon writes and takes by itself; L03b is the same state read without that table (79 rows), as every later look is, and the control L03c, 15 s later with no line typed, is equal to it. For root d the first look without `kernel.outbox` is therefore L03b, behind the first import; roots h and k have such a look before and behind their first import (N00 and N01, P01 and P02), equal.
-2. M00b (root f, a control with no line typed, 13 s behind the seeding): 63 rows became 79 for `beta` with equal answers; the store was still writing the rows behind the seeding statements. Every later look of roots f and e is equal to M00b.
-3. M03 and N03 (root f): the answers of `Alpha` changed because the seat archived `Alpha` to hand it over (W2-R027); it is a target there, no neighbour.
-4. N03 and N04 (root h), P04 (root k): `gamma` is the target of the slip (an import under its id, then three erases): 36 rows, then 39, then 42, its answers to its own marker equal throughout. The finding `OUTSIDE-use-an-import-under-an-id-in-use-joins-two-workspaces` is this case.
-
-So a neighbour's rows or answers moved by a line of another workspace in 1 case of the walk, the slip of the id, and in 0 cases where the line named the workspace that was meant.
-
-### `looks-w1.log`: roots a and b
+Every line of a finding of the first two walks stands here a second time, with the same words and counts: R004 to R009 the section's import line and the author; R010, R011 the way back while the giving root is archived and a hand-over inside one root; R012 to R016 the giving root's end and the way back behind it; R017 to R022 the import done over; R023 to R031 the slip of the id; R032 to R036 the stop half-way; R037, R038 a write under the ended id. One difference to the first pass: the first `erase-record` of the slip's way apart answered `pending` with the cause `claim_artifacts` here (R027) and `done` there (W2-R031).
 
 ```
-22:16:37 L00 before anything | a:alpha=13/3o a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o b:alpha=9/1o b:gamma=4/0o b:alpha-from-a=0/0o b:Q/proj=0/0o b:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): a:beta a8dfd56de3ae/79 b31c4580c5b3 | a:Alpha c72040e92040/28 031affd0ae08 | a:P/proj2 e262c8e04c75/52 fc4cf63ab05d | b:alpha 58a4e33944e4/79 d06d129f6fc5 | b:gamma 20db86a87f5d/36 7eacb309079f | b:Q/proj2 61977965867f/20 56d205ff2b10
-22:16:57 L00b control: 20 s later, no line typed | a:alpha=13/3o a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o b:alpha=9/1o b:gamma=4/0o b:alpha-from-a=0/0o b:Q/proj=0/0o b:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:17:24 L01 behind archive+export on a and the first import on b (R001-R007) | a:alpha=13/3a a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o b:alpha=9/1o b:gamma=4/0o b:alpha-from-a=0/0o b:Q/proj=0/0o b:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:57:34 L07 a and b at the seat's end (b: the import of 300 under the id big, an interrupt and its finish; a: the README's ws-1 written and exported) | a:alpha=2/0o a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o b:alpha=9/1o b:gamma=4/0o b:alpha-from-a=0/0o b:Q/proj=0/0o b:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
+RP-R001 [j] show | `show --workspace alpha` | {"memories":13,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
+RP-R002 [j] archive | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:29:22Z"} | [archived] | exit 0
+RP-R003 [j] export | `export --workspace alpha --to $S/carry-r1/j/alpha.mem` | {"records":14,"revisions":15,"retired":1,"kept_for_one_person":3,"left_out":all 0,"state":"written"} | [written] | exit 0
+RP-R004 [k] F2: the section's import line as given (no --principal) | `import --workspace alpha --from $S/carry-r1/k/alpha.mem` | {"records":11,"revisions":12,"carried_for_one_person":0,"left_behind":3,"state":"done"} | [stands] / [left behind] | exit 0
+RP-R005 [k] F2: the import again with both people named | `import --workspace alpha --from $S/carry-r1/k/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | {"records":14,"revisions":15,"carried_for_one_person":3,"left_behind":0,"state":"done"} | [stands] | exit 0
+RP-R006 [k] show | `show --workspace alpha` | {"memories":13,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
+RP-R007 [k] F2: archive the received workspace to read it back | `archive --workspace alpha` | {"state":"archived","at":"2026-12-31T22:29:23Z"} | [archived] | exit 0
+RP-R008 [k] F2: export of the received workspace | `export --workspace alpha --to $S/carry-r1/k/alpha-back.mem` | {"records":14,"revisions":15,"retired":1,"kept_for_one_person":3,"left_out":all 0,"state":"written"} | [written] | exit 0
+RP-R009 [k] restore | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
+   lines with an author that is no own record: in the giving root's file 1, in the file that the receiving root wrote 0
+RP-R010 [j] way back, giving root still archived | `import --workspace alpha --from $S/carry-r1/j/alpha-back.mem --principal 'anna=ana' --principal 'benny=ben'` | - | import refused: the workspace is archived; nothing was written | exit 1
+RP-R011 [j] inside one data root: the giving root's own file under a new id | `import --workspace alpha-renamed --from $S/carry-r1/j/alpha.mem --principal 'ana=ana' --principal 'ben=ben'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+RP-R012 [j] end: delete-memory | `delete-memory --workspace alpha` | {"joined":[],"state":"done"} | [delete applied] | exit 0
+RP-R013 [j] end: delete-memory again | `delete-memory --workspace alpha` | {"joined":[],"state":"done"} | [delete applied] | exit 0
+RP-R014 [j] end: restore | `restore --workspace alpha` | {"state":"open"} | [open again] | exit 0
+RP-R015 [j] F4: the way back behind the end, same id | `import --workspace alpha --from $S/carry-r1/j/alpha-back.mem --principal 'anna=ana' --principal 'benny=ben'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+RP-R016 [j] F4: the way back behind the end, a free id | `import --workspace alpha-home --from $S/carry-r1/j/alpha-back.mem --principal 'anna=ana' --principal 'benny=ben'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+RP-R017 [k] F1: take the received memory away to do the import over | `delete-memory --workspace alpha` | {"joined":[],"state":"done"} | [delete applied] | exit 0
+RP-R018 [k] F1: delete-memory again | `delete-memory --workspace alpha` | {"joined":[],"state":"done"} | [delete applied] | exit 0
+RP-R019 [k] F1: the import again, same id | `import --workspace alpha --from $S/carry-r1/k/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+RP-R020 [k] F1: the import again, a free id | `import --workspace alpha-2nd --from $S/carry-r1/k/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+RP-R021 [k] show alpha | `show --workspace alpha` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+RP-R022 [k] show alpha-2nd | `show --workspace alpha-2nd` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+RP-R023 [j] slip: archive Alpha | `archive --workspace Alpha` | {"state":"archived","at":"2026-12-31T22:29:31Z"} | [archived] | exit 0
+RP-R024 [j] slip: export Alpha | `export --workspace Alpha --to $S/carry-r1/j/Alpha.mem` | {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+RP-R025 [k] slip: the import under the neighbour's id gamma | `import --workspace gamma --from $S/carry-r1/k/Alpha.mem` | {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
+RP-R026 [k] show gamma | `show --workspace gamma` | {"memories":7,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+RP-R027 [k] slip: the way apart, one erase a record | `erase-record --workspace gamma --key mem_94646ea8ca278f37ea82cdf9c208c3c1` | {"cause":"claim_artifacts","joined":[],"state":"pending"} | [again in a few seconds] | exit 1
+RP-R028 [k] slip: the way apart, one erase a record | `erase-record --workspace gamma --key mem_fa07c8b4639c838ddc6abc4c5038ec95` | {"joined":[],"state":"done"} | [erase applied] | exit 0
+RP-R029 [k] slip: the way apart, one erase a record | `erase-record --workspace gamma --key mem_e39349f674abf5ef6a2d1d02b9989817` | {"joined":[],"state":"done"} | [erase applied] | exit 0
+RP-R030 [k] show gamma | `show --workspace gamma` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+RP-R031 [k] slip: the file under the id that was meant | `import --workspace Alpha --from $S/carry-r1/k/Alpha.mem` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
+RP-R032 [l] F3: import under a free id on a root whose own alpha wrote under the names m05 and m08 | `import --workspace alpha-from-a --from $S/carry-r1/l/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 6: [held]; 4 lines are stored | exit 1
+RP-R033 [l] show the half | `show --workspace alpha-from-a` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
+RP-R034 [l] F3: the same command again | `import --workspace alpha-from-a --from $S/carry-r1/l/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 6: [held]; 4 lines are stored | exit 1
+RP-R035 [l] F3: under the id that the root's own alpha has | `import --workspace alpha --from $S/carry-r1/l/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import refused: the workspace holds a memory of the file with another text; nothing was written | exit 1
+RP-R036 [l] show the root's own alpha | `show --workspace alpha` | {"memories":3,"kept_for_one_person":1,"state":"open"} | [read] | exit 0
+RP-R037 [j] road 4 (second pass): a write under the id and an old name | `gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m01","memory":{"category":"FACT","summary":"zqTz01 the harbor opens at seven","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'` | - | eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written | exit 1
+RP-R038 [j] road 4 (second pass): a write under the id and a new name | `gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m78","memory":{"category":"FACT","summary":"zqTz78 a new name under the ended id","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'` | {"object_id":"mem_456188b40565a03d899c2c3d6ef407d3","revision":1} | - | exit 0
 ```
 
-### `looks-wd.log`: roots a and d
+### `replay2.log` (R2), typed by `rig/replay2.sh`: roots u (giving) and v (receiving), which no line was typed under
+
+Two cases a second time. R001 to R005: a writer whom no line counts. The Read of the memory that `carl` wrote for all answered `"scope":"workspace","author":"carl"` on the giving root before the archive and `"scope":"workspace"` with no `author` on the receiving root, behind the first import (`--principal ana=anna`, `"left_behind":0`) and behind the later one that names `carl` too. R006 to R014: the way back to a giving root that kept its memory: refused while it is archived, `done` behind its restore, and the giving root then finds the receiving root's correction and the memory that the receiving root added. A first run of this script was thrown away whole, with its two data roots: I had named its receiving root by the letter of the seat's scratch directory.
 
 ```
-22:18:40 L02 roots a and d: before the import on d | a:alpha=13/3a a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): a:beta a8dfd56de3ae/79 b31c4580c5b3 | a:Alpha c72040e92040/28 031affd0ae08 | a:P/proj2 e262c8e04c75/52 fc4cf63ab05d | d:alpha-2 682046f0a8ea/83 6db0408f8d5d | d:gamma b183899d5dd5/37 7eacb309079f | d:Q/proj2 d726c72291eb/21 b06cd1333045
-22:18:49 L03 behind the first import on d (no --principal) | a:alpha=13/3a a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): a:beta a8dfd56de3ae/79 b31c4580c5b3 | a:Alpha c72040e92040/28 031affd0ae08 | a:P/proj2 e262c8e04c75/52 fc4cf63ab05d | d:alpha-2 009c43bd54b0/107 6db0408f8d5d | d:gamma ed69b13f0d70/49 7eacb309079f | d:Q/proj2 b092a6e00c66/27 b06cd1333045
-22:19:20 L03b the same state as L03, rows now without kernel.outbox | a:alpha=13/3a a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): a:beta a8dfd56de3ae/79 b31c4580c5b3 | a:Alpha c72040e92040/28 031affd0ae08 | a:P/proj2 e262c8e04c75/52 fc4cf63ab05d | d:alpha-2 a91e8f11599a/79 6db0408f8d5d | d:gamma 3fc759ce25d7/36 7eacb309079f | d:Q/proj2 75f5d6b2ddb2/20 b06cd1333045
-22:19:36 L03c control: 15 s later, no line typed | a:alpha=13/3a a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:20:37 L04 behind the imports with --principal on d (R012-R020) | a:alpha=13/3a a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:21:18 L05 behind the giving root's end (delete-memory, restore) | a:alpha=0/0o a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:25:21 L06 a and d behind the way back's two stopped imports on a and d's export to i | a:alpha=1/0o a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:57:35 L08 a and d at the seat's end (d: ws-1 read in twice; a: two writes under the ended id) | a:alpha=2/0o a:beta=9/1o a:Alpha=3/0o a:P/proj=7/1o a:P/proj2=6/0o d:alpha-2=9/1o d:gamma=4/0o d:alpha-from-a=0/0o d:Q/proj=0/0o d:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-```
-
-### `looks-w2.log`: roots f and e
-
-```
-22:22:04 M00 world 2 (giving f, receiving e whose own alpha holds the names m05, m08 and p01): before anything | f:alpha=13/3o f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1o f:P/proj2=6/0o e:alpha=3/1o e:gamma=4/0o e:alpha-from-a=0/0o e:Q/proj=0/0o e:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): f:beta 945f4505564a/63 b31c4580c5b3 | f:Alpha bf19a80c01ba/22 031affd0ae08 | f:P/proj2 936df8785d25/40 9f0dfeed5158 | e:alpha b37d9b87ae0d/27 4ba56cbfb8f0 | e:gamma 49cb55b8a830/28 7eacb309079f | e:Q/proj2 6999508fb0bb/16 dabea5b10c4f
-22:22:17 M00b control, no line typed | f:alpha=13/3o f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1o f:P/proj2=6/0o e:alpha=3/1o e:gamma=4/0o e:alpha-from-a=0/0o e:Q/proj=0/0o e:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): f:beta 26fdade4fbd6/79 b31c4580c5b3 | f:Alpha e1069ad850f3/28 031affd0ae08 | f:P/proj2 b5833ddf1093/52 9f0dfeed5158 | e:alpha 79a7abe8c870/31 4ba56cbfb8f0 | e:gamma dde2c1ca39f3/36 7eacb309079f | e:Q/proj2 9f9bd3fafd17/20 dabea5b10c4f
-22:22:18 M01 behind archive, export on f and the stopped import on e | f:alpha=13/3a f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1o f:P/proj2=6/0o e:alpha=3/1o e:gamma=4/0o e:alpha-from-a=4/0o e:Q/proj=0/0o e:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:25:21 M02 e again, behind everything typed on f | f:alpha=15/4a f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1o f:P/proj2=6/0o e:alpha=3/1o e:gamma=4/0o e:alpha-from-a=4/0o e:Q/proj=0/0o e:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:31:23 M03 e behind the delete of the half and two stopped imports | f:alpha=15/4a f:beta=9/1o f:Alpha=3/0a f:P/proj=7/1a f:P/proj2=6/0o e:alpha=3/1o e:gamma=4/0o e:alpha-from-a=0/0o e:Q/proj=0/0o e:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): f:beta 26fdade4fbd6/79 b31c4580c5b3 | f:Alpha e1069ad850f3/28 5bb8b39a3d46 | f:P/proj2 b5833ddf1093/52 9f0dfeed5158 | e:alpha 79a7abe8c870/31 4ba56cbfb8f0 | e:gamma dde2c1ca39f3/36 7eacb309079f | e:Q/proj2 9f9bd3fafd17/20 dabea5b10c4f
-22:57:36 M04 f and e at the seat's end | f:alpha=14/4a f:beta=9/1o f:Alpha=3/0a f:P/proj=7/1a f:P/proj2=6/0o e:alpha=3/1o e:gamma=4/0o e:alpha-from-a=0/0o e:Q/proj=0/0o e:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-```
-
-### `looks-w2h.log`: roots f and h
-
-```
-22:23:54 N00 giving f (alpha archived, exported), receiving h: before the import | f:alpha=13/3a f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1o f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=4/0o h:alpha-from-a=0/0o h:Q/proj=0/0o h:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): f:beta 26fdade4fbd6/79 b31c4580c5b3 | f:Alpha e1069ad850f3/28 031affd0ae08 | f:P/proj2 b5833ddf1093/52 9f0dfeed5158 | h:alpha-2 1c1843fae4ef/79 6db0408f8d5d | h:gamma 3648f362dd3f/36 7eacb309079f | h:Q/proj2 168e0bc22dca/20 ecaea61c80d3
-22:25:20 N01 behind three files f->h (R008-R020 of walk2): two imports done, one refused | f:alpha=15/4a f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1o f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=4/0o h:alpha-from-a=0/0o h:Q/proj=0/0o h:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:25:38 N02 behind the project's hand-over f:P/proj -> h:Q/proj | f:alpha=15/4a f:beta=9/1o f:Alpha=3/0o f:P/proj=7/1a f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=4/0o h:alpha-from-a=0/0o h:Q/proj=7/1o h:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:25:54 N03 behind the import of f:Alpha under h:gamma | f:alpha=15/4a f:beta=9/1o f:Alpha=3/0a f:P/proj=7/1a f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=7/0o h:alpha-from-a=0/0o h:Q/proj=7/1o h:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): f:beta 26fdade4fbd6/79 b31c4580c5b3 | f:Alpha e1069ad850f3/28 5bb8b39a3d46 | f:P/proj2 b5833ddf1093/52 9f0dfeed5158 | h:alpha-2 1c1843fae4ef/79 6db0408f8d5d | h:gamma 352f235f34b2/39 7eacb309079f | h:Q/proj2 168e0bc22dca/20 ecaea61c80d3
-22:26:26 N04 behind the three erases under h:gamma and the stopped import under h:Alpha | f:alpha=15/4a f:beta=9/1o f:Alpha=3/0a f:P/proj=7/1a f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=4/0o h:alpha-from-a=0/0o h:Q/proj=7/1o h:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): f:beta 26fdade4fbd6/79 b31c4580c5b3 | f:Alpha e1069ad850f3/28 5bb8b39a3d46 | f:P/proj2 b5833ddf1093/52 9f0dfeed5158 | h:alpha-2 1c1843fae4ef/79 6db0408f8d5d | h:gamma 46f079b743a8/42 7eacb309079f | h:Q/proj2 168e0bc22dca/20 ecaea61c80d3
-22:37:39 N05 behind the fourth file (R045-R054 of walk2) | f:alpha=14/4a f:beta=9/1o f:Alpha=3/0a f:P/proj=7/1a f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=4/0o h:alpha-from-a=0/0o h:Q/proj=7/1o h:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:57:37 N06 f and h at the seat's end | f:alpha=14/4a f:beta=9/1o f:Alpha=3/0a f:P/proj=7/1a f:P/proj2=6/0o h:alpha-2=9/1o h:gamma=4/0o h:alpha-from-a=0/0o h:Q/proj=7/1o h:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-```
-
-### `looks-replay-r1.log`: roots j and k
-
-```
-22:29:15 P00 before anything | j:alpha=13/3o j:beta=9/1o j:Alpha=3/0o j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): j:beta c47263bc9620/79 b31c4580c5b3 | j:Alpha 22098d78bc67/28 031affd0ae08 | j:P/proj2 45d623d7744b/52 d7e1d5993df1 | k:alpha-2 e3c6b10bcc36/79 6db0408f8d5d | k:gamma 589703a0c5f5/36 7eacb309079f | k:Q/proj2 9c19b4dad374/20 02f65d0cb460
-22:29:21 P00b control, no line typed | j:alpha=13/3o j:beta=9/1o j:Alpha=3/0o j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:29:22 P01 behind archive and export on the giving root | j:alpha=13/3a j:beta=9/1o j:Alpha=3/0o j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:29:23 P02 behind the imports on the clean receiving root | j:alpha=13/3a j:beta=9/1o j:Alpha=3/0o j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:29:28 P03 behind the way back and the giving root's end | j:alpha=0/0o j:beta=9/1o j:Alpha=3/0o j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
-22:29:46 P04 behind the delete, the stopped imports, the slip and its erases on the receiving root (gamma is the slip's own target) | j:alpha=0/0o j:beta=9/1o j:Alpha=3/0a j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   neighbours, rows(sha/count) answers(sha): j:beta c47263bc9620/79 b31c4580c5b3 | j:Alpha 22098d78bc67/28 5bb8b39a3d46 | j:P/proj2 45d623d7744b/52 d7e1d5993df1 | k:alpha-2 e3c6b10bcc36/79 6db0408f8d5d | k:gamma 1e237c4601f8/42 7eacb309079f | k:Q/proj2 9c19b4dad374/20 02f65d0cb460
-22:57:38 P05 j and k at the seat's end (j: two writes under the ended id) | j:alpha=1/0o j:beta=9/1o j:Alpha=3/0a j:P/proj=7/1o j:P/proj2=6/0o k:alpha-2=9/1o k:gamma=4/0o k:alpha-from-a=0/0o k:Q/proj=0/0o k:Q/proj2=2/0o 
-   = neighbours: rows and answers as in the look before
+R2-R001 [u] auth: show | `show --workspace auth` | {"memories":3,"kept_for_one_person":1,"state":"open"} | [read] | exit 0
+R2-R002 [u] auth: archive | `archive --workspace auth` | {"state":"archived","at":"2026-12-31T23:10:07Z"} | [archived] | exit 0
+R2-R003 [u] auth: export | `export --workspace auth --to $S/carry-r2/auth.mem` | {"records":3,"revisions":3,"retired":0,"kept_for_one_person":1,"left_out":all 0,"state":"written"} | [written] | exit 0
+R2-R004 [v] auth: the first import names the one person whom the lines count | `import --workspace auth --from $S/carry-r2/auth.mem --principal 'ana=anna'` | {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"state":"done"} | [stands] | exit 0
+R2-R005 [v] auth: a later import that names carl too | `import --workspace auth --from $S/carry-r2/auth.mem --principal 'ana=anna' --principal 'carl=carl'` | {"records":3,"revisions":3,"carried_for_one_person":1,"left_behind":0,"state":"done"} | [stands] | exit 0
+R2-R006 [u] keep: archive | `archive --workspace keep` | {"state":"archived","at":"2026-12-31T23:10:07Z"} | [archived] | exit 0
+R2-R007 [u] keep: export | `export --workspace keep --to $S/carry-r2/keep.mem` | {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+R2-R008 [v] keep: import on the receiving root | `import --workspace keep --from $S/carry-r2/keep.mem` | {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
+R2-R009 [v] keep: the receiving root archives | `archive --workspace keep` | {"state":"archived","at":"2026-12-31T23:10:07Z"} | [archived] | exit 0
+R2-R010 [v] keep: the receiving root exports | `export --workspace keep --to $S/carry-r2/keep-back.mem` | {"records":4,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":all 0,"state":"written"} | [written] | exit 0
+R2-R011 [u] keep: the way back while the giving root is archived | `import --workspace keep --from $S/carry-r2/keep-back.mem` | - | import refused: the workspace is archived; nothing was written | exit 1
+R2-R012 [u] keep: the giving root restores | `restore --workspace keep` | {"state":"open"} | [open again] | exit 0
+R2-R013 [u] keep: the way back behind the restore | `import --workspace keep --from $S/carry-r2/keep-back.mem` | {"records":4,"revisions":5,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
+R2-R014 [u] keep: show the giving root | `show --workspace keep` | {"memories":4,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
 ```

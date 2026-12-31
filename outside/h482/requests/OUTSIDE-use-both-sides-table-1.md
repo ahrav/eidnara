@@ -1,12 +1,12 @@
-OUTSIDE use: both-sides table, part 1 of 5: the first walk (roots a to b, c, d) and root g, 52 records
+OUTSIDE use: both-sides table, part 1 of 6: the first walk (roots a to b, c, d), 43 records
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead, in five parts; the findings are requests of their own.
+Nothing. This is an outside seat's result table for the lead, in six parts; the findings are requests of their own.
 
 ## What I have
 
-Seat h482 (use, usability), host x86_64 by `uname -m`, for the source's statement O2.6. Build: a release build of the default branch at ef6c644f2207c1f47c990dabc331faa7bccb80ea by the README's Install block (`eidnara-host --version`: `sha256: dc1dfb517e6dd80a1dfdfe94220d0af7ef8ff4fc4042d8d52c89d1ad586f99a5`; the eight locked inputs from the release `eidnara-2026.12.29`, 8 of 8 sums equal, not by `inputs:fetch`). Each data root (`$S/a` to `$S/q`) is the seat's own, with a home and a configuration directory of its own, its daemon started by the installed `eidnara daemon start` (p and q by the prototype's `eidnara-host start --payload-dir`). Every memory was written by the README's seeding statement.
+Seat h482 (use, usability), host x86_64 by `uname -m`, for the source's statement O2.6. Build: a release build of the default branch at ef6c644f2207c1f47c990dabc331faa7bccb80ea by the README's Install block (`eidnara-host --version`: `sha256: dc1dfb517e6dd80a1dfdfe94220d0af7ef8ff4fc4042d8d52c89d1ad586f99a5`; the eight locked inputs from the release `eidnara-2026.12.29`, 8 of 8 sums equal, not by `inputs:fetch`). Each data root (`$S/a` to `$S/v`, without s and t) is the seat's own, with a home and a configuration directory of its own, its daemon started by the installed `eidnara daemon start` (p and q by the prototype's `eidnara-host start --payload-dir`). Every memory was written by the README's seeding statement.
 
 How to read a record: `<log>-R<n> [root] what the step is | the line typed, without the leading eidnara-host workspace and without --operator op-h482 | standard output | standard error | exit status`. `-` is an empty stream; ` / ` parts two lines of one stream. Standard error is given without its leading `eidnara-host workspace: ` and its trailing `; data root: $S/<root>`, which every line of a workspace has, and these sentences by a short name:
 
@@ -67,21 +67,7 @@ W1-R037 [d] show ws-1 on d | `show --workspace ws-1` | {"memories":2,"kept_for_o
 W1-R038 [a] road 4: behind the giving root's end (delete-memory, restore), a write under the id and an old name | `gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m01","memory":{"category":"FACT","summary":"zqTz01 the harbor opens at seven","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'` | - | eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written | exit 1
 W1-R039 [a] road 4: a write under the id and a new name | `gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m78","memory":{"category":"FACT","summary":"zqTz78 a new name under the ended id","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'` | {"object_id":"mem_456188b40565a03d899c2c3d6ef407d3","revision":1} | - | exit 0
 W1-R040 [a] show | `show --workspace alpha` | {"memories":2,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-```
-
-### Root g, empty, and root m, empty: `walk3.log` (W3)
-
-```
-W3-R001 [g] root g, empty: the section's line as given | `import --workspace alpha --from $S/carry-g/alpha.mem` | {"records":11,"revisions":12,"carried_for_one_person":0,"left_behind":3,"state":"done"} | [stands] / [left behind] | exit 0
-W3-R002 [g] show | `show --workspace alpha` | {"memories":10,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W3-R003 [g] to do the import over: take the received memory away first | `delete-memory --workspace alpha` | {"cause":"claim_artifacts","joined":[],"state":"pending"} | [again in a few seconds] | exit 1
-W3-R004 [g] show | `show --workspace alpha` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W3-R005 [g] the import again, with the people named | `import --workspace alpha --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
-W3-R006 [g] under a free id | `import --workspace alpha-2nd --from $S/carry-g/alpha.mem --principal 'ana=anna' --principal 'ben=benny'` | - | import stopped at line 2: [held]; 0 lines are stored | exit 1
-W3-R007 [g] show alpha | `show --workspace alpha` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W3-R008 [g] show alpha-2nd | `show --workspace alpha-2nd` | {"memories":0,"kept_for_one_person":0,"state":"open"} | [read] | exit 0
-W3-R009 [g] (c) import u1 on g | `import --workspace u1 --from $S/carry4-g/u1.mem` | {"records":3,"revisions":3,"carried_for_one_person":0,"left_behind":0,"state":"done"} | [stands] | exit 0
-W3-R010 [m] root m, empty: the first import names ana alone | `import --workspace alpha --from $S/carry-m/alpha.mem --principal 'ana=anna'` | {"records":13,"revisions":14,"carried_for_one_person":2,"left_behind":1,"state":"done"} | [stands] / [left behind] | exit 0
-W3-R011 [m] the second import names ben alone | `import --workspace alpha --from $S/carry-m/alpha.mem --principal 'ben=benny'` | {"records":12,"revisions":13,"carried_for_one_person":1,"left_behind":2,"state":"done"} | [stands] / [left behind] | exit 0
-W3-R012 [m] show behind it | `show --workspace alpha` | {"memories":13,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
+W1-R041 [d] the receiving root d: the giving root's own seeding put of m01, sent again there behind the import (same name, same words) | `gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m01","memory":{"category":"FACT","summary":"zqTa01 the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'` | - | eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written | exit 1
+W1-R042 [d] the same name with other words | `gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"m01","memory":{"category":"FACT","summary":"zqTd01 other words under the same name","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'` | - | eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written | exit 1
+W1-R043 [d] show | `show --workspace alpha` | {"memories":14,"kept_for_one_person":3,"state":"open"} | [read] | exit 0
 ```

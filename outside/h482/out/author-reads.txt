@@ -1,0 +1,19 @@
+# seat h482: the Read of the memory that ana wrote for all (name w01, key mem_49b76864eb96299f4738cc1adc388f6e), under version 2, at the seat's end
+$ bun rig/ask.ts d alpha anna - - mem_49b76864eb96299f4738cc1adc388f6e:1   [root d: the first import named nobody (W1-R010), later ones named both people]
+  read mem_49b76864eb96299f4738cc1adc388f6e r1: content FACT | zqTaW01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+$ bun rig/ask.ts d alpha ana - - mem_49b76864eb96299f4738cc1adc388f6e:1   [root d: the first import named nobody (W1-R010), later ones named both people]
+  read mem_49b76864eb96299f4738cc1adc388f6e r1: content FACT | zqTaW01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+$ bun rig/ask.ts d alpha ben - - mem_49b76864eb96299f4738cc1adc388f6e:1   [root d: the first import named nobody (W1-R010), later ones named both people]
+  read mem_49b76864eb96299f4738cc1adc388f6e r1: content FACT | zqTaW01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+$ bun rig/ask.ts k alpha anna - - mem_49b76864eb96299f4738cc1adc388f6e:1   [root k: second pass; its alpha was deleted since (RP-R017), so the Read is missing; the two files of RP-R003 and RP-R008 hold the comparison]
+  read mem_49b76864eb96299f4738cc1adc388f6e r1: missing 
+$ bun rig/ask.ts h alpha anna - - mem_49b76864eb96299f4738cc1adc388f6e:1   [root h: control: the first import named both people (W2-R008)]
+  read mem_49b76864eb96299f4738cc1adc388f6e r1: content FACT | zqTaW01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"anna"}
+$ bun rig/ask.ts m alpha anna - - mem_49b76864eb96299f4738cc1adc388f6e:1   [root m: the first import named ana alone (W3-R010)]
+  read mem_49b76864eb96299f4738cc1adc388f6e r1: content FACT | zqTaW01 the harbor opens at six | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"anna"}
+
+# the workspace auth: the memory that carl wrote for all (x3)
+$ bun rig/ask.ts n auth ana - zqAu03   [root n: auth stands archived, so nothing is found; before the archive a Find as ana showed it with "scope":"workspace","author":"carl" (seen on the terminal, not kept); replay2.log keeps the same Read for root u]
+find "zqAu03": 0 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+$ bun rig/ask.ts o auth anna - zqAu03
+  found [inferred] mem_ff412421a5a933d139806ccee150c76c r1: content FACT | zqAu03 a memory that carl wrote for all | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}

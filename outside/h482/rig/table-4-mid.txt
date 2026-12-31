@@ -1,0 +1,7 @@
+```
+
+### `replay-r1.log` (RP), typed by `rig/replay.sh`: root j gives; root k holds `alpha-2`, `gamma` and Q/proj2; root l holds another organization's own `alpha` under the names m05, m08 and p01
+
+Every line of a finding of the first two walks stands here a second time, with the same words and counts: R004 to R009 the section's import line and the author; R010, R011 the way back while the giving root is archived and a hand-over inside one root; R012 to R016 the giving root's end and the way back behind it; R017 to R022 the import done over; R023 to R031 the slip of the id; R032 to R036 the stop half-way; R037, R038 a write under the ended id. One difference to the first pass: the first `erase-record` of the slip's way apart answered `pending` with the cause `claim_artifacts` here (R027) and `done` there (W2-R031).
+
+```
