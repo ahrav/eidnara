@@ -31,6 +31,7 @@ import {
     UNKNOWN_AWS_CREDENTIALS,
 } from "@eidnara/opencode/shared/source-health";
 import { TERMINAL_CONTROL_CHARS } from "../lib/terminal-text";
+import { projectMemoryLine } from "./project-memory";
 
 const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status", "doctor"]);
 
@@ -63,6 +64,8 @@ export interface DaemonCommandDependencies {
     stdout: (line: string) => void;
     stderr: (line: string) => void;
     env: Record<string, string | undefined>;
+    /** What a running daemon says of the memory of the project that this command runs in. */
+    projectMemory?: () => Promise<string>;
 }
 
 const defaultDependencies: DaemonCommandDependencies = {
@@ -76,7 +79,10 @@ const defaultDependencies: DaemonCommandDependencies = {
     stdout: (line) => console.log(line),
     stderr: (line) => console.error(line),
     env: process.env,
+    projectMemory: projectMemoryLine,
 };
+
+const MEMORY_UNREAD = "Whether memory is on for this project could not be read.";
 
 function usage(): string {
     return "Usage: eidnara daemon <start|stop|restart|status|doctor> [--json]";
@@ -456,6 +462,11 @@ export async function runDaemonCommand(
             parsed.action === "status" ? resolveLifecycleDataRoot(dependencies.env) : undefined;
         const dataRoot = root?.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
         const lines = [renderDaemonHuman(redacted, obstacle, dataRoot)];
+        // The JSON object is the daemon's own result and holds no project's.
+        if (parsed.action === "status" && !parsed.json && result.ok && result.state === "running") {
+            const memory = await dependencies.projectMemory?.().catch(() => MEMORY_UNREAD);
+            if (memory) lines.push(memory);
+        }
         if (kept) {
             lines.push(
                 "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +

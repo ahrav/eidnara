@@ -89,6 +89,34 @@ describe("daemon command contract", () => {
         expect(parents).toContain(PARENT_PACKAGE_NAME);
     });
 
+    // The JSON form is the daemon's own result, so no project's memory is in it, and no route is opened for it.
+    test("status says of a running daemon what it reads of the project's memory, and its JSON form does not", async () => {
+        const line = "Memory is on for this project, by its configuration files.";
+        const unread = "Whether memory is on for this project could not be read.";
+        const plain = (command: LifecycleCommand) => result(command);
+        const stopped = () => result("status", { state: "stopped", reason: "not_running" });
+        const foreign = () => result("status", { ok: false, reason: "incompatible_daemon" });
+        for (const [args, next, projectMemory, said, asks] of [
+            [["status"], plain, async () => line, line, 1],
+            [["status"], plain, async () => Promise.reject(new Error("gone")), unread, 1],
+            [["status"], stopped, async () => line, undefined, 0],
+            [["status"], foreign, async () => line, undefined, 0],
+            [["doctor"], plain, async () => line, undefined, 0],
+            [["status", "--json"], plain, async () => line, undefined, 0],
+        ] as const) {
+            const [h, before] = [harness(next), harness(next)];
+            const asked = mock(projectMemory);
+            const dependencies = { ...h.dependencies, projectMemory: asked };
+            const exits = [
+                await runDaemonCommand([...args], dependencies),
+                await runDaemonCommand([...args], before.dependencies),
+            ];
+            expect(exits[0]).toBe(exits[1] as number);
+            expect(h.stdout).toEqual([[...before.stdout, ...(said ? [said] : [])].join("\n")]);
+            expect(asked).toHaveBeenCalledTimes(asks);
+        }
+    });
+
     test.each([
         "start",
         "stop",

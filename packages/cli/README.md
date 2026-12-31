@@ -392,6 +392,12 @@ stand in `network`, of `status` too, with the members `taken` and `left_out`.
 certificates of the terminal, or none where the terminal has none. Where that
 drops a proxy or certificate setting, a line says so; with `--json` it does not.
 
+While the daemon runs, `status` without `--json` ends in one line on the memory of
+the current directory's project: on or off by the configuration files, with the
+name of the file that turns it off. It goes by the directory itself. Below a
+checkout's root that holds for OpenCode's folds, memory block and capture;
+OpenCode's memory tools and list and every session of Pi go by the root.
+
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning
 `host_status_unobserved`, and the exit code stays `0`: the daemon holds its
