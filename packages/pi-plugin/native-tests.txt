@@ -1,6 +1,7 @@
 ./src/commands/earlier-id.test.ts
 ./src/daemon-still-starting.test.ts
 ./src/dialogs/status-dialog.test.ts
+./src/earlier-sessions.test.ts
 ./src/index-project-root.test.ts
 ./src/index-session-release.test.ts
 ./src/index-withheld-results.test.ts

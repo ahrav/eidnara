@@ -54,10 +54,15 @@ import {
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
+    managedCredentialDigest,
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { isBehindUpdate, isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
+import {
+    hasNoAnswer,
+    isBehindUpdate,
+    isCaptureNotUp,
+} from "@eidnara/opencode/hooks/context/not-up";
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
@@ -95,13 +100,16 @@ import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
+    CAPTURE_WAITS_RECORD,
     type CaptureMessage,
     captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    credentialMark,
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
+    MAX_EARLIER_SESSIONS,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
@@ -167,11 +175,12 @@ import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
+import { waitingMessages } from "./earlier-sessions";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import { noteOpened } from "./opened-sessions";
+import { earlierSessions, noteOpened } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -1655,6 +1664,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         noteInherited(event.reason, sessionId, ctx);
         if (event.reason === "fork")
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
+        // A print or JSON run types nothing and ends behind its answer.
+        if (ctx.mode === "print" || ctx.mode === "json") return;
+        earlierWait = true;
+        setTimeout(() => void offerEarlierSessions(ctx), DRAINS_AFTER_OPENING_MS[0]).unref?.();
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**
@@ -1662,14 +1675,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * and never written, without its header; a line that does not parse is skipped. Throws where the
      * file cannot be read, is past the bound of bytes, gives fewer bytes than its size or, at its end,
      * where it held no session's header. The adapter parses the file itself: Pi's package is an
-     * optional peer the built adapter imports no value from.
+     * optional peer the built adapter imports no value from. The file of an earlier session is read the same
+     * way under a bound of its own, and gives nothing where it does not hold the word `holding`.
      */
-    function* parentEntries(parentFile: string): Generator<{ id?: unknown } | null> {
-        const { size } = statSync(parentFile);
-        if (size > MAX_PARENT_BYTES)
-            throw new Error(`parent of ${size} bytes, bound ${MAX_PARENT_BYTES}: ${parentFile}`);
-        const bytes = readRegularFileBytesSync(parentFile, MAX_PARENT_BYTES);
-        if (bytes.length < size) throw new Error(`parent shrank while it was read: ${parentFile}`);
+    function* fileEntries(
+        file: string,
+        maxBytes = MAX_PARENT_BYTES,
+        holding = "",
+    ): Generator<{ id?: unknown } | null> {
+        const { size } = statSync(file);
+        if (size > maxBytes)
+            throw new Error(`session file of ${size} bytes, bound ${maxBytes}: ${file}`);
+        const bytes = readRegularFileBytesSync(file, maxBytes);
+        if (bytes.length < size) throw new Error(`session file shrank while it was read: ${file}`);
+        if (holding && !bytes.includes(holding)) return;
         let isSession = false;
         for (const line of bytes.toString("utf8").split("\n")) {
             let entry: { type?: unknown; id?: unknown } | null;
@@ -1681,7 +1700,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (entry?.type === "session") isSession = true;
             else yield entry;
         }
-        if (!isSession) throw new Error(`no session in the parent: ${parentFile}`);
+        if (!isSession) throw new Error(`no session in the file: ${file}`);
     }
     /**
      * Notes what a fork inherited, once in a runtime. At its own start, which Pi names for a fork made
@@ -1704,7 +1723,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             if (parentFile) {
                 const held = new Set<unknown>();
-                for (const entry of parentEntries(parentFile)) held.add(entry?.id);
+                for (const entry of fileEntries(parentFile)) held.add(entry?.id);
                 inherited = inherited.filter(({ id }) => held.has(id));
             }
         } catch (error) {
@@ -1729,7 +1748,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const branch = branchOf(sessionId);
             branch.sync(reader);
             const lost: (PiTyped & { entry: string })[] = [];
-            for (const entry of parentEntries(parentFile)) {
+            for (const entry of fileEntries(parentFile)) {
                 const record = piTypedRecord(entry);
                 if (
                     record &&
@@ -2049,6 +2068,77 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const paired = typingBySession.get(sessionId)?.paired;
         return (entryId: string) => paired?.peek(entryId);
     }
+    /** By session and project, the user entries that a mark of this runtime names already. */
+    const markedEntries = new Set<string>();
+    /**
+     * Notes in the session's own file which user entries an offer held that failed, so that a later session of the
+     * project can offer them where nobody goes on with this one. An entry that a mark names already gets no second one.
+     */
+    function markWaiting(
+        ctx: ExtensionContext,
+        { sessionId, projectRoot }: MemoryCaptureScope,
+        held: readonly string[],
+    ): void {
+        try {
+            const keyOf = (id: string) => JSON.stringify([sessionId, projectRoot, id]);
+            const entries = held.filter((id) => !markedEntries.has(keyOf(id)));
+            const mark = credentialMark(managedCredentialDigest);
+            // Pi writes into the session that is open now, which can be another one by the end of an offer.
+            if (entries.length === 0 || !mark || readableSessionId(ctx) !== sessionId) return;
+            const named = { session: sessionId, project: projectRoot, entries };
+            pi.appendEntry(CAPTURE_WAITS_RECORD, { ...named, ...mark });
+            for (const id of entries) markedEntries.add(keyOf(id));
+        } catch (error) {
+            warnFailed(sessionId, "typed input that waits for memory not marked:", error);
+        }
+    }
+    const MAX_EARLIER_BYTES = 32 * 1024 * 1024;
+    /** Whether something that an earlier session of the project marked can still be without an answer. */
+    let earlierWait = false;
+    let isOfferingEarlier = false;
+    /**
+     * Offers what earlier sessions of the project marked, each under its own id, so that what the daemon holds already
+     * makes no second row. Nothing waits for it. It comes once a session has opened, and again behind each accepted
+     * checkpoint until every offer has had an answer.
+     */
+    async function offerEarlierSessions(ctx: ExtensionContext): Promise<void> {
+        if (!earlierWait || isOfferingEarlier || isEnding) return;
+        isOfferingEarlier = true;
+        try {
+            const scope = captureScope(ctx);
+            if (!scope) return;
+            const { projectRoot, model } = scope;
+            const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const earlier = earlierSessions(projectRoot, scope.sessionId, notBefore);
+            let isOffered = false;
+            for (const { sessionId, sessionFile } of earlier.slice(0, MAX_EARLIER_SESSIONS)) {
+                try {
+                    const messages = waitingMessages(
+                        fileEntries(sessionFile, MAX_EARLIER_BYTES, CAPTURE_WAITS_RECORD),
+                        [sessionId, projectRoot],
+                        managedCredentialDigest,
+                        notBefore,
+                    );
+                    if (messages.length === 0) continue;
+                    const { signal } = turnsOver;
+                    await captureCheckpoint({ sessionId, projectRoot, model, messages, signal });
+                    isOffered = true;
+                } catch (error) {
+                    if (isEnding) return;
+                    warnFailed(sessionId, "memory capture of an earlier session pending:", error);
+                    if (hasNoAnswer(error)) return;
+                } finally {
+                    moduleClient.closeSession?.(sessionId);
+                }
+            }
+            earlierWait = false;
+            if (isOffered) scheduleMemoryDrain(ctx, scope);
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "earlier sessions not offered for memory:", error);
+        } finally {
+            isOfferingEarlier = false;
+        }
+    }
     /**
      * Ahead of a model call, pairs the new user entries and starts their offer, so that a run that
      * never ends still has its typed text captured, unless an earlier offer still waits for a daemon
@@ -2090,10 +2180,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
+            const users = [...earlier, ...added].filter(({ role }) => role === "user");
+            const held = users.map(({ id }) => id);
             const previous = typedOffers.get(sessionId);
             // While no daemon serves the session each offer waits out its time, and a switch and the close
             // wait for them all. The turn's checkpoint reads the entries still on the branch.
-            if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
+            if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) {
+                markWaiting(ctx, scope, held);
+                return;
+            }
             const offer = (async () => {
                 await previous;
                 try {
@@ -2109,6 +2204,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 } catch (error) {
                     warnFailed(sessionId, "memory capture of typed input pending:", error);
                     logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
+                    markWaiting(ctx, scope, held);
                 }
             })();
             typedOffers.set(sessionId, offer);
@@ -2362,6 +2458,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         turn?: Turn,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
+        let users: string[] = [];
         const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
@@ -2385,6 +2482,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const left = entries.slice(entries.findIndex(({ id }) => id === stored) + 1);
             const offer = { handed: false, maybeStored: false };
             const typed = typedFor(scope.sessionId);
+            // By their ids alone, so that a refusal of the first batch still costs no read of the messages behind it.
+            const isTyped = (entry: SessionEntry) =>
+                entry.type === "message" &&
+                entry.message.role === "user" &&
+                typed(entry.id)?.text !== null;
+            users = left.filter(isTyped).map(({ id }) => id);
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
                 notBefore,
                 typed,
@@ -2415,8 +2518,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 const refused = foreignSessions.get(scope.sessionId);
                 if (offer.maybeStored && refused?.projectRoot === scope.projectRoot)
                     foreignSessions.delete(scope.sessionId);
+                void offerEarlierSessions(ctx);
             }
         } catch (error) {
+            if (scope) markWaiting(ctx, scope, users);
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope && refusesForeignSession(error)) {

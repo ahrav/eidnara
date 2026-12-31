@@ -5908,6 +5908,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             daemon.away = true;
             await turn("second");
             for (const entry of branch) {
+                if (entry.type !== "message") continue;
                 entry.message.timestamp -= 2 * DAY_MS + 60_000;
                 entry.timestamp = new Date(entry.message.timestamp).toISOString();
             }
@@ -8416,19 +8417,19 @@ describe("Pi daemon transport across runtime teardown", () => {
             const past = await forkAt(first, large);
             expect(past.records).toEqual([]);
             expect(past.warned).toEqual([
-                expect.stringContaining(`parent of ${bound + 1} bytes, bound ${bound}`),
+                expect.stringContaining(`session file of ${bound + 1} bytes, bound ${bound}`),
             ]);
             // A read that gives one byte fewer than the parent's size stops the carry, and so does a
             // parent without its session's header: the fork holds no record that such a file names.
             const short = readsShort(parentFile);
             const cut = await forkAt(first).finally(() => short.mockRestore());
             expect(cut.records).toEqual([]);
-            expect(cut.warned).toEqual([expect.stringContaining("parent shrank")]);
+            expect(cut.warned).toEqual([expect.stringContaining("session file shrank")]);
             const headless = join(dir, "headless.jsonl");
             writeFileSync(headless, parentText.slice(parentText.indexOf("\n") + 1));
             const unnamed = await forkAt(first, headless);
             expect(unnamed.records).toEqual([]);
-            expect(unnamed.warned).toEqual([expect.stringContaining("no session in the parent")]);
+            expect(unnamed.warned).toEqual([expect.stringContaining("no session in the file")]);
             // A start that is no fork carries nothing.
             expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
             const throughLate = [

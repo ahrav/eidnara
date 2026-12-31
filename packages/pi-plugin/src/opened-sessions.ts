@@ -71,6 +71,29 @@ function isGone({ sessionFile, resolvedFile }: Place): boolean {
     }
 }
 
+const noteNames = (): string[] =>
+    existsSync(directory())
+        ? readdirSync(directory()).filter((name) => name.endsWith(".json"))
+        : [];
+
+/**
+ * The sessions of the project, but `current`, with a file that was written since `notBefore`, each by the one of its
+ * noted places that was written last, and the newest first. A place that cannot be looked at is none.
+ */
+export function earlierSessions(projectRoot: string, current: string, notBefore: number): Place[] {
+    const newest = new Map<string, Place & { at: number }>();
+    for (const name of noteNames()) {
+        const place = read(join(directory(), name));
+        if (place?.projectRoot !== projectRoot || place.sessionId === current) continue;
+        const last = newest.get(place.sessionId)?.at ?? notBefore;
+        try {
+            const at = statSync(place.sessionFile).mtimeMs;
+            if (at >= last) newest.set(place.sessionId, { ...place, at });
+        } catch {}
+    }
+    return [...newest.values()].sort((a, b) => b.at - a.at);
+}
+
 /**
  * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
  * name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
@@ -80,8 +103,7 @@ export function goneSessions(
     current: string,
 ): { gone: Place[][]; elsewhere: number } {
     const bySession = new Map<string, (Place | undefined)[]>();
-    for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
-        if (!name.endsWith(".json")) continue;
+    for (const name of noteNames().sort()) {
         const [owner = ""] = name.split("-", 1);
         bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);
     }
