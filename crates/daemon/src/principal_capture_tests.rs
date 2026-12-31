@@ -3,7 +3,9 @@
 
 use super::*;
 use kernel::DecisionAttribution;
-use memory_store::memory_capture::{CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource,
+};
 
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 const HOUR_MS: i64 = 3_600_000;
@@ -34,6 +36,15 @@ struct Rig {
     project: PathBuf,
 }
 
+/// The binding of `route` in the folder `root`.
+fn binding_at(root: &Path, (_, session, principal): Route, config: DaemonConfig) -> SessionBinding {
+    SessionBinding {
+        config,
+        principal: principal.map(str::to_owned),
+        ..binding_with_harness(root.to_str().unwrap(), "pi", session)
+    }
+}
+
 impl Rig {
     async fn new() -> Self {
         let (handler, store, dir, project) = delivery_handler(capture_config()).await;
@@ -47,6 +58,26 @@ impl Rig {
             rig.open(route);
         }
         rig
+    }
+
+    /// The rig behind a restart of the daemon: a second handler over the same stores, with no route open.
+    async fn restarted(self) -> Self {
+        (self.handler.kernel).mark_unavailable(kernel_routes::UnavailableKind::Store);
+        let factory = TestProducerFactory {
+            state: Arc::default(),
+        };
+        let handler =
+            Handler::with_producer_factory_and_config(Arc::new(factory), capture_config());
+        handler.install_store_for_test(Arc::clone(&self.store));
+        handler.kernel.set_expected(true);
+        let root = self._dir.path().join("kernel");
+        let cancel = handler.cancel.clone();
+        (handler.kernel)
+            .open(root, StoreOpenPolicy::default(), cancel)
+            .await;
+        assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+        self.store.restart_memory_capture_for_test();
+        Self { handler, ..self }
     }
 
     fn open(&self, route: Route) {
@@ -65,13 +96,9 @@ impl Rig {
         self.open_with(route, config);
     }
 
-    fn open_with(&self, (channel, session, principal): Route, config: DaemonConfig) {
-        let binding = SessionBinding {
-            config,
-            principal: principal.map(str::to_owned),
-            ..binding_with_harness(self.project.to_str().unwrap(), "pi", session)
-        };
-        self.handler.bind_route(test_route(channel), binding);
+    fn open_with(&self, route: Route, config: DaemonConfig) {
+        let binding = binding_at(&self.project, route, config);
+        self.handler.bind_route(test_route(route.0), binding);
     }
 
     /// The project as `route` reads it.
@@ -111,6 +138,10 @@ impl Rig {
             role: "user",
             text: RULE,
         };
+        self.queue(source, at_ms);
+    }
+
+    fn queue(&self, source: CaptureSource, at_ms: i64) {
         let taken = self.store.enqueue_memory_capture(source, at_ms).unwrap();
         assert!(matches!(taken, CaptureEnqueue::Accepted { .. }));
     }
@@ -149,6 +180,14 @@ impl Rig {
             .handler
             .handle_memory_capture_status(test_route(channel), &request);
         body(answer)
+    }
+
+    async fn session_status(&self, (channel, session, _): Route) -> Value {
+        let request = json!({"method": "session.status", "session_id": session});
+        let answer = self
+            .handler
+            .handle_session_status_value(test_route(channel), &request);
+        body(answer.await)
     }
 
     /// Queues `text` on `route` and answers its work item with what `extract` makes of the listed memories.
@@ -1488,6 +1527,313 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
     assert_eq!(rig.status(BOB)["pending"], 0);
 }
 
+/// The whole answer to `session.status` on `route`, as a consumer asks once a second, or for a user who asks.
+async fn whole_status(handler: &Handler, (channel, session, _): Route, looks: bool) -> Value {
+    let mut request = json!({"method": "session.status", "session_id": session});
+    if looks {
+        request["looks"] = json!(true);
+    }
+    body(
+        handler
+            .dispatch_value_for_test(test_route(channel), request)
+            .await,
+    )
+}
+
+/// What a status says of capture on `route`: ahead of a look at the user's file, and behind one.
+async fn capture_said(handler: &Handler, route: Route) -> [Value; 2] {
+    let poll = whole_status(handler, route, false).await;
+    let asked = whole_status(handler, route, true).await;
+    [poll, asked].map(|status| status["capture"].clone())
+}
+
+/// The capture rows of every session.
+fn capture_rows(rig: &Rig) -> i64 {
+    let count = "SELECT count(*) FROM memory_capture_jobs";
+    let read = |conn: &storage::GuardedConn<'_>| conn.query_row(count, [], |row| row.get(0));
+    rig.store.with_conn_for_test(read).unwrap()
+}
+
+/// A session whose capture identity is kept for another folder, or under another name or under none, has its messages
+/// refused, and its first status says so, ahead of any of them and by a second handler over the same store. Nothing else in
+/// the status tells of the identity or of its cause. What waits under no name is told of the queue, to every session of the
+/// name alike. A no of the bind and one of the user's file stand ahead. The session on
+/// its own route, and another session under the name, are told as before.
+#[tokio::test]
+async fn a_refused_session_says_so_from_its_first_status() {
+    // Fails where a refusal is told behind a refused message alone, or behind a look alone, or of every session of a project,
+    // or where a member of the status tells one cause from another.
+    let rig = Rig::new().await;
+    let elsewhere = rig._dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let missing = Arc::new(MissingProducerFactory);
+    let restarted = Handler::with_producer_factory_and_config(missing, capture_config());
+    restarted.install_store_for_test(Arc::clone(&rig.store));
+    restarted.kernel.set_expected(false);
+    let refused = [json!("refused"), json!("refused")];
+    let off = [json!("off"), json!("off")];
+    let on = [Value::Null, json!("on")];
+    for (at, (kept, root, principal)) in [
+        (NOBODY, &rig.project, Some("alice")),
+        (ALICE, &rig.project, None),
+        (BOB, &rig.project, Some("alice")),
+        (NOBODY_LATER, &elsewhere, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let resumed = (41 + at as u16, kept.1, principal);
+        let bind = |handler: &Handler, memory_auto_capture: bool| {
+            let config = DaemonConfig {
+                memory_auto_capture,
+                ..capture_config()
+            };
+            handler.bind_route(test_route(resumed.0), binding_at(root, resumed, config));
+        };
+        bind(&rig.handler, true);
+        bind(&restarted, true);
+        let mut before = whole_status(&rig.handler, resumed, false).await;
+        assert_eq!(rig.offer(kept, "m1", RULE).await["state"], "accepted");
+        let mut behind = whole_status(&rig.handler, resumed, false).await;
+        let told = behind.as_object_mut().unwrap().remove("capture");
+        assert_eq!(told, Some(json!("refused")), "{resumed:?}");
+        let [_, unnamed] =
+            [&mut before, &mut behind].map(|status| status["waiting_under_no_name"].take());
+        let mut another = whole_status(&rig.handler, ALICE_LATER, false).await;
+        let to_the_name = another["waiting_under_no_name"].take();
+        let alike = principal.map_or(Value::Null, |_| to_the_name);
+        assert_eq!(unnamed, alike, "{resumed:?}");
+        assert_eq!(behind, before, "{resumed:?}");
+        for handler in [&restarted, &rig.handler] {
+            assert_eq!(capture_said(handler, resumed).await, refused, "{resumed:?}");
+        }
+        let answer = rig.offer(resumed, "m2", PNPM).await;
+        assert_eq!(answer["state"], "project_mismatch", "{resumed:?}: {answer}");
+        for told_as_before in [kept, ALICE_LATER] {
+            let said = capture_said(&rig.handler, told_as_before).await;
+            assert_eq!(said, on, "{told_as_before:?}");
+        }
+        bind(&rig.handler, false);
+        assert_eq!(
+            capture_said(&rig.handler, resumed).await,
+            off,
+            "{resumed:?}"
+        );
+    }
+    let resumed = (41, NOBODY.1, Some("alice"));
+    rig.open(resumed);
+    rig.handler.capture_yeses.store(0, Ordering::SeqCst);
+    // The look finds the no, and each later status goes by it.
+    let found = [json!("refused"), json!("off")];
+    assert_eq!(capture_said(&rig.handler, resumed).await, found);
+    assert_eq!(capture_said(&rig.handler, resumed).await, off);
+}
+
+/// A session with an accepted transform in one folder is given no status in another, so none says that it is refused, until a
+/// transform is accepted there. The first status behind that says so.
+#[tokio::test]
+async fn a_session_of_another_folder_says_that_it_is_refused_once_it_is_given_a_status() {
+    // Fails where the refusal of the status is taken for an answer on capture, or where the pass ends the refusal.
+    let rig = Rig::new().await;
+    let elsewhere = rig._dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let served = serve(&rig.handler, NOBODY.0, NOBODY.1).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let moved = (41, NOBODY.1, None);
+    let binding = binding_at(&elsewhere, moved, capture_config());
+    rig.handler.bind_route(test_route(moved.0), binding);
+    for looks in [false, true] {
+        let request = json!({"method": "session.status", "session_id": moved.1, "looks": looks});
+        let answer = answer_on(&rig.handler, moved.0, request).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "looks: {looks}");
+    }
+    let served = serve(&rig.handler, moved.0, moved.1).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    let said = capture_said(&rig.handler, moved).await;
+    assert_eq!(said, [json!("refused"), json!("refused")]);
+}
+
+/// A session's id can stand in two projects. A row of the one where the session has no transform keeps nothing of the other's
+/// session out, whose own transforms show that it is another conversation, and the status says so as the queue does.
+#[tokio::test]
+async fn a_session_that_shares_its_id_with_another_projects_is_not_called_refused() {
+    // Fails where the status asks for any row of another project, and not by the queue's own rule.
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let elsewhere = rig._dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let other = (41, NOBODY.1, None);
+    let binding = binding_at(&elsewhere, other, capture_config());
+    rig.handler.bind_route(test_route(other.0), binding);
+    let refused = [json!("refused"), json!("refused")];
+    assert_eq!(capture_said(&rig.handler, other).await, refused);
+    let served = serve(&rig.handler, other.0, other.1).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    let on = [Value::Null, json!("on")];
+    assert_eq!(capture_said(&rig.handler, other).await, on);
+    assert_eq!(rig.offer(other, "m2", PNPM).await["state"], "accepted");
+}
+
+/// A drop of what waits keeps the session's capture identity, and so does a message that a model has read: the session stays
+/// refused under another name. A status deletes no identity, also where it is due. Behind the prune that does, the same
+/// route is told that capture is on, and its message is taken.
+#[tokio::test]
+async fn a_session_with_no_waiting_message_is_still_refused() {
+    // Fails where the status asks for a message that waits, or for one that no model has read, or keeps its answer.
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    assert_eq!(rig.drops(NOBODY, (false, false), None).await["count"], 1);
+    rig.state(NOBODY_LATER, ("m1", "user", RULE), |_| fact(RULE))
+        .await;
+    assert_eq!(rig.status(NOBODY)["pending"], 0);
+    assert_eq!(rig.status(NOBODY)["completed"], 1);
+    let refused = [json!("refused"), json!("refused")];
+    let resumed =
+        [(41, NOBODY.1), (42, NOBODY_LATER.1)].map(|(at, session)| (at, session, Some("alice")));
+    for route in resumed {
+        rig.open(route);
+        assert_eq!(
+            capture_said(&rig.handler, route).await,
+            refused,
+            "{route:?}"
+        );
+        let answer = rig.offer(route, "m2", PNPM).await;
+        assert_eq!(answer["state"], "project_mismatch", "{route:?}: {answer}");
+    }
+    let old =
+        "UPDATE memory_capture_jobs SET created_at_ms=1,abandoned_at_ms=MIN(abandoned_at_ms,1)";
+    rig.store.execute_tag_sql_for_test(old).unwrap();
+    for route in resumed {
+        assert_eq!(
+            capture_said(&rig.handler, route).await,
+            refused,
+            "{route:?}"
+        );
+    }
+    assert_eq!(capture_rows(&rig), 2);
+    let pruned = rig.store.prune_terminal_memory_captures(now_ms()).unwrap();
+    assert_eq!(pruned, 2);
+    for route in resumed {
+        let on = [Value::Null, json!("on")];
+        assert_eq!(capture_said(&rig.handler, route).await, on, "{route:?}");
+        let answer = rig.offer(route, "m2", PNPM).await;
+        assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+    }
+}
+
+/// A refused session's messages are asked of the store only where capture would take them. One that was said ahead of the
+/// last change of the user's file is passed over with an `accepted` that names no job, and one said behind it is a mismatch.
+/// Neither is queued, and the status says that the session is refused beside both.
+#[tokio::test]
+async fn a_refused_sessions_message_that_capture_passes_over_is_no_mismatch() {
+    // Fails where an `accepted` with no job is taken for the end of the refusal.
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let resumed = (41, NOBODY.1, Some("alice"));
+    rig.open(resumed);
+    rig.handler
+        .capture_changed_ms
+        .store(1_000, Ordering::SeqCst);
+    for (said_at, answered) in [
+        (900, json!({"state": "accepted", "jobs": []})),
+        (
+            now_ms(),
+            json!({"state": "project_mismatch", "accepted": []}),
+        ),
+    ] {
+        let message = json!({"id": "m2", "role": "user", "text": PNPM, "created_at_ms": said_at});
+        let request =
+            json!({"method": "memory.capture", "session_id": resumed.1, "messages": [message]});
+        let route = test_route(resumed.0);
+        let answer = rig.handler.handle_memory_capture(route, &request).await;
+        assert_eq!(body(answer), answered);
+        assert_eq!(capture_rows(&rig), 1);
+        let status = whole_status(&rig.handler, resumed, false).await;
+        assert_eq!(status["capture"], "refused");
+    }
+}
+
+/// A refused session is called that also where its key is not the daemon's for a model that the user's file names, or the
+/// address at which its harness calls the provider is not the kept one. A status says nothing of capture for these otherwise.
+/// Capture is off for them ahead of the store's question, so the message is answered `disabled`, and nothing is queued.
+#[tokio::test]
+async fn a_refused_session_whose_key_or_address_withholds_capture_is_answered_disabled() {
+    // Fails where the store is asked behind the session's keys.
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
+    const ASKED: &str = "anthropic";
+    let key = keys_found([(ASKED, CredentialDifference::Differs)]);
+    let address = RouteDifferences {
+        addresses: [(ASKED, AddressDifference::Differs)].into(),
+        ..Default::default()
+    };
+    for differs in [key, address] {
+        let rig = Rig::new().await;
+        assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+        let config = DaemonConfig {
+            model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
+            ..capture_config()
+        };
+        let named = crate::config::CaptureModels::Named {
+            chain: config.model_chain.clone().into(),
+            reading: Default::default(),
+            reviewers: Vec::new(),
+        };
+        *rig.handler.named_models.lock().unwrap() = [named].into();
+        for (session, says) in [
+            (NOBODY.1, [json!("refused"), json!("refused")]),
+            ("not-captured", [Value::Null, Value::Null]),
+        ] {
+            let route = (41, session, Some("alice"));
+            let mut identity = kernel_route_fixtures::route_identity(&rig.project, "pi", session);
+            identity.principal = route.2.map(str::to_owned);
+            let project = kernel_routes::ProjectBinding::new(&rig.project);
+            let load = (Arc::new(config.clone()), project);
+            rig.handler
+                .bind_session(test_route(route.0), identity, Some(&differs), load);
+            let said = capture_said(&rig.handler, route).await;
+            assert_eq!(said, says, "{session}: {differs:?}");
+            let answer = rig.offer(route, "m2", PNPM).await;
+            assert_eq!(
+                answer,
+                json!({"state": "disabled"}),
+                "{session}: {differs:?}"
+            );
+            assert_eq!(capture_rows(&rig), 1, "{session}: {differs:?}");
+        }
+    }
+}
+
+/// A refused session is called that also where the user's file gave no answer in time. Where the store does not answer
+/// whether it is refused, a status says nothing.
+#[tokio::test]
+async fn a_refusal_stands_ahead_of_a_look_with_no_answer_and_an_unread_one_says_nothing() {
+    // Fails where the store is asked behind the word of the look, or where a question that failed counts as no refusal.
+    use crate::memory_capture::switch::CaptureWord;
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let says = async |session: &'static str, looked: CaptureWord| {
+        let route = (41, session, Some("alice"));
+        let binding = binding_at(&rig.project, route, capture_config());
+        let said = rig.handler.capture_says(Some(looked), &rig.store, &binding);
+        said.await
+    };
+    assert_eq!(
+        says(NOBODY.1, CaptureWord::Unanswered).await,
+        Some("refused")
+    );
+    let other = says(NOBODY_LATER.1, CaptureWord::Unanswered).await;
+    assert_eq!(other, Some("unanswered"));
+
+    let yes = rig.handler.capture_consent.word();
+    assert_eq!(says(NOBODY_LATER.1, yes.clone()).await, Some("on"));
+    let lost = "ALTER TABLE memory_capture_jobs RENAME TO lost";
+    rig.store.execute_tag_sql_for_test(lost).unwrap();
+    assert_eq!(says(NOBODY_LATER.1, yes).await, None);
+    let no = CaptureWord::No { unread: false };
+    assert_eq!(says(NOBODY_LATER.1, no).await, Some("off"));
+}
+
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
 /// that names nobody, gets none of it.
 #[tokio::test]
@@ -1674,6 +2020,207 @@ async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
     }
 }
 
+/// What was queued ahead of the name is told to the sessions of the name, also behind a restart of the daemon.
+#[tokio::test]
+async fn a_named_sessions_status_tells_what_waits_under_no_name() {
+    // Fails where a status tells of the route's own queue alone, counts no answer of the agent, or carries
+    // `in_other_sessions` beside the count.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(ALICE).await;
+    let told = json!({"count": 1, "oldest_at_ms": 8});
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    let answer = CaptureSource {
+        project: &rig.reader(NOBODY_LATER).reader_key(),
+        harness: "pi",
+        session_id: NOBODY_LATER.1,
+        message_id: "m2",
+        role: "assistant",
+        text: ASSISTANT_NOTE,
+    };
+    rig.queue(answer, 9);
+    let told = json!({"count": 2, "oldest_at_ms": 8});
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+
+    let rig = rig.restarted().await;
+    for route in [ALICE_LATER, BOB] {
+        let keeps_to_session = DaemonConfig {
+            capture_keeps_to_session: true,
+            ..capture_config()
+        };
+        rig.open_with(route, keeps_to_session);
+        let status = rig.session_status(route).await;
+        assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
+    }
+    // The count stands while capture is off too, where the status words another way to have them read.
+    let off = DaemonConfig {
+        memory_auto_capture: false,
+        ..capture_config()
+    };
+    rig.open_with(ALICE, off);
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["capture"], "off", "{status}");
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+}
+
+/// Neither another person's queue nor that of another project or harness is told, and a route that names nobody has its
+/// own queue in `waiting_messages`.
+#[tokio::test]
+async fn a_status_tells_nothing_of_another_persons_queue() {
+    // Fails where the count goes over every name, every project or every harness.
+    let rig = Rig::new().await;
+    rig.offered_at(ALICE, "m1", 5);
+    let elsewhere = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    rig.queued_at(&elsewhere.reader_key(), "plain-elsewhere", "m1", 6);
+    let source = CaptureSource {
+        project: &rig.reader(NOBODY).reader_key(),
+        harness: "opencode",
+        session_id: "plain-opencode",
+        message_id: "m1",
+        role: "user",
+        text: RULE,
+    };
+    rig.queue(source, 7);
+    for route in [ALICE_LATER, BOB, NOBODY] {
+        let status = rig.session_status(route).await;
+        let told = status.get("waiting_under_no_name");
+        assert_eq!(told, None, "{route:?}: {status}");
+    }
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(BOB).await;
+    let told = json!({"count": 1, "oldest_at_ms": 8});
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    assert_eq!(status.get("waiting_messages"), None, "{status}");
+    let status = rig.session_status(ALICE_LATER).await;
+    let hers = json!({"count": 1, "oldest_at_ms": 5});
+    assert_eq!(status["waiting_messages"], hers, "{status}");
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    let on_opencode = SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(rig.project.to_str().unwrap(), "opencode", "alice-opencode")
+    };
+    let hers: Route = (38, "alice-opencode", Some("alice"));
+    rig.handler.bind_route(test_route(hers.0), on_opencode);
+    let status = rig.session_status(hers).await;
+    let there = json!({"count": 1, "oldest_at_ms": 7});
+    assert_eq!(status["waiting_under_no_name"], there, "{status}");
+    let status = rig.session_status(NOBODY_LATER).await;
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+    assert_eq!(status["waiting_messages"], told, "{status}");
+}
+
+/// A session with a name tells of the queue of no name and reads nothing of it: a route that names nobody alone does.
+#[tokio::test]
+async fn what_a_named_sessions_status_tells_is_leased_by_a_route_of_no_name_alone() {
+    // Fails where a route that names a person takes the queue of no name.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", now_ms());
+    let told = rig.session_status(ALICE).await["waiting_under_no_name"].clone();
+    assert_eq!(told["count"], 1, "{told}");
+    for route in [ALICE, ALICE_LATER, BOB] {
+        assert_eq!(rig.next(route).await["state"], "ready", "{route:?}");
+        let status = rig.session_status(route).await;
+        assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
+    }
+    assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
+}
+
+/// The status counts each part of a long message that waits under no name, and none of the older sources there that wait
+/// for no model any more.
+#[tokio::test]
+async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_not() {
+    // Fails where the count takes a frozen, a completed or an abandoned source, or takes a message for one source.
+    let rig = Rig::new().await;
+    let project = rig.reader(NOBODY).reader_key();
+    let freeze = |id: &str, at_ms: i64| {
+        rig.offered_at(NOBODY, id, at_ms);
+        let jobs = rig.store.pending_memory_captures(&project, "pi", now_ms());
+        let mut jobs = jobs.unwrap().into_iter();
+        let job = jobs.find(|job| job.message_id == id).unwrap();
+        let plan = statement_plan(RULE);
+        let kept = rig.store.prepare_memory_capture(job.row(), &plan);
+        assert!(kept.unwrap().is_some(), "{id}");
+        job
+    };
+    let begun_ms = now_ms() - HOUR_MS;
+    freeze("frozen", begun_ms);
+    let completed = freeze("completed", begun_ms + 1);
+    let done = rig.store.complete_memory_capture(completed.row(), 1);
+    assert!(done.unwrap());
+    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
+    let dropped = rig.drops(NOBODY, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
+    let counted = rig.store.memory_capture_status(&project).unwrap();
+    let held = (counted.prepared, counted.completed);
+    assert_eq!(held, (1, 1));
+    let error: Option<String> = rig.stored(NOBODY, "abandoned", "last_error");
+    assert!(error.is_some());
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+
+    let long = format!("{RULE} {PNPM}");
+    let digest = "a".repeat(64);
+    for (part, range) in [(0, 0..RULE.len()), (1, RULE.len()..long.len())] {
+        let source = CaptureSource {
+            project: &project,
+            harness: "pi",
+            session_id: NOBODY.1,
+            message_id: &format!("{digest}:{}", range.start),
+            role: "user",
+            text: &long[range.clone()],
+        };
+        let beside = BesideFragment::of(&long, range);
+        let at_ms = begun_ms + 10 + part;
+        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, None, at_ms);
+        assert!(matches!(taken.unwrap(), CaptureEnqueue::Accepted { .. }));
+    }
+    let told = json!({"count": 2, "oldest_at_ms": begun_ms + 10});
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+}
+
+/// A session that comes back with a name behind a restart is told of what it queued itself while it had none, and is not
+/// given it.
+#[tokio::test]
+async fn a_session_that_takes_a_name_is_told_of_its_own_source_of_no_name_and_not_given_it() {
+    // Fails where the session's own sources follow it into the queue of its name.
+    let rig = Rig::new().await;
+    let at_ms = now_ms();
+    rig.offered_at(NOBODY, "m1", at_ms);
+    let rig = rig.restarted().await;
+    let named = (NOBODY.0, NOBODY.1, Some("alice"));
+    rig.open(named);
+    let told = json!({"count": 1, "oldest_at_ms": at_ms});
+    let status = rig.session_status(named).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    assert_eq!(rig.next(named).await["state"], "ready");
+    rig.open(NOBODY_LATER);
+    assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
+}
+
+/// A status whose count cannot be read is given without the member.
+#[tokio::test]
+async fn a_status_that_cannot_count_what_waits_under_no_name_says_nothing_of_it() {
+    // Fails where a count that fails ends the status, or is told as a count of zero.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"]["count"], 1, "{status}");
+    // The index goes behind the status's read of the session, so that read is a good one.
+    let store = Arc::clone(&rig.store);
+    let drop_index = move || {
+        let dropped = store.execute_tag_sql_for_test("DROP INDEX idx_memory_capture_pending");
+        dropped.unwrap();
+    };
+    *rig.handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(drop_index));
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["ok"], true, "{status}");
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+    let project = rig.reader(NOBODY).reader_key();
+    assert!(rig.store.unprepared_in_queue(&project, "pi").is_err());
+}
+
 /// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of any other queue's.
 #[tokio::test]
 async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
@@ -1723,7 +2270,8 @@ async fn what_expires_in_another_names_queue_is_counted_as_elsewhere() {
 /// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.
 #[tokio::test]
 async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
-    // Fails where the ask is kept ahead of that switch.
+    // Fails where the ask is kept ahead of that switch, or where a status that counts the queue of no name is kept as an
+    // ask of it.
     let rig = Rig::new().await;
     let now = now_ms();
     let queues = [ALICE, BOB, NOBODY];
@@ -1736,6 +2284,8 @@ async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
         rig.open_with(route, off);
         assert_eq!(rig.next(route).await["state"], "disabled", "{route:?}");
     }
+    let told = rig.session_status(ALICE).await["waiting_under_no_name"].clone();
+    assert_eq!(told["count"], 1, "{told}");
     let mut at_ms = now + HOUR_MS;
     rig.offered_at(ALICE, "reading", at_ms);
     for asks in [false, true] {

@@ -30,6 +30,7 @@ import {
     ALICE_REACH,
     aliceScopeId,
     evenBlanks,
+    memoryReadsAs,
 } from "../../testing/named-person";
 import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -843,6 +844,39 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
+        // Rejects a status that reads one route, a line where both agree or where the memory commands refuse the session, no
+        // line where memory is off, where the user's list and three marks still go out under the other name, and a name that is
+        // shown otherwise than in the status's own line.
+        it("says behind the session's name whom its memory commands read as, where that is another", async () => {
+            const transport = new FakeKernelTransport();
+            const scopes: unknown[] = [];
+            const odd = { ...ALICE, name: "al\nice" };
+            for (const [reader, said, isEnabled = true, isNamed = true] of [
+                [odd, `\n${memoryReadsAs("al\\u000aice")}`],
+                [undefined, `\n${memoryReadsAs()}`],
+                [{ ...ALICE }, ""],
+                [odd, `\n${memoryReadsAs("al\\u000aice")}`, false],
+                [odd, "", true, false],
+            ] as const) {
+                transport.person = reader;
+                const more = {
+                    resolveProjectRoot: () => "/repo/project",
+                    namedProjectRoot: async () => (isNamed ? "/repo/project" : undefined),
+                    kernelClient: (scope: { sessionId: string; projectRoot: string }) => {
+                        scopes.push(scope);
+                        return new KernelClient({ transport, enabled: isEnabled, ...scope });
+                    },
+                };
+                const { run } = setup(() => STATUS_RESPONSE, more, { personOf: () => ALICE });
+                const text = evenBlanks(await answerOf(run("eidnara-status", "ses-names")));
+                expect(text).toContain(`\n\n${ALICE_LINE}${said}\n\n### Memory Project\n`);
+            }
+            const scope = { sessionId: "ses-names", projectRoot: "/repo/project" };
+            expect(scopes).toEqual([scope, scope, scope, scope]);
+            // The status asks nothing of the memory commands' route.
+            expect(transport.calls).toEqual([]);
+        });
+
         it("says how many messages wait for a model, and since when", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
@@ -855,6 +889,29 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).toContain(
                 " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
             );
+        });
+
+        it("tells a session with a name what waits under none, of the folder that OpenCode named alone", async () => {
+            const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+            const waiting_messages = { count: 3, oldest_at_ms: Date.now() - 60_000 };
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(
+                    () => ({ ...STATUS_RESPONSE, waiting_messages, waiting_under_no_name }),
+                    {
+                        resolveProjectRoot: () => "/launch",
+                        namedProjectRoot: async () => named,
+                    },
+                );
+                const text = await answerOf(run("eidnara-status", `ses-under-none-${named}`));
+                expect(text).toContain("3 messages wait to be read for memory");
+                expect(text.includes("2 messages from sessions here with no name set (")).toBe(
+                    isShown,
+                );
+            }
         });
 
         it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
@@ -1519,7 +1576,8 @@ describe("createEidnaraCommandHandler", () => {
                     actor: "user:opencode",
                     cause: `/eidnara-memory-mark mark_stale ${RULE}`,
                 });
-                expect(JSON.stringify(transport.calls)).not.toContain("alice");
+                const bodies = transport.calls.map(({ body }) => body);
+                expect(JSON.stringify(bodies)).not.toContain("alice");
             }
             // The session's route named nobody, and the preview opens it anew under the name of now.
             for (const [args, end] of [
@@ -1661,10 +1719,13 @@ describe("createEidnaraCommandHandler", () => {
                 "  block: User stated: Always run clippy.",
                 "",
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+                "The block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.",
                 "Find one by words of its text or by its id:",
                 "/eidnara-memory-mark list WORDS",
                 "Take one out of the block. You confirm it first, and it stays listed here:",
                 "/eidnara-memory-mark mark_stale ID",
+                'Hide one from every list and every search. Its text stays in the store; the README\'s section "Erasing one memory" says how to take the text out:',
+                "/eidnara-memory-mark explicit_reject ID",
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
@@ -2131,7 +2192,7 @@ describe("createEidnaraCommandHandler", () => {
             const usage = await answer("show");
             expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");
             expect(usage).toContain(
-                ", or /eidnara-memory-mark show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
+                ", or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
             );
             for (const wrong of [`show ${RULE} --yes`, `show ${RULE} ${RULE}`])
                 expect(await answer(wrong)).toBe(usage);
@@ -2236,6 +2297,25 @@ describe("createEidnaraCommandHandler", () => {
                 const listed = await answerOf(run(COMMAND, session, "list"));
                 expect(listed).toContain("/repo/project has no memory to list.");
                 expect(listed.includes(notice)).toBe(session !== "ses-held");
+            }
+        });
+
+        it("tells a refused session with no memory that it is refused only where this instance hands its messages in", async () => {
+            const { run } = setup(
+                undefined,
+                {
+                    kernelClient: kernelResolver(new FakeKernel()),
+                    namedProjectRoot: async () => "/repo/project",
+                    offersCapture: (sessionId) => sessionId !== "ses-held",
+                    isSubagentSession: (sessionId) => sessionId === "ses-child",
+                },
+                { call: async () => ({ result: { capture: "refused" } }) },
+            );
+            for (const session of ["ses-offers", "ses-held", "ses-child"]) {
+                const listed = await answerOf(run(COMMAND, session, "list"));
+                const isTold = session === "ses-offers";
+                expect(listed.includes("Capture is refused for this session: ")).toBe(isTold);
+                expect(listed.includes("To store a rule, state it")).toBe(!isTold);
             }
         });
 

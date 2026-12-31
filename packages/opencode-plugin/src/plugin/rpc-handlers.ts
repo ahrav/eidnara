@@ -60,6 +60,7 @@ import {
 import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
+    type KernelClient,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
     stateKey,
@@ -74,13 +75,14 @@ import {
     memoryStatusText,
     projectCaptureOffText,
     sessionMemoryOff,
+    statusOfRoot,
     unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
 import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
-import { type NamedPerson, personLine } from "../shared/named-person";
+import { type NamedPerson, sessionNameLines } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -131,6 +133,8 @@ interface DaemonAnswers {
     memory: KernelMemorySnapshot;
     /** The person whose name the session's route was opened with, for a user who asks. */
     person: NamedPerson | undefined;
+    /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the session's own directory, and the agent's memory tools under the root of its checkout. */
+    memoryClient: KernelClient | undefined;
 }
 
 /**
@@ -274,6 +278,7 @@ export interface RustSessionStatus {
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
     waiting_messages?: unknown;
+    waiting_under_no_name?: unknown;
     capture?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
@@ -938,7 +943,8 @@ export function registerRpcHandlers(
             ]);
             // The sidebar shows no name.
             const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
-            return { moduleStatus, memory: { ...memory, projectRoot }, person };
+            const memoryClient = looks ? kernelClient({ sessionId, projectRoot: dir }) : undefined;
+            return { moduleStatus, memory: { ...memory, projectRoot }, person, memoryClient };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
@@ -996,7 +1002,7 @@ export function registerRpcHandlers(
     const locate = async (
         sessionId: string,
         requested: unknown,
-    ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+    ): Promise<{ dir: string; owner: SessionOwner | undefined; named?: string }> => {
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
@@ -1013,10 +1019,11 @@ export function registerRpcHandlers(
         if (named === undefined) return { dir: pinned, owner: undefined };
         const at = realDirectory(named);
         const owner = at === home ? own : ownersByDirectory.get(at);
-        if (!owner) return { dir: pinned, owner };
+        if (!owner) return { dir: pinned, owner, named };
         return {
             dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
             owner,
+            named,
         };
     };
 
@@ -1071,7 +1078,7 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         const modelKey = params.modelKey ? String(params.modelKey) : undefined;
         if (!sessionId) return { error: "unavailable" };
-        const { dir, owner } = await locate(sessionId, params.directory);
+        const { dir, owner, named: namedDir } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const unreadLines = unreadCommandLinesText(
@@ -1081,8 +1088,10 @@ export function registerRpcHandlers(
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
         const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
-        // Where no instance here runs the session, the daemon's "on" goes before what this one read as it started.
-        const isOn = typeof inputs !== "string" && inputs.moduleStatus?.capture === "on";
+        // Where no instance here runs the session, the daemon's "on" or "refused" goes before what this one read as it
+        // started: the daemon says "refused" only of a session whose memory and capture were on at the bind.
+        const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
+        const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
             const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
@@ -1122,12 +1131,24 @@ export function registerRpcHandlers(
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
             unreadLines,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, offers, noFold),
+            memoryStatusText(
+                statusOfRoot(inputs.moduleStatus, namedDir === dir),
+                owner?.memoryNotice,
+                projectOff,
+                offers,
+                noFold,
+            ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
-        detail.personLine = personLine(inputs.person);
+        // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
+        // for none yet. Without an owner nobody here knows whether they refuse it.
+        const live = owner?.liveSessionState;
+        const isPinned = live?.sessionDirectoryBySession.has(sessionId);
+        const isFallback = isPinned && live?.namedDirectoryBySession.get(sessionId) !== dir;
+        const memoryClient = owner && !isFallback ? inputs.memoryClient : undefined;
+        detail.personLine = sessionNameLines(inputs.person, memoryClient);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });
