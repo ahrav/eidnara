@@ -104,6 +104,8 @@ impl WorkspaceImport {
     /// stored. The same import sent again goes on with what is missing, unless the store masked a text at its write that the
     /// file holds unmasked. A record that the workspace hides, as behind a mark of its reader, is sent again too, and is
     /// answered from its receipt where this import names each person that the one which stored it named, by the same names.
+    /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
+    /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
     /// The connection is as a [`seed`](crate::seed) call's.
     ///
     /// # Panics

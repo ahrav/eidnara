@@ -871,6 +871,32 @@ async fn a_correction_joins_no_memory_that_a_mark_hides() {
     daemon.shutdown();
 }
 
+/// The workspace holds a live memory with the file's text ahead of the first import, which passes it over and leaves no
+/// receipt for it. Once its reader marks it as stale, the same command stops at its line in the words for a hidden record,
+/// on every run, and no row changes. The memory that the import did store is counted.
+///
+/// Rejects an import that writes something for a line that it only compared, and one that prints that the import is done
+/// over a memory that it can neither see nor store.
+#[tokio::test]
+async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hidden_since() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let project = unmapped_root(SUBJECT);
+    put(&daemon, &project, "own", vec![insert("note", "note")]).await;
+    let lines = ["note", "beside"].map(|id| line(id, 1, "", "live", ""));
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    let import = || import_in(&roots.to, &roots.file, &[]);
+    assert_eq!(import(), done([2, 2, 0], 0));
+    put(&daemon, &project, "stale", vec![mark("note", "mark_stale")]).await;
+    assert_unshown(&daemon, 1, &["note"]).await;
+    let before = stored(&roots.to);
+    for _ in 0..2 {
+        assert_eq!(import(), held(2, 1));
+        assert_eq!(stored(&roots.to), before);
+    }
+    daemon.shutdown();
+}
+
 /// A memory that one root's daemon corrected with its one operation and the import of it under another root stand alike:
 /// the rows of their ids but for the commits' numbers, what an export says of them, a Read of the key at each revision, and
 /// an erase, which joins no other memory to it. The import's own correction is answered from its receipt behind a mark. The

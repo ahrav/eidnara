@@ -1863,7 +1863,8 @@ keeps its author only where the import that stores it names that person. A live 
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
-command sent again stores nothing twice. A later import names each person that an earlier one named, by the same new
+command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
+mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
 name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
