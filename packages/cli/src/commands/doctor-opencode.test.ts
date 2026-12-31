@@ -28,11 +28,11 @@ import {
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
-import { layAnotherBuild } from "@eidnara/opencode/testing/another-build";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { layAnotherBuild } from "../lib/__tests__/another-build";
 import * as prompts from "../lib/prompts";
 import { log } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";

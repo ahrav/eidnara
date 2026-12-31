@@ -22,10 +22,10 @@ import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { layAnotherBuild } from "@eidnara/opencode/testing/another-build";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as opencodeAdapter from "../adapters/opencode";
+import { layAnotherBuild } from "../lib/__tests__/another-build";
 import * as atomicWrite from "../lib/atomic-write";
 import * as paths from "../lib/paths";
 import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
@@ -419,6 +419,16 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(declined.confirmDefaults.at(-1)?.[0]).toStartWith("Apply automatic conflict fixes");
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
         expect(declined.transcript()).not.toContain(MANUAL);
+
+        // A layer that setup does not write keeps OpenCode's compaction on.
+        written();
+        nameModel();
+        process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ compaction: { auto: true } });
+        const overruled = new ScriptedPrompts([true, false, false, true], ["keep"]);
+        expect(await runSetup(false, { io: overruled })).toBe(1);
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
+        expect(overruled.transcript()).toContain("OpenCode auto-compaction is enabled");
+        expect(overruled.transcript()).not.toContain(MANUAL);
     });
 
     it("accepting the unpinned-release prompt continues setup and writes the plugin entry", async () => {
@@ -498,12 +508,14 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
     it("a release below the minimum warns about the minimum alone and asks once", async () => {
         reportVersion("1.14.9");
+        layCopy();
         const prompts = new ScriptedPrompts([false], []);
         expect(await runSetup(false, { io: prompts })).toBe(1);
 
         const text = prompts.transcript();
         expect(text).toContain("warn:OpenCode 1.14.9 is older than the required 1.15.0");
         expect(text).not.toContain("the release the daemon's harness closure pins");
+        expect(text).not.toContain("from before");
         expect(prompts.confirmDefaults).toHaveLength(1);
     });
 
@@ -1263,6 +1275,26 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.messages).toContain(
             "warn:Skipped automatic conflict fixes: the plugin and hook conflicts stay as they are, and setup still writes its compaction settings",
         );
+
+        // Setup turns the compaction off all the same, so who compacts without a copy is said here too.
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
+        writeFileSync(
+            join(process.cwd(), "opencode.json"),
+            JSON.stringify({ plugin: ["oh-my-opencode"] }),
+        );
+        reportVersion("1.18.22");
+        nameModel();
+        const folding = new ScriptedPrompts([true, false, false, false], ["keep"]);
+        await runSetup(false, { io: folding });
+        expect(folding.confirmDefaults.at(-1)?.[0]).toStartWith("Apply automatic conflict fixes");
+        expect(readJson(opencodeConfig).compaction).toMatchObject({ auto: false });
+        expect(noteOf(folding)).toContain(MANUAL);
+
+        layCopy();
+        const copied = new ScriptedPrompts([false, false, false], ["keep"]);
+        await runSetup(false, { io: copied });
+        expect(noteOf(copied)).toContain("compaction.auto=false");
+        expect(noteOf(copied)).not.toContain(MANUAL);
     });
 
     it("a first setup offers to disable the OMO hooks", async () => {

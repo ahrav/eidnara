@@ -91,6 +91,10 @@ export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, and open OpenCode again.`;
 }
 
+/** Whether the OpenCode at `command`, which reports `version`, is not the program that the daemon copies. */
+export const isUnpinned = (version: string, command: string): boolean =>
+    version !== QUALIFIED_OPENCODE_VERSION || isAnotherBuild(command);
+
 /** Setup's words where Eidnara is to fold, OpenCode's compaction goes off, and the daemon has no copy to fold with. */
 const NOTHING_COMPACTS = [
     `No history is folded on this OpenCode until the pinned ${RUNNERS.opencode.release} brings the daemon a copy. ${RUNNERS.opencode.install}.`,
@@ -582,7 +586,7 @@ export async function runSetup(
     const s = io.spinner();
     s.start("Checking OpenCode installation");
 
-    let givesNoCopy = false;
+    let saysWhoCompacts = false;
     const detection = detectOpenCode();
     if (detection.kind === "none") {
         s.stop("OpenCode not found");
@@ -611,12 +615,10 @@ export async function runSetup(
         const connectionFile = isRecord(host) ? host.connection_file : undefined;
         const isTooOld =
             version !== null && compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) < 0;
-        const isOtherOpenCode =
-            version !== null &&
-            (version !== QUALIFIED_OPENCODE_VERSION || isAnotherBuild(detection.binary));
+        const isOtherOpenCode = version !== null && isUnpinned(version, detection.binary);
         const copied = isOtherOpenCode ? copiedRelease("opencode", connectionFile) : undefined;
         // A daemon that the connection file names can have a copy that is not seen here.
-        givesNoCopy = isOtherOpenCode && copied === undefined && connectionFile === undefined;
+        saysWhoCompacts = isOtherOpenCode && copied === undefined && connectionFile === undefined;
         if (isOtherOpenCode && copied && !isTooOld) log.info(goesOnWithCopy(version, copied));
         const versionWarning =
             version === null
@@ -994,6 +996,8 @@ export async function runSetup(
             )
         ) {
             repairIncomplete = true;
+            // A layer that setup does not write can keep OpenCode's compaction on.
+            saysWhoCompacts &&= !detectConflicts(process.cwd()).conflicts.compactionAuto;
         }
         if (reportReadBack(paths, proposal, hostCompaction, log)) {
             log.info("Written, restart required: OpenCode reads these files at startup.");
@@ -1006,7 +1010,7 @@ export async function runSetup(
         `Plugin: ${PLUGIN_NAME}`,
         `Fold authority: ${describeFoldAuthority(authority)}`,
         `Compaction: ${describeCompactionWrite(hostCompaction)}`,
-        ...(givesNoCopy && hostCompaction.auto === false ? NOTHING_COMPACTS : []),
+        ...(saysWhoCompacts && hostCompaction.auto === false ? NOTHING_COMPACTS : []),
         summarizer.kind === "model"
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"

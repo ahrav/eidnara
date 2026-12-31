@@ -75,7 +75,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease, isAnotherBuild } from "../lib/runner-copy";
+import { copiedRelease } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -92,6 +92,7 @@ import {
 } from "./daemon";
 import {
     goesOnWithCopy,
+    isUnpinned,
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
     unpinnedOpenCodeMessage,
@@ -522,9 +523,7 @@ export async function runDoctor(
             );
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
-            const isPinned =
-                activeInstallation.version === QUALIFIED_OPENCODE_VERSION &&
-                !isAnotherBuild(activeInstallation.path);
+            const isPinned = !isUnpinned(activeInstallation.version, activeInstallation.path);
             const copied = isPinned
                 ? undefined
                 : copiedRelease("opencode", configuredConnectionFile(root));

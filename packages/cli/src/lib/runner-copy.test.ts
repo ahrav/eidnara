@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as closureFit from "@eidnara/opencode/shared/harness-closure-fit";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { isAnotherBuild, OPENCODE_PROGRAM } from "./runner-copy";
 
@@ -55,6 +56,23 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
         ] as const) {
             expect([program, isAnotherBuild(program, pin)]).toEqual([program, isOther]);
             expect([program, isAnotherBuild(linked(program), pin)]).toEqual([program, isOther]);
+        }
+        // On another machine the release is another file, so no build is told there.
+        const other = lay("opencode", changed);
+        const arch = Object.getOwnPropertyDescriptor(process, "arch") ?? {};
+        Object.defineProperty(process, "arch", { ...arch, value: "arm64" });
+        try {
+            expect(isAnotherBuild(other, pin)).toBe(false);
+        } finally {
+            Object.defineProperty(process, "arch", arch);
+        }
+        // Both commands go by the release's own program, which has 216 MB and is not laid here.
+        const isPinned = spyOn(closureFit, "isPinnedFile").mockReturnValue(true);
+        try {
+            expect(isAnotherBuild(other)).toBe(false);
+            expect(isPinned.mock.calls).toEqual([[other, OPENCODE_PROGRAM]]);
+        } finally {
+            isPinned.mockRestore();
         }
         mkdirSync(join(root, "opencode"));
         for (const none of [join(root, "opencode"), join(root, "nothing", "opencode")])
