@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::process::run;
 use super::{commit_answer, insert_decision, open_stores, route_on};
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, read,
+    GatewayProcess as Process, answer_in, bind, find, gateway_command, handle_of, private_dir, read,
 };
 
 /// Each line of `log` by its outcome, or by its event where it has none, and the root that it names.
@@ -101,7 +101,7 @@ async fn the_line_of_a_bound_bind_and_of_a_tool_launch_names_the_launchs_own_roo
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
             "name": "memory_find", "arguments": {"query": "lantern", "sources": ["memory"], "limit": 8}}});
         let found = tools.exchange(&call);
-        let results = &found["result"]["structuredContent"]["results"];
+        let results = &answer_in(&found["result"])["results"];
         assert_eq!(results[0]["key"], key, "{variable:?}: {found}");
         let (_, _, log) = tools.finish();
         let lines = [

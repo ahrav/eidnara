@@ -27,6 +27,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
+use crate::support::gateway_process::answer_in;
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -5867,7 +5868,7 @@ async fn tool_session(
 ) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
     let (served, replies, log) = tool_replies(fixture, arrivals).await;
     let answers = replies.into_iter().map(|mut reply| {
-        let answer = reply["result"]["structuredContent"].take();
+        let answer = answer_in(&reply["result"]);
         (reply["id"].take(), answer)
     });
     (served, answers.collect(), log)
@@ -6013,13 +6014,13 @@ async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
     assert_eq!(arrivals.count(), 1, "a lost server took a call");
 }
 
-/// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
-/// `structuredContent` and the JSON of the first text block are each the answer, with the texts as the daemon's row
-/// holds them. The summary is of characters that JSON escapes, of more than one byte and outside the basic plane, and
-/// the rationale of the character JSON writes longest, so the answer's line passes three million characters. A result
-/// whose text block is cut short of that, or holds another character for one outside ASCII, differs.
+/// A Read's content whose two texts each stand at the contract's bound is whole in a tool result: the JSON of the first
+/// text block is the answer, with the texts as the daemon's row holds them. The summary is of characters that JSON
+/// escapes, of more than one byte and outside the basic plane, and the rationale of the character JSON writes longest,
+/// so the answer's line passes three million characters. A result whose text block is cut short of that, or holds
+/// another character for one outside ASCII, differs.
 #[tokio::test]
-async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
+async fn a_tool_result_holds_content_at_the_text_bound_whole() {
     // The first unit is of 16 bytes, so a text of whole units stands exactly at the bound.
     let units = ["é\"\\\n\u{1}\u{2028}𝄞 <>", "\u{1}"];
     let [summary, rationale] = units.map(|unit| {
@@ -6046,15 +6047,9 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
         "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
     });
     assert_eq!(replies.len(), 1);
-    let result = &replies[0]["result"];
-    // A copy that differs is not printed: each holds more than a megabyte.
-    assert!(
-        result["structuredContent"] == answer,
-        "the structured copy differs"
-    );
-    let block = result["content"][0]["text"].as_str().expect("a text");
-    let block: Value = serde_json::from_str(block).expect("the first block is JSON");
-    assert!(block == answer, "the first block differs");
+    // An answer that differs is not printed: it holds more than a megabyte.
+    let held = answer_in(&replies[0]["result"]);
+    assert!(held == answer, "the first block differs");
 }
 
 /// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its

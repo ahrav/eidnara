@@ -3848,11 +3848,11 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
     let get =
         serde_json::json!({"source": "memory", "key": stored.key, "revision": stored.revision});
     let mut answer = |id: u64, name: &str, arguments: Value| {
-        let mut reply = server.exchange(
+        let reply = server.exchange(
             &serde_json::json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
             "params": {"name": name, "arguments": arguments}}),
         );
-        reply["result"]["structuredContent"].take()
+        gateway_process::answer_in(&reply["result"])
     };
     let (found, content) = (
         answer(1, "memory_find", find),

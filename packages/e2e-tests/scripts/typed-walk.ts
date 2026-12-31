@@ -477,7 +477,8 @@ async function readByTools(dataDir: string, directory: string, query: string): P
             server.stdin.write(`${JSON.stringify(request)}\n`);
             const { value: line } = await lines.next();
             const reply = line && JSON.parse(line);
-            const answer = reply?.id === id && reply.result?.structuredContent;
+            const text = reply?.id === id && reply.result?.content?.[0]?.text;
+            const answer = text && JSON.parse(text);
             if (!answer || answer.refusal)
                 throw new Error(`${name} answered ${String(line).slice(0, 2_000)}\n${log}`);
             return answer;

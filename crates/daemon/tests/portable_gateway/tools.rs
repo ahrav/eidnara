@@ -18,7 +18,8 @@ use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::{ALPHA_ROOT, Daemon, label, served_to_tools};
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
+    GatewayProcess as Process, answer_in, bind, find, gateway_command, handle_of, private_dir, put,
+    read, text,
 };
 
 const README: &str = include_str!("../../../../README.md");
@@ -310,7 +311,7 @@ async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
         let reply = line(&mut mixed, call(id, tool, arguments));
         let served = line(&mut good, call(id, "memory_find", &find));
         let reply: Value = serde_json::from_str(&reply).expect("a reply");
-        let answer = &reply["result"]["structuredContent"];
+        let answer = answer_in(&reply["result"]);
         assert_eq!(
             answer["refusal"], "malformed_request",
             "{arguments}: {reply}"
@@ -318,7 +319,7 @@ async fn a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
         assert_eq!(reply["result"]["isError"], true, "{arguments}: {reply}");
         assert_ne!(answer["request_id"], "mine", "{arguments}");
         let served: Value = serde_json::from_str(&served).expect("a reply");
-        let results = &served["result"]["structuredContent"]["results"];
+        let results = &answer_in(&served["result"])["results"];
         assert_eq!(results.as_array().expect("results").len(), 1, "{served}");
         assert_eq!(results[0]["key"], kept["object_id"]);
         let [beside, without] =
@@ -655,13 +656,11 @@ async fn each_message_gets_the_reply_of_its_arm() {
         let offer = json!({"protocolVersion": revision, "capabilities": {}, "clientInfo": client});
         request(id, "initialize", offer).to_string()
     };
-    let refusal = json!({"request_id": "call-1", "refusal": "malformed_request"});
     let without_arguments = json!({
         "content": [
             {"type": "text", "text": r#"{"request_id":"call-1","refusal":"malformed_request"}"#},
             {"type": "text", "text": refused_for("The argument `query` is missing.")},
         ],
-        "structuredContent": refusal,
         "isError": true,
     });
     let (parse, invalid) = ((-32700, "Parse error"), (-32600, "Invalid request"));
@@ -831,8 +830,9 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         ];
         let (replied, logged) = session(started(&daemon, &["--tools", &bind]).await, &lines);
         let found: Value = serde_json::from_str(&replied[1]).expect("the Find's reply");
-        let results = found["result"]["structuredContent"]["results"].as_array();
-        let keys: Vec<&Value> = results
+        let found = answer_in(&found["result"]);
+        let keys: Vec<&Value> = found["results"]
+            .as_array()
             .expect("results")
             .iter()
             .map(|it| &it["key"])
@@ -852,16 +852,11 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     for reply in &replies {
         let mut reply: Value = serde_json::from_str(reply).expect("a reply");
         if reply["id"] == 3 {
-            // The answer's own `content` is taken out of both its copies, and nothing else of the reply.
-            let result = &mut reply["result"];
-            let block = result["content"][0]["text"].as_str().expect("a text");
-            let mut copy: Value = serde_json::from_str(block).expect("the first block is JSON");
-            assert!(copy == result["structuredContent"], "the two copies differ");
-            for answer in [&mut copy, &mut result["structuredContent"]] {
-                let content = answer.as_object_mut().expect("an answer").remove("content");
-                assert!(content.as_ref() == Some(&written), "the content is another");
-            }
-            result["content"][0]["text"] = json!(copy.to_string());
+            // The answer's own `content` is taken out, and nothing else of the reply.
+            let mut answer = answer_in(&reply["result"]);
+            let content = answer.as_object_mut().expect("an answer").remove("content");
+            assert!(content.as_ref() == Some(&written), "the content is another");
+            reply["result"]["content"][0]["text"] = json!(answer.to_string());
             read += 1;
         }
         shown.push_str(&reply.to_string());
@@ -970,7 +965,7 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let search = |server: &mut Process, id: u64, source: &str| {
         let arguments = json!({"query": "lantern", "sources": [source], "limit": 8});
         let line = call(id, "memory_find", &arguments.to_string());
-        result(server, &line)["structuredContent"].take()
+        answer_in(&result(server, &line))
     };
     let ahead = search(&mut server, 1, "memory");
     assert_eq!(
@@ -1057,7 +1052,7 @@ async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_ver
             bind["existing_project"] = json!(true);
         }
         let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
-        let found = result(&mut server, &find_call(1, "lantern"))["structuredContent"].take();
+        let found = answer_in(&result(&mut server, &find_call(1, "lantern")));
         let results = found["results"].as_array().expect("results");
         assert_eq!(results.len(), expected.len(), "{bind}: {found}");
         for (key, provenance) in &expected {
@@ -1066,7 +1061,7 @@ async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_ver
             assert_eq!(hit.get("provenance"), *provenance, "{bind}: {found}");
         }
         assert_eq!(found["sources"][0]["outcome"], "complete", "{bind}");
-        let read = result(&mut server, &read_call(2, &hers, 1))["structuredContent"].take();
+        let read = answer_in(&result(&mut server, &read_call(2, &hers, 1)));
         if expected.iter().any(|(key, _)| *key == &hers) {
             assert_eq!(
                 read["content"]["summary"], "a lantern of alice alone",
@@ -1149,7 +1144,7 @@ async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word()
         (2, "push", Some(&rule.object_id)),
         (3, "rida", Some(&rule.object_id)),
     ] {
-        let answer = result(&mut server, &find_call(id, query))["structuredContent"].take();
+        let answer = answer_in(&result(&mut server, &find_call(id, query)));
         assert_eq!(answer["sources"][0]["outcome"], "complete", "{answer}");
         let results = answer["results"].as_array().expect("results");
         let keys: Vec<_> = results.iter().map(|it| it["key"].as_str()).collect();
@@ -1208,9 +1203,8 @@ fn refused_for(broken: &str) -> String {
 
 /// The result of a refused call whose answer is `line`.
 fn refusal(line: &str, broken: &str) -> Value {
-    let answer: Value = serde_json::from_str(line).expect("an answer");
     let texts = [line, &refused_for(broken)].map(|text| json!({"type": "text", "text": text}));
-    json!({"content": texts, "structuredContent": answer, "isError": true})
+    json!({"content": texts, "isError": true})
 }
 
 /// The statement that puts into `workspace` a rejected approach that has expired and whose trigger is `word`.
@@ -1279,8 +1273,8 @@ fn sentence(word: &str) -> String {
     }
 }
 
-/// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
-/// id, the answer of a plain gateway to the same request; the second block is the answer's sentence; a third stands where
+/// Each answer word: the result's first text block is, but for the request id, the answer of a plain gateway to the same
+/// request, and it has no second copy beside the blocks; the second block is the answer's sentence; a third stands where
 /// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
 /// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
 /// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
@@ -1348,7 +1342,8 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         }
         let mut plainly = plain.exchange(&asked);
         let result = result(&mut server, &called(id, &asked));
-        let mut answer = result["structuredContent"].clone();
+        let mut answer = answer_in(&result);
+        assert_eq!(result.get("structuredContent"), None, "{word}: {result}");
         let blocks = result["content"].as_array().expect("the blocks");
         let labeled = plainly.to_string().contains(r#""label""#);
         assert_eq!(blocks.len(), if labeled { 3 } else { 2 }, "{result}");
@@ -1360,9 +1355,6 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
             blocks.iter().all(|block| block["type"] == "text"),
             "{result}"
         );
-        let first: Value = serde_json::from_str(blocks[0]["text"].as_str().expect("a text"))
-            .expect("the first block is JSON");
-        assert_eq!(first, answer, "{word}");
         assert_eq!(blocks[1]["text"], next, "{word}");
         let is_error = (word == "malformed_request").then_some(&Value::Bool(true));
         assert_eq!(result.get("isError"), is_error, "{word}: {result}");
@@ -1384,20 +1376,19 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert_eq!(plain.finish().0, 1);
 }
 
-/// The result of an answer that is no refusal: its `line`, a block for each of `behind`, and the line's JSON.
+/// The result of an answer that is no refusal: its `line` and a block for each of `behind`, and nothing else.
 fn answered(line: &str, behind: &[String]) -> Value {
-    let answer: Value = serde_json::from_str(line).expect("an answer");
     let blocks: Vec<Value> = std::iter::once(line)
         .chain(behind.iter().map(String::as_str))
         .map(|text| json!({"type": "text", "text": text}))
         .collect();
-    json!({"content": blocks, "structuredContent": answer})
+    json!({"content": blocks})
 }
 
 /// Sends `asked` to the plain gateway and the call that asks the same to the tool server, whose call `id` it is by the
-/// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind`, that
-/// line's JSON as `structuredContent` and nothing else, but for `isError` where the answer is `malformed_request`.
-/// Returns the plain gateway's line.
+/// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind` and
+/// nothing else, but for `isError` where the answer is `malformed_request`. A result that keeps the answer as
+/// `structuredContent` too, with the sentences in it or without, fails. Returns the plain gateway's line.
 fn compared(
     plain: &mut Process,
     server: &mut Process,
@@ -1411,7 +1402,7 @@ fn compared(
     plain.send(asked.to_string().as_bytes());
     let line = plain.answer_line();
     let mut expected = answered(&line, behind);
-    if expected["structuredContent"]["refusal"] == "malformed_request" {
+    if answer_in(&expected)["refusal"] == "malformed_request" {
         expected["isError"] = json!(true);
     }
     assert_eq!(result(server, &called(id, &asked)), expected, "{asked}");
@@ -1424,7 +1415,7 @@ fn compared(
 /// labels twice, and none for the result without one; one of two labels holds no line for the third. All else is the
 /// plain gateway's answer, as [`compared`] has it. A text that drifts from the contract's row, a Find that says what its
 /// first result's label asks alone or what every label asks, a mode that keeps the row of `content` beside a stale
-/// record, one that marks it an error and one that drops a member from both copies fail.
+/// record, one that marks it an error and one that drops a member of the answer fail.
 #[tokio::test]
 async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     let daemon = Daemon::start().await;
@@ -1597,9 +1588,7 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
 /// The result of a server's first call where that is a `complete` Find of `memory` with no result.
 fn nothing_found() -> Value {
     let line = r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#;
-    let answer: Value = serde_json::from_str(line).expect("an answer");
-    let texts = [line, NOTHING_MATCHED].map(|text| json!({"type": "text", "text": text}));
-    json!({"content": texts, "structuredContent": answer})
+    answered(line, &[NOTHING_MATCHED.to_owned()])
 }
 
 /// O1.3, I2: an empty Find is one result, [`nothing_found`], whatever lies behind it: a workspace with no record, one
@@ -1650,7 +1639,7 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         (of_the_other, "anchor", key(&others)),
     ] {
         let shown = ask(launch, query).await;
-        let results = &shown["structuredContent"]["results"];
+        let results = &answer_in(&shown)["results"];
         assert_eq!(results[0]["key"].as_str(), Some(key.as_str()), "{shown}");
         assert_eq!(shown["content"][1]["text"], WITH_RESULTS, "{shown}");
     }
@@ -1680,7 +1669,8 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
     let mut reader = server(&daemon, "ws-common").await;
     for (written, word) in [(&expired, "meadow"), (&sigma, "ΟΔΟΣ")] {
         let read = result(&mut reader, &read_call(1, &json!(key(written)), 1));
-        let summary = read["structuredContent"]["content"]["summary"].as_str();
+        let answer = answer_in(&read);
+        let summary = answer["content"]["summary"].as_str();
         assert!(summary.is_some_and(|text| text.contains(word)), "{read}");
     }
     assert_eq!(reader.finish().0, 0);
@@ -1830,7 +1820,7 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
                 json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
             let first = result["content"][0]["text"].as_str().expect("a text");
             assert_eq!(result, answered(first, behind), "{version}: {bind}");
-            assert_eq!(result["structuredContent"], answer, "{version}: {bind}");
+            assert_eq!(answer_in(&result), answer, "{version}: {bind}");
         }
         let record =
             json!({"source": "host_records", "key": "k", "revision": 1, "fields": ["lantern"]});
@@ -1873,14 +1863,13 @@ async fn two_calls_sent_together_are_answered_in_order_under_their_ids() {
         server.send(pair.as_bytes());
         let (first, second) = (server.answer(), server.answer());
         assert_eq!((&first["id"], &second["id"]), (&json!(7), &json!(3)));
-        let found = &first["result"]["structuredContent"]["results"][0]["key"];
-        assert_eq!(found, &kept["object_id"], "{first}");
-        let read = &second["result"]["structuredContent"]["outcome"];
-        assert_eq!(read, "content", "{second}");
+        let (found, read) = (answer_in(&first["result"]), answer_in(&second["result"]));
+        assert_eq!(found["results"][0]["key"], kept["object_id"], "{first}");
+        assert_eq!(read["outcome"], "content", "{second}");
         let (status, left, log) = server.finish();
         assert_eq!((status, left), (0, Vec::<String>::new()));
-        let id = |reply: &Value| reply["result"]["structuredContent"]["request_id"].clone();
-        let ids = [json!(launched), id(&first), id(&second)];
+        let id = |answer: &Value| answer["request_id"].clone();
+        let ids = [json!(launched), id(&found), id(&read)];
         assert!(
             ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2],
             "{ids:?}"
@@ -1923,7 +1912,7 @@ async fn a_call_that_the_launch_withheld_is_denied() {
         for (reply, word) in replies.iter().zip(words) {
             let reply: Value = serde_json::from_str(reply).expect("a reply");
             let result = &reply["result"];
-            let answer = &result["structuredContent"];
+            let answer = answer_in(result);
             let report = &answer["sources"][0]["outcome"];
             let answered = if report.is_null() {
                 &answer["outcome"]
@@ -1974,11 +1963,11 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     };
     let [found, read] = answers(&mut off);
     assert_eq!(found, nothing_found());
-    assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
+    assert_eq!(answer_in(&read)["outcome"], "missing", "{read}");
     let [found, read] = answers(&mut on);
-    let results = &found["structuredContent"]["results"];
+    let results = &answer_in(&found)["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
-    assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
+    assert_eq!(answer_in(&read)["outcome"], "content", "{read}");
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
 }
 
@@ -1994,7 +1983,7 @@ async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> Vec<V
     daemon.await_live_connections(1).await;
     let mut server = Process::spawn(command);
     let found = result(&mut server, &find_call(1, query));
-    let answer = &found["structuredContent"];
+    let answer = answer_in(&found);
     assert_eq!(answer["sources"][0]["outcome"], "complete", "{found}");
     let results = answer["results"].as_array().expect("results");
     let keys = results.iter().map(|it| it["key"].clone()).collect();

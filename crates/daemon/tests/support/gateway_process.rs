@@ -382,6 +382,12 @@ pub fn ended(mut command: Command) -> (i32, String, String) {
     (status, text(output.stdout), text(output.stderr))
 }
 
+/// The contract's answer in `result`, a result of the tool mode: the JSON of its first text block.
+pub fn answer_in(result: &Value) -> Value {
+    let text = result["content"][0]["text"].as_str();
+    serde_json::from_str(text.expect("a first text block")).expect("the first block is JSON")
+}
+
 /// A temporary directory that is closed to other users from its creation on, as discovery asks.
 pub fn private_dir() -> tempfile::TempDir {
     let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);

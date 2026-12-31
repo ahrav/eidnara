@@ -7,10 +7,10 @@
 //! request as the launch and the arguments behind it, and shakes hands with it. The Bind's answer holds `version` and
 //! `capabilities` as the server's log has them, a handle of the program's own and the line's scope; a launch that does
 //! not bind is answered with the log's refusal. A Find or a Read is one call, without the members the server states
-//! itself, and its `structuredContent` is the answer, under the line's request id. The server works each call under its
-//! launch's one deadline, the default, and not under the line's. The program ends at the end of its input, with status 0
-//! where its server then ended with 0 or no launch bound, and else with 1; a server that ends earlier shows at the next
-//! line alone.
+//! itself, and the JSON of its result's first text block is the answer, under the line's request id. The server works
+//! each call under its launch's one deadline, the default, and not under the line's. The program ends at the end of its
+//! input, with status 0 where its server then ended with 0 or no launch bound, and else with 1; a server that ends
+//! earlier shows at the next line alone.
 //! A line that no call can carry ends it with status 1: one the contract does not define, a second Bind, and a Find or
 //! a Read under another handle.
 //!
@@ -104,7 +104,7 @@ impl Server {
             return Err("no call carries another handle".into());
         }
         members.remove("deadline_ms");
-        let mut result = self.request("tools/call", &json!({"name": tool, "arguments": body}))?;
+        let result = self.request("tools/call", &json!({"name": tool, "arguments": body}))?;
         if let Some(path) = std::env::var_os("TOOL_CALLER_LOG") {
             let mut log = std::fs::File::options()
                 .append(true)
@@ -112,7 +112,8 @@ impl Server {
                 .open(path)?;
             writeln!(log, "call")?;
         }
-        let mut answer = result["structuredContent"].take();
+        let text = result["content"][0]["text"].as_str();
+        let mut answer: Value = serde_json::from_str(text.ok_or("the result holds no text")?)?;
         let members = answer.as_object_mut().ok_or("the result holds no answer")?;
         members.insert("request_id".to_owned(), request_id);
         Ok(answer)
