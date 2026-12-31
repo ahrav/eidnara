@@ -1,0 +1,47 @@
+## M1
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor-clone session=pi-clone-1 /eidnara-memory-mark list
+parsedAs: {"page":1,"words":[]}
+list: /data/tsw/tmp/h395.WZkjwy/p/harbor-clone has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.
+The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+count: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor-clone"}
+## M2
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor-clone session=oc-clone-1 /eidnara-memory-mark list port
+parsedAs: {"page":1,"words":["port"]}
+list: /data/tsw/tmp/h395.WZkjwy/p/harbor-clone has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.
+The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.
+To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+count: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor-clone"}
+## M3
+typed: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-9 /eidnara-memory-mark list port
+parsedAs: {"page":1,"words":["port"]}
+list: 1 of 9 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "port".
+This session reads as "alice": 0 of them are kept under that name, 1 for the project.
+
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  not in block (written with the memory tool; a search finds it), the project's: The service listens on port 8080.
+
+count: {"memories":11,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## M4
+typed: harness=opencode principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-alice-9 /eidnara-memory-mark mark_stale mem_7c9b28e99ee4f1e0690ee79794839378
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_7c9b28e99ee4f1e0690ee79794839378
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #31.
+This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.
+This mark does not hold the rule back in a session that names a person: captured there again, it is kept under that session's name, and sessions of another name, or of none, stay without it.
+count: {"memories":11,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## M5
+typed: harness=pi principal=alice project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-alice-9 /eidnara-memory-mark list port
+parsedAs: {"page":1,"words":["port"]}
+list: 1 of 9 memories of /data/tsw/tmp/h395.WZkjwy/p/harbor with "port".
+This session reads as "alice": 0 of them are kept under that name, 1 for the project.
+
+- mem_7c9b28e99ee4f1e0690ee79794839378
+  stale, not in block, the project's: The service listens on port 8080.
+
+count: {"memories":11,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

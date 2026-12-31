@@ -1,0 +1,17 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/stale-mark-and-the-agents-revise-pi.test.ts:
+(pass) a person's mark_stale on a note of the agent's, in Pi > tells the agent that reads the note by its id that the person marked it stale [9.35ms]
+(pass) a person's mark_stale on a note of the agent's, in Pi > keeps the person's mark behind the agent's revise of the note [13.78ms]
+
+tests/rule-file-section-opencode.test.ts:
+(pass) the rule-file section's two commands, in OpenCode > names a way to every memory that holds the word [1483.11ms]
+(pass) the rule-file section's two commands, in OpenCode > looks for a number typed alone, or says that it read a page [1482.88ms]
+(pass) the rule-file section's two commands, in OpenCode > tells the agent that reads a note by its id that the person marked it stale [3015.10ms]
+(pass) the rule-file section's two commands, in OpenCode > keeps the person's mark behind the agent's revise of the note [1603.95ms]
+
+ 6 pass
+ 0 fail
+ 18 expect() calls
+Ran 6 tests across 2 files. [16.80s]
+END status=0

@@ -1,0 +1,74 @@
+diff --git a/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts b/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
+index 8287c1b6ed..245c1f51a1 100644
+--- a/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
++++ b/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
+@@ -20,6 +20,7 @@ import {
+     OPERATION_KEY_SEPARATOR,
+     type ReadDecision,
+     type ReadRow,
++    readStaleMarks,
+     renderToolStateText,
+     SENSITIVITIES,
+     type Sensitivity,
+@@ -514,6 +515,31 @@ function refuseUnaskedProjectChange(
+     );
+ }
+ 
++/** What a `get` says of a memory that the user marked stale, as a search's line says it. */
++const MARKED_STALE = "marked stale: it no longer holds";
++
++/**
++ * Refuses a revise or a merge of a memory that the user marked stale. The new version would stand in its place with no
++ * mark, so the user's mark would be gone with no word to the user. Where the daemon does not say which of the targets
++ * are stale, the change goes on. Called behind the replay probes, so a write that stands is answered as applied.
++ */
++async function refuseStaleTargets(
++    client: KernelClient,
++    targetRows: readonly ReadRow[],
++    signal: AbortSignal | undefined,
++): Promise<void> {
++    const stale = await readStaleMarks(client, targetRows, signal);
++    const ids = targetRows
++        .map((row) => row.object.object_id)
++        .filter((id) => stale?.has(id))
++        .map(markableId);
++    if (ids.length === 0) return;
++    const [is, it, holds] = ids.length === 1 ? ["is", "it", "holds"] : ["are", "they", "hold"];
++    throw new MemoryInputError(
++        `${ids.join(" and ")} ${is} marked stale: the user said that ${it} no longer ${holds}, and a new version would stand with no mark; nothing was written. To record what holds now, use create. The user states a rule anew to have it back.`,
++    );
++}
++
+ /** `written` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. A lost answer names the written object as well: the write stands under it, if it stands. */
+ function renderCommit(
+     action: EidnaraMemoryAction,
+@@ -900,7 +926,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
+             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
+             (notes.length > 0 ? serializedBytes({ notes }) : 0);
+         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
+-        const packed = packMemoryViews(found, memoryView, budgetBytes);
++        const stale = await readStaleMarks(client, found, signal);
++        const view = (row: ReadRow) =>
++            stale?.has(row.object.object_id)
++                ? { ...memoryView(row), stale: MARKED_STALE }
++                : memoryView(row);
++        const packed = packMemoryViews(found, view, budgetBytes);
+         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
+         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
+         const notServed = wanted.filter((id) => !answered.has(id));
+@@ -1052,6 +1083,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
+         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
+         refuseCapturedRewrite(action, args, predecessors);
+         refuseUnaskedProjectChange(client, args, predecessors);
++        await refuseStaleTargets(client, predecessors, signal);
+         const merged = revisionArgs(args, predecessors);
+         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
+         const category = merged.category?.trim();
+@@ -1169,6 +1201,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
+     }
+     // Behind the refusals of two lineages and of two readers, which the word does not lift.
+     refuseUnaskedProjectChange(client, args, predecessors);
++    await refuseStaleTargets(client, predecessors, signal);
+     const spec: DecisionSpecInput = {
+         ...decisionSpec(merged, category, identity, {
+             sourceId: lineage.sourceId,

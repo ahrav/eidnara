@@ -1,0 +1,15 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tmp-h395-explore4.test.ts:
+1. directory A, no name yet, create: §2§ {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_19f2c5f09e890e7ff1a27695aa84f033","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_19f2c5f09e890e7ff1a27695aa84f033"]} {"schemaHasForProject":false,"descriptionNamesIt":false,"properties":"content,category,antiMemory,objectId,objectIds,reason,evidence,action"}
+2. a session of directory B: ses_d35fadaa6ffeeDiF9g99uWzQV2 messages read: []
+3. directory A, a new session, create with forProject: true: §2§ {"action":"create","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_31d6bdc085090475980da20ece0e066d","served":"search_only","note":"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_31d6bdc085090475980da20ece0e066d"]} {"schemaHasForProject":false,"descriptionNamesIt":false,"properties":"content,category,antiMemory,objectId,objectIds,reason,evidence,action"}
+4. directory A, revise of the note of step 1, no word: §5§ Error: mem_19f2c5f09e890e7ff1a27695aa84f033 is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.
+5. the same revise with forProject: true, as the refusal asks: §8§ {"action":"revise","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_99a9f1da8e66fa182dc898c155858a49","served":"search_only","note":"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_19f2c5f09e890e7ff1a27695aa84f033","mem_99a9f1da8e66fa182dc898c155858a49"]}
+(pass) a name read at the start of a second directory > prints each step [5846.61ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [9.64s]
+END status=0
