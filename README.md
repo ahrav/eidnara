@@ -1351,7 +1351,12 @@ program stands in a gateway's place behind a launcher of your own, which `BuildP
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
 build's `eidnara-host` and the call's arguments behind the program's own, and hands every other call (`start`,
 `search status`, `gateway --seed`, `workspace erase-record`, `workspace delete-memory`, `stop`) to that `eidnara-host`
-unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
+unchanged. There the program ends as a gateway ends: with 0 at the end of its input, and with 1 once its own gateway
+has ended behind a lost daemon, at that end and not at the end of its input. Behind its gateway's end it writes no
+answer of its own: the build provider answers in the place of a gateway that ended with its daemon, and sees that end
+only where the program ends with it. A program that serves on there by the client rule on the end of the output, as
+the example `client_filter` does, has the release's results and fails four of version 2's files:
+`coverage-of-each-source`, `end-of-a-binding`, `end-of-an-alias` and `reach-refused-sets-nothing`. The
 launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
 `Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
 with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
