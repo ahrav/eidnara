@@ -41,7 +41,7 @@ Seat h406 (explore, system; O5.3). The runs and their counts stand in `OUTSIDE-e
 4. The parts of the prototype that change what the daemon does stand behind one environment variable, off by default, so that one build runs the three ways against each other.
 5. Records and requests are committed on my branch under `outside/h406/` and copied to `~/research/outside/`; the tree is no ticket's.
 6. No helper agent, no review panel, no Python. One build tree; two fixture binaries were copied into my scratch directory for the comparison of builds and are removed with it. Each case's data directory is removed when the case ends.
-7. Not run, for time: clippy, the whole TypeScript test set, the end-to-end suite, the whole daemon library set at the tip on this host (seat h365 reports 14 failures under load at an earlier tip; mine had 13, each of which passed alone).
+7. Not run, for time: the end-to-end suite of `packages/e2e-tests/tests`, the tests of the other packages and crates, the whole daemon library set at the tip on this host (seat h365 reports 14 failures under load at an earlier tip; mine had 13, each of which passed alone).
 8. I borrowed the frame of `real-pi.ts` and `real-oc.ts` from seat h365's branch and say so in each file.
 
 **What I tried that did not hold, and what I corrected.**

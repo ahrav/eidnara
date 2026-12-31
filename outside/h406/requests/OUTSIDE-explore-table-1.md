@@ -100,9 +100,9 @@ Acknowledgements sent with `ack`: 6 in the 16 Pi requests, 6 in the 11 OpenCode 
 | `cargo test -p daemon --lib --locked -- edit_confirmation use_outcome note_delivery transform_ack` | 46 passed, 0 failed |
 | `cargo test -p daemon --lib --locked` | 4,967 passed, 13 failed, 19 ignored, 126.7 s |
 | the same with `-- --exact` and the 13 names | 13 passed |
-| `bun test src/hooks/context/rust-mode-transform.test.ts src/hooks/context/rust-mode-window.test.ts src/hooks/context/edit-recipe.test.ts` (opencode-plugin) | 287 pass, 0 fail |
-| `bun test src/transform` (pi-plugin) | 390 pass, 0 fail |
-| `bun run typecheck`, `cargo fmt -p daemon -- --check`, `biome check` on the client's file | clean |
+| `bun test` in `packages/opencode-plugin` (the whole set) | 7,619 pass, 2 skip, 0 fail, 238 files, 219 s |
+| `bun test` in `packages/pi-plugin` (the whole set) | 1,779 pass, 0 fail, 59 files, 92 s |
+| `bun run typecheck`, `cargo fmt -p daemon -- --check`, `biome check` on the client's file, `cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings` | clean |
 | `bun test outside-h406/serve-count.test.ts` (the seat's own test of the serve count) | 1 pass (the daemon under the switch `ack`), 1 fail (the daemon as it stands: "Expected: 2, Received: 3") |
 
 The second part holds the cases in which the statement was not met, the sentences, what the bet expected against what was found, the decisions, what did not hold, the limits and the avenues.
