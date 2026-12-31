@@ -125,11 +125,14 @@ sessions, and a long session keeps working inside its context window where the h
   conversation. In its terminal they open through Eidnara's terminal plugin. An answer that comes while the terminal
   shows another session or an open dialog waits until that is over, and of one command in one session the newest waits
   alone. Where no terminal has shown it at once, or none has the plugin, a notice names the outcome alone, and of
-  `/eidnara-status` and the list of memories only whether they could be read. Every other client of OpenCode gets the
-  answer as the text of a failed request, also when the command succeeded: the web app shows it as its error message,
-  under a title that says that sending failed, and puts the command back into the input if nothing was typed there
-  since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
-  and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
+  `/eidnara-status` and the list of memories only whether they could be read. Every other client of OpenCode but an
+  editor gets the answer as the text of a failed request, also when the command succeeded: the web app shows
+  it as its error message, under a title that says that sending failed, and puts the command back into the input if
+  nothing was typed there since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line
+  with `--format json`, and exits with 1. An editor that runs `opencode acp` shows `Internal error: OpenCode service failure` in place of the
+  answer, also when the command succeeded (OpenCode 1.19.6);
+  `opencode run --session <id> --command eidnara-status` at a shell prints it. The text says what was done, and neither
+  the title nor the exit status does. `/eidnara-aug` alone
   returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
   exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
   `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
@@ -374,7 +377,7 @@ sessions, and a long session keeps working inside its context window where the h
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. In either harness a notice says once that a request went out without the project's memory because the daemon
-  was not up yet, and once more when a request carries it again.
+  was not up yet, and once more when a request carries it again. An editor shows no notice.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
@@ -435,7 +438,7 @@ The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or
 command require Node.js 24.15 or newer.
 
 The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
-without Eidnara and says so.
+without Eidnara and says so; in an editor the plugin's log alone does.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
@@ -850,7 +853,7 @@ What a fresh install does:
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
   reason or because nine tries failed: once, and, since that terminal can have closed just then, a second time a day later
   or more, in whichever terminal asks for work first then. One that has shown the number does not show it again.
-  `/eidnara-status` names that number and its days for a week, in every client. While no terminal
+  `/eidnara-status` names that number and its days for a week, in every client but an editor. While no terminal
   that loads Eidnara is connected to OpenCode, as with its desktop, its web page or an editor, both notices stand in the
   log of the plugin alone. Where OpenCode
   does not list the model that a message was to be read by, as behind a sign-in without it or with its provider switched
@@ -2111,8 +2114,10 @@ models that `context_researcher` names. In `pi -p` and `pi --mode json` it is re
 its own, the notices it knows of such plugins, and a file or selection you attach from an editor that runs
 `opencode acp`. It knows an attachment by its first line, a path or a URI alone in brackets. An attachment whose first
 line could be typed text as well, such as a path that holds `] `, counts as yours, and a part you type in an editor
-that opens with a line it knows is left out. An editor's message that opens with a slash becomes one command line, with
-what you attach in it: what you type ahead of the attachment is taken, and what you type behind it is left out with it.
+that opens with a line it knows is left out. An editor's message that opens with a slash and the name of a
+command becomes one command line, with what you attach in it: what you type ahead of the attachment is taken, and what
+you type behind it is left out with it. One that names no command is dropped by OpenCode 1.19.6 with no word, and
+neither the agent nor memory gets it: begin the sentence with a word.
 Text that a plugin adds with no mark counts as yours, since OpenCode does not say who wrote it. Eidnara notes in the
 session what you attached so, and what it knows as attached stays out also where you open the session in a terminal.
 
