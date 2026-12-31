@@ -6448,6 +6448,33 @@ fn the_lineage_bearer_bound_is_enforced_where_authority_is_granted_not_withdrawn
         .unwrap();
 }
 
+/// The outcome of the admission of a new model-inferred object that takes its support from `approval`.
+fn lean(store: &KernelStore, id: &str, approval: &str) -> String {
+    stage(store, id);
+    let mut leans = request(id);
+    leans.source_class = Some(SourceClass::ModelInference);
+    leans.taint_class = Some(TaintClass::AssistantInference);
+    leans.event.kind = EventKind::Verify;
+    leans.event.trigger_object_id = None;
+    leans.event.approval_object_id = Some(approval.to_string());
+    admit(store, leans, id, id)
+}
+
+/// Every stored column of each accepted decision, of its admissions and of the evidence that it cites.
+fn stored_approvals(db: &Connection) -> Vec<Vec<rusqlite::types::Value>> {
+    let mut statement = db
+        .prepare(
+            "SELECT * FROM object_registry o JOIN decisions d ON d.object_id=o.object_id
+             JOIN admission_decisions a ON a.subject_object_id=o.object_id
+             LEFT JOIN evidence_meta e ON e.evidence_id=d.evidence_id
+             WHERE d.decision_kind='adr_accepted' ORDER BY a.admission_decision_id",
+        )
+        .unwrap();
+    let columns = statement.column_count();
+    let rows = statement.query_map([], |row| (0..columns).map(|at| row.get(at)).collect());
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
 #[test]
 fn an_approval_over_evidence_tightened_since_grants_nothing() {
     let directory = tempfile::tempdir().unwrap();
@@ -6463,14 +6490,7 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
         )
         .unwrap();
     // A model-inferred object takes elevated support from that approval.
-    stage(&store, "leans");
-    let mut leans = request("leans");
-    leans.source_class = Some(SourceClass::ModelInference);
-    leans.taint_class = Some(TaintClass::AssistantInference);
-    leans.event.kind = EventKind::Verify;
-    leans.event.trigger_object_id = None;
-    leans.event.approval_object_id = Some("approval".to_string());
-    assert_eq!(admit(&store, leans, "leans", "leans"), "admit");
+    assert_eq!(lean(&store, "leans", "approval"), "admit");
     assert_eq!(
         inspect_text(
             directory.path(),
@@ -6491,6 +6511,82 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
         !served_ids(&store).contains("object-leans"),
         "an approval citing now-secret evidence kept promoting"
     );
+
+    // The row of evidence of no readable holder keeps its class where a project gives the same bytes another, so what the
+    // approval vouches for turns on the class that its own project gave them.
+    let (secret, sensitive) = (Sensitivity::Secret, Sensitivity::Sensitive);
+    let (one, set, none) = (Some("exact"), Some("set"), None);
+    let (cites, own, chained) = (Some("cited-evidence"), "approval", "approval-b");
+    for (case, scope, cited, approval, declared_by, class, stands) in [
+        ("its own project", one, cites, own, "1", secret, false),
+        ("as sensitive", one, cites, own, "1", sensitive, false),
+        ("one of its set", set, cites, own, "1", secret, false),
+        ("behind it", one, cites, chained, "1", secret, false),
+        ("another project", one, cites, own, "2", secret, true),
+        ("as normal", one, cites, own, "1", Sensitivity::Normal, true),
+        ("nothing cited", one, None, own, "1", secret, true),
+        ("no scope", none, cites, own, "1", secret, true),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        seed_approval(directory.path());
+        let store = KernelStore::open(directory.path()).unwrap();
+        seed_record_domain(&store);
+        ingest_evidence(&store, "cited", "domain", Sensitivity::Normal);
+        let [ours, declaring] =
+            ["1", declared_by].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap());
+        let mut term = project_term(&ours);
+        if scope == set {
+            term.operator = "set".to_string();
+            term.set_values = Some(vec!["3".repeat(64), ours.digest().to_string()]);
+            term.exact_value = None;
+        }
+        store
+            .commit(intent("scope"), |envelope| {
+                insert_record(envelope, "ours", term, None)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let seeded = "UPDATE decisions SET scope_id=iif(?1,'scope-ours',NULL),evidence_id=?2
+                      WHERE decision_id='approval-decision'";
+        let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        assert_eq!(db.execute(seeded, params![scope.is_some(), cited]), Ok(1));
+        if approval == chained {
+            seed_dependent_approval(directory.path());
+        }
+        assert_eq!(lean(&store, "leans", approval), "admit", "{case}");
+        assert!(served_ids(&store).contains("object-leans"), "{case}");
+
+        let rows = stored_approvals(&db);
+        ingest_evidence_of(&store, "again", "evidence cited", &declaring, class);
+        assert_eq!(
+            served_ids(&store).contains("object-leans"),
+            stands,
+            "{case}: whether the dependent is served"
+        );
+        let outcome = if stands { "admit" } else { "deny" };
+        assert_eq!(lean(&store, "later", approval), outcome, "{case}");
+        assert_eq!(stored_approvals(&db), rows, "{case}");
+
+        // A withdrawal of the approval demotes its dependents, also where the class had ended their support, and an event
+        // that leaves the approval's rows as good as they were demotes none.
+        let decide = |kind| {
+            let mut event = subject_request(approval, kind);
+            event.source_class = Some(SourceClass::ExplicitUser);
+            event.taint_class = Some(TaintClass::UserExplicit);
+            admit_as(&store, &format!("{kind:?}"), event);
+            let latest = "SELECT event_kind FROM admission_decisions
+                          WHERE subject_object_id='object-leans' ORDER BY commit_seq DESC LIMIT 1";
+            inspect_text(directory.path(), latest)
+        };
+        if approval == own {
+            assert_eq!(decide(EventKind::AcceptedAdr), "verify", "{case}");
+        }
+        let pinned = store.tip().unwrap();
+        assert_eq!(decide(EventKind::Quarantine), "approval_revoked", "{case}");
+        // A read at a snapshot walks the chain of that snapshot, which the withdrawal has ended since.
+        let served = served_ids_at(&store, pinned).contains("object-leans");
+        assert_eq!(served, stands, "{case}: at the snapshot");
+    }
 }
 
 #[test]
