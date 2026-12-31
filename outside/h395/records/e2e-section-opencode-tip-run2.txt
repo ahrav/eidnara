@@ -1,22 +1,22 @@
 bun test v1.3.14 (0d9b296a)
 
 tests/rule-file-section-opencode.test.ts:
-114 |     it("names a way to every memory that holds the word", async () => {
-115 |         const answer = await typed("list", "tests");
-116 |         expect(answer).toContain(`5 of ${ids.size} memories`);
-117 |         const shown = WITH_TESTS.filter((note) => answer.includes(String(ids.get(note))));
-118 |         // Three are listed. The plain list prints the command for its next page; a list by words prints none.
-119 |         expect(shown.length === 5 || answer.includes("Next page:"), answer).toBe(true);
+115 |     it("names a way to every memory that holds the word", async () => {
+116 |         const answer = await typed("list", "tests");
+117 |         expect(answer).toContain(`5 of ${ids.size} memories`);
+118 |         const shown = WITH_TESTS.filter((note) => answer.includes(String(ids.get(note))));
+119 |         // Three are listed. The plain list prints the command for its next page; a list by words prints none.
+120 |         expect(shown.length === 5 || answer.includes("Next page:"), answer).toBe(true);
                                                                                   ^
 error: Error: Eidnara Memory
 
-5 of 7 memories of /data/tsw/tmp/opencode-e2e-myay5sd0y530/work with "tests". The first 3 are listed; add a word to narrow them.
+5 of 7 memories of /data/tsw/tmp/opencode-e2e-myazebiwui71/work with "tests". The first 3 are listed; add a word to narrow them.
 
-- mem_93359bffa5ff74c8a1419dce0d5dd6e6
+- mem_0b08a2eb609aaed1729cfab7d0bdffe1
   not in block (written with the memory tool; a search finds it): Flaky tests go to the quarantine list in ci/flaky.txt.
-- mem_68b56dc194a10d3314c8b2599adb0cc3
+- mem_89b648634ee44816e955edc5214b2285
   not in block (written with the memory tool; a search finds it): Snapshot tests live beside the component they cover.
-- mem_c560b1b844299e5e3f65e246e12f0e6f
+- mem_333f391089316dbb2bf3df7f81db466b
   not in block (written with the memory tool; a search finds it): Slow tests are tagged @slow and skipped in CI.
 
 "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
@@ -30,20 +30,20 @@ Take one out of the block. You confirm it first, and it stays listed here:
 Expected: true
 Received: false
 
-      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:119:77)
-(fail) the rule-file section's two commands, in OpenCode > names a way to every memory that holds the word [1478.53ms]
-120 |     }, 300_000);
-121 | 
-122 |     it("looks for a number typed alone, or says that it read a page", async () => {
-123 |         const answer = await typed("list", "8080");
-124 |         const saysPage = /8080[^\n]*page|page[^\n]*8080/.test(answer);
-125 |         expect(answer.includes(PORT) || saysPage, answer).toBe(true);
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:120:77)
+(fail) the rule-file section's two commands, in OpenCode > names a way to every memory that holds the word [1496.19ms]
+121 |     }, 300_000);
+122 | 
+123 |     it("looks for a number typed alone, or says that it read a page", async () => {
+124 |         const answer = await typed("list", "8080");
+125 |         const saysPage = /8080[^\n]*page|page[^\n]*8080/.test(answer);
+126 |         expect(answer.includes(PORT) || saysPage, answer).toBe(true);
                                                                 ^
 error: Error: Eidnara Memory
 
-7 memories of /data/tsw/tmp/opencode-e2e-myay5sd0y530/work, page 3 of 3.
+7 memories of /data/tsw/tmp/opencode-e2e-myazebiwui71/work, page 3 of 3.
 
-- mem_d98617c0fd9fcdd005ffc6df587e7fdb
+- mem_2ef4eba6ee42b3af14e0e8c4ec48082c
   not in block (written with the memory tool; a search finds it): Run the unit tests before each commit.
 
 "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
@@ -57,36 +57,56 @@ Take one out of the block. You confirm it first, and it stays listed here:
 Expected: true
 Received: false
 
-      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:125:59)
-(fail) the rule-file section's two commands, in OpenCode > looks for a number typed alone, or says that it read a page [1462.22ms]
-130 |         const marked = await typed("mark_stale", id);
-131 |         expect(marked).toContain("Applied");
-132 |         expect(await typed("list", "linter")).toContain(`- ${id}\n  stale, `);
-133 |         const got = await agent({ action: "get", objectIds: [id] });
-134 |         expect(got).toContain(LINTER);
-135 |         expect(got, got).toMatch(/stale/i);
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:126:59)
+(fail) the rule-file section's two commands, in OpenCode > looks for a number typed alone, or says that it read a page [1496.51ms]
+131 |         const id = String(ids.get(PORT));
+132 |         const first = await typed("mark_stale", id);
+133 |         expect(first).toContain("Applied");
+134 |         expect(first).toContain(`Disposition active -> stale, by mark_stale on ${id}`);
+135 |         const again = await typed("mark_stale", id);
+136 |         expect(again, again).toContain("Unchanged");
+                                   ^
+error: Error: Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition stale -> stale, by mark_stale on mem_0fba2988d1e6f06b97660e1ad46be8e7
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #10.
+
+
+Expected to contain: "Unchanged"
+Received: "Error: Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_0fba2988d1e6f06b97660e1ad46be8e7\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #10.\n"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:136:30)
+(fail) the rule-file section's two commands, in OpenCode > records a mark once where the person sends it again in another run [2898.00ms]
+145 |         const marked = await typed("mark_stale", id);
+146 |         expect(marked).toContain("Applied");
+147 |         expect(await typed("list", "linter")).toContain(`- ${id}\n  stale, `);
+148 |         const got = await agent({ action: "get", objectIds: [id] });
+149 |         expect(got).toContain(LINTER);
+150 |         expect(got, got).toMatch(/stale/i);
                                ^
-error: §23§ {"action":"get","knownAsOf":9,"memories":[{"objectId":"mem_ebb2fc2116336bbd340b0ea1f62ab4c0","category":"PROJECT_RULES","content":"Use the linter of the workspace before pushing.","labeled":true,"sensitivity":"normal","knownAsOf":9}],"missingObjectIds":[]}
+error: §23§ {"action":"get","knownAsOf":11,"memories":[{"objectId":"mem_c8d3bbdad9aefa4b3482eae5f1b7dbb5","category":"PROJECT_RULES","content":"Use the linter of the workspace before pushing.","labeled":true,"sensitivity":"normal","knownAsOf":11}],"missingObjectIds":[]}
 
 Expected substring or pattern: /stale/i
-Received: "§23§ {\"action\":\"get\",\"knownAsOf\":9,\"memories\":[{\"objectId\":\"mem_ebb2fc2116336bbd340b0ea1f62ab4c0\",\"category\":\"PROJECT_RULES\",\"content\":\"Use the linter of the workspace before pushing.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":9}],\"missingObjectIds\":[]}"
+Received: "§23§ {\"action\":\"get\",\"knownAsOf\":11,\"memories\":[{\"objectId\":\"mem_c8d3bbdad9aefa4b3482eae5f1b7dbb5\",\"category\":\"PROJECT_RULES\",\"content\":\"Use the linter of the workspace before pushing.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":11}],\"missingObjectIds\":[]}"
 
-      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:135:26)
-(fail) the rule-file section's two commands, in OpenCode > tells the agent that reads a note by its id that the person marked it stale [3036.77ms]
-139 |         const revised = await agent({ action: "revise", objectId: String(ids.get(LINTER)), content: REVISED });
-140 |         const listed = await typed("list", "linter");
-141 |         const rows = listed.split("\n- ").slice(1);
-142 |         expect(rows, listed).toHaveLength(1);
-143 |         // The one memory with the word is listed as stale, whichever version of it stands.
-144 |         expect(rows[0], `the revise answered: ${revised}\n\n${listed}`).toContain("\n  stale, ");
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:150:26)
+(fail) the rule-file section's two commands, in OpenCode > tells the agent that reads a note by its id that the person marked it stale [3079.76ms]
+158 |         });
+159 |         const listed = await typed("list", "linter");
+160 |         const rows = listed.split("\n- ").slice(1);
+161 |         expect(rows, listed).toHaveLength(1);
+162 |         // The one memory with the word is listed as stale, whichever version of it stands.
+163 |         expect(rows[0], `the revise answered: ${revised}\n\n${listed}`).toContain("\n  stale, ");
                                                                               ^
-error: the revise answered: §26§ {"action":"revise","outcome":"applied","commitSeq":10,"knownAsOf":10,"objectId":"mem_8b190a9bb35eea0538ddfbe3d35da223","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_8b190a9bb35eea0538ddfbe3d35da223","mem_ebb2fc2116336bbd340b0ea1f62ab4c0"]}
+error: the revise answered: §26§ {"action":"revise","outcome":"applied","commitSeq":12,"knownAsOf":12,"objectId":"mem_4fc0d8fd3d8803e93d2ef9ad0b878307","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_4fc0d8fd3d8803e93d2ef9ad0b878307","mem_c8d3bbdad9aefa4b3482eae5f1b7dbb5"]}
 
 Error: Eidnara Memory
 
-1 of 7 memories of /data/tsw/tmp/opencode-e2e-myay5sd0y530/work with "linter".
+1 of 7 memories of /data/tsw/tmp/opencode-e2e-myazebiwui71/work with "linter".
 
-- mem_8b190a9bb35eea0538ddfbe3d35da223
+- mem_4fc0d8fd3d8803e93d2ef9ad0b878307
   not in block (written with the memory tool; a search finds it): Use the linter and the formatter of the workspace before pushing.
 
 "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
@@ -98,13 +118,13 @@ Take one out of the block. You confirm it first, and it stays listed here:
 
 
 Expected to contain: "\n  stale, "
-Received: "mem_8b190a9bb35eea0538ddfbe3d35da223\n  not in block (written with the memory tool; a search finds it): Use the linter and the formatter of the workspace before pushing.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n"
+Received: "mem_4fc0d8fd3d8803e93d2ef9ad0b878307\n  not in block (written with the memory tool; a search finds it): Use the linter and the formatter of the workspace before pushing.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\n"
 
-      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:144:73)
-(fail) the rule-file section's two commands, in OpenCode > keeps the person's mark behind the agent's revise of the note [1632.03ms]
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/rule-file-section-opencode.test.ts:163:73)
+(fail) the rule-file section's two commands, in OpenCode > keeps the person's mark behind the agent's revise of the note [1608.13ms]
 
  0 pass
- 4 fail
- 14 expect() calls
-Ran 4 tests across 1 file. [15.48s]
+ 5 fail
+ 19 expect() calls
+Ran 5 tests across 1 file. [18.58s]
 END status=1

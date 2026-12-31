@@ -1,0 +1,64 @@
+## O1
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-10 toolCallId=call-o1 action=create args={"content":"Dates are stored in UTC.","category":"CONSTRAINTS"}
+{"atMs":25,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":32,\"knownAsOf\":32,\"objectId\":\"mem_c641a0381c09a551ae8033e7f0a45991\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c641a0381c09a551ae8033e7f0a45991\"]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O2
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-10 /eidnara-memory-mark mark_stale mem_c641a0381c09a551ae8033e7f0a45991
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+Disposition active -> stale, by mark_stale on mem_c641a0381c09a551ae8033e7f0a45991
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #33.
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O3
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-10 toolCallId=call-o3 action=get args={"objectIds":["mem_c641a0381c09a551ae8033e7f0a45991"]}
+{"atMs":22,"answer":"{\"action\":\"get\",\"knownAsOf\":33,\"memories\":[{\"objectId\":\"mem_c641a0381c09a551ae8033e7f0a45991\",\"category\":\"CONSTRAINTS\",\"content\":\"Dates are stored in UTC.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":33}],\"missingObjectIds\":[]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O4
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-11 /eidnara-memory-mark mark_stale mem_c641a0381c09a551ae8033e7f0a45991   (a dialog answers yes)
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+Disposition stale -> stale, by mark_stale on mem_c641a0381c09a551ae8033e7f0a45991
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #34.
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O5
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-10 toolCallId=call-o5 action=get args={"objectIds":["mem_c641a0381c09a551ae8033e7f0a45991"]}
+{"atMs":22,"answer":"{\"action\":\"get\",\"knownAsOf\":34,\"memories\":[{\"objectId\":\"mem_c641a0381c09a551ae8033e7f0a45991\",\"category\":\"CONSTRAINTS\",\"content\":\"Dates are stored in UTC.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":34}],\"missingObjectIds\":[]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O6
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-12 /eidnara-memory-mark mark_stale mem_c641a0381c09a551ae8033e7f0a45991 --yes
+outcome: applied
+questions: []
+answer: ## Eidnara Memory: Applied
+
+Disposition stale -> stale, by mark_stale on mem_c641a0381c09a551ae8033e7f0a45991
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #35.
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O7
+typed: harness=opencode principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=oc-none-10 /eidnara-memory-mark mark_stale mem_c641a0381c09a551ae8033e7f0a45991
+outcome: unchanged
+questions: []
+answer: ## Eidnara Memory: Unchanged
+
+mem_c641a0381c09a551ae8033e7f0a45991 is stale already, so mark_stale changes nothing. Nothing was written.
+To have it back, state the rule again. A rule stored again has a new id.
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O8
+typed: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-11 /eidnara-memory-mark mark_stale mem_c641a0381c09a551ae8033e7f0a45991   (a dialog answers yes)
+outcome: unchanged
+questions: []
+answer: ## Eidnara Memory: Unchanged
+
+mem_c641a0381c09a551ae8033e7f0a45991 is stale already, so mark_stale changes nothing. Nothing was written.
+To have it back, state the rule again. A rule stored again has a new id.
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}
+## O9
+call: harness=pi principal=- project=/data/tsw/tmp/h395.WZkjwy/p/harbor session=pi-none-10 toolCallId=call-o9 action=get args={"objectIds":["mem_c641a0381c09a551ae8033e7f0a45991"]}
+{"atMs":21,"answer":"{\"action\":\"get\",\"knownAsOf\":35,\"memories\":[{\"objectId\":\"mem_c641a0381c09a551ae8033e7f0a45991\",\"category\":\"CONSTRAINTS\",\"content\":\"Dates are stored in UTC.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":35}],\"missingObjectIds\":[]}"}
+count: {"memories":12,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h395.WZkjwy/p/harbor"}

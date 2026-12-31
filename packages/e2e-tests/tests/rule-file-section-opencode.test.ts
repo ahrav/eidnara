@@ -5,10 +5,11 @@
  * The section says: "After you change the file, `/eidnara-memory-mark list WORDS` finds memories that hold those
  * words, and `/eidnara-memory-mark mark_stale <object_id>` takes one out of the block." Here the agent of a real
  * OpenCode session writes the notes with `eidnara_memory`, and `opencode run --command eidnara-memory-mark` types the
- * person's commands. Three expectations of a person who follows the section:
+ * person's commands. Four expectations of a person who follows the section:
  *
  * - a list by words names a way to every memory that holds the word, not to three of them;
  * - a number typed alone is looked for, or the answer says that it was read as a page;
+ * - a mark that is sent a second time, from another run, writes nothing more;
  * - a note that the person marked stale reads as stale to the agent, also behind the agent's own revise.
  *
  * `rule-file-list-by-words-pi.test.ts` and `stale-mark-and-the-agents-revise-pi.test.ts` hold the same in Pi.
@@ -123,6 +124,20 @@ describe.skipIf(!prereqs.ok)("the rule-file section's two commands, in OpenCode"
         const answer = await typed("list", "8080");
         const saysPage = /8080[^\n]*page|page[^\n]*8080/.test(answer);
         expect(answer.includes(PORT) || saysPage, answer).toBe(true);
+    }, 300_000);
+
+    it("records a mark once where the person sends it again in another run", async () => {
+        // Each `opencode run` is a session of its own, as a second window or the other harness is.
+        const id = String(ids.get(PORT));
+        const first = await typed("mark_stale", id);
+        expect(first).toContain("Applied");
+        expect(first).toContain(`Disposition active -> stale, by mark_stale on ${id}`);
+        const again = await typed("mark_stale", id);
+        expect(again, again).toContain("Unchanged");
+        expect(again).toContain(
+            `${id} is stale already, so mark_stale changes nothing. Nothing was written.`,
+        );
+        expect(again).not.toMatch(/Receipt #\d+/);
     }, 300_000);
 
     it("tells the agent that reads a note by its id that the person marked it stale", async () => {

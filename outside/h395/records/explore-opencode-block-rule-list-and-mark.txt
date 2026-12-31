@@ -1,0 +1,80 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tmp-h395-explore5.test.ts:
+seeded: {"effectiveMaturity":"verified","disposition":"active","visibility":"automatic"}
+1. a new session's block: <project-memory>\n<PROJECT_RULES>\nmem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: The service listens on port 8080.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>
+2. list port:
+ exit=1
+Error: Eidnara Memory
+
+1 of 2 memories of /data/tsw/tmp/opencode-e2e-myaz47lnyexb/work with "port".
+
+- mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  block: The service listens on port 8080.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+3. mark_stale, no flag:
+ exit=1
+Error: Eidnara Memory: Confirmation Needed
+
+Nothing was written. To apply it, run:
+/eidnara-memory-mark mark_stale mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb --yes
+Or, from a shell in this project's directory:
+opencode run --command eidnara-memory-mark -- mark_stale mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb --yes
+
+The memory, as the list shows it:
+- mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  block: The service listens on port 8080.
+
+mark_stale on mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+
+4. mark_stale with the flag, behind --:
+ exit=1
+Error: Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #5.
+
+5. the same once more:
+ exit=1
+Error: Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition stale -> stale, by mark_stale on mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #6.
+
+6. list port:
+ exit=1
+Error: Eidnara Memory
+
+1 of 2 memories of /data/tsw/tmp/opencode-e2e-myaz47lnyexb/work with "port".
+
+- mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  stale, not in block: The service listens on port 8080.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"stale": you marked it so. To have it back, state the rule again.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+7. a new session's block behind the mark: (no block in any request)
+(pass) a rule of the block, listed by a word and marked stale > prints each step [149751.02ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [153.61s]
+END status=0
