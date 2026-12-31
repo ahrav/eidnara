@@ -34,6 +34,7 @@ dead versions; and the time of a search grows with them. The default branch stoo
     `proto-corr-a`, `proto-filler-a`, `proto-retired-v2`: the same under the two indexes.
   - `tip-route-lag-c`: the ranked route behind a retirement (`-a` and `-b` stopped at the fixture's own bounds).
   - `tip-legacy-stale-a`, `-b`: the search tool's places at the tip; `proto-legacy-stale-a` to `-e`: with the prototype.
+  - `tip-generated-a`, `proto-generated-a`: 300 generated stores against a ranking that knows every mark.
   - `tip-route-tool-a`: the tool's answer to an empty ranking at its scan bound, with the default branch's
     `route-search.ts`; `proto-route-tool-b`: with the prototype.
   - `proto-kernel-all`, `proto-kernel-tests`, `proto-gateway-tests`, `proto-daemon-tests`: the tree's tests on the

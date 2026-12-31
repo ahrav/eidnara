@@ -1,0 +1,12 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-search/h469-stale-places.test.ts:
+h469-generated stores=300 answered_as_the_full_ranking=263 stores_that_lost_a_live_memory=37 most_questions=1 stores_cut=0
+(pass) h469: generated stores against a ranking that knows every mark [330.64ms]
+
+ 1 pass
+ 2 filtered out
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [780.00ms]
+exit=0
