@@ -4,7 +4,9 @@
 // changes. A plain run has to pass and a control has to fail; a control that passes shows a row whose test does not
 // tell its fault from no fault. A run in which no test ran (a filter that matches nothing, a suite that skips itself)
 // is neither: it is named. The script prints one line a row and ends at status 1 where a row is not as its `expects`
-// field says. A prototype of an outside seat (h433): no job runs it. It builds with Cargo and runs Bun; it writes
+// field says, or, before any run, where the table does not fit the registry (`tableFaults`, which
+// `scripts/fault-controls.test.ts` holds on every run of the scripts' tests). A prototype of an outside seat (h433):
+// no job runs it. It builds with Cargo and runs Bun; it writes
 // the twins of case files into a directory of its own under the temporary directory and removes it.
 //
 //   bun scripts/fault-controls.ts [--only <part of an evidence>]
@@ -31,8 +33,9 @@ interface Row {
     expects: string;
 }
 
-function rowsOf(path: string): string[][] {
-    return readFileSync(join(ROOT, path), "utf8")
+/** The rows of a table's text: its lines but the empty ones and the comments, each split at its tabs. */
+export function rowsOf(text: string): string[][] {
+    return text
         .split("\n")
         .filter((line) => line !== "" && !line.startsWith("#"))
         .map((line) => line.split("\t"));
@@ -163,56 +166,129 @@ function runsOf(row: Row, registered: string, scratch: string): { plain: Run[]; 
     return { plain: under(""), control: under(row.control) };
 }
 
-const only = process.argv.includes("--only")
-    ? (process.argv[process.argv.indexOf("--only") + 1] ?? "")
-    : "";
-const runsBy = new Map(
-    rowsOf("crates/eval-core/fault-cases.tsv").map((fields) => [fields[1] ?? "", fields[2] ?? ""]),
-);
-const scratch = mkdtempSync(join(tmpdir(), "fault-controls-"));
-const faults: string[] = [];
-try {
-    for (const [evidence = "", control = "", twin = "", expects = ""] of rowsOf(
-        "crates/eval-core/fault-controls.tsv",
-    )) {
-        if (!evidence.includes(only)) continue;
-        const registered = runsBy.get(evidence);
-        if (registered === undefined) {
-            faults.push(`${evidence}: the registry has no such row`);
-            continue;
+const SEVEN = [
+    "crossed-identities",
+    "access-revoked-during-retrieval",
+    "stale-updates",
+    "crashes",
+    "cancellation",
+    "replay",
+    "disabled",
+];
+const RUN_BY_A_JOB = ["gates", "budget", "scripted+build"];
+const EDIT = /^(drop:\d+(,\d+)*|set:\d+(\.\w+)+=.+|unset:\w+)$/;
+const WORD = /^[a-z0-9][a-z0-9.-]*$/;
+const EXPECTS = /^(fails|passes:#[1-9]\d*)$/;
+
+/**
+ * Each fault of the table of controls against the registry, behind the evidence of its row: a row that is not four
+ * filled fields, that names no row of the registry or one that an earlier row names, whose control does not fit its
+ * kind of evidence (an edit for a case file, a word for a test, `-` with `-` where the row says why it has none), whose
+ * word the test's file does not hold, or whose `expects` is neither `fails` nor `passes:` with an issue; and a row of
+ * the registry for one of the seven conditions that a job runs and that the table leaves out. `sourceOf` answers a
+ * file's text, or nothing where the file is absent.
+ */
+export function tableFaults(
+    registry: string,
+    controls: string,
+    sourceOf: (path: string) => string | undefined,
+): string[] {
+    const registered = rowsOf(registry);
+    const evidences = new Set(registered.map((fields) => fields[1] ?? ""));
+    const seen = new Set<string>();
+    const ofTable = rowsOf(controls).flatMap((fields) => {
+        const [evidence = "", control = "", , expects = ""] = fields;
+        const named = (fault: string) => [`${evidence}: ${fault}`];
+        // A row with a fault still stands for its row of the registry, so that one fault names it once.
+        const again = seen.has(evidence);
+        if (evidences.has(evidence)) seen.add(evidence);
+        if (fields.length !== 4 || fields.some((field) => field === "" || field !== field.trim())) {
+            return named("the row is not four filled fields");
         }
-        const { plain, control: controlled } = runsOf(
-            { evidence, control, twin, expects },
-            registered,
-            scratch,
+        if (!evidences.has(evidence)) return named("the registry has no such row");
+        if (again) return named("an earlier row names the same evidence");
+        if (control === "-")
+            return expects === "-" ? [] : named("a row with no control expects nothing");
+        if (!EXPECTS.test(expects))
+            return named("it expects neither `fails` nor `passes:` with an issue");
+        const [path = ""] = evidence.split("::");
+        const fits = path.endsWith(".json") ? EDIT.test(control) : WORD.test(control);
+        if (!fits) return named("its control does not fit its kind of evidence");
+        const holds = path.endsWith(".json") || (sourceOf(path) ?? "").includes(`"${control}"`);
+        return holds ? [] : named("its test's file does not hold the word of its control");
+    });
+    const ofRegistry = registered
+        .filter(([word = "", , runs = ""]) => SEVEN.includes(word) && RUN_BY_A_JOB.includes(runs))
+        .filter(([, evidence = ""]) => !seen.has(evidence))
+        .map(
+            ([word, evidence]) =>
+                `${word} ${evidence}: a job runs it, and the table holds no row for it`,
         );
-        const words = (runs: Run[]) =>
-            runs.map(({ outcome, seconds }) => `${outcome} ${seconds.toFixed(1)}s`).join(", ");
-        const tells = controlled.every(({ outcome }) => outcome === "failed");
-        const blind = controlled.some(({ outcome }) => outcome === "passed");
-        const verdict = tells
-            ? "tells its fault"
-            : blind
-              ? "does not tell its fault from no fault"
-              : "no test ran";
-        console.log(
-            [
-                evidence,
-                `control ${control}`,
-                `plain: ${words(plain)}`,
-                `control: ${words(controlled)}`,
-                verdict,
-            ].join("\t"),
-        );
-        if (plain.some(({ outcome }) => outcome !== "passed"))
-            faults.push(`${evidence}: its plain run did not pass`);
-        if (!tells && !blind) faults.push(`${evidence}: no test ran under its control`);
-        if (tells && expects !== "fails")
-            faults.push(`${evidence}: its control fails, and the row reads ${expects}`);
-        if (blind && expects === "fails") faults.push(`${evidence}: its control passes: ${twin}`);
-    }
-} finally {
-    rmSync(scratch, { recursive: true, force: true });
+    return [...ofTable, ...ofRegistry];
 }
-for (const fault of faults) console.error(fault);
-process.exit(faults.length === 0 ? 0 : 1);
+
+if (import.meta.main) {
+    const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+    const registry = read("crates/eval-core/fault-cases.tsv");
+    const controls = read("crates/eval-core/fault-controls.tsv");
+    const unsound = tableFaults(registry, controls, (path) => {
+        try {
+            return read(path);
+        } catch {
+            return undefined;
+        }
+    });
+    if (unsound.length > 0) {
+        for (const fault of unsound) console.error(fault);
+        process.exit(1);
+    }
+    const only = process.argv.includes("--only")
+        ? (process.argv[process.argv.indexOf("--only") + 1] ?? "")
+        : "";
+    const runsBy = new Map(rowsOf(registry).map((fields) => [fields[1] ?? "", fields[2] ?? ""]));
+    const scratch = mkdtempSync(join(tmpdir(), "fault-controls-"));
+    const faults: string[] = [];
+    try {
+        for (const [evidence = "", control = "", twin = "", expects = ""] of rowsOf(controls)) {
+            if (!evidence.includes(only)) continue;
+            if (control === "-") {
+                console.log([evidence, "no control", twin].join("\t"));
+                continue;
+            }
+            const { plain, control: controlled } = runsOf(
+                { evidence, control, twin, expects },
+                runsBy.get(evidence) ?? "",
+                scratch,
+            );
+            const words = (runs: Run[]) =>
+                runs.map(({ outcome, seconds }) => `${outcome} ${seconds.toFixed(1)}s`).join(", ");
+            const tells = controlled.every(({ outcome }) => outcome === "failed");
+            const blind = controlled.some(({ outcome }) => outcome === "passed");
+            const verdict = tells
+                ? "tells its fault"
+                : blind
+                  ? "does not tell its fault from no fault"
+                  : "no test ran";
+            console.log(
+                [
+                    evidence,
+                    `control ${control}`,
+                    `plain: ${words(plain)}`,
+                    `control: ${words(controlled)}`,
+                    verdict,
+                ].join("\t"),
+            );
+            if (plain.some(({ outcome }) => outcome !== "passed"))
+                faults.push(`${evidence}: its plain run did not pass`);
+            if (!tells && !blind) faults.push(`${evidence}: no test ran under its control`);
+            if (tells && expects !== "fails")
+                faults.push(`${evidence}: its control fails, and the row reads ${expects}`);
+            if (blind && expects === "fails")
+                faults.push(`${evidence}: its control passes: ${twin}`);
+        }
+    } finally {
+        rmSync(scratch, { recursive: true, force: true });
+    }
+    for (const fault of faults) console.error(fault);
+    process.exit(faults.length === 0 ? 0 : 1);
+}

@@ -2,19 +2,22 @@
 # second run of the same test, which then has to fail. A test that passes its control does not tell its fault from no
 # fault: its row names the case and does not show that the case was exercised. `scripts/fault-controls.ts` runs each
 # row here twice, plain and under its control, and fails where a plain run does not pass, where a control passes
-# that reads `fails`, and where one fails that reads `passes`. A prototype of an outside seat (h433): no job runs it.
+# that reads `fails`, and where one fails that reads `passes`. `scripts/fault-controls.test.ts` holds this file against
+# the registry and the tree: each row names a row of the registry, a test's file holds the word of its control, and
+# each row of the registry for one of the seven conditions that a job runs has a row here. A prototype of an outside
+# seat (h433): no job runs the script.
 #
 # Four fields with a tab between:
 #   evidence   the evidence of a row of `fault-cases.tsv`, as that row writes it.
 #   control    for a test, the word that `EIDNARA_FAULT_CONTROL` holds in the control's run: the test reads it and puts
 #              the twin in the fault's place. For a fixture, the edit that makes the twin of the case file: `drop:<i>`
 #              takes the steps of those indexes out (`drop:2,3`), `set:<i>.<member>...=<JSON>` sets one value of step
-#              `<i>`, and `unset:<member>` takes that member out of every request.
-#   twin       what the control puts in the fault's place, in a sentence.
-#   expects    `fails`, or `passes:<closer>` where the row is known not to tell its fault, with what closes it.
+#              `<i>`, and `unset:<member>` takes that member out of every request. `-` where the row has no control.
+#   twin       what the control puts in the fault's place, in a sentence; beside `-`, why the row has no control.
+#   expects    `fails`, or `passes:#<issue>` where the row is known not to tell its fault, with the issue that closes
+#              it; `-` beside `-`.
 #
-# Rows of the registry with no row here: the two of `eval_fault.rs`, whose kill is an episode of the campaign's own
-# runner and whose test asserts the signal of the kill itself, and the case `adapters-and-old-stores`. Each row of
+# The case `adapters-and-old-stores` names no fault of the seven conditions and has no row here. Each row of
 # `compare-scripted.test.ts` lives three comparisons ahead of its test, about four minutes a run on the host that
 # measured it.
 crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	case1	The first user binds a second time in the second's place.	fails
@@ -50,3 +53,5 @@ packages/e2e-tests/tests/compare-scripted.test.ts::answers and calls the model w
 crates/daemon/tests/derived_state_crash_cut.rs::a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state	halt-before-promotion	The daemon is not halted between the commit and the promotion.	fails
 crates/daemon/tests/kernel_read_lifetime.rs::a_page_read_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal	no-cancel	The request is not cancelled.	fails
 crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json	drop:5	The memory is not corrected.	fails
+crates/daemon/tests/eval_fault.rs::a_test_binary_child_killed_at_a_named_cut_recovers	-	The kill is an episode of the campaign's own runner, and the test asserts its signal.	-
+crates/daemon/tests/eval_fault.rs::a_lost_reply_stays_unknown_until_readback_at_after_recovery	-	The lost replies are episodes of the campaign's own runner, and the test asserts that four replies were lost.	-
