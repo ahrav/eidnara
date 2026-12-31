@@ -1079,6 +1079,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             args.antiMemory === undefined
                 ? wordsDigest(spec, isOwn ? client.person()?.name : undefined, sourceKind)
                 : undefined;
+        // Whether the call's own key holds a receipt of other bytes: a build before this one delivered the call under the call's ids.
+        let isKeyUsed = false;
         for (let slot = 0; digest !== undefined && slot < WORDS_SLOTS; slot += 1) {
             const slotSpec = {
                 ...spec,
@@ -1094,6 +1096,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                           operationId: `${operationId}${OPERATION_KEY_SEPARATOR}${slot}`,
                       };
             const slotResult = await client.create(slotSpec, slotMutation);
+            if (slot === 0 && stateKey(slotResult.state) === "invalid:operation_key_reused") {
+                // The bytes of the build before are sent under the same key: the daemon replays them where that build delivered this call, and refuses any other.
+                isKeyUsed = true;
+                break;
+            }
             const slotWritten = writtenMemory(client, slotSpec);
             const slotMemory = () => `its memory is \`${slotSpec.object_id}\`: read it`;
             if (
@@ -1115,7 +1122,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         // Every id of these words is used: the call's own id, under a key that no slot took.
         const lastMutation =
-            digest === undefined
+            digest === undefined || isKeyUsed
                 ? createMutation
                 : {
                       ...createMutation,

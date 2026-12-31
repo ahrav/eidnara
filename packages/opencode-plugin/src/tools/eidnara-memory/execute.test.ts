@@ -151,8 +151,9 @@ describe("the ids of a write", () => {
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
         const again = await call("create", { category: "NAMING", content: CONTENT });
         expect(again).toStartWith("Error: The operation key was already used");
+        // The earlier build's commit, then this build's two: the bytes of the words, and the bytes of the call that the build before this one would have sent. Each goes under the call's key.
         const keys = transport.calls.map(({ body }) => (body as Commit).intent.operation_key);
-        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
         const got = await call("get", { objectIds: [objectId] });
         expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
@@ -310,6 +311,32 @@ describe("a create of words that a memory holds already", () => {
             objectId: SECOND,
         });
         expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    // Rejects a create that answers a used key where the build before this one delivered the same call, under the ids of the call.
+    test("a call that the build before this one delivered is answered as applied already, and nothing is written", async () => {
+        const { client, kernel } = harness();
+        // What that build sent for `call-1` of the session in `PROJECT`: the ids of the root, the session and the call, which the tests of the default branch pin for them.
+        const before = {
+            decision_id: "dec_44507cdcf2f108c3981bcd0e4249ea14",
+            object_id: "mem_e609cdb2b2ea179231f1b66430647244",
+            domain_id: "memory",
+            decision_kind: RULE.category,
+            payload: { summary: RULE.content, rationale: RULE.reason },
+            source_id: "eidnara_memory",
+            source_revision: 1,
+        };
+        const delivered = await client.create(before, {
+            actor: EIDNARA_MEMORY_ACTOR,
+            operationId: `${SESSION}\u001fcall-1`,
+            cause: "call-1",
+        });
+        expect(delivered.state.kind).toBe("available");
+        expect(await create(client, RULE, "call-1")).toMatchObject({
+            outcome: "already applied",
+            objectId: before.object_id,
+        });
+        expect(kernel.liveRows().map((row) => row.object_id)).toEqual([before.object_id]);
     });
 
     // Rejects a create that takes the daemon's silence on the first memory for its absence and writes a second one.

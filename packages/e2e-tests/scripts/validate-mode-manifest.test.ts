@@ -37,6 +37,7 @@ describe("mode manifest validator", () => {
         for (const path of [
             "tests/bedrock-only-pi.test.ts",
             "tests/compression-fidelity-pi.test.ts",
+            "tests/create-said-again-two-harnesses.test.ts",
             "tests/daemon-restart-pi.test.ts",
             "tests/drop-waiting-pi.test.ts",
             "tests/history-edits-pi.test.ts",

@@ -1,0 +1,19 @@
+## X1 a memory that the tip's build wrote, said again at the prototype
+{"label":"tip-c1","ms":27.358,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_c9851db1f611dc5ad2470369786c2f06\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",
+{"label":"proto-c2","ms":24.88,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_bc9c0dc09ef00e6e742469001fb18fe9\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\"
+{"label":"proto-c3","ms":5.691,"answer":"{\"action\":\"create\",\"outcome\":\"already stored\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_bc9c0dc09ef00e6e742469001fb18fe9\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block ar
+rows: 2|2
+## X2 one call that the tip's build delivered, delivered again by the prototype
+{"label":"tip-c1","ms":24.454,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_3211cb460a0f3e0c246ab3f850c140c1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",
+{"label":"proto-c1","ms":20.93,"answer":"Error: The operation key was already used."}
+rows: 1|1
+## X3 a memory that the prototype wrote, said again at the tip's build
+{"label":"proto-c1","ms":24.508,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_9bea94cd4b10a9ce161827c897a0f87d\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\
+{"label":"tip-c2","ms":24.678,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":6,\"knownAsOf\":6,\"objectId\":\"mem_54cd6916632d80a7ee43e1063ddcaa52\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",
+rows: 2|2
+## X2 again, with the prototype's second commit: one call that the tip's build delivered (ses-b, c1), delivered again by the prototype
+{"label":"proto-c1","ms":22.471,"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_3211cb460a0f3e0c246ab3f850c140c1\",\"objects\":[\"mem_3211cb460a0f3e0c246ab3f850c140c1\"]}"}
+rows: 1|1
+## X5 the same key with other words (a call id used twice): refused as at the tip
+{"label":"proto-c1-other-words","ms":21.985,"answer":"Error: The operation key was already used."}
+rows: 0|0

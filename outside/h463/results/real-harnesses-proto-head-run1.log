@@ -1,0 +1,22 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/create-said-again-two-harnesses.test.ts:
+H463 OpenCode, first call: §2§ {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_41cd1d7ce03fbaef7ecf0cad75635a3c","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_41cd1d7ce03fbaef7ecf0cad75635a3c"]}
+H463 OpenCode, the same session, a new tool call: §5§ {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":1,"objectId":"mem_41cd1d7ce03fbaef7ecf0cad75635a3c","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_41cd1d7ce03fbaef7ecf0cad75635a3c"]}
+H463 OpenCode, a second session: §2§ {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":1,"objectId":"mem_41cd1d7ce03fbaef7ecf0cad75635a3c","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_41cd1d7ce03fbaef7ecf0cad75635a3c"]}
+H463 Pi, the same directory: {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":1,"objectId":"mem_41cd1d7ce03fbaef7ecf0cad75635a3c","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","stored":"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.","objects":["mem_41cd1d7ce03fbaef7ecf0cad75635a3c"]}
+H463 rows of the kernel store that hold the word (all|live): 1|1
+H463 a later session's search: §2§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 1 result for "quillonberry":
+
+[1] [memory] score=1.00 id=mem_41cd1d7ce03fbaef7ecf0cad75635a3c category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Run the quillonberry check before every release.
+  the user asked the agent to remember it
+(pass) an explicit create said again, in OpenCode and in Pi, one project > is stored once, whichever agent says it again, and each is told the memory that stands [4067.15ms]
+
+ 1 pass
+ 0 fail
+ 6 expect() calls
+Ran 1 test across 1 file. [7.90s]

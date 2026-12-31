@@ -1,0 +1,12 @@
+## X4 the id of an erased memory, and a guess of its words
+{"label":"proto-c1","ms":30.515,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":7,\"knownAsOf\":7,\"objectId\":\"mem_38850bba62a5ad27102a9af912a017a9\",\
+written id: mem_38850bba62a5ad27102a9af912a017a9
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h463.uiyQLE/r/lim
+rows of decisions that hold the word zxlimfour (all|live): 0|0
+rows of decisions that hold 4821: 0
+the id in object_registry behind the erase: mem_38850bba62a5ad27102a9af912a017a9 invalidated_commit_seq=8
+the erased row's payload now: {"summary":"[redacted:operator]","rationale":""}
+guess 4820 -> mem_706d4b401ba95ce797bcc2ab20b6e33e differs
+guess 4821 -> mem_38850bba62a5ad27102a9af912a017a9 EQUALS the erased id
+guess 4822 -> mem_33b74b5700aa7885474cf2f8bb3d2aef differs
