@@ -1096,7 +1096,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             const slotResult = await client.create(slotSpec, slotMutation);
             const slotWritten = writtenMemory(client, slotSpec);
             const slotMemory = () => `its memory is \`${slotSpec.object_id}\`: read it`;
-            if (isAvailable(slotResult) || stateKey(slotResult.state) !== "invalid:already_exists") {
+            if (
+                isAvailable(slotResult) ||
+                stateKey(slotResult.state) !== "invalid:already_exists"
+            ) {
                 const slotAnswer = renderCommit(action, slotResult, [], slotWritten);
                 const isUnknown = stateKey(slotResult.state) === "unavailable:outcome_unknown";
                 return isOwn && slotResult.state.kind === "unavailable" && !isUnknown
@@ -1105,8 +1108,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
             // The store holds the id. Its memory stands, or it was taken out and the words are stored anew under the next id.
             const standing = await standsUnder(client, slotSpec.object_id, signal);
-            if ("state" in standing)
-                return notRead(standing.state, [], `${slotMemory()}`);
+            if ("state" in standing) return notRead(standing.state, [], slotMemory());
             if ("unsaid" in standing)
                 return `Error: A memory with these words stands under \`${slotSpec.object_id}\`, and the daemon did not say whether it is marked stale. Nothing was written. Read it with eidnara_memory get before you write again.`;
             if (standing.row) return renderAlreadyStored(standing.row, slotWritten);

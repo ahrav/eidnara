@@ -215,18 +215,19 @@ describe("eidnara_memory without a daemon", () => {
 });
 
 describe("eidnara_memory create and revise through the cached token", () => {
-    test("write ids pin to the root, session and tool-call derivation byte-for-byte", async () => {
-        // The literals detect changes to hash inputs, separator, field order, or slice. The root is given, so no
+    test("the ids of a create pin to the root and the words derivation byte-for-byte", async () => {
+        // The literals detect changes to hash inputs, separator, field order, or slice, and are worked with sha256sum as the
+        // vector `memory-tool-ids.json` says, over `["ARCHITECTURE","Pinned derivation.","",null,"assistant"]`. The root is given, so no
         // link or checkout on the test's host moves it.
         const tool = harness(undefined, true, ROOT);
         const created = parseJson<CommitJson>(
             await tool.execute(createArgs("Pinned derivation."), "call-pin-id"),
         );
-        expect(created.objectId).toBe("mem_3c0e617511e47876e3b1b3f05a12f407");
+        expect(created.objectId).toBe("mem_01ffccf7e09a63102a362b3e57879fee");
         const commit = tool.transport.calls[0]?.body as {
             operations: Array<{ spec: { decision_id: string } }>;
         };
-        expect(commit.operations[0]?.spec.decision_id).toBe("dec_4b3a0963f7cf908eb9280993a54a5970");
+        expect(commit.operations[0]?.spec.decision_id).toBe("dec_67889d294531bfff4dcc434013335977");
     });
 
     test("create then revise by object id issues one read for the token and supersedes", async () => {

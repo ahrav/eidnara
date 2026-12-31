@@ -113,15 +113,15 @@ const EARLIER_CALL = {
 const CALL_KEY = "0d1f0127c2cf97267a4643227fd55e2ab27eeb5e5fd18e33bc3ec5b0424e0719";
 
 describe("the ids of a write", () => {
-    test("one session id and call id give two ids in two projects, and both records stand", async () => {
+    test("the same words under one session id and call id give two ids in two projects, and both records stand", async () => {
         const kernel = new FakeKernel();
         const args: EidnaraMemoryArgs = { category: "NAMING", content: CONTENT };
-        for (const { root, ...ids } of vector.projects) {
+        for (const { root, words } of vector.projects) {
             const { transport, call } = vectorTool(kernel, root);
             const reply = JSON.parse(await call("create", args)) as CommitReply;
             expect(reply.outcome).toBe("applied");
             const commit = transport.calls[0]?.body as Commit;
-            expect(commit.operations[0]?.spec).toMatchObject(ids);
+            expect(commit.operations[0]?.spec).toMatchObject(words);
         }
         expect(kernel.liveRows()).toHaveLength(2);
         // An identity may hold its two fields as getters of its class.
@@ -137,10 +137,9 @@ describe("the ids of a write", () => {
         const { client, transport } = harness(undefined, first?.root, vector.session);
         const input = { client, args, identity, actor: EIDNARA_MEMORY_ACTOR };
         await executeEidnaraMemory({ ...input, action: "create", disputeAdmitted: false });
-        const { root: _, ...ids } = first ?? { root: "" };
         const sent = transport.calls[0]?.body as Commit;
         expect(sent.intent.operation_key).toBe(CALL_KEY);
-        expect(sent.operations[0]?.spec).toMatchObject(ids);
+        expect(sent.operations[0]?.spec).toMatchObject(first?.words ?? {});
         // A path may hold the separator of the digest's fields.
         const { call } = vectorTool(kernel, "/srv/a\u001fb");
         expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });
@@ -204,6 +203,128 @@ describe("the ids of a write", () => {
             expect(later.includes("kernel.chain")).toBe(isLookedUp);
             expect(kernel.liveRows().map((row) => row.object_id)).toEqual([spec.object_id]);
         }
+    });
+});
+
+describe("a create of words that a memory holds already", () => {
+    const RULE = {
+        category: "PROJECT_RULES",
+        content: "Made up: indent with tabs.",
+        reason: "asked for",
+    };
+    /** The ids of those words for the whole project in `PROJECT`, worked with sha256sum as the vector `memory-tool-ids.json` says, over `["PROJECT_RULES","Made up: indent with tabs.","asked for",null,"assistant"]`: the first, and the one behind it, whose last field is 1. */
+    const FIRST = "mem_13c614c9c99ef8c6dbc2e5d7e299b969";
+    const SECOND = "mem_513770cfdeb20bbc4f785d8e59b0aba3";
+    const create = async (
+        client: KernelClient,
+        args: EidnaraMemoryArgs,
+        call: string,
+        session = SESSION,
+        actor = EIDNARA_MEMORY_ACTOR,
+    ) =>
+        JSON.parse(
+            await run(client, "create", args, call, undefined, session, actor),
+        ) as CommitReply;
+
+    // Rejects the ids of the call, under which each of these stores a memory of its own.
+    test("the same words under a new call id, from another session, from Pi's actor and with blanks around them write nothing and name the first memory", async () => {
+        const { client, kernel } = harness();
+        const first = await create(client, RULE, "call-1");
+        expect(first).toMatchObject({ outcome: "applied", objectId: FIRST });
+        for (const [args, call, session, actor] of [
+            [RULE, "call-2", SESSION, EIDNARA_MEMORY_ACTOR],
+            [RULE, "call-1", "ses-other", EIDNARA_MEMORY_ACTOR],
+            [RULE, "call-1", SESSION, "agent:pi"],
+            [{ ...RULE, content: `  ${RULE.content}\n` }, "call-3", SESSION, EIDNARA_MEMORY_ACTOR],
+        ] as const) {
+            expect(await create(client, args, call, session, actor)).toMatchObject({
+                outcome: "already stored",
+                objectId: FIRST,
+                objects: [FIRST],
+            });
+        }
+        expect(kernel.liveRows().map((row) => row.object_id)).toEqual([FIRST]);
+        // The call's own second delivery is the daemon's replay, as before.
+        expect(await create(client, RULE, "call-1")).toEqual({
+            ...first,
+            outcome: "already applied",
+        });
+    });
+
+    // Rejects an identity that leaves out the text, the category, the reason, the project or the reader.
+    test("another text, category, reason, project or reader is a memory of its own", async () => {
+        const kernel = new FakeKernel();
+        const { client, transport } = harness(kernel);
+        const others: EidnaraMemoryArgs[] = [
+            RULE,
+            { ...RULE, content: "Made up: indent with spaces." },
+            { ...RULE, category: "CONSTRAINTS" },
+            { ...RULE, reason: "another reason" },
+            { category: RULE.category, content: RULE.content },
+        ];
+        for (const [at, args] of others.entries()) {
+            expect((await create(client, args, `call-${at}`)).outcome).toBe("applied");
+        }
+        const elsewhere = harness(kernel, "/tmp/exec-2");
+        expect((await create(elsewhere.client, RULE, "call-0")).outcome).toBe("applied");
+        // On a route that names a person the words are hers, and with the word they are the project's, which holds them.
+        transport.person = ALICE;
+        expect((await create(client, RULE, "call-own")).outcome).toBe("applied");
+        const shared = await create(client, { ...RULE, forProject: true }, "call-shared");
+        expect(shared).toMatchObject({ outcome: "already stored", objectId: FIRST });
+        expect(kernel.liveRows()).toHaveLength(others.length + 2);
+    });
+
+    // Rejects an answer that names an archived memory as stored, which loses the write, and a fall back to the ids of the call, under which the words said once more are stored twice.
+    test("behind an archive the same words are stored anew under the next id of the words, and said again they name that memory", async () => {
+        const { client, kernel } = harness();
+        await create(client, RULE, "call-1");
+        await run(client, "archive", { objectId: FIRST }, "call-2");
+        const anew = await create(client, RULE, "call-3");
+        expect(anew).toMatchObject({ outcome: "applied", objectId: SECOND });
+        expect(await create(client, RULE, "call-4")).toMatchObject({
+            outcome: "already stored",
+            objectId: SECOND,
+        });
+        // The delivery that found the first id used is the same write when it is delivered again.
+        expect(await create(client, RULE, "call-3")).toEqual({
+            ...anew,
+            outcome: "already applied",
+        });
+        expect(kernel.liveRows().map((row) => row.object_id)).toEqual([SECOND]);
+    });
+
+    // Rejects a look that takes a memory for standing because a read serves it: a stale one is served, and its mark says that the rule stated again is stored under a new id.
+    test("behind a stale mark the same words are stored anew", async () => {
+        const { client, kernel } = harness();
+        await create(client, RULE, "call-1");
+        const marked = await client.commit({
+            actor: "user:opencode",
+            operationId: "mark-1",
+            cause: "mark",
+            operations: [{ op: "disposition", object_id: FIRST, event: "mark_stale" }],
+        });
+        expect(marked.state.kind).toBe("available");
+        expect(await create(client, RULE, "call-2")).toMatchObject({
+            outcome: "applied",
+            objectId: SECOND,
+        });
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    // Rejects a create that takes the daemon's silence on the first memory for its absence and writes a second one.
+    test("where the look at the first memory gets no answer, nothing is written", async () => {
+        const { client, kernel, transport } = harness();
+        await create(client, RULE, "call-1");
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method === "kernel.read")
+                return { state: { kind: "unavailable", reason: "store_busy" } };
+            return send(call);
+        };
+        const said = await run(client, "create", RULE, "call-2");
+        expect(said).toStartWith("Error: ");
+        expect(kernel.liveRows().map((row) => row.object_id)).toEqual([FIRST]);
     });
 });
 
@@ -1400,11 +1521,13 @@ describe("executeEidnaraMemory evidence", () => {
             ["blank", " "],
             ["null", null],
         ]) {
+            // In a store of its own: the same words in `h` are stored already, and a create of them writes nothing.
+            const fresh = harness();
             const unshown = rawArgs({ ...create, evidence });
-            const made = await write(h, "create", unshown, `call-${call}-1`);
+            const made = await write(fresh, "create", unshown, `call-${call}-1`);
             expect(made.rationale).toBe("asked for");
             const again = rawArgs({ objectId: made.objectId, reason: "clarified", evidence });
-            const redone = await write(h, "revise", again, `call-${call}-2`);
+            const redone = await write(fresh, "revise", again, `call-${call}-2`);
             expect(redone.rationale).toBe("clarified");
         }
     });
@@ -2509,14 +2632,23 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             const nameless = route({ person: null });
             await nameless.answer("create", args);
             expect(nameless.members()).toEqual(["none"]);
-            // Nothing but the member and the digest over it differs: an own note keeps its lineage and its source kind.
+            // Nothing but the member, the ids of the words and the digest over them differs: an own note keeps its lineage and its source kind.
             const [hers, everybodys] = [named, nameless].map(({ transport }) => {
                 const body = structuredClone(transport.calls[0]?.body) as Commit;
                 const { request_digest: _, ...intent } = body.intent as Record<string, unknown>;
                 return { ...body, intent };
             });
             const [operation] = everybodys?.operations ?? [];
-            Object.assign(operation?.spec ?? {}, { principal_only: true });
+            const [own] = hers?.operations ?? [];
+            const idsOf = (spec?: object) => {
+                const { decision_id, object_id } = (spec ?? {}) as Record<string, string>;
+                return { decision_id, object_id };
+            };
+            // A text that is kept for her and the same text kept for the project are two memories; a rejected approach goes by its call.
+            expect(idsOf(own?.spec).object_id !== idsOf(operation?.spec).object_id).toBe(
+                "content" in args,
+            );
+            Object.assign(operation?.spec ?? {}, { principal_only: true, ...idsOf(own?.spec) });
             expect(hers).toEqual(everybodys);
         }
     });
@@ -2530,13 +2662,13 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         };
     };
 
-    /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer; the archive's has the note that the default branch gave it since. A change that sends another request takes its bytes from its own starting head. */
+    /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer; the archive's has the note that the default branch gave it since. A change that sends another request takes its bytes from its own starting head. The create's ids and digest are those of its words, worked with sha256sum: the ids as the vector `memory-tool-ids.json` says, over `["PROJECT_RULES","Made up: use tabs.","",null,"assistant"]` and the root `/tmp/exec`; the digest over the operations and the source kind with their keys in order. */
     const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
         [
             "create",
             NOTE,
-            '[["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"835994487ca6065199755155adf41e14e28039c724045fe3dbda5c4f5ea06063","actor":"agent:opencode","cause":"call-1"},"tokens":[],"operations":[{"op":"insert_decision","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":1}}],"source_kind":"assistant"}]]',
-            '{"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e609cdb2b2ea179231f1b66430647244"]}',
+            '[["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"a83dc781947d9b9bf570c2f1ff392d6f57ea70b3d06ad2279271766d402a6899","actor":"agent:opencode","cause":"call-1"},"tokens":[],"operations":[{"op":"insert_decision","spec":{"decision_id":"dec_539389d6fddff6596fccf4381ce0d4f6","object_id":"mem_2dbd4a36bffaa6b75030ce5266089a91","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":1}}],"source_kind":"assistant"}]]',
+            '{"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_2dbd4a36bffaa6b75030ce5266089a91","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_2dbd4a36bffaa6b75030ce5266089a91"]}',
         ],
         [
             "revise",
@@ -2888,7 +3020,11 @@ describe("executeEidnaraMemory on a route that names a person", () => {
                 throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
             };
             const said = await run(client, "create", { ...NOTE, forProject }, "call-1");
-            const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
+            // The id of the words for the project, and of the words for alice: see `BEFORE`.
+            const objectId =
+                person === ALICE && !forProject
+                    ? "mem_778638febee0f634869964d27db79fa1"
+                    : "mem_2dbd4a36bffaa6b75030ce5266089a91";
             const reading = ` If this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`;
             expect([lost, said]).toEqual([2, `${unknown}${reading}`]);
             const { memories } = await answer("get", { objectIds: [objectId] });
@@ -2916,7 +3052,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
         };
         const said = await run(client, "create", NOTE, "call-1");
-        const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
+        const objectId = "mem_778638febee0f634869964d27db79fa1";
         expect(commits).toBe(2);
         expect(said).toStartWith("Error: ");
         expect(said).toEndWith(
@@ -2934,7 +3070,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             throw new LaneFullError();
         };
         expect(await run(client, "create", NOTE, "call-1")).toBe(
-            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself. If an earlier delivery of this call was stored, its memory is `mem_e609cdb2b2ea179231f1b66430647244`: read it before you send the call again.",
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself. If an earlier delivery of this call was stored, its memory is `mem_778638febee0f634869964d27db79fa1`: read it before you send the call again.",
         );
     });
 
