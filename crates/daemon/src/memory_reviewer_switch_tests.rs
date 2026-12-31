@@ -8495,13 +8495,15 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         ([3, 3, 0], None)
     );
     rig.times_out();
+    let before = crate::now_ms();
     assert_eq!(
         rig.drain().await,
         1,
         "the third counted failure covers the session"
     );
     assert_eq!(rig.session_counts(), [4, 4, 1]);
-    let at = rig.given_up_at_ms().expect("the count's time");
+    let at = rig.given_up_at_ms().unwrap();
+    assert!((before..=crate::now_ms()).contains(&at), "{at}");
     assert_eq!(detection_attempts(&rig).len(), 4);
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
