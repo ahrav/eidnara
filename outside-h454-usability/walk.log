@@ -1309,3 +1309,227 @@ gateway exit=0
 === END stopping every daemon of the seat [16:31:11]
 eidnara-host processes left: 3
 === END correction: the count of 3 above matched the counting shell's own command line; by command name (ps -o comm) 0 processes named eidnara-host are left [16:31:32]
+=== PI the same walk with a real Pi process as the writer: a second scratch root $S2 (written $S2 below), tip build of 0c8b9e4804 (program sha256 4358caab7bf40282…), daemon started with --payload-dir; Pi 1.x of packages/pi-plugin/node_modules with the built extension, joined by host.connection_file, user tier principal alice, scripted model (packages/e2e-tests PiTestHarness) [16:35:59]
+=== PI1 Pi session in $S2/proj/pia (a Git checkout): eidnara_memory create [16:35:59]
+{"tool":"eidnara_memory","input":{"action":"create","content":"The pia lighthouse siren is tested on the first monday.","category":"PROJECT_RULES"},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\"]}"}
+=== PI1a host: mapped to the Pi session's directory, principal alice, v[1,2] [16:35:59]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"pia","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"pia","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"siren","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_8edb48f1c9bf9e53c8a072e25e9d441f","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_8edb48f1c9bf9e53c8a072e25e9d441f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The pia lighthouse siren is tested on the first monday.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+gateway exit=0
+=== PI2 a second memory, said to be for the project, then a search and a get (Pi in $S2/proj/pia, principal alice) [16:36:50]
+{"tool":"eidnara_memory","input":{"action":"create","content":"The pia lighthouse lamp is swapped in june.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_89bea3014b9501e74708ce06e9ecc4b1\"]}"}
+{"tool":"eidnara_search","input":{"query":"lighthouse","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 2 results for \"lighthouse\":\n\n[1] [memory] score=1.00 id=mem_89bea3014b9501e74708ce06e9ecc4b1 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The pia lighthouse lamp is swapped in june.\n\n[2] [memory] score=1.00 id=mem_8edb48f1c9bf9e53c8a072e25e9d441f category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The pia lighthouse siren is tested on the first monday."}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_8edb48f1c9bf9e53c8a072e25e9d441f"]},"result":"{\"action\":\"get\",\"knownAsOf\":5,\"memories\":[{\"objectId\":\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse siren is tested on the first monday.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5}],\"missingObjectIds\":[]}"}
+=== PI3 a session started in a subdirectory (Pi in $S2/proj/pia/src, principal alice) [16:37:02]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_8edb48f1c9bf9e53c8a072e25e9d441f","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":7,\"memories\":[{\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse lamp is swapped in june.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7},{\"objectId\":\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse siren is tested on the first monday.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7}],\"missingObjectIds\":[]}"}
+=== PI4 the principal written Alice (Pi in $S2/proj/pia, principal Alice) [16:37:03]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_8edb48f1c9bf9e53c8a072e25e9d441f","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":8,\"memories\":[{\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse lamp is swapped in june.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":8}],\"missingObjectIds\":[\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\"]}"}
+{"tool":"eidnara_search","input":{"query":"lighthouse","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"lighthouse\":\n\n[1] [memory] score=1.00 id=mem_89bea3014b9501e74708ce06e9ecc4b1 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The pia lighthouse lamp is swapped in june."}
+=== PI5 no principal set (Pi in $S2/proj/pia, principal -) [16:37:04]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_8edb48f1c9bf9e53c8a072e25e9d441f","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":9,\"memories\":[{\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse lamp is swapped in june.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":9}],\"missingObjectIds\":[\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\"]}"}
+=== PI7a host: mapped, principal bob, v[1,2] [16:37:05]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"pia","principal":"bob","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"pia","principal":"bob"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_8edb48f1c9bf9e53c8a072e25e9d441f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+=== PI7b host: mapped, principal alice, v[1] [16:37:05]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"pia","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia","existing_project":true}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"pia","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== PI7c host: mapped by the subdirectory, principal alice, v[1,2] [16:37:05]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"other-id","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia/src","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"other-id","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}},{"source":"memory","key":"mem_8edb48f1c9bf9e53c8a072e25e9d441f","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== PI9 eidnara projects behind the Pi sessions [16:37:24]
+$S2/proj/pia  directory: here  memories stored: 2  waiting: none
+=== PI8 the checkout renamed: mv $S2/proj/pia $S2/proj/pia-renamed [16:37:25]
+=== PI8a Pi in the renamed checkout (Pi in $S2/proj/pia-renamed, principal alice) [16:37:25]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_8edb48f1c9bf9e53c8a072e25e9d441f","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":10,\"memories\":[],\"missingObjectIds\":[\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\",\"mem_89bea3014b9501e74708ce06e9ecc4b1\"]}"}
+{"tool":"eidnara_search","input":{"query":"lighthouse","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"lighthouse\" in the memories of $S2/proj/pia-renamed."}
+=== PI8b host: mapped to the renamed checkout, alice, v[1,2] [16:37:26]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"pia","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"pia","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_8edb48f1c9bf9e53c8a072e25e9d441f","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+$S2/proj/pia  directory: gone  memories stored: 2  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+$S2/proj/pia-renamed  directory: here  memories stored: 0  waiting: none
+=== PI8c the checkout moved back [16:37:26]
+=== PI8d Pi back at the first path (Pi in $S2/proj/pia, principal alice) [16:37:26]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_8edb48f1c9bf9e53c8a072e25e9d441f","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":11,\"memories\":[{\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse lamp is swapped in june.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":11},{\"objectId\":\"mem_8edb48f1c9bf9e53c8a072e25e9d441f\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse siren is tested on the first monday.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":11}],\"missingObjectIds\":[]}"}
+=== PI10 the README's way back with a record that Pi wrote: stop, cp -a context, start [16:37:51]
+{"state":"stopped","reason":"stopped"}
+{"state":"running","reason":"started"}
+=== PI10a Pi revises the project's memory (Pi in $S2/proj/pia, principal alice) [16:37:52]
+{"tool":"eidnara_memory","input":{"action":"revise","objectId":"mem_89bea3014b9501e74708ce06e9ecc4b1","content":"The pia lighthouse lamp is swapped in september.","category":"PROJECT_RULES","reason":"the date moved"},"result":"Error: mem_89bea3014b9501e74708ce06e9ecc4b1 is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true."}
+=== PI10b host: the pair as Find gives it now [16:37:53]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"pia","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"pia","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== resumed_task --principal alice $S2/tp.state $S2/proj/pia lamp swapped $S2/tip/build/payload/bin/eidnara-host gateway [16:37:53]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2890,"wait_us":363,"data_root":"$S2/d"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1139,"wait_us":16}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":448,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `$S2/tp.state`
+exit=0
+{"key":"mem_89bea3014b9501e74708ce06e9ecc4b1","query":"lamp swapped","revision":1,"source":"memory"}=== PI10c stop, context moved away, the copy put in its place, start [16:37:53]
+{"state":"stopped","reason":"stopped"}
+{"state":"running","reason":"started"}
+=== resumed_task --principal alice $S2/tp.state $S2/proj/pia lamp swapped $S2/tip/build/payload/bin/eidnara-host gateway [16:37:55]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3068,"wait_us":367,"data_root":"$S2/d"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":3044,"wait_us":18}
+{"event":"input_ended"}
+{"content":{"category":"PROJECT_RULES","rationale":"","summary":"The pia lighthouse lamp is swapped in june."},"key":"mem_89bea3014b9501e74708ce06e9ecc4b1","label":"inferred","revision":1,"source":"memory","told":"content"}
+exit=0
+=== PI10 again: the revise of PI10a was refused for want of forProject, so the store that stands is the copy's; the same steps with the member [16:38:12]
+=== PI10d Pi revises the project's memory, forProject true (Pi in $S2/proj/pia, principal alice) [16:38:12]
+{"tool":"eidnara_memory","input":{"action":"revise","objectId":"mem_89bea3014b9501e74708ce06e9ecc4b1","content":"The pia lighthouse lamp is swapped in september.","category":"PROJECT_RULES","reason":"the date moved","forProject":true},"result":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":15,\"knownAsOf\":15,\"objectId\":\"mem_ce8b5f7ab5c1a3205a10c4557397d554\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"mem_ce8b5f7ab5c1a3205a10c4557397d554\"]}"}
+=== PI10e host: the pair as Find gives it now [16:38:13]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"pia","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"pia","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== resumed_task --principal alice $S2/tp.state $S2/proj/pia lamp swapped $S2/tip/build/payload/bin/eidnara-host gateway [16:38:13]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2970,"wait_us":334,"data_root":"$S2/d"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1047,"wait_us":18}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":515,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `$S2/tp.state`
+exit=0
+{"key":"mem_89bea3014b9501e74708ce06e9ecc4b1","query":"lamp swapped","revision":2,"source":"memory"}=== PI10f stop, context moved away, the copy put in its place, start [16:38:13]
+{"state":"stopped","reason":"stopped"}
+{"state":"running","reason":"started"}
+=== resumed_task --principal alice $S2/tp.state $S2/proj/pia lamp swapped $S2/tip/build/payload/bin/eidnara-host gateway [16:38:14]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3066,"wait_us":331,"data_root":"$S2/d"}
+{"event":"answered","request_id":"c2","outcome":"changed","duration_us":2991,"wait_us":26}
+resumed_task: the record changed; reading its current revision
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":779,"wait_us":7}
+{"event":"input_ended"}
+{"content":{"category":"PROJECT_RULES","rationale":"","summary":"The pia lighthouse lamp is swapped in june."},"key":"mem_89bea3014b9501e74708ce06e9ecc4b1","label":"inferred","revision":1,"source":"memory","told":"changed"}
+exit=0
+=== PI10g Pi behind the way back: get by the id of the revision and by the first id (Pi in $S2/proj/pia, principal alice) [16:38:14]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_89bea3014b9501e74708ce06e9ecc4b1","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":14,\"memories\":[{\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse lamp is swapped in june.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":14}],\"missingObjectIds\":[]}"}
+=== PI10h Pi behind the way back: get by the id that the revise gave (mem_ce8b5f…) and by the first id (Pi in $S2/proj/pia, principal alice) [16:38:27]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_ce8b5f7ab5c1a3205a10c4557397d554","mem_89bea3014b9501e74708ce06e9ecc4b1"]},"result":"{\"action\":\"get\",\"knownAsOf\":15,\"memories\":[{\"objectId\":\"mem_89bea3014b9501e74708ce06e9ecc4b1\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse lamp is swapped in june.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":15}],\"missingObjectIds\":[\"mem_ce8b5f7ab5c1a3205a10c4557397d554\"]}"}
+{"tool":"eidnara_search","input":{"query":"lamp","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"lamp\":\n\n[1] [memory] score=1.00 id=mem_89bea3014b9501e74708ce06e9ecc4b1 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The pia lighthouse lamp is swapped in june."}
+=== PI10i host behind the way back [16:38:28]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"pia","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/proj/pia","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"pia","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"changed","key":"mem_89bea3014b9501e74708ce06e9ecc4b1","revision":1}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ce8b5f7ab5c1a3205a10c4557397d554","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+=== PI11a a plain folder with no repository at or above it: Pi creates a memory for the project (Pi in $S2/work/notes, principal alice) [16:39:04]
+{"tool":"eidnara_memory","input":{"action":"create","content":"The notes ferry leaves the east quay at nine.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":17,\"knownAsOf\":17,\"objectId\":\"mem_ddc2154c9c8d59d30393573520b7dae1\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ddc2154c9c8d59d30393573520b7dae1\"]}"}
+=== PI11b eidnara projects [16:39:05]
+$S2/proj/pia  directory: here  memories stored: 2  waiting: none
+$S2/proj/pia-renamed  directory: gone  memories stored: 0  waiting: none
+$S2/work/notes  directory: here  memories stored: 1  waiting: none
+=== PI11c git init in the folder above ($S2/work) [16:39:05]
+=== PI11d Pi in the same folder again (Pi in $S2/work/notes, principal alice) [16:39:05]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_ddc2154c9c8d59d30393573520b7dae1"]},"result":"{\"action\":\"get\",\"knownAsOf\":18,\"memories\":[],\"missingObjectIds\":[\"mem_ddc2154c9c8d59d30393573520b7dae1\"]}"}
+{"tool":"eidnara_search","input":{"query":"ferry","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"ferry\" in the memories of $S2/work."}
+=== PI11e host: mapped to the same folder, alice, v[1,2] [16:39:07]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"n","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/work/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"n","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"ferry","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_ddc2154c9c8d59d30393573520b7dae1","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+=== PI11f eidnara projects behind the git init [16:39:07]
+$S2/proj/pia  directory: here  memories stored: 2  waiting: none
+$S2/proj/pia-renamed  directory: gone  memories stored: 0  waiting: none
+$S2/work  directory: here  memories stored: 0  waiting: none
+$S2/work/notes  directory: here  memories stored: 1  waiting: none
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S2/work"}
+=== PI11g the cure of 'Erasing one memory': an empty .git made in the folder ($S2/work/notes/.git) [16:39:31]
+=== PI11h Pi in the folder, behind the empty .git (Pi in $S2/work/notes, principal alice) [16:39:31]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_ddc2154c9c8d59d30393573520b7dae1"]},"result":"{\"action\":\"get\",\"knownAsOf\":20,\"memories\":[{\"objectId\":\"mem_ddc2154c9c8d59d30393573520b7dae1\",\"category\":\"PROJECT_RULES\",\"content\":\"The notes ferry leaves the east quay at nine.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":20}],\"missingObjectIds\":[]}"}
+=== PI11i host: mapped to the folder, behind the empty .git [16:39:32]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"n","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/work/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"n","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"ferry","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ddc2154c9c8d59d30393573520b7dae1","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_ddc2154c9c8d59d30393573520b7dae1","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The notes ferry leaves the east quay at nine.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"alice"}}
+gateway exit=0
+=== PI11j the empty .git removed again; a session of the folder above writes a memory of its own [16:39:32]
+=== PI11k Pi in the folder above (Pi in $S2/work, principal alice) [16:39:32]
+{"tool":"eidnara_memory","input":{"action":"create","content":"The work ferry log is kept in the blue binder.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":22,\"knownAsOf\":22,\"objectId\":\"mem_0c60797de9c56d52c8df0eec70ff329b\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0c60797de9c56d52c8df0eec70ff329b\"]}"}
+{"tool":"eidnara_search","input":{"query":"ferry","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"ferry\":\n\n[1] [memory] score=1.00 id=mem_0c60797de9c56d52c8df0eec70ff329b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The work ferry log is kept in the blue binder."}
+=== PI11l eidnara projects, text and --json [16:39:34]
+$S2/proj/pia  directory: here  memories stored: 2  waiting: none
+$S2/proj/pia-renamed  directory: gone  memories stored: 0  waiting: none
+$S2/work  directory: here  memories stored: 1  waiting: none
+$S2/work/notes  directory: here  memories stored: 1  waiting: none
+{"kind":"projects","projects":[{"digest":"5cf2d7dff4e63f09c3a708f4b4602db82ea1e265f8628ad20fc372fa7d3b3f32","path":"$S2/work","directory":"present","memories":1,"waiting":{}},{"digest":"8dc5288ce88161629f26c74e85a7aeb4882e351bff052e4513b8657ae6b6fd9c","path":"$S2/proj/pia","directory":"present","memories":2,"waiting":{}},{"digest":"c484c1208ad19c2d16d04c2965d899276c28da045d07053ae439918c9d37ef59","path":"$S2/proj/pia-renamed","directory":"absent","memories":0,"waiting":{}},{"digest":"f2153a87bdf11db3d6dbaa578486860501891406c390b18992bca23ad8853a9d","path":"$S2/work/notes","directory":"present","memories":1,"waiting":{}}],"more":0}
+=== PI12a a checkout inside another repository's tree ($S2/mono holds .git, $S2/mono/projA holds its own): Pi creates a memory for the project (Pi in $S2/mono/projA, principal alice) [16:40:24]
+{"tool":"eidnara_memory","input":{"action":"create","content":"The projA capstan is greased every friday.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":25,\"knownAsOf\":25,\"objectId\":\"mem_3ba085d767926cfbd83d9b3594cecaf1\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3ba085d767926cfbd83d9b3594cecaf1\"]}"}
+=== PI12b the inner checkout renamed: mv $S2/mono/projA $S2/mono/projA-old [16:40:25]
+=== PI12c eidnara projects [16:40:25]
+$S2/mono/projA  directory: gone  memories stored: 1  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+$S2/proj/pia  directory: here  memories stored: 2  waiting: none
+$S2/proj/pia-renamed  directory: gone  memories stored: 0  waiting: none
+$S2/work  directory: here  memories stored: 1  waiting: none
+$S2/work/notes  directory: here  memories stored: 1  waiting: none
+=== PI12d the advice followed to the letter: an empty directory made at that path (mkdir $S2/mono/projA) [16:40:25]
+=== PI12e Pi in the empty directory at the old path (Pi in $S2/mono/projA, principal alice) [16:40:25]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_3ba085d767926cfbd83d9b3594cecaf1"]},"result":"{\"action\":\"get\",\"knownAsOf\":26,\"memories\":[],\"missingObjectIds\":[\"mem_3ba085d767926cfbd83d9b3594cecaf1\"]}"}
+{"tool":"eidnara_search","input":{"query":"capstan","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"capstan\" in the memories of $S2/mono."}
+=== PI12f host: mapped to the empty directory at the old path [16:40:26]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"a","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S2/mono/projA","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"a","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"capstan","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_3ba085d767926cfbd83d9b3594cecaf1","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+$S2/mono  directory: here  memories stored: 0  waiting: none
+$S2/mono/projA  directory: here  memories stored: 1  waiting: none
+$S2/proj/pia  directory: here  memories stored: 2  waiting: none
+$S2/proj/pia-renamed  directory: gone  memories stored: 0  waiting: none
+$S2/work  directory: here  memories stored: 1  waiting: none
+$S2/work/notes  directory: here  memories stored: 1  waiting: none
+=== PI12g an empty .git made in it, as 'Erasing one memory' says (mkdir $S2/mono/projA/.git) [16:40:26]
+=== PI12h Pi in the directory, behind the empty .git (Pi in $S2/mono/projA, principal alice) [16:40:26]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_3ba085d767926cfbd83d9b3594cecaf1"]},"result":"{\"action\":\"get\",\"knownAsOf\":27,\"memories\":[{\"objectId\":\"mem_3ba085d767926cfbd83d9b3594cecaf1\",\"category\":\"PROJECT_RULES\",\"content\":\"The projA capstan is greased every friday.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":27}],\"missingObjectIds\":[]}"}
+=== PI13a /eidnara-status in the checkout pia (Pi in $S2/proj/pia, principal alice) [16:44:19]
+{"tool":"/eidnara-status","input":{},"result":"## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_truncating]\n\nName: alice (from $S2/tmp/pi-e2e-1798735459468-q2yow1/config/eidnara/eidnara.jsonc, read at Dec 31, 2026, 4:44 PM)\n\n### Memory Project\n- $S2/proj/pia\n- Memories: 2 by search alone"}
+=== PI13b /eidnara-status in the checkout pia (Pi in $S2/proj/pia, principal alice) [16:44:29]
+{"tool":"/eidnara-status","input":{},"result":"## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_truncating]\n\nName: alice (from $S2/tmp/pi-e2e-1798735469372-idixnz/config/eidnara/eidnara.jsonc, read at Dec 31, 2026, 4:44 PM)\n\n### Memory Project\n- $S2/proj/pia\n- Memories: 2 by search alone"}
+=== PI13c /eidnara-status in the plain folder below the new repository (Pi in $S2/work/notes, principal alice) [16:44:30]
+{"tool":"/eidnara-status","input":{},"result":"## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_truncating]\n\nName: alice (from $S2/tmp/pi-e2e-1798735470308-735uhz/config/eidnara/eidnara.jsonc, read at Dec 31, 2026, 4:44 PM)\n\n### Memory Project\n- $S2/work\n- Memories: 1 by search alone"}
+=== PI13d /eidnara-status with no principal (Pi in $S2/proj/pia, principal -) [16:44:31]
+{"tool":"/eidnara-status","input":{},"result":"## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: none unknown\n- Context: 0 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_truncating]\n\nName: none\n\n### Memory Project\n- $S2/proj/pia\n- Memories: 1 by search alone"}
+=== PI6 the other way round: a record that a gateway's seeding statement writes into the project pia, read by Pi [16:45:15]
+{"object_id":"mem_4e0e5539cad8f364d5f717c4ee594181","revision":1}
+=== PI6a Pi reads what the gateway wrote (Pi in $S2/proj/pia, principal alice) [16:45:15]
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_4e0e5539cad8f364d5f717c4ee594181"]},"result":"{\"action\":\"get\",\"knownAsOf\":30,\"memories\":[{\"objectId\":\"mem_4e0e5539cad8f364d5f717c4ee594181\",\"category\":\"PROJECT_RULES\",\"content\":\"The pia lighthouse keeper logs the fog horn hours.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":30}],\"missingObjectIds\":[]}"}
+{"tool":"eidnara_search","input":{"query":"fog horn","sources":["memory"]},"result":"Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"fog horn\":\n\n[1] [memory] score=1.00 id=mem_4e0e5539cad8f364d5f717c4ee594181 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The pia lighthouse keeper logs the fog horn hours."}
+=== END2 stopping the daemon of the second scratch root [16:46:42]
+{"state":"stopped","reason":"stopped"}
+processes named eidnara-host: 0
+node, bun or pi processes that name the scratch root: 0
