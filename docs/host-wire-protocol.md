@@ -853,7 +853,9 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+`waiting_messages` is absent where none waits.
+On a route that names a principal (Section 7.2), `waiting_under_no_name` gives only `count` and `oldest_at_ms` as defined for `waiting_messages`, but for the queue of the same project and harness whose routes name none; only those routes can lease its sources (Section 7.9), and any memories capture stores from them are kept for the project. The member is reported even with capture off on this route, but is absent on a route that names no principal, when no such source waits, or when the daemon cannot read the count.
+`given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, counts of settled model runs that the daemon observed or that a harness reported to it under a capture lease. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting`, `review` and `extraction` rows for its bound project, one per kind. The project rows combine counts for the bound Kernel project across sessions, harnesses and principals, and deleting a session does not clear those rows. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No counted call means no row, not a zero measurement.

@@ -3,7 +3,9 @@
 
 use super::*;
 use kernel::DecisionAttribution;
-use memory_store::memory_capture::{CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource,
+};
 
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 const HOUR_MS: i64 = 3_600_000;
@@ -56,6 +58,26 @@ impl Rig {
             rig.open(route);
         }
         rig
+    }
+
+    /// The rig behind a restart of the daemon: a second handler over the same stores, with no route open.
+    async fn restarted(self) -> Self {
+        (self.handler.kernel).mark_unavailable(kernel_routes::UnavailableKind::Store);
+        let factory = TestProducerFactory {
+            state: Arc::default(),
+        };
+        let handler =
+            Handler::with_producer_factory_and_config(Arc::new(factory), capture_config());
+        handler.install_store_for_test(Arc::clone(&self.store));
+        handler.kernel.set_expected(true);
+        let root = self._dir.path().join("kernel");
+        let cancel = handler.cancel.clone();
+        (handler.kernel)
+            .open(root, StoreOpenPolicy::default(), cancel)
+            .await;
+        assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+        self.store.restart_memory_capture_for_test();
+        Self { handler, ..self }
     }
 
     fn open(&self, route: Route) {
@@ -116,6 +138,10 @@ impl Rig {
             role: "user",
             text: RULE,
         };
+        self.queue(source, at_ms);
+    }
+
+    fn queue(&self, source: CaptureSource, at_ms: i64) {
         let taken = self.store.enqueue_memory_capture(source, at_ms).unwrap();
         assert!(matches!(taken, CaptureEnqueue::Accepted { .. }));
     }
@@ -154,6 +180,14 @@ impl Rig {
             .handler
             .handle_memory_capture_status(test_route(channel), &request);
         body(answer)
+    }
+
+    async fn session_status(&self, (channel, session, _): Route) -> Value {
+        let request = json!({"method": "session.status", "session_id": session});
+        let answer = self
+            .handler
+            .handle_session_status_value(test_route(channel), &request);
+        body(answer.await)
     }
 
     /// Queues `text` on `route` and answers its work item with what `extract` makes of the listed memories.
@@ -1522,7 +1556,8 @@ fn capture_rows(rig: &Rig) -> i64 {
 
 /// A session whose capture identity is kept for another folder, or under another name or under none, has its messages
 /// refused, and its first status says so, ahead of any of them and by a second handler over the same store. Nothing else in
-/// the status tells of the identity or of its cause. A no of the bind and one of the user's file stand ahead. The session on
+/// the status tells of the identity or of its cause. What waits under no name is told of the queue, to every session of the
+/// name alike. A no of the bind and one of the user's file stand ahead. The session on
 /// its own route, and another session under the name, are told as before.
 #[tokio::test]
 async fn a_refused_session_says_so_from_its_first_status() {
@@ -1557,11 +1592,17 @@ async fn a_refused_session_says_so_from_its_first_status() {
         };
         bind(&rig.handler, true);
         bind(&restarted, true);
-        let before = whole_status(&rig.handler, resumed, false).await;
+        let mut before = whole_status(&rig.handler, resumed, false).await;
         assert_eq!(rig.offer(kept, "m1", RULE).await["state"], "accepted");
         let mut behind = whole_status(&rig.handler, resumed, false).await;
         let told = behind.as_object_mut().unwrap().remove("capture");
         assert_eq!(told, Some(json!("refused")), "{resumed:?}");
+        let [_, unnamed] =
+            [&mut before, &mut behind].map(|status| status["waiting_under_no_name"].take());
+        let mut another = whole_status(&rig.handler, ALICE_LATER, false).await;
+        let to_the_name = another["waiting_under_no_name"].take();
+        let alike = principal.map_or(Value::Null, |_| to_the_name);
+        assert_eq!(unnamed, alike, "{resumed:?}");
         assert_eq!(behind, before, "{resumed:?}");
         for handler in [&restarted, &rig.handler] {
             assert_eq!(capture_said(handler, resumed).await, refused, "{resumed:?}");
@@ -1979,6 +2020,207 @@ async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
     }
 }
 
+/// What was queued ahead of the name is told to the sessions of the name, also behind a restart of the daemon.
+#[tokio::test]
+async fn a_named_sessions_status_tells_what_waits_under_no_name() {
+    // Fails where a status tells of the route's own queue alone, counts no answer of the agent, or carries
+    // `in_other_sessions` beside the count.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(ALICE).await;
+    let told = json!({"count": 1, "oldest_at_ms": 8});
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    let answer = CaptureSource {
+        project: &rig.reader(NOBODY_LATER).reader_key(),
+        harness: "pi",
+        session_id: NOBODY_LATER.1,
+        message_id: "m2",
+        role: "assistant",
+        text: ASSISTANT_NOTE,
+    };
+    rig.queue(answer, 9);
+    let told = json!({"count": 2, "oldest_at_ms": 8});
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+
+    let rig = rig.restarted().await;
+    for route in [ALICE_LATER, BOB] {
+        let keeps_to_session = DaemonConfig {
+            capture_keeps_to_session: true,
+            ..capture_config()
+        };
+        rig.open_with(route, keeps_to_session);
+        let status = rig.session_status(route).await;
+        assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
+    }
+    // The count stands while capture is off too, where the status words another way to have them read.
+    let off = DaemonConfig {
+        memory_auto_capture: false,
+        ..capture_config()
+    };
+    rig.open_with(ALICE, off);
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["capture"], "off", "{status}");
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+}
+
+/// Neither another person's queue nor that of another project or harness is told, and a route that names nobody has its
+/// own queue in `waiting_messages`.
+#[tokio::test]
+async fn a_status_tells_nothing_of_another_persons_queue() {
+    // Fails where the count goes over every name, every project or every harness.
+    let rig = Rig::new().await;
+    rig.offered_at(ALICE, "m1", 5);
+    let elsewhere = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    rig.queued_at(&elsewhere.reader_key(), "plain-elsewhere", "m1", 6);
+    let source = CaptureSource {
+        project: &rig.reader(NOBODY).reader_key(),
+        harness: "opencode",
+        session_id: "plain-opencode",
+        message_id: "m1",
+        role: "user",
+        text: RULE,
+    };
+    rig.queue(source, 7);
+    for route in [ALICE_LATER, BOB, NOBODY] {
+        let status = rig.session_status(route).await;
+        let told = status.get("waiting_under_no_name");
+        assert_eq!(told, None, "{route:?}: {status}");
+    }
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(BOB).await;
+    let told = json!({"count": 1, "oldest_at_ms": 8});
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    assert_eq!(status.get("waiting_messages"), None, "{status}");
+    let status = rig.session_status(ALICE_LATER).await;
+    let hers = json!({"count": 1, "oldest_at_ms": 5});
+    assert_eq!(status["waiting_messages"], hers, "{status}");
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    let on_opencode = SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(rig.project.to_str().unwrap(), "opencode", "alice-opencode")
+    };
+    let hers: Route = (38, "alice-opencode", Some("alice"));
+    rig.handler.bind_route(test_route(hers.0), on_opencode);
+    let status = rig.session_status(hers).await;
+    let there = json!({"count": 1, "oldest_at_ms": 7});
+    assert_eq!(status["waiting_under_no_name"], there, "{status}");
+    let status = rig.session_status(NOBODY_LATER).await;
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+    assert_eq!(status["waiting_messages"], told, "{status}");
+}
+
+/// A session with a name tells of the queue of no name and reads nothing of it: a route that names nobody alone does.
+#[tokio::test]
+async fn what_a_named_sessions_status_tells_is_leased_by_a_route_of_no_name_alone() {
+    // Fails where a route that names a person takes the queue of no name.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", now_ms());
+    let told = rig.session_status(ALICE).await["waiting_under_no_name"].clone();
+    assert_eq!(told["count"], 1, "{told}");
+    for route in [ALICE, ALICE_LATER, BOB] {
+        assert_eq!(rig.next(route).await["state"], "ready", "{route:?}");
+        let status = rig.session_status(route).await;
+        assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
+    }
+    assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
+}
+
+/// The status counts each part of a long message that waits under no name, and none of the older sources there that wait
+/// for no model any more.
+#[tokio::test]
+async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_not() {
+    // Fails where the count takes a frozen, a completed or an abandoned source, or takes a message for one source.
+    let rig = Rig::new().await;
+    let project = rig.reader(NOBODY).reader_key();
+    let freeze = |id: &str, at_ms: i64| {
+        rig.offered_at(NOBODY, id, at_ms);
+        let jobs = rig.store.pending_memory_captures(&project, "pi", now_ms());
+        let mut jobs = jobs.unwrap().into_iter();
+        let job = jobs.find(|job| job.message_id == id).unwrap();
+        let plan = statement_plan(RULE);
+        let kept = rig.store.prepare_memory_capture(job.row(), &plan);
+        assert!(kept.unwrap().is_some(), "{id}");
+        job
+    };
+    let begun_ms = now_ms() - HOUR_MS;
+    freeze("frozen", begun_ms);
+    let completed = freeze("completed", begun_ms + 1);
+    let done = rig.store.complete_memory_capture(completed.row(), 1);
+    assert!(done.unwrap());
+    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
+    let dropped = rig.drops(NOBODY, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
+    let counted = rig.store.memory_capture_status(&project).unwrap();
+    let held = (counted.prepared, counted.completed);
+    assert_eq!(held, (1, 1));
+    let error: Option<String> = rig.stored(NOBODY, "abandoned", "last_error");
+    assert!(error.is_some());
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+
+    let long = format!("{RULE} {PNPM}");
+    let digest = "a".repeat(64);
+    for (part, range) in [(0, 0..RULE.len()), (1, RULE.len()..long.len())] {
+        let source = CaptureSource {
+            project: &project,
+            harness: "pi",
+            session_id: NOBODY.1,
+            message_id: &format!("{digest}:{}", range.start),
+            role: "user",
+            text: &long[range.clone()],
+        };
+        let beside = BesideFragment::of(&long, range);
+        let at_ms = begun_ms + 10 + part;
+        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, None, at_ms);
+        assert!(matches!(taken.unwrap(), CaptureEnqueue::Accepted { .. }));
+    }
+    let told = json!({"count": 2, "oldest_at_ms": begun_ms + 10});
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+}
+
+/// A session that comes back with a name behind a restart is told of what it queued itself while it had none, and is not
+/// given it.
+#[tokio::test]
+async fn a_session_that_takes_a_name_is_told_of_its_own_source_of_no_name_and_not_given_it() {
+    // Fails where the session's own sources follow it into the queue of its name.
+    let rig = Rig::new().await;
+    let at_ms = now_ms();
+    rig.offered_at(NOBODY, "m1", at_ms);
+    let rig = rig.restarted().await;
+    let named = (NOBODY.0, NOBODY.1, Some("alice"));
+    rig.open(named);
+    let told = json!({"count": 1, "oldest_at_ms": at_ms});
+    let status = rig.session_status(named).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    assert_eq!(rig.next(named).await["state"], "ready");
+    rig.open(NOBODY_LATER);
+    assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
+}
+
+/// A status whose count cannot be read is given without the member.
+#[tokio::test]
+async fn a_status_that_cannot_count_what_waits_under_no_name_says_nothing_of_it() {
+    // Fails where a count that fails ends the status, or is told as a count of zero.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"]["count"], 1, "{status}");
+    // The index goes behind the status's read of the session, so that read is a good one.
+    let store = Arc::clone(&rig.store);
+    let drop_index = move || {
+        let dropped = store.execute_tag_sql_for_test("DROP INDEX idx_memory_capture_pending");
+        dropped.unwrap();
+    };
+    *rig.handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(drop_index));
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["ok"], true, "{status}");
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+    let project = rig.reader(NOBODY).reader_key();
+    assert!(rig.store.unprepared_in_queue(&project, "pi").is_err());
+}
+
 /// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of any other queue's.
 #[tokio::test]
 async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
@@ -2028,7 +2270,8 @@ async fn what_expires_in_another_names_queue_is_counted_as_elsewhere() {
 /// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.
 #[tokio::test]
 async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
-    // Fails where the ask is kept ahead of that switch.
+    // Fails where the ask is kept ahead of that switch, or where a status that counts the queue of no name is kept as an
+    // ask of it.
     let rig = Rig::new().await;
     let now = now_ms();
     let queues = [ALICE, BOB, NOBODY];
@@ -2041,6 +2284,8 @@ async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
         rig.open_with(route, off);
         assert_eq!(rig.next(route).await["state"], "disabled", "{route:?}");
     }
+    let told = rig.session_status(ALICE).await["waiting_under_no_name"].clone();
+    assert_eq!(told["count"], 1, "{told}");
     let mut at_ms = now + HOUR_MS;
     rig.offered_at(ALICE, "reading", at_ms);
     for asks in [false, true] {
