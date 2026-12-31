@@ -1,0 +1,6 @@
+{
+  "none": ["bash", "edit", "read", "write"],
+  "keyed": ["bash", "edit", "read", "write", "mcp__keyed__lookup", "mcp__keyed__search"],
+  "eidnara": ["bash", "edit", "read", "write", "todowrite", "eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"],
+  "eidnara_off": ["bash", "edit", "read", "write", "todowrite", "eidnara_note", "eidnara_reduce", "eidnara_search"]
+}

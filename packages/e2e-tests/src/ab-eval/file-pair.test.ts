@@ -91,8 +91,10 @@ describe("checkFiles", () => {
             { sessions: 1, turns: 6, replaced: 2, others: 1 },
             { sessions: 2, turns: 9, replaced: 3, others: 2 },
         ];
-        // The tier `s` under twenty seeds was held once by hand as well; its pairs take seconds each to build.
-        for (const [tier, seeds] of [["xs", [1, 2, 3, 4, 5, 6, 7]]] as const) {
+        for (const [tier, seeds] of [
+            ["xs", [1, 2, 3, 4, 5, 6, 7]],
+            ["s", [7, 8]],
+        ] as const) {
             for (const seed of seeds) {
                 for (const history of histories) {
                     const split = splitPair(buildPair(seed, tier, 16, history), {

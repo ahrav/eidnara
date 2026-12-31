@@ -1,0 +1,253 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "started_at": "2026-12-31T16:55:26.787Z",
+  "build": {
+    "kind": "present",
+    "sha256": "b472800819af16d776544eb67f4ae637cd96445eb175721136b0e5d0dba7fff2"
+  },
+  "binaries": [
+    {
+      "name": "h452-own-pi",
+      "digest": {
+        "kind": "present",
+        "sha256": "e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774"
+      }
+    },
+    {
+      "name": "node",
+      "digest": {
+        "kind": "present",
+        "sha256": "33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f"
+      }
+    },
+    {
+      "name": "direct_host_fixture",
+      "digest": {
+        "kind": "present",
+        "sha256": "b472800819af16d776544eb67f4ae637cd96445eb175721136b0e5d0dba7fff2"
+      }
+    },
+    {
+      "name": "eval_runner",
+      "digest": {
+        "kind": "present",
+        "sha256": "1de79f77a8389991d0491f84fe0bdcaf1f1145d4315cc24f2d2b50f453da4e21"
+      }
+    },
+    {
+      "name": "bun",
+      "digest": {
+        "kind": "present",
+        "sha256": "9fd36f87e4b90b07632b987a2e4ec81ca15a62c81bf983190cea6d715be2ad74"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/index-644n1d3v.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "8dc77626dfb7f7858d26d4478de42dfc64b63731b71662e8cb5d92e6f385cfa4"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/index.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "1ae01f826e9d7b8615dc7a0311e5fc3170bc58ed2bf16aa222075361bc2c8f02"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/prompt-context-cnrxc43s.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "40d1dc7b1c4fc0a4afde5e4d16b858ce7504460f1ae7fe43d08ed426b5aae1b3"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/safe-notification-target-sy3stdmv.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "e0bb330afc8fd73d7f4f252d4905b0d85eb164a809c56976eb34f91c3f18f58a"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/index-3qw3p46r.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "61ce0a267782d4b39ccc08c29080c0f644f2e5f2cce0999a73b24c155b9a62b9"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/index-gdx910me.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "9dedf00ed186b204394ceb31f3e5555cc6674112d4568091c362564865f5c869"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/index.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "a1c99d13177755fa5bcb32d840f3c2487bc7beab76266a3052bea5df27165e1b"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/prompt-context-6kagc2j6.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "e1f4c0fff2d275f50d1d44182a070c4938a1df8a8a0c32c8c72e6e0827ede059"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/safe-notification-target-18czba43.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "138d2e1fd9121b75f0e31c1a0b68447adf46604ff98554ac0a966dbaa303ec37"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/subagent-entry.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "e5708a5e151db88f30b8e64978934f4b9fb3eae17175971cf5bf06ec93afdb15"
+      }
+    }
+  ],
+  "checkout": {
+    "commit": "5eedd58b79883a7987d3d79afc2c34a87af3902a",
+    "clean": false
+  },
+  "fixed": {
+    "time": {
+      "digest": "2dffa11bf924770f343759f770bb4790ca3185be29e68f494990c72e2c6a53d3",
+      "value": {
+        "commit_date": {
+          "aged": "2026-12-31T12:00:00Z",
+          "fresh": "2026-12-31T12:00:00Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 120000
+      }
+    },
+    "permissions": {
+      "digest": "bcb8004766a331a736bce3e3fc9adfa1296e1a20834866e86d021fbe1a08612b",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "h452-own-pi": {
+            "eidnara": [
+              "bash",
+              "edit",
+              "read",
+              "write",
+              "todowrite",
+              "eidnara_memory",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search"
+            ],
+            "eidnara_off": [
+              "bash",
+              "edit",
+              "read",
+              "write",
+              "todowrite",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search"
+            ],
+            "keyed": [
+              "bash",
+              "edit",
+              "read",
+              "write",
+              "mcp__keyed__lookup",
+              "mcp__keyed__search"
+            ],
+            "none": [
+              "bash",
+              "edit",
+              "read",
+              "write"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "0ecb15d606fb8ce67bac5ce0002b4ad23617284a5ae6330d73ef1cbc49f61920",
+      "value": {
+        "project": {
+          "aged": "3bbf418d9356b7e9b89af74e9489e68b4d1f34e4b3e39fe7574bd600d87cbff9",
+          "fresh": "bb46f64b1fe8a163fddc318955cfc6940c3ade8c2ca39e6434c96f04ef1e3615"
+        },
+        "workflow": "10a7c4c35e58db9b2163122c2a8081e3b18188a4630a8990634b1a19003f790e"
+      }
+    },
+    "model": {
+      "digest": "7683d9d11576e0e40e7e8d0cd8170f1acd57a574cdd83b0adfc4c6e90cf7f410",
+      "value": {
+        "harness": {
+          "identifier": "h452.scripted-reader-v1",
+          "output_tokens": 4096
+        },
+        "product": {
+          "identifier": "h452.scripted-reader-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 200000,
+        "max_tokens_out": 8192,
+        "hard_deadline_ms": 120000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 180000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "h452-own-pi",
+      "version": "1.10.0"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "h452-own-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "h452-own-pi",
+      "workflow": "h452-own-workflow",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    },
+    {
+      "harness": "h452-own-pi",
+      "workflow": "h452-own-workflow",
+      "age": "aged",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    }
+  ]
+}

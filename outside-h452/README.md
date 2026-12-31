@@ -28,12 +28,13 @@ that runs Bun.
 | Script | What it does | How it is started |
 | --- | --- | --- |
 | `kit.ts` | writes the seat's hand-written pair (5 tasks, a fresh project of 3 sessions, an aged one of 6) and 20 slips of it, each one change that keeps the files' form: `workflow.json`, `labels.json`, `truth.json` (what the scripted reader knows) and `what.txt` for each state | `bun outside-h452/kit.ts <work>` |
-| `run.ts` | one trial of `eval:compare` over a state's directory: the repository's `main`, the scripted model, and the invented harness (`none`, `keyed`) or with `H452_HARNESS=opencode` the tracked OpenCode file (all four means) | `cd packages/e2e-tests && bun ../../outside-h452/run.ts <dir> [--plan]` |
+| `run.ts` | one trial of `eval:compare` over a state's directory: the repository's `main`, the scripted model, and the invented harness (`none`, `keyed`) or with `H452_HARNESS=opencode` the tracked OpenCode file (all four means), or with `H452_HARNESS=pi H452_TOOLS=outside-h452/pi-tools.json` the tracked Pi file | `cd packages/e2e-tests && bun ../../outside-h452/run.ts <dir> [--plan]` |
 | `slips.sh` | every state through `--plan`, a trial, the scoring step and the report; keeps each state's files and writes `table.tsv` from the steps' own lines | `bash outside-h452/slips.sh <work> <results>` |
 | `check-states.ts` | the prototype's `checkFiles` over every state and over 80 pairs of the generator | `bun outside-h452/check-states.ts <work> > <results>/check-states.txt` |
 | `make-table.sh` | `table.md` from `table.tsv` and `check-states.txt` | `bash outside-h452/make-table.sh <results> > <results>/table.md` |
 | `oc.sh` | states with OpenCode 1.19.6 and all four means on the release `direct_host_fixture`; an arm with Eidnara has room for an `--out` of 56 bytes, so it runs each in a short directory | `bash outside-h452/oc.sh <work> <short scratch dir> <results> <state>...` |
 | `gen.ts`, `truth-of-pair.ts` | road 1 of an author: a pair of the generator as a workflow file and its labels, and what the scripted reader knows of it | `cd packages/e2e-tests && bun ../../outside-h452/gen.ts <dir> [seed] [tier] [sessions] [turns] [replaced] [others]`, then `bun ../../outside-h452/truth-of-pair.ts <dir>` |
+| `gen-grid.ts` | the generator's arguments as an author meets them: 960 histories of the tier `xs` and what each said | `bun outside-h452/gen-grid.ts` |
 | `learn.sh` | road 2 of an author: a workflow file from nothing with the refusals of `--plan` as the one teacher, 30 tries | `bash outside-h452/learn.sh <dir with labels.json and truth.json> > learn.txt` |
 
 ## What stands here
@@ -45,12 +46,14 @@ that runs Bun.
   by `gen.ts` and `run.ts`), and `generated-xs-changed/` (the same pair with one turn added by hand to its aged project, a
   later change of one decision: the plan at the default branch and with the prototype, and the report of its trial).
 - `results-oc/`: the base and four slips with OpenCode and all four means.
+- `results-pi/`: the base and one slip with Pi and all four means; `pi-tools.json` holds the tools that Pi 1.10.0 offers under
+  each means, as the command's refusals named them.
 - `results-prototype/`: the plan of each state with the prototype, and `check-states.txt`.
 - `requests/`: the seat's requests as filed.
 
 ## Limits
 
-One host; each state of `results/` twice with equal figures (P13 once), each run of `results-oc/` once. The scripted
+One host; each state of `results/` twice with equal figures (P13 once), each run of `results-oc/` and `results-pi/` once. The scripted
 reader answers the newest value of a subject that its request shows and opens no file, so the figures are a careful
 reader's and no model's. The invented harness is the repository's test double and lives text steps alone, which is why
 the generated pair, whose history reads files and runs commands, ran with OpenCode. The 20 slips are the seat's own.

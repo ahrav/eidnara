@@ -30,7 +30,13 @@ export type FileRefusal =
     /** The required value is last shown in an earlier session where `entry` is `model_input`, or not where it is `capture`. */
     | { kind: "entry_of_another_stage"; age: Age; task: string };
 
-type Lived = { session: number; turn: Exclude<WorkflowTurn, { task: string }>; shown: string };
+type Lived = {
+    session: number;
+    turn: Exclude<WorkflowTurn, { task: string }>;
+    shown: string;
+    /** `shown` in lower case: `carries` takes a value in either case, and a plain search ends most turns ahead of it. */
+    lower: string;
+};
 
 /** Whether `value` holds what this check reads of a labels file. The scoring step is the reader of its form. */
 function isLabels(value: unknown): value is Labels {
@@ -68,7 +74,10 @@ function aheadOf(project: WorkflowProject): Map<string, { turns: Lived[]; sessio
     for (const [session, lived] of project.sessions.entries()) {
         for (const turn of lived) {
             if ("task" in turn) asks.set(turn.task, { turns: [...turns], session });
-            else turns.push({ session, turn, shown: shownBy(project, turn) });
+            else {
+                const shown = shownBy(project, turn);
+                turns.push({ session, turn, shown, lower: shown.toLowerCase() });
+            }
         }
     }
     return asks;
@@ -114,7 +123,8 @@ export function checkFiles(workflow: Workflow, labels: unknown): FileRefusal[] {
         const shown = AGES.map((age) => {
             // The reader of the form holds each project to asking every task once.
             const { turns, session } = lived[age].get(task) as { turns: Lived[]; session: number };
-            const shows = ({ shown }: Lived, value: string) => carries(shown, value);
+            const shows = ({ shown, lower }: Lived, value: string) =>
+                lower.includes(value.toLowerCase()) && carries(shown, value);
             const naming = turns.filter((turn) => values.some((value) => shows(turn, value)));
             const last = naming.at(-1);
             if (replaced[age].some((value) => !naming.some((turn) => shows(turn, value)))) {

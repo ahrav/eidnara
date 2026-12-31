@@ -53,6 +53,8 @@ if (KIND === "invented") {
         eidnara_off: product.filter((tool) => tool !== "eidnara_memory"),
     };
     means = "none,keyed,eidnara,eidnara_off";
+    // H452_TOOLS names a file with the tools of each means, as an operator writes them into the inputs for another harness.
+    if (process.env.H452_TOOLS) tools = JSON.parse(readFileSync(process.env.H452_TOOLS, "utf8"));
 }
 const inputs = {
     time: { pace_ms: 0, session_gap_ms: 0, history_deadline_ms: 120_000, task_deadline_ms: 120_000 },
