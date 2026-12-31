@@ -347,5 +347,29 @@
   ],
   "listed_but_not_served": [],
   "passed": true,
-  "passed_over": []
+  "passed_over": [],
+  "drawn": {
+    "bind outcome bound": 89,
+    "bind refusal already_bound": 3,
+    "bind refusal daemon_unreachable": 5,
+    "bind refusal directory_unresolved": 2,
+    "bind refusal malformed_request": 2,
+    "bind refusal unsupported_version": 2,
+    "find freshness current": 132,
+    "find gap scan_bound": 2,
+    "find label inferred": 299,
+    "find outcome complete": 130,
+    "find outcome denied": 21,
+    "find outcome partial": 2,
+    "find outcome unavailable": 9,
+    "find refusal malformed_request": 12,
+    "read label inferred": 45,
+    "read outcome changed": 7,
+    "read outcome content": 45,
+    "read outcome denied": 18,
+    "read outcome missing": 47,
+    "read outcome unavailable": 4,
+    "read refusal malformed_request": 8,
+    "read scope workspace": 45
+  }
 }
