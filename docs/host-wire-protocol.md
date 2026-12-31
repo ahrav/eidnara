@@ -3666,8 +3666,11 @@ claimed. Pi's status line shows pending or unconfirmed capture, or names the
 model that Pi does not have or reports no credential for. OpenCode warns when a
 checkpoint fails, and when a drain fails otherwise than by a failed extraction.
 It gives no such warning where the opening of a session began the drain, where
-the failure is due to a start refused for good whose notice a terminal has, or
-where the same pass has told of sources given up. Of a failed extraction,
+the failure is due to a start refused for good whose notice a terminal has and
+that is not refused for the build, or where the same pass has told of sources
+given up. Where a start is refused for the build, a message typed there brings
+one warning for a project while the outage lasts, also where a terminal has the
+notice. Of a failed extraction,
 whose sources the daemon gives out again, each tells its user once in a
 process, whatever the project and also where the opening of a session began the
 drain, with the kind of cause: Pi, where it has a UI, at the first, and
