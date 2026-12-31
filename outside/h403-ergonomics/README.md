@@ -44,6 +44,14 @@ stands at the supplier.
   `bun test src/hooks/context/memory-capture-native.test.ts` in `packages/opencode-plugin` with the seat's two test
   cases, at `97144c3e11` (141 pass, 2 fail) and with the prototype (143 pass).
 
+- `leftdirs.sh <base-port>`: counts the product's private directories (`eidnara-capture-*`) in the temporary
+  directory before and behind a server ended by SIGTERM, one ended by SIGINT (`ENDSIG=INT` of `oc-cell.sh`), and
+  three runs of `opencode run`.
+
+Later additions: the act `abortthenprompt` of both cell scripts (the cancel, then the program's next prompt at once,
+and the session's user messages read back at the end); `ROUNDWAIT`, `CHUNK` and `STALL` of `oc-abortown3.sh` (the
+wait behind each of the first turns; the person's `chunkTimeout`; a supplier that holds an answer halfway).
+
 Moment `S` (the sorting) is in both cell scripts, and `oc-cell.sh` has the act `deleteown` (`DELETE` of the product's
 session). `oc-abortown3.sh` with `NOWATCH=1 LIMIT=5000 HOLD=60000` sends no cancel and lets the person's limit end
 each extraction.
@@ -53,8 +61,17 @@ each extraction.
 `1ab5a19d69` adds two cases to `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts` that fail
 at the default branch's tip, and `3ff9afd2fc` is a prototype in `memory-capture-native.ts` under which they pass.
 They belong to the findings `OUTSIDE-use-host-cancel-booked-as-model-failure` and
-`OUTSIDE-use-host-deadline-booked-as-model-failure`. The cells with the suffix `-proto` ran on the prototype's build;
-every other cell ran on the tip's.
+`OUTSIDE-use-host-deadline-booked-as-model-failure`.
+
+Which build a cell ran on. Pi's cells all ran on the tip's build. OpenCode loads the plugin's `dist`, which was built
+from the tip at 04:40 UTC, from the prototype at 05:30 UTC, and from the tip's source again at 06:06 UTC. So the
+OpenCode cells started between 05:30 and 06:06 ran with the prototype in the plugin: those in which the change can
+matter carry `-proto` in their name (`oc-abortown3-proto`, `oc-abortown3-hostlimit-proto`,
+`oc-abortown3-limit60-proto`, `oc-abortown3-ownlimit-proto`, `oc-X-deleteown-proto`, `oc-X-deleteown-proto-r2`);
+the others of that half hour are `oc-S-abort`, `oc-S-term`, `oc-A-abortthenprompt`, `oc-A-abortthenprompt-r2`,
+`oc-X-stats-endterm`, `oc-X-stats-endint`, `oc-oneshot-leftdirs` and `oc-abortown3-chunklimit`, in none of which
+OpenCode ended an extraction, which is the one thing the prototype changes. Every other OpenCode cell ran on the
+tip's build.
 
 Take base ports below 32768: a port in the kernel's own range was taken once under a cell (`void-oc-F-stats-port-in-use`).
 

@@ -1,10 +1,10 @@
 {
   "harness": "opencode",
-  "dataRoot": "/data/tsw/tmp/opencode-e2e-myb56rdf1hek/data",
-  "workdir": "/data/tsw/tmp/opencode-e2e-myb56rdf1hek/work",
+  "dataRoot": "/data/tsw/tmp/opencode-e2e-myb67s2gx4fe/data",
+  "workdir": "/data/tsw/tmp/opencode-e2e-myb67s2gx4fe/work",
   "sessionsDir": "",
-  "connectionFile": "/data/tsw/tmp/opencode-e2e-myb56rdf1hek/data/eidnara/run/connection.json",
-  "ocPort": 24398,
-  "controlPort": 24399,
-  "stagePid": 74282
+  "connectionFile": "/data/tsw/tmp/opencode-e2e-myb67s2gx4fe/data/eidnara/run/connection.json",
+  "ocPort": 25498,
+  "controlPort": 25499,
+  "stagePid": 94002
 }

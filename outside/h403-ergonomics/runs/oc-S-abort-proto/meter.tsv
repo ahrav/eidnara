@@ -1,0 +1,19 @@
+0	meter		listening	05:36:18.918	-	-	-	-	-
+1	main-h1	harness_title	answered	05:36:25.241	3	-	-	746	7
+2	main-h1	harness_turn	answered	05:36:25.673	1	-	-	3000	7
+3	main-h1	capture_extraction	answered	05:36:26.542	1	-	-	3046	150
+4	main-h1	harness_turn	answered	05:36:26.744	0	-	-	3000	7
+5	main-h1	capture_extraction	answered	05:36:26.799	1	-	-	3126	143
+6	main-h1	harness_turn	answered	05:36:27.813	2	-	-	3000	7
+7	main-h1	capture_extraction	answered	05:36:27.862	0	-	-	3205	142
+8	main-h1	harness_turn	answered	05:36:28.880	1	-	-	3000	7
+9	main-h1	capture_extraction	answered	05:36:28.947	0	-	-	3287	147
+10	main-h1	harness_turn	answered	05:36:29.952	1	-	-	3000	7
+11	main-h1	capture_extraction	answered	05:36:30.002	1	-	-	3370	148
+12	main-h1	harness_turn	answered	05:36:31.024	1	-	-	3000	7
+13	closure-h1	judging_run_sorting	arrived	05:36:31.031	-	-	-	-	-
+14	main-h1	capture_extraction	answered	05:36:31.073	0	-	-	3450	143
+13	closure-h1	judging_run_sorting	answered	05:36:31.031	60013	-	-	697	11
+15	closure-h1	judging_run_sorting	answered	05:37:33.216	0	-	-	587	6
+16	main-h1	harness_turn	answered	05:37:54.279	1	-	-	500	7
+17	main-h1	capture_extraction	answered	05:37:54.334	1	-	-	3485	27

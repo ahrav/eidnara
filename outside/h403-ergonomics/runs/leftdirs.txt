@@ -1,4 +1,4 @@
-05:50:05 directories before: 45
-05:51:06 behind a server that made two extractions and was ended by SIGTERM: 46
-05:52:07 behind a server that made two extractions and was ended by SIGINT: 47
-05:52:47 behind three runs of opencode run (two extractions inside them) and one server ended by SIGTERM: 48
+06:13:35 directories before: 55
+06:14:36 behind a server that made two extractions and was ended by SIGTERM: 56
+06:15:36 behind a server that made two extractions and was ended by SIGINT: 57
+06:16:16 behind three runs of opencode run (two extractions inside them) and one server ended by SIGTERM: 58

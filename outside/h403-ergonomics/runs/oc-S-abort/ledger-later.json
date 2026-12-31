@@ -1,9 +1,9 @@
 {
   "label": "later",
-  "at": "2026-12-31T05:38:21.032Z",
+  "at": "2026-12-31T06:18:18.515Z",
   "harness": "opencode",
   "sessions": {
-    "ses_d356689daffewYCo1LgLG9hRGe": {
+    "ses_d3541f2bbffeDnXsCwDltl5rDz": {
       "model_usage": {
         "project": [
           {
@@ -27,10 +27,10 @@
             "unreported": 0
           }
         ],
-        "since_ms": 1798695381006
+        "since_ms": 1798697778855
       },
       "statusLines": [
-        "### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:36 AM",
+        "### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:16 AM",
         "- Sorting of memories, for the whole project: 2 calls, 1,284 tokens read, 17 output tokens, with the model's reasoning.",
         "- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 22,969 tokens read, 900 output tokens, with the model's reasoning.",
         "- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
@@ -106,14 +106,14 @@
               "unreported": 0
             }
           ],
-          "since_ms": 1798695381006
+          "since_ms": 1798697778855
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798695474270,
+          "last_completed_at_ms": 1798697871739,
           "last_divergence": null,
-          "last_received_at_ms": 1798695474263,
+          "last_received_at_ms": 1798697871731,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 7,
@@ -124,7 +124,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695385258,
+              "timestamp_ms": 1798697782783,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             },
@@ -137,7 +137,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695386727,
+              "timestamp_ms": 1798697784291,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -149,7 +149,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695387799,
+              "timestamp_ms": 1798697785352,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -161,7 +161,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695388866,
+              "timestamp_ms": 1798697786414,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -173,7 +173,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695389936,
+              "timestamp_ms": 1798697787475,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -185,7 +185,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695391006,
+              "timestamp_ms": 1798697788535,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -197,7 +197,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695474263,
+              "timestamp_ms": 1798697871731,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             }
@@ -207,11 +207,11 @@
         "pending_m1_age_ms": null,
         "pending_m1_delta": false,
         "row_version": 8,
-        "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myb4sdvz4nei/data/fixture-config/eidnara/eidnara.jsonc; session ses_d356689d (last active 26s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 13 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
+        "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myb67s2cr1xn/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3541f2b (last active 26s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 13 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
         "tag_count": 13,
         "tail_hygiene": {
           "baseline_generation": 2,
-          "computed_at_ms": 1798695386727,
+          "computed_at_ms": 1798697784291,
           "evaluable": true,
           "generation_invalidated": false,
           "severity": 0.5392156862745098,
@@ -284,14 +284,14 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 41,
-          "sampled_at_ms": 1798695471118
+          "sampled_at_ms": 1798697868963
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798695474270,
+          "last_completed_at_ms": 1798697871739,
           "last_divergence": null,
-          "last_received_at_ms": 1798695474263,
+          "last_received_at_ms": 1798697871731,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 7,
@@ -302,7 +302,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695385258,
+              "timestamp_ms": 1798697782783,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             },
@@ -315,7 +315,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695386727,
+              "timestamp_ms": 1798697784291,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -327,7 +327,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695387799,
+              "timestamp_ms": 1798697785352,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -339,7 +339,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695388866,
+              "timestamp_ms": 1798697786414,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -351,7 +351,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695389936,
+              "timestamp_ms": 1798697787475,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -363,7 +363,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695391006,
+              "timestamp_ms": 1798697788535,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -375,7 +375,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695474263,
+              "timestamp_ms": 1798697871731,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             }
@@ -383,7 +383,7 @@
         },
         "publication_floor_ordinal": null,
         "row_version": 8,
-        "session_id": "ses_d356689daffewYCo1LgLG9hRGe",
+        "session_id": "ses_d3541f2bbffeDnXsCwDltl5rDz",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       },
@@ -452,14 +452,14 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 41,
-          "sampled_at_ms": 1798695471118
+          "sampled_at_ms": 1798697868963
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798695474270,
+          "last_completed_at_ms": 1798697871739,
           "last_divergence": null,
-          "last_received_at_ms": 1798695474263,
+          "last_received_at_ms": 1798697871731,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 7,
@@ -470,7 +470,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695385258,
+              "timestamp_ms": 1798697782783,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             },
@@ -483,7 +483,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695386727,
+              "timestamp_ms": 1798697784291,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -495,7 +495,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695387799,
+              "timestamp_ms": 1798697785352,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -507,7 +507,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695388866,
+              "timestamp_ms": 1798697786414,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -519,7 +519,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695389936,
+              "timestamp_ms": 1798697787475,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -531,7 +531,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695391006,
+              "timestamp_ms": 1798697788535,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -543,7 +543,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695474263,
+              "timestamp_ms": 1798697871731,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             }
@@ -551,7 +551,7 @@
         },
         "publication_floor_ordinal": null,
         "row_version": 8,
-        "session_id": "ses_d356689daffewYCo1LgLG9hRGe",
+        "session_id": "ses_d3541f2bbffeDnXsCwDltl5rDz",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       }

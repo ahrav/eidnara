@@ -9,14 +9,14 @@ Eidnara Status
 - Wrapup: idle
 - HistorySummarizer publish health: ok (0 consecutive publish failures)
 - AWS credentials: unknown
-- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/opencode-e2e-myb5cpsw6r5w/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3557aab (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/opencode-e2e-myb66xewevp2/data/fixture-config/eidnara/eidnara.jsonc; session ses_d354228a (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
 
 ### Fold Authority
 - On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
 - Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
 - Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it
-- User config: daemon /data/tsw/tmp/opencode-e2e-myb5cpsw6r5w/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/opencode-e2e-myb5cpsw6r5w/config/eidnara/eidnara.jsonc
-- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-myb5cpsw6r5w/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-myb5cpsw6r5w/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.
+- User config: daemon /data/tsw/tmp/opencode-e2e-myb66xewevp2/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/opencode-e2e-myb66xewevp2/config/eidnara/eidnara.jsonc
+- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-myb66xewevp2/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-myb66xewevp2/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.
 
 ### Compaction Timing
 - Firings 0, published 0, superseded before activation 0
@@ -25,10 +25,10 @@ Eidnara Status
 Name: none
 
 ### Memory Project
-- /data/tsw/tmp/opencode-e2e-myb5cpsw6r5w/work
+- /data/tsw/tmp/opencode-e2e-myb66xewevp2/work
 
-**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 31, 2026, 5:52 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 31, 2026, 6:16 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.
 
-### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:52 AM
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:15 AM
 - Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 5,960 tokens read, 34 output tokens, with the model's reasoning.
 - Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

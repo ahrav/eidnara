@@ -1,0 +1,16 @@
+{
+  "label": "runs",
+  "at": "2026-12-31T05:52:37.463Z",
+  "harness": "opencode",
+  "sessions": {},
+  "backendCounters": {
+    "started": 0,
+    "completed": 0,
+    "blocked": 0,
+    "released": 0,
+    "failed": 0,
+    "cancelled": 0,
+    "cassetteRefused": 0
+  },
+  "summarizerLive": false
+}

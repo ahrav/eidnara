@@ -1,9 +1,9 @@
 {
   "label": "settled",
-  "at": "2026-12-31T05:49:01.196Z",
+  "at": "2026-12-31T06:17:48.008Z",
   "harness": "opencode",
   "sessions": {
-    "ses_d355c3f3effeetH5BBm18De5oR": {
+    "ses_d3541e5c8ffev6FKMObRfk8sZn": {
       "model_usage": {
         "project": [
           {
@@ -17,10 +17,10 @@
             "unreported": 0
           }
         ],
-        "since_ms": 1798696051661
+        "since_ms": 1798697778856
       },
       "statusLines": [
-        "### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:47 AM",
+        "### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:16 AM",
         "- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 9,117 tokens read, 131 output tokens, with the model's reasoning.",
         "- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
       ],
@@ -85,7 +85,7 @@
               "unreported": 0
             }
           ],
-          "since_ms": 1798696051661
+          "since_ms": 1798697778856
         },
         "ok": true,
         "pass_trace": null,
@@ -93,7 +93,7 @@
         "pending_m1_age_ms": null,
         "pending_m1_delta": false,
         "row_version": null,
-        "summary": "fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/opencode-e2e-myb56rdf1hek/data/fixture-config/eidnara/eidnara.jsonc; session ses_d355c3f3 (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive",
+        "summary": "fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/opencode-e2e-myb67s2gx4fe/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3541e5c (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive",
         "tag_count": 0,
         "tail_hygiene": null,
         "tail_identity_re_adopt_count": 0,
@@ -162,13 +162,13 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 8,
-          "sampled_at_ms": 1798696111767
+          "sampled_at_ms": 1798697838965
         },
         "ok": true,
         "pass_trace": null,
         "publication_floor_ordinal": null,
         "row_version": null,
-        "session_id": "ses_d355c3f3effeetH5BBm18De5oR",
+        "session_id": "ses_d3541e5c8ffev6FKMObRfk8sZn",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       },
@@ -237,18 +237,18 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 8,
-          "sampled_at_ms": 1798696111767
+          "sampled_at_ms": 1798697838965
         },
         "ok": true,
         "pass_trace": null,
         "publication_floor_ordinal": null,
         "row_version": null,
-        "session_id": "ses_d355c3f3effeetH5BBm18De5oR",
+        "session_id": "ses_d3541e5c8ffev6FKMObRfk8sZn",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       }
     },
-    "ses_d355c4e34ffe1zIZklRt2X6nLW": {
+    "ses_d3541f2dcffe0cbWwum6gPKLQA": {
       "model_usage": {
         "project": [
           {
@@ -262,10 +262,10 @@
             "unreported": 0
           }
         ],
-        "since_ms": 1798696051661
+        "since_ms": 1798697778856
       },
       "statusLines": [
-        "### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:47 AM",
+        "### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:16 AM",
         "- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 9,117 tokens read, 131 output tokens, with the model's reasoning.",
         "- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
       ],
@@ -330,14 +330,14 @@
               "unreported": 0
             }
           ],
-          "since_ms": 1798696051661
+          "since_ms": 1798697778856
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798696089130,
+          "last_completed_at_ms": 1798697815973,
           "last_divergence": null,
-          "last_received_at_ms": 1798696089120,
+          "last_received_at_ms": 1798697815964,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 3,
@@ -348,7 +348,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696055817,
+              "timestamp_ms": 1798697782737,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             },
@@ -361,7 +361,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696063096,
+              "timestamp_ms": 1798697789905,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -373,7 +373,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696089120,
+              "timestamp_ms": 1798697815964,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             }
@@ -383,11 +383,11 @@
         "pending_m1_age_ms": null,
         "pending_m1_delta": false,
         "row_version": 4,
-        "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myb56rdf1hek/data/fixture-config/eidnara/eidnara.jsonc; session ses_d355c4e3 (last active 52s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 5 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
+        "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myb67s2gx4fe/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3541f2d (last active 52s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 5 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
         "tag_count": 5,
         "tail_hygiene": {
           "baseline_generation": 2,
-          "computed_at_ms": 1798696063096,
+          "computed_at_ms": 1798697789905,
           "evaluable": true,
           "generation_invalidated": false,
           "severity": 0.5833333333333334,
@@ -460,14 +460,14 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 8,
-          "sampled_at_ms": 1798696111767
+          "sampled_at_ms": 1798697838965
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798696089130,
+          "last_completed_at_ms": 1798697815973,
           "last_divergence": null,
-          "last_received_at_ms": 1798696089120,
+          "last_received_at_ms": 1798697815964,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 3,
@@ -478,7 +478,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696055817,
+              "timestamp_ms": 1798697782737,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             },
@@ -491,7 +491,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696063096,
+              "timestamp_ms": 1798697789905,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -503,7 +503,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696089120,
+              "timestamp_ms": 1798697815964,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             }
@@ -511,7 +511,7 @@
         },
         "publication_floor_ordinal": null,
         "row_version": 4,
-        "session_id": "ses_d355c4e34ffe1zIZklRt2X6nLW",
+        "session_id": "ses_d3541f2dcffe0cbWwum6gPKLQA",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       },
@@ -580,14 +580,14 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 8,
-          "sampled_at_ms": 1798696111767
+          "sampled_at_ms": 1798697838965
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798696089130,
+          "last_completed_at_ms": 1798697815973,
           "last_divergence": null,
-          "last_received_at_ms": 1798696089120,
+          "last_received_at_ms": 1798697815964,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 3,
@@ -598,7 +598,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696055817,
+              "timestamp_ms": 1798697782737,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             },
@@ -611,7 +611,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696063096,
+              "timestamp_ms": 1798697789905,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             },
@@ -623,7 +623,7 @@
                 "cache_write_tokens": 0
               },
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798696089120,
+              "timestamp_ms": 1798697815964,
               "usage_percent": 13,
               "usage_soft_limit_tokens": 22500
             }
@@ -631,7 +631,7 @@
         },
         "publication_floor_ordinal": null,
         "row_version": 4,
-        "session_id": "ses_d355c4e34ffe1zIZklRt2X6nLW",
+        "session_id": "ses_d3541f2dcffe0cbWwum6gPKLQA",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       }

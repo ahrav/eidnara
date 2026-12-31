@@ -1,9 +1,9 @@
 {
   "label": "act",
-  "at": "2026-12-31T05:41:40.448Z",
+  "at": "2026-12-31T06:06:54.775Z",
   "harness": "opencode",
   "sessions": {
-    "ses_d3561d94affeK3FdrkV3hdIVRB": {
+    "ses_d354abf60ffepT1r79n4babtfH": {
       "model_usage": null,
       "statusLines": [],
       "history_segment_count": 0,
@@ -57,9 +57,9 @@
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798695692230,
+          "last_completed_at_ms": 1798697206571,
           "last_divergence": null,
-          "last_received_at_ms": 1798695692166,
+          "last_received_at_ms": 1798697206474,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 1,
@@ -70,7 +70,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695692166,
+              "timestamp_ms": 1798697206474,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             }
@@ -80,11 +80,11 @@
         "pending_m1_age_ms": null,
         "pending_m1_delta": false,
         "row_version": 2,
-        "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myb4yyoveasw/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3561d94 (last active 8s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
+        "summary": "fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myb5vf7vy03r/data/fixture-config/eidnara/eidnara.jsonc; session ses_d354abf6 (last active 8s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active",
         "tag_count": 1,
         "tail_hygiene": {
           "baseline_generation": 1,
-          "computed_at_ms": 1798695692166,
+          "computed_at_ms": 1798697206474,
           "evaluable": true,
           "generation_invalidated": false,
           "severity": 0,
@@ -98,7 +98,7 @@
         },
         "waiting_messages": {
           "count": 2,
-          "oldest_at_ms": 1798695692155
+          "oldest_at_ms": 1798697206454
         },
         "wrapup_active": false,
         "wrapup_rounds": null
@@ -161,14 +161,14 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 0,
-          "sampled_at_ms": 1798695687987
+          "sampled_at_ms": 1798697202416
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798695692230,
+          "last_completed_at_ms": 1798697206571,
           "last_divergence": null,
-          "last_received_at_ms": 1798695692166,
+          "last_received_at_ms": 1798697206474,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 1,
@@ -179,7 +179,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695692166,
+              "timestamp_ms": 1798697206474,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             }
@@ -187,7 +187,7 @@
         },
         "publication_floor_ordinal": null,
         "row_version": 2,
-        "session_id": "ses_d3561d94affeK3FdrkV3hdIVRB",
+        "session_id": "ses_d354abf60ffepT1r79n4babtfH",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       },
@@ -256,14 +256,14 @@
           "outbox_position_lag": null,
           "required_consumer_count": 0,
           "retained_outbox_rows": 0,
-          "sampled_at_ms": 1798695687987
+          "sampled_at_ms": 1798697202416
         },
         "ok": true,
         "pass_trace": {
           "first_divergence": null,
-          "last_completed_at_ms": 1798695692230,
+          "last_completed_at_ms": 1798697206571,
           "last_divergence": null,
-          "last_received_at_ms": 1798695692166,
+          "last_received_at_ms": 1798697206474,
           "last_reject_at_ms": null,
           "last_reject_error": null,
           "receive_count": 1,
@@ -274,7 +274,7 @@
               "drain_latch_active": false,
               "materialize_reason": "first_render",
               "scheduler_decision": "Defer",
-              "timestamp_ms": 1798695692166,
+              "timestamp_ms": 1798697206474,
               "usage_percent": 0,
               "usage_soft_limit_tokens": 22500
             }
@@ -282,7 +282,7 @@
         },
         "publication_floor_ordinal": null,
         "row_version": 2,
-        "session_id": "ses_d3561d94affeK3FdrkV3hdIVRB",
+        "session_id": "ses_d354abf60ffepT1r79n4babtfH",
         "store_open": true,
         "tail_identity_re_adopt_count": 0
       }

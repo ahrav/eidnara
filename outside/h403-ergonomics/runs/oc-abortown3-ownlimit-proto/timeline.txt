@@ -1,0 +1,18 @@
+05:58:50.729 cell oc-abortown3-ownlimit up; opencode serve; session ses_d3551ff9effejk4N9LpNpjRfOX; every extraction is held 100000 ms at the supplier; the watcher is off1; the configured limit of a request: none
+05:58:51.807 turn 1 answered: HTTP 200
+06:00:31.860 100 s behind turn 1: extraction requests at the supplier:       1 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":0,"failed":2,"pending":2,"prepared":0,"state":"available"}
+06:00:31.922 turn 2 answered: HTTP 200
+06:02:11.963 100 s behind turn 2: extraction requests at the supplier:       2 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":0,"failed":2,"pending":4,"prepared":0,"state":"available"}
+06:02:12.022 turn 3 answered: HTTP 200
+06:03:52.070 100 s behind turn 3: extraction requests at the supplier:       3 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":0,"failed":2,"pending":6,"prepared":0,"state":"available"}
+06:03:52.077 the watcher is off and the supplier answers at once
+06:03:52.135 turn 4 answered: HTTP 200
+06:04:12.184 20 s behind turn 4: extraction requests:       2 "answered"       3 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"}
+06:04:12.245 turn 5 answered: HTTP 200
+06:04:32.287 20 s behind turn 5: extraction requests:       3 "answered"       3 "cut_by_caller_before_answer" ; the daemon's capture status: {"completed":10,"failed":0,"pending":0,"prepared":0,"state":"available"}
+06:04:32.304 the store's queue rows (rowid|role|attempts|failures|last_error|paused_until_ms|stored|abandoned), read at 1798697072000 ms: 1|user|4|0|-|0|1|- 2|assistant|2|0|-|0|1|- 3|user|1|0|-|0|1|- 4|assistant|1|0|-|0|1|- 5|user|1|0|-|0|1|- 6|assistant|1|0|-|0|1|- 7|user|1|0|-|0|1|- 8|assistant|1|0|-|0|1|- 9|user|1|0|-|0|1|- 10|assistant|1|0|-|0|1|- 
+06:04:32.329 /eidnara-status (later): HTTP 400; its lines on memory and on model calls: ### Memory Project|**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.|### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:58 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 9,322 tokens read, 375 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+06:04:32.498 toasts on /global/event: "type":"tui.toast.show","properties":{"title":"Eidnara Status","message":"/eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor","variant":"info","duration":5000}}} 
+06:04:32.510 the daemon's log on capture:       8 2026-12-31T06:03:52Z daemon: source capture memory decisions: decisions_head_unavailable (1);      8 2026-12-31T06:03:52Z daemon: source capture memory decisions: decisions_source_capture_off (1);      2 2026-12-31T06:04:12Z daemon: source capture memory decisions: decisions_head_unavailable (1);      2 2026-12-31T06:04:12Z daemon: source capture memory decisions: decisions_source_capture_off (1);
+06:04:32.511 cell ends
+down oc-abortown3-ownlimit

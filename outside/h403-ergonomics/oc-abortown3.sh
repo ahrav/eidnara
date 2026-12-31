@@ -5,7 +5,8 @@
 # two with it off, and the product's own word on what waits.
 #   S=<scratch> RUNS=<dir> [ROUNDS=3] [HOLD=10000] [KEEP=1] outside/h403-ergonomics/oc-abortown3.sh <base-port> [name-suffix]
 # With NOWATCH=1 and LIMIT=<ms> no cancel is sent: the person's own limit on a request (OpenCode's
-# `provider.<id>.options.timeout`) ends each held extraction, and the rest of the cell is the same.
+# `provider.<id>.options.timeout`) ends each held extraction, and the rest of the cell is the same. ROUNDWAIT is the
+# wait in seconds behind each of the first turns (20).
 set -u
 port=$1
 C=oc-abortown3${2:-}
@@ -71,8 +72,8 @@ while [ $r -lt "$ROUNDS" ]; do
     r=$((r + 1))
     turn "Standing rule $r: Keep every file of kind zq$r out of the repository."
     note "turn $r answered: HTTP $(cat "$out/last-code.txt")"
-    sleep 20
-    note "20 s behind turn $r: extraction requests at the supplier: $(jq -c 'select(.purpose=="capture_extraction" and .outcome!="arrived") | .outcome' "$out/meter.jsonl" | sort | uniq -c | tr '\n' ' '); the daemon's capture status: $(capture_status "round$r")"
+    sleep "${ROUNDWAIT:-20}"
+    note "${ROUNDWAIT:-20} s behind turn $r: extraction requests at the supplier: $(jq -c 'select(.purpose=="capture_extraction" and .outcome!="arrived") | .outcome' "$out/meter.jsonl" | sort | uniq -c | tr '\n' ' '); the daemon's capture status: $(capture_status "round$r")"
 done
 rm -f "$out/aborting"
 ctl ".hold={} | .stallMidStream={}"
