@@ -1892,7 +1892,8 @@ Eidnara cannot read the list, or cannot read your file whole, it takes every too
 the long result that the harness saves to a file, until you repair the file and start your harness again. A list, or its
 block `retention`, that stands twice in the file counts as one that Eidnara cannot read. Pi, where it has an interface,
 OpenCode in its terminal when it starts, and `eidnara doctor` say so once, with the cause, each of the file that it reads
-itself; where the daemon reads another file, that one decides.
+itself; where the daemon reads another file, that one decides. Where a plugin refuses your configuration, you see that
+refusal in the place of this line.
 
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
