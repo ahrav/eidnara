@@ -38,22 +38,22 @@ BOUND	page-collector/second root, no names	5 the foreign route's page 1 of 3, at
 BOUND	page-collector/second root, no names	6 the owner's unpaged pass 19 min 58 s after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":false,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fa
 BOUND	page-collector/second root, no names	7 the owner's unpaged pass 20 min after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":false,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fa
 BOUND	page-collector/second root, no names	8 the foreign route's whole series of one page	session_unresolved: this session is not open on this route; start a new session.
-BOUND	deleted-session record/1 deletes, then bob at the last project	1 project 0: a typed rule, ahead of its delete	{"jobs":["da40ffcef6fa2738f60dfb7fed3f6f56a28f05869b7f6990ff14054890cd04be"],"state":"accepted"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	1 project 0: a typed rule, ahead of its delete	{"jobs":["e49db06617d98d662b924bde9adc51d4fff3f749cf9102d60df7c915ca5761df"],"state":"accepted"}
 BOUND	deleted-session record/1 deletes, then bob at the last project	2 project 0: session.delete	{"deleted_rows":7,"ok":true}
 BOUND	deleted-session record/1 deletes, then bob at the last project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
 BOUND	deleted-session record/1 deletes, then bob at the last project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
 BOUND	deleted-session record/1 deletes, then bob at the last project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
 BOUND	deleted-session record/1 deletes, then bob at the last project	6 rows of memory_capture_jobs (message|abandoned)	[]
-BOUND	deleted-session record/5 deletes, then a further project	1 project 4: a typed rule, ahead of its delete	{"jobs":["bbe21a71e6b20d6b3bba6818c646743bfa0038af5433533128e5f8b0f71c63da"],"state":"accepted"}
+BOUND	deleted-session record/5 deletes, then a further project	1 project 4: a typed rule, ahead of its delete	{"jobs":["e4a0de6e2d5fd8d36fb46b889895cfdcdf6a5cbb24a8bc1b3bde316438c2319c"],"state":"accepted"}
 BOUND	deleted-session record/5 deletes, then a further project	2 project 4: session.delete	{"deleted_rows":6,"ok":true}
 BOUND	deleted-session record/5 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
 BOUND	deleted-session record/5 deletes, then a further project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
 BOUND	deleted-session record/5 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
 BOUND	deleted-session record/5 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	[]
-BOUND	deleted-session record/4 deletes, then a further project	1 project 3: a typed rule, ahead of its delete	{"jobs":["955fda3b95ee2f9ace7ea9277fa52a004820e27216f7577ce193f79dd89a8e5b"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	1 project 3: a typed rule, ahead of its delete	{"jobs":["02ae48c281684cc021b39e8ea2c630751be7bce728d49b7a120d3a7416a6a31f"],"state":"accepted"}
 BOUND	deleted-session record/4 deletes, then a further project	2 project 3: session.delete	{"deleted_rows":6,"ok":true}
 BOUND	deleted-session record/4 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
-BOUND	deleted-session record/4 deletes, then a further project	4 the next holder's typed rule	{"jobs":["d867da3f912b899ee1582bd93517f13b8a267c030ee7e8768349a5a2f3fadf63"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	4 the next holder's typed rule	{"jobs":["c3c5daa514ff1b5853512934fdc2dbc732d209bf0597833d21572c82e1f57f1e"],"state":"accepted"}
 BOUND	deleted-session record/4 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"}
 BOUND	deleted-session record/4 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	["u9|false"]
 BOUND	page-collector/same root, another person	0 the foreign route's own unpaged pass	session_unresolved: this session is not open on this route; start a new session.
@@ -67,9 +67,22 @@ BOUND	page-collector/same root, another person	5 the foreign route's page 1 of 3
 BOUND	page-collector/same root, another person	6 the owner's unpaged pass 19 min 58 s after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":false,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fa
 BOUND	page-collector/same root, another person	7 the owner's unpaged pass 20 min after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":false,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fa
 BOUND	page-collector/same root, another person	8 the foreign route's whole series of one page	session_unresolved: this session is not open on this route; start a new session.
+BOUND	page-collector/behind a restart	a1 the second root's page 0 of 3	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/behind a restart	a2 the owner's first pass behind the restart, unpaged	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fal
+BOUND	page-collector/behind a restart	a3 the second root's page 0 of 3, sent again	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/behind a restart	a4 the owner's page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/behind a restart	a5 the owner's page 1 of 2	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fal
+BOUND	page-collector/behind a restart	b1 the second root's page 0 of 3	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/behind a restart	b2 the owner's first pass behind the restart, paged: page 0 of 2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/behind a restart	b3 the owner's page 0 of 2, sent again	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/behind a restart	b4 the owner's page 1 of 2	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":false,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fa
+BOUND	page-collector/behind a restart	c1 bob's first pass behind the restart, paged: page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/behind a restart	c2 the no-name route's unpaged pass meanwhile	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":false,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fa
+BOUND	page-collector/behind a restart	c3 bob's page 1 of 2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/behind a restart	c4 the daemon's lines of ended series	["transform_page_collection_discarded session=ses staged_pages=1 trigger=unpaged_pass"]
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1a reader p0: one message more	{"accepted":[],"state":"queue_full"}
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1b reader p0: status	{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"}
-BOUND	capture queue/1,024 a reader inside 8,192 a data root	1 reader p7: the last of 32 requests of 32 messages	{"jobs":["29ce6875ec760c10432ed13380c50b8dccd507883c786458bf6848671839ad03","6db4844626a08cbd9f8f56c505173ab4e7a071459711959ee2669511f9368dcc","33f87a0a2a90ef018fe9043df4
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1 reader p7: the last of 32 requests of 32 messages	{"jobs":["e50c7dfcaebabf2b421ab28977647a61dd073bc9f616ac9441613bb39740327f","f64798353d7c037d02f5a80f30aec62d85be7afb90975f8d48d231f0626dfe15","f63f9bd46e7923ee16c8d170fd
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1a reader p7: one message more	{"accepted":[],"state":"queue_full"}
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	1b reader p7: status	{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"}
 BOUND	capture queue/1,024 a reader inside 8,192 a data root	2 a ninth reader at the same root: one message	{"accepted":[],"state":"queue_full"}
@@ -93,5 +106,9 @@ BOUND	page-collector/two served routes of two readers	1 bob's unpaged pass on th
 BOUND	page-collector/two served routes of two readers	2 bob's page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
 BOUND	page-collector/two served routes of two readers	3 the no-name route's unpaged pass meanwhile	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
 BOUND	page-collector/two served routes of two readers	4 bob's page 1 of 2	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fal
-BOUND	page-collector/two served routes of two readers	5 the daemon's lines of ended series	[]
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 5018 filtered out; finished in 67.04s
+BOUND	page-collector/two served routes of two readers	5 bob's page 0 of 2, a second series	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	6 the no-name route's page 0 of 2 meanwhile	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/two served routes of two readers	7 bob's page 1 of 2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/two served routes of two readers	8 the no-name route's page 0 of 2, sent again	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	9 the daemon's lines of ended series	[]
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 5018 filtered out; finished in 69.70s

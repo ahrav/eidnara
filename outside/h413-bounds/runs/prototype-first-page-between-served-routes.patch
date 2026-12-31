@@ -1,0 +1,31 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 00d42295bb..f5f5e77b73 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -13724,9 +13724,10 @@ impl HandlerCore {
+         }
+         let queued_at_ms = now_ms().max(0) as u64;
+         // A route that another reader is bound through is no sibling of the route whose series stands, and no page of
+-        // either has asked the lineage rule yet. So a first page ends the other reader's series only where this process
+-        // holds the session proven for its own route, and it leaves the series of a route that is so proven as it is.
+-        // Where this process proves neither, the two meet as two attempts of one route do.
++        // either has asked the lineage rule yet. So a first page of a route for which this process holds the session
++        // proven ends the series of one for which it does not, and is staged at once; a first page of a route that is
++        // not so proven leaves the series of one that is. Where this process proves both or neither, the two meet as
++        // two attempts of one route do.
+         let reader = binding.reader();
+         let standing = (page_index == 0)
+             .then(|| {
+@@ -13784,10 +13785,11 @@ impl HandlerCore {
+             }
+             if let Some((standing, standing_proven)) = standing
+                 && transforms.collecting_route(&binding.session) == Some(standing)
++                && proven != standing_proven
+             {
+                 if proven {
+                     ended = transforms.discard_collecting(&binding.session);
+-                } else if standing_proven {
++                } else {
+                     return transform_page_error(
+                         lane,
+                         "attempt_mismatch",

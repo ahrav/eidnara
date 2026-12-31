@@ -1,0 +1,11 @@
+# bounds_census_two_served_routes_of_two_readers_and_a_series_between_them on lib.rs as it stands at d27995ee2d, 08:52 UTC on 31 December: steps 5 to 9 are the first-page rule between two served routes, ahead of its last form.
+BOUND	page-collector/two served routes of two readers	1 bob's unpaged pass on the session that names nobody	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/two served routes of two readers	2 bob's page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	3 the no-name route's unpaged pass meanwhile	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/two served routes of two readers	4 bob's page 1 of 2	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fal
+BOUND	page-collector/two served routes of two readers	5 bob's page 0 of 2, a second series	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	6 the no-name route's page 0 of 2 meanwhile	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	7 bob's page 1 of 2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/two served routes of two readers	8 the no-name route's page 0 of 2, sent again	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/two served routes of two readers	9 the daemon's lines of ended series	["transform_page_collection_discarded session=ses staged_pages=1 trigger=another_readers_page"]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5035 filtered out; finished in 0.15s
