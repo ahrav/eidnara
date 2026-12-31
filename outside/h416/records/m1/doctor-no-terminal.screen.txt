@@ -1,0 +1,6 @@
+--- stdout
+
+--- stderr
+A report asks for a title and a description, and with no terminal nobody can give them. Nothing was written.
+
+--- exit 1

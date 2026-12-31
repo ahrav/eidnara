@@ -1,0 +1,406 @@
+{
+ "cell": "n1",
+ "sessions": [
+  {
+   "daemon_passes": 24,
+   "name": "paused",
+   "session": "01a2cb2b-b193-7597-8624-e24a3e2a7647",
+   "steps": [
+    {
+     "typed": "RULE Always run the linter before a commit.",
+     "at": "2026-12-31T08:16:08.284Z",
+     "ms": 208,
+     "requests": 1
+    },
+    {
+     "typed": "Step 1 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.492Z",
+     "ms": 36,
+     "requests": 1
+    },
+    {
+     "typed": "Step 2 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.528Z",
+     "ms": 35,
+     "requests": 1
+    },
+    {
+     "typed": "Step 3 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.563Z",
+     "ms": 68,
+     "requests": 1
+    },
+    {
+     "typed": "Step 4 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.631Z",
+     "ms": 63,
+     "requests": 1
+    },
+    {
+     "typed": "Step 5 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.694Z",
+     "ms": 73,
+     "requests": 1
+    },
+    {
+     "typed": "Step 6 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.767Z",
+     "ms": 80,
+     "requests": 1
+    },
+    {
+     "typed": "Step 7 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.847Z",
+     "ms": 76,
+     "requests": 1
+    },
+    {
+     "typed": "Step 8 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:08.923Z",
+     "ms": 78,
+     "requests": 1
+    },
+    {
+     "typed": "Step 9 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:09.011Z",
+     "ms": 5018,
+     "requests": 1
+    },
+    {
+     "typed": "Step 10 of the build. The build reads its settings from a fi",
+     "at": "2026-12-31T08:16:19.041Z",
+     "ms": 52,
+     "requests": 1
+    },
+    {
+     "typed": "Step 11 of the build. The build reads its settings from a fi",
+     "at": "2026-12-31T08:16:19.093Z",
+     "ms": 79,
+     "requests": 1
+    },
+    {
+     "typed": "Step 12 of the build. The build reads its settings from a fi",
+     "at": "2026-12-31T08:16:19.172Z",
+     "ms": 85,
+     "requests": 1
+    }
+   ],
+   "marks": [
+    {
+     "what": "probe ahead of the hold",
+     "at": "2026-12-31T08:16:09.010Z",
+     "row_version": 42,
+     "segments": 6,
+     "last_segment": "a9eeb9c5#0..8e8b3e7c#0",
+     "keys": "boundary_present,capture,coverage_ordinal,epochs,fake_compaction,history_segment_count,history_segment_tokens,history_segments,history_summarizer,max_sequence,ok,pass_trace,pending_drop_count,pending_m1_age_ms,pending_m1_delta,row_version,summary,tag_count,tail_hygiene,tail_identity_re_adopt_count,usage,wrapup_active,wrapup_rounds"
+    },
+    {
+     "what": "daemon held",
+     "at": "2026-12-31T08:16:09.011Z",
+     "requests": 9
+    },
+    {
+     "what": "turn over",
+     "at": "2026-12-31T08:16:14.029Z",
+     "requests": 10
+    },
+    {
+     "what": "daemon let go",
+     "at": "2026-12-31T08:16:14.029Z",
+     "requests": 10
+    },
+    {
+     "what": "probe five seconds behind the hold",
+     "at": "2026-12-31T08:16:19.041Z",
+     "row_version": 46,
+     "segments": 7,
+     "last_segment": "5192252e#0..586aed21#0",
+     "keys": "boundary_present,capture,coverage_ordinal,epochs,fake_compaction,history_segment_count,history_segment_tokens,history_segments,history_summarizer,max_sequence,ok,pass_trace,pending_drop_count,pending_m1_age_ms,pending_m1_delta,row_version,summary,tag_count,tail_hygiene,tail_identity_re_adopt_count,usage,wrapup_active,wrapup_rounds"
+    }
+   ],
+   "requests": [
+    {
+     "n": 1,
+     "at": "2026-12-31T08:16:08.480Z",
+     "messages": 3,
+     "bytes": 19145,
+     "has_session_history": true,
+     "steps_held": 0
+    },
+    {
+     "n": 2,
+     "at": "2026-12-31T08:16:08.526Z",
+     "messages": 5,
+     "bytes": 23973,
+     "has_session_history": true,
+     "steps_held": 1
+    },
+    {
+     "n": 3,
+     "at": "2026-12-31T08:16:08.561Z",
+     "messages": 7,
+     "bytes": 28801,
+     "has_session_history": true,
+     "steps_held": 2
+    },
+    {
+     "n": 4,
+     "at": "2026-12-31T08:16:08.628Z",
+     "messages": 7,
+     "bytes": 33539,
+     "has_session_history": true,
+     "steps_held": 3
+    },
+    {
+     "n": 5,
+     "at": "2026-12-31T08:16:08.692Z",
+     "messages": 7,
+     "bytes": 38276,
+     "has_session_history": true,
+     "steps_held": 4
+    },
+    {
+     "n": 6,
+     "at": "2026-12-31T08:16:08.765Z",
+     "messages": 7,
+     "bytes": 43015,
+     "has_session_history": true,
+     "steps_held": 5
+    },
+    {
+     "n": 7,
+     "at": "2026-12-31T08:16:08.845Z",
+     "messages": 7,
+     "bytes": 47754,
+     "has_session_history": true,
+     "steps_held": 6
+    },
+    {
+     "n": 8,
+     "at": "2026-12-31T08:16:08.921Z",
+     "messages": 7,
+     "bytes": 45420,
+     "has_session_history": true,
+     "steps_held": 6
+    },
+    {
+     "n": 9,
+     "at": "2026-12-31T08:16:08.999Z",
+     "messages": 7,
+     "bytes": 45424,
+     "has_session_history": true,
+     "steps_held": 6
+    },
+    {
+     "n": 10,
+     "at": "2026-12-31T08:16:14.026Z",
+     "messages": 19,
+     "bytes": 62335,
+     "has_session_history": false,
+     "steps_held": 9
+    },
+    {
+     "n": 11,
+     "at": "2026-12-31T08:16:19.090Z",
+     "messages": 9,
+     "bytes": 50259,
+     "has_session_history": true,
+     "steps_held": 7
+    },
+    {
+     "n": 12,
+     "at": "2026-12-31T08:16:19.170Z",
+     "messages": 9,
+     "bytes": 50265,
+     "has_session_history": true,
+     "steps_held": 7
+    },
+    {
+     "n": 13,
+     "at": "2026-12-31T08:16:19.255Z",
+     "messages": 9,
+     "bytes": 50270,
+     "has_session_history": true,
+     "steps_held": 7
+    }
+   ],
+   "facts": [
+    "[2026-12-31T08:16:08.421Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":false,\"no_summary\":\"trigger_false\",\"elapsed_ms\":117,\"daemon_ms\":81,\"messages\":1}",
+    "[2026-12-31T08:16:08.522Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"SOFT+\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":false,\"no_summary\":\"trigger_false\",\"elapsed_ms\":27,\"daemon_ms\":18,\"messages\":3}",
+    "[2026-12-31T08:16:08.559Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"SOFT+\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":28,\"daemon_ms\":19,\"messages\":5}",
+    "[2026-12-31T08:16:08.625Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":59,\"daemon_ms\":51,\"messages\":7}",
+    "[2026-12-31T08:16:08.689Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":56,\"daemon_ms\":48,\"messages\":9}",
+    "[2026-12-31T08:16:08.763Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":66,\"daemon_ms\":59,\"messages\":11}",
+    "[2026-12-31T08:16:08.842Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":71,\"daemon_ms\":64,\"messages\":13}",
+    "[2026-12-31T08:16:08.919Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":70,\"daemon_ms\":63,\"messages\":15}",
+    "[2026-12-31T08:16:08.996Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":71,\"daemon_ms\":64,\"messages\":17}",
+    "[2026-12-31T08:16:14.017Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact error {\"class\":\"HostCallError\",\"code\":\"request_deadline\"}",
+    "[2026-12-31T08:16:14.022Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"error\",\"served_from\":\"raw\",\"applied\":false,\"elapsed_ms\":5009,\"daemon_ms\":0,\"messages\":19}",
+    "[2026-12-31T08:16:19.086Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":41,\"daemon_ms\":29,\"messages\":21}",
+    "[2026-12-31T08:16:19.167Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":72,\"daemon_ms\":64,\"messages\":23}",
+    "[2026-12-31T08:16:19.253Z] [eidnara][01a2cb2b-b193-7597-8624-e24a3e2a7647] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":78,\"daemon_ms\":71,\"messages\":25}"
+   ],
+   "status": {
+    "boundary": null,
+    "committed": null,
+    "row_version": 64,
+    "segments": [
+     "03c5f6c7#0..ee9422ba#0",
+     "2f9f9863#0..35096414#0",
+     "0fa12ec3#0..28f2bb56#0",
+     "70f0d771#0..43959a50#0",
+     "89aeb429#0..db437218#0",
+     "a9eeb9c5#0..8e8b3e7c#0",
+     "5192252e#0..586aed21#0",
+     "7a01831b#0..84861d93#0",
+     "358ab64a#0..8197c7ae#0",
+     "9de24a72#0..921bd072#0"
+    ]
+   },
+   "entries": 30
+  },
+  {
+   "name": "neighbor",
+   "session": null,
+   "marks": [
+    {
+     "what": "the rig appended 13798 lines of free text under another session's tag",
+     "log_bytes": 5280515
+    }
+   ],
+   "steps": [],
+   "requests": [],
+   "facts": [],
+   "status": {}
+  },
+  {
+   "daemon_passes": 6,
+   "name": "short1",
+   "session": "01a2cb2b-e55c-70c2-a1fc-cb4935b82cbc",
+   "steps": [
+    {
+     "typed": "RULE Always run the linter before a commit.",
+     "at": "2026-12-31T08:16:21.539Z",
+     "ms": 137,
+     "requests": 1
+    },
+    {
+     "typed": "Step 1 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:21.676Z",
+     "ms": 35,
+     "requests": 1
+    },
+    {
+     "typed": "Step 2 of the build. The build reads its settings from a fil",
+     "at": "2026-12-31T08:16:21.711Z",
+     "ms": 32,
+     "requests": 1
+    }
+   ],
+   "marks": [],
+   "requests": [
+    {
+     "n": 1,
+     "at": "2026-12-31T08:16:21.666Z",
+     "messages": 3,
+     "bytes": 19145,
+     "has_session_history": true,
+     "steps_held": 0
+    },
+    {
+     "n": 2,
+     "at": "2026-12-31T08:16:21.709Z",
+     "messages": 5,
+     "bytes": 23973,
+     "has_session_history": true,
+     "steps_held": 1
+    },
+    {
+     "n": 3,
+     "at": "2026-12-31T08:16:21.741Z",
+     "messages": 7,
+     "bytes": 28801,
+     "has_session_history": true,
+     "steps_held": 2
+    }
+   ],
+   "facts": [
+    "[2026-12-31T08:16:21.609Z] [eidnara][01a2cb2b-e55c-70c2-a1fc-cb4935b82cbc] fact pass {\"decision\":\"HARD\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":false,\"no_summary\":\"trigger_false\",\"elapsed_ms\":50,\"daemon_ms\":16,\"messages\":1}",
+    "[2026-12-31T08:16:21.705Z] [eidnara][01a2cb2b-e55c-70c2-a1fc-cb4935b82cbc] fact pass {\"decision\":\"SOFT+\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":false,\"no_summary\":\"trigger_false\",\"elapsed_ms\":26,\"daemon_ms\":17,\"messages\":3}",
+    "[2026-12-31T08:16:21.739Z] [eidnara][01a2cb2b-e55c-70c2-a1fc-cb4935b82cbc] fact pass {\"decision\":\"SOFT+\",\"served_from\":\"transform\",\"applied\":true,\"summary_begun\":true,\"elapsed_ms\":25,\"daemon_ms\":16,\"messages\":5}"
+   ],
+   "status": {
+    "boundary": null,
+    "committed": null,
+    "row_version": 10,
+    "segments": [
+     "dd41cd80#0..9accb2e2#0"
+    ]
+   },
+   "entries": 10
+  }
+ ],
+ "doctors": [
+  {
+   "name": "session-2",
+   "args": [
+    "doctor",
+    "--issue",
+    "--harness",
+    "pi"
+   ],
+   "exit": 0,
+   "ms": 2166,
+   "reports": [
+    "eidnara-pi-issue-20261231-081625.md"
+   ],
+   "mode": [
+    "600"
+   ]
+  },
+  {
+   "name": "session-3",
+   "args": [
+    "doctor",
+    "--issue",
+    "--harness",
+    "pi"
+   ],
+   "exit": 0,
+   "ms": 2161,
+   "reports": [
+    "eidnara-pi-issue-20261231-081627.md"
+   ],
+   "mode": [
+    "600"
+   ]
+  },
+  {
+   "name": "all",
+   "args": [
+    "doctor",
+    "--issue",
+    "--harness",
+    "pi"
+   ],
+   "exit": 0,
+   "ms": 2164,
+   "reports": [
+    "eidnara-pi-issue-20261231-081629.md"
+   ],
+   "mode": [
+    "600"
+   ]
+  }
+ ],
+ "paths": {
+  "home": "/data/tsw/tmp/h416.wCvYYA/t/pi-e2e-1798704967059-mz4s5b",
+  "workdir": "/data/tsw/tmp/h416.wCvYYA/t/pi-e2e-1798704967059-mz4s5b/work",
+  "log": "/data/tsw/tmp/h416.wCvYYA/t/pi-e2e-1798704967059-mz4s5b/tmp/eidnara-1001/pi/eidnara.log",
+  "tmp": "/data/tsw/tmp/h416.wCvYYA/t/pi-e2e-1798704967059-mz4s5b/tmp"
+ },
+ "log_files": {
+  "log": 5290232,
+  "older": null
+ }
+}

@@ -1,0 +1,108 @@
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Issue Report
+│
+◆  Issue title
+│  Short summary of the Pi problem
+└
+│  T█│  Th█│  The█│  The █│  The a█│  The ag█│  The age█│  The agen█│  The agent█│  The agent █│  The agent l█│  The agent lo█│  The agent los█│  The agent lost█│  The agent lost █│  The agent lost t█│  The agent lost th█│  The agent lost the█│  The agent lost the █│  The agent lost the p█│  The agent lost the pl█│  The agent lost the pla█│  The agent lost the plan█│  The agent lost the plan █│  The agent lost the plan a█│  The agent lost the plan af█│  The agent lost the plan aft█│  The agent lost the plan afte█│  The agent lost the plan after█│  The agent lost the plan after █│  The agent lost the plan after a█│  The agent lost the plan after a █│  The agent lost the plan after a f█│  The agent lost the plan after a fo█│  The agent lost the plan after a fol█│  The agent lost the plan after a fold█◇  Issue title
+│  The agent lost the plan after a fold
+│
+◆  Issue description
+│  Describe what happened, what you expected, and repro steps
+└
+│  B█│  Be█│  Beh█│  Behi█│  Behin█│  Behind█│  Behind █│  Behind s█│  Behind st█│  Behind ste█│  Behind step█│  Behind step █│  Behind step t█│  Behind step tw█│  Behind step twe█│  Behind step twel█│  Behind step twelv█│  Behind step twelve█│  Behind step twelve █│  Behind step twelve t█│  Behind step twelve th█│  Behind step twelve the█│  Behind step twelve the █│  Behind step twelve the a█│  Behind step twelve the ag█│  Behind step twelve the age█│  Behind step twelve the agen█│  Behind step twelve the agent█│  Behind step twelve the agent █│  Behind step twelve the agent n█│  Behind step twelve the agent no█│  Behind step twelve the agent no █│  Behind step twelve the agent no l█│  Behind step twelve the agent no lo█│  Behind step twelve the agent no lon█│  Behind step twelve the agent no long█│  Behind step twelve the agent no longe█│  Behind step twelve the agent no longer█│  Behind step twelve the agent no longer █│  Behind step twelve the agent no longer k█│  Behind step twelve the agent no longer kn█│  Behind step twelve the agent no longer kne█│  Behind step twelve the agent no longer knew█│  Behind step twelve the agent no longer knew █│  Behind step twelve the agent no longer knew t█│  Behind step twelve the agent no longer knew th█│  Behind step twelve the agent no longer knew the█│  Behind step twelve the agent no longer knew the █│  Behind step twelve the agent no longer knew the f█│  Behind step twelve the agent no longer knew the fi█│  Behind step twelve the agent no longer knew the fir█│  Behind step twelve the agent no longer knew the firs█│  Behind step twelve the agent no longer knew the first█│  Behind step twelve the agent no longer knew the first █│  Behind step twelve the agent no longer knew the first s█│  Behind step twelve the agent no longer knew the first st█│  Behind step twelve the agent no longer knew the first ste█│  Behind step twelve the agent no longer knew the first step█│  Behind step twelve the agent no longer knew the first steps█│  Behind step twelve the agent no longer knew the first steps.█│  Behind step twelve the agent no longer knew the first steps. █│  Behind step twelve the agent no longer knew the first steps. I█│  Behind step twelve the agent no longer knew the first steps. I █│  Behind step twelve the agent no longer knew the first steps. I e█│  Behind step twelve the agent no longer knew the first steps. I ex█│  Behind step twelve the agent no longer knew the first steps. I exp█│  Behind step twelve the agent no longer knew the first steps. I expe█│  Behind step twelve the agent no longer knew the first steps. I expec█│  Behind step twelve the agent no longer knew the first steps. I expect█│  Behind step twelve the agent no longer knew the first steps. I expecte█│  Behind step twelve the agent no longer knew the first steps. I expected█│  Behind step twelve the agent no longer knew the first steps. I expected █│  Behind step twelve the agent no longer knew the first steps. I expected t█│  Behind step twelve the agent no longer knew the first steps. I expected th█│  Behind step twelve the agent no longer knew the first steps. I expected the█│  Behind step twelve the agent no longer knew the first steps. I expected the █│  Behind step twelve the agent no longer knew the first steps. I expected the s█│  Behind step twelve the agent no longer knew the first steps. I expected the su█│  Behind step twelve the agent no longer knew the first steps. I expected the sum█│  Behind step twelve the agent no longer knew the first steps. I expected the summ█│  Behind step twelve the agent no longer knew the first steps. I expected the summa█│  Behind step twelve the agent no longer knew the first steps. I expected the summar█│  Behind step twelve the agent no longer knew the first steps. I expected the summary█│  Behind step twelve the agent no longer knew the first steps. I expected the summary █│  Behind step twelve the agent no longer knew the first steps. I expected the summary t█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to █│  Behind step twelve the agent no longer knew the first steps. I expected the summary to h█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to ho█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hol█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold █│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold t█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold th█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold the█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold them█│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold them.█◇  Issue description
+│  Behind step twelve the agent no longer knew the first steps. I expected the summary to hold them.
+│
+◇  Diagnostics collected
+│
+◇  Report written to /data/tsw/tmp/h416.wCvYYA/t/pi-e2e-1798705268440-aaa0pg/tmp/eidnara-pi-issue-20261231-082125.md
+│
+▲  gh CLI is unavailable or not authenticated; printing report for manual issue creation
+## Title
+[pi] The agent lost the plan after a fold
+
+## Description
+Behind step twelve the agent no longer knew the first steps. I expected the summary to hold them.
+
+## Environment
+- Eidnara: 0.1.0
+- Pi: 1.10.0
+- OS: linux x64
+- Node: 24.24.0
+
+## User configuration
+- `$schema` is set
+- `enabled`: true
+- `protected_tags`: 1
+- `execute_threshold_percentage`: 40
+- `history_budget_percentage`: 0.15
+- `memory.enabled`: true
+- `memory.auto_capture`: false
+- `memory.auto_search.enabled`: false
+- `memory.git_commit_indexing.enabled`: false
+- `context_researcher.disable`: true
+- `host.connection_file` is set
+- `history_summarizer.model` is set
+
+## Project configuration
+- no file
+
+## Pi
+- settings.json exists: true
+- settings.json reads: true
+- a package of Eidnara that loads: true
+- other packages: 0
+- configuration files that were loaded: 1
+- warnings of the configuration: 0
+- list of sessions: ok
+
+## Daemon
+- storage: info
+- model 1 of the summarizer: another provider, another model
+- last failed summary: left out, since it can be of another session
+
+## Log
+- a file of 19 KB
+- lines read from its end: 11125
+- 152 lines of free text, as each line of an earlier version is, are not in this report
+
+What stands in it, by kind, in UTC:
+- configuration, state admitted, enabled true: once, 2026-12-31 08:21, warnings 0 at most
+- fold_authority, kind eidnara: once, 2026-12-31 08:21
+- pass, decision HARD, served_from transform, applied true, summary_begun false, no_summary trigger_false: once, 2026-12-31 08:21, elapsed_ms 120 at most, daemon_ms 84 at most, messages 1 at most
+- pass, decision SOFT+, served_from transform, applied true, summary_begun false, no_summary trigger_false: once, 2026-12-31 08:21, elapsed_ms 29 at most, daemon_ms 20 at most, messages 3 at most
+- pass, decision SOFT+, served_from transform, applied true, summary_begun true: once, 2026-12-31 08:21, elapsed_ms 28 at most, daemon_ms 20 at most, messages 5 at most
+- pass, decision SOFT+, served_from transform, applied true, summary_begun false, no_summary busy: once, 2026-12-31 08:21, elapsed_ms 29 at most, daemon_ms 21 at most, messages 7 at most
+- error, class HostCallError, code request_deadline: once, 2026-12-31 08:21
+- pass, decision error, served_from raw, applied false: once, 2026-12-31 08:21, elapsed_ms 5010 at most, daemon_ms 0 at most, messages 19 at most
+- pass, decision HARD, served_from transform, applied true, summary_begun true: 8 times, 2026-12-31 08:21 to 2026-12-31 08:21, elapsed_ms 82 at most, daemon_ms 74 at most, messages 25 at most
+- connection_let_go, how release: once, 2026-12-31 08:21
+
+The last 17 of these in their order:
+- 2026-12-31 08:21: configuration, state admitted, warnings 0, enabled true
+- 2026-12-31 08:21: fold_authority, kind eidnara
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun false, no_summary trigger_false, elapsed_ms 120, daemon_ms 84, messages 1
+- 2026-12-31 08:21, session 1: pass, decision SOFT+, served_from transform, applied true, summary_begun false, no_summary trigger_false, elapsed_ms 29, daemon_ms 20, messages 3
+- 2026-12-31 08:21, session 1: pass, decision SOFT+, served_from transform, applied true, summary_begun true, elapsed_ms 28, daemon_ms 20, messages 5
+- 2026-12-31 08:21, session 1: pass, decision SOFT+, served_from transform, applied true, summary_begun false, no_summary busy, elapsed_ms 29, daemon_ms 21, messages 7
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 30, daemon_ms 23, messages 9
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 63, daemon_ms 56, messages 11
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 63, daemon_ms 55, messages 13
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 75, daemon_ms 68, messages 15
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 69, daemon_ms 62, messages 17
+- 2026-12-31 08:21, session 1: error, class HostCallError, code request_deadline
+- 2026-12-31 08:21, session 1: pass, decision error, served_from raw, applied false, elapsed_ms 5010, daemon_ms 0, messages 19
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 43, daemon_ms 31, messages 21
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 74, daemon_ms 66, messages 23
+- 2026-12-31 08:21, session 1: pass, decision HARD, served_from transform, applied true, summary_begun true, elapsed_ms 82, daemon_ms 74, messages 25
+- 2026-12-31 08:21: connection_let_go, how release
+
+Below the description stand numbers, times, switches and names from Eidnara's own lists, and no text of a file or a log.
+│
+●  Open https://github.com/ahrav/eidnara/issues/new and attach /data/tsw/tmp/h416.wCvYYA/t/pi-e2e-1798705268440-aaa0pg/tmp/eidnara-pi-issue-20261231-082125.md
+│
+└  Issue report ready
+
+
+--- exit 0
