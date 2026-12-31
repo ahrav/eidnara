@@ -2976,18 +2976,22 @@ exception and no precedent.
   decead2c2. The campaign runs on.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
-    By D24 ten timing probes left and seven stay; four more measurements left with #2552. The ignored tests that read a
-    clock stay by the rule, since each can fail, on the time or on what the product did, and they are named here by
-    their kind. `crates/kernel/tests/kernel_backup.rs#threshold_size_restore_rto` asserts a bound on the time that the
-    restore of a store of 1 GiB or more takes, and
+    By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
+    measurements left with #2552. An ignored test that reads a clock and ends in a verdict, on the time or on what the
+    product did, is no such test and stays. Among these,
+    `crates/kernel/tests/kernel_backup.rs#threshold_size_restore_rto` asserts a bound on the time that the restore of a
+    store of 1 GiB or more takes, and
     `crates/daemon/src/lib.rs#a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller` that every other
-    caller is served within eight seconds beside a lookup that is held. The ignored tests of
-    `crates/daemon/tests/fold_faults.rs` drive a fault for minutes, and several print the seconds that a run took: each
-    asserts what the product did, that no typed message and no answer of the model is lost or that the session ends as
-    the fault asks, and none asserts the time. `crates/daemon/tests/fold_faults.rs#passes_under_answers_of_no_text` is
-    one of them; it prints how many model calls there were and does not assert that one met the fault. One test stays by
-    its name here: `crates/daemon/src/lib.rs#replay_module_request_dump` replays the requests of a directory that
-    whoever runs it names, prints times, and ends at once where no directory is named.
+    caller is served within eight seconds beside a lookup that is held, and the four ignored tests of
+    `crates/daemon/tests/portable_gateway_hung_project.rs` hold another workspace's Find or Bind to a bound of time
+    while one project does not answer. The ignored tests of `crates/daemon/tests/fold_faults.rs` drive a fault for
+    minutes, and several print the seconds that a run took: each asserts what the product did, that no typed message and
+    no answer of the model is lost or that the session ends as the fault asks.
+    `crates/daemon/tests/fold_faults.rs#a_model_child_that_never_answers` also asserts that the run ends within 800
+    seconds. `crates/daemon/tests/fold_faults.rs#passes_under_answers_of_no_text` is one of them; it prints how many
+    model calls there were and does not assert that one met the fault. One test stays by its name here:
+    `crates/daemon/src/lib.rs#replay_module_request_dump` replays the requests of a directory that whoever runs it
+    names, prints times, and ends at once where no directory is named.
   - **What a person types under one name, in a session that is captured under another name or under none, is captured
     under neither while the record of its refusal stands,** also once the earlier name is set again. The record holds
     none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,
@@ -2999,16 +3003,20 @@ exception and no precedent.
     who runs the daemon and for neither file. A project's no is a pause: a session review that is under way goes on, and
     what is said behind the no, in a session that keeps its text, can be reviewed once the no is taken out.
   - **A newer plan supersedes the plan that it names, as a corrected rule does,** where the Kernel accepts the newer
-    plan's approval; where it names further plans, it ends each of those with no successor. A remark that the work is
-    finished, and a newer plan whose approval the Kernel refuses, end the older plan instead, which then stays in
-    explicit search as ended.
-  - **An approval that cites evidence supports nothing once a project of its scope has given the same bytes a
-    sensitivity above `normal`.** The sensitivity is asked when a memory is served or admitted, and the ingest that
-    raised it writes nothing on the approval. What a project outside the approval's scope gives the bytes changes
-    nothing. Whether a provider may be sent the bytes is a second part of their class, and this rule does not ask it.
-  - **A delete of a session cancels the model's run on its summary, and leaving the session does not.** The delete waits
-    for the run's end for a bounded time and goes on without it; where the runner gives no answer, the log says so.
-    Escape, closing the session and quitting the harness end the wait alone.
+    plan's approval. A further plan that it names is retired with no successor where it is of the first one's category,
+    and stays live where it is of another. A remark that the work is finished, and a newer plan whose approval the
+    Kernel refuses, end the older plan instead, which then stays in explicit search as ended.
+  - **An approval that cites evidence supports nothing once a project that its scope names has given the same bytes a
+    sensitivity above `normal`.** The scope names a project by an exact value or as one of a set; a scope that covers
+    its projects by a range is not asked, and the approval stands. The sensitivity is asked when a memory is served or
+    admitted, and the ingest that raised it writes nothing on the approval. What any other project gives the bytes
+    changes nothing. Whether a provider may be sent the bytes is a second part of their class, and this rule does not
+    ask it.
+  - **A delete of a session cancels the model's run on its summary where this process holds that run, and leaving the
+    session does not.** For a run that this process began, the delete waits for its end for a bounded time and goes on
+    without it; where the runner gives no answer, the log says so. A run that an earlier process began is cancelled
+    without a wait where this process follows it again and its runner has connected, and is not cancelled where no route
+    has taken it up again. Escape, closing the session and quitting the harness end the wait alone.
 - Reason: a test with no verdict fails on no defect, and nobody reads its figure. A capture under the earlier name would
   keep one person's words as another's, so capture leaves the refused message out instead. A project's file comes with a
   checkout that others can write, so it may narrow what the user allowed and not widen it. An older plan that read as
