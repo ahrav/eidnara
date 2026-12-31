@@ -5,6 +5,8 @@
 //! daemon takes the same commits, less that alice's go to another project, so the two stores agree in every commit
 //! sequence and only one holds her records in the asked project. Digests written out are of `sha256sum`.
 
+#[path = "principal_records/outside_h384.rs"]
+mod outside_h384;
 mod support;
 #[path = "principal_records/targets.rs"]
 mod targets;

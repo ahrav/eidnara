@@ -920,6 +920,44 @@ pub(crate) fn decision_scope(
 /// The kernel takes a blank evidence or anchor id for one never written, and reads no table for it.
 const NEVER_WRITTEN: &str = "";
 
+/// What a new row names that [`citing_filter`] judges.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Floor {
+    /// The evidence and the anchor of the row.
+    Cited,
+    /// A dependency of an observation.
+    DependedOn,
+}
+
+/// Prototype of the outside seat h384, behind `EIDNARA_H384_FLOOR` alone; without the variable the route answers
+/// as the default branch does, and this branch lands nowhere. The filter that judges what a new row may cite and,
+/// for an observation, depend on. A row of the workspace that a route with a principal writes is read by every
+/// route of the project, so it is held to the filter of a route that names nobody: it cites what each of its
+/// readers may cite. A row that the principal alone reads keeps the route's own filter. This is the floor that
+/// the kernel keeps for the sensitivity class (`fold_cited_evidence_class`), kept for the audience. The value
+/// `cite` holds evidence and anchors to it, and `all` the dependencies of an observation too.
+fn citing_filter<'a>(
+    route: &'a mut ScopeFilter,
+    shared: &'a mut Option<ScopeFilter>,
+    project: &ProjectBinding,
+    principal_only: bool,
+    named: Floor,
+) -> &'a mut ScopeFilter {
+    let floor = std::env::var_os("EIDNARA_H384_FLOOR");
+    let held = match floor.as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("all") => true,
+        Some("cite") => named == Floor::Cited,
+        _ => false,
+    };
+    if !held || principal_only || project.principal().is_none() {
+        return route;
+    }
+    match ScopeFilter::for_digest(project.digest()) {
+        Some(filter) => shared.get_or_insert(filter),
+        None => route,
+    }
+}
+
 /// Puts [`NEVER_WRITTEN`] in the place of the evidence and the anchor of a new row that the route may not cite, so
 /// the kernel refuses the row as it refuses one that cites an id never written, at the same point among its own
 /// checks. The route may cite evidence that a live row it reads cites, or that no live row with a scope cites: a
@@ -1293,6 +1331,7 @@ fn apply(
     refused: &mut Option<CommitFailure>,
 ) -> Result<String, KernelError> {
     let mut scopes_ready = [false; 2];
+    let mut shared_filter: Option<ScopeFilter> = None;
     let mut domains_ready: HashSet<String> = HashSet::new();
     let mut result = CommitResult::default();
     for operation in &plan.operations {
@@ -1314,7 +1353,14 @@ fn apply(
                 )?;
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
-                hide_citations_outside(envelope, filter, cited)?;
+                let judge = citing_filter(
+                    filter,
+                    &mut shared_filter,
+                    &plan.project,
+                    spec.principal_only,
+                    Floor::Cited,
+                );
+                hide_citations_outside(envelope, judge, cited)?;
                 let spec = spec.into_spec(&plan.source_kind, &scope_id);
                 let outcome = envelope.insert_attributed_decision(spec, attribution)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
@@ -1398,7 +1444,14 @@ fn apply(
                 }
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
-                hide_citations_outside(envelope, filter, cited)?;
+                let judge = citing_filter(
+                    filter,
+                    &mut shared_filter,
+                    &plan.project,
+                    spec.principal_only,
+                    Floor::Cited,
+                );
+                hide_citations_outside(envelope, judge, cited)?;
                 let mut spec = spec.into_spec(&plan.source_kind, &scope_id);
                 // The label floor is enforced here as well as in the client:
                 // a successor may raise its predecessor's sensitivity but not
@@ -1466,11 +1519,25 @@ fn apply(
                     return Err(KernelError::InvalidInput);
                 }
                 for id in named() {
-                    scoped_object_state(envelope, filter, id)?;
+                    let judge = citing_filter(
+                        filter,
+                        &mut shared_filter,
+                        &plan.project,
+                        false,
+                        Floor::DependedOn,
+                    );
+                    scoped_object_state(envelope, judge, id)?;
                 }
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
-                hide_citations_outside(envelope, filter, cited)?;
+                let judge = citing_filter(
+                    filter,
+                    &mut shared_filter,
+                    &plan.project,
+                    false,
+                    Floor::Cited,
+                );
+                hide_citations_outside(envelope, judge, cited)?;
                 let spec = spec.into_spec(&plan.source_kind, &plan.project.scope_id());
                 let outcome = envelope.insert_observation(spec)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
