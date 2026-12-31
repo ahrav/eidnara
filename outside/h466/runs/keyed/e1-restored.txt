@@ -1,0 +1,9 @@
+$ eidnara-host workspace restore --workspace w-k1 --operator op-h466
+{"state":"open"}
+$ eidnara-host workspace show --workspace w-k1   (behind the restore)
+{"memories":33,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/i
+exit 0
+find "rq00008x" -> {"request_id":"f-1","results":[{"source":"memory","key":"mem_1e5ae5f74aa43f0fec8df4cbc7dd7bef","revision":2,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"FACT","summary":"rq00008x wording 1 of rule 8: the harbor closes at 9","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+find "rq00015x" -> {"request_id":"f-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

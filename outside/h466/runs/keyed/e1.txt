@@ -1,0 +1,14 @@
+$ eidnara-host workspace archive --workspace w-k1 --operator op-h466
+{"state":"archived","at":"2026-12-31T19:24:55Z"}
+$ handover w-k1 run1/source.mem 1 op-h466
+{"commits_taken":63,"lines_of_the_file":56,"lines_that_stand":56,"most_in_one_commit":1,"operations":63,"seconds":0.23,"staged":true,"stopped":null,"workspace":"w-k1"}
+$ eidnara-host workspace show --workspace w-k1
+{"memories":33,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T19:24:55Z"}
+$ eidnara-host workspace export --workspace w-k1 --operator op-h466 --to target-keyed.mem
+{"records":40,"revisions":56,"retired":7,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+$ cmp source.mem target-keyed.mem; sha256sum
+cmp: equal
+7199c79970163dfd33f253adaea07ceacee0bcfc8e52934b2e2009417ab17b43  run1/source.mem
+7199c79970163dfd33f253adaea07ceacee0bcfc8e52934b2e2009417ab17b43  keyed/target-keyed-1.mem
+{"lines":56,"sha256":"804f2b400a1f9e0a244a04a5e048c6bba3f39e6408a348eee8f76042485258d0"}
+{"lines":56,"sha256":"804f2b400a1f9e0a244a04a5e048c6bba3f39e6408a348eee8f76042485258d0"}

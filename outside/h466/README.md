@@ -56,6 +56,13 @@ one boxed variant) and `822f9c03…` (commit `046260bd91`).
 - `rig/nbw.ts`, `rig/nbw-runs.sh`: a neighbour workspace that writes one statement every 100 ms, alone and beside
   an import at 256 lines and at one line a commit (`runs/nbw-runs.log`, `runs/nbw/`, with the daemon's system calls
   for 1,024 lines under `strace -f -c` in `runs/nbw/strace-*.txt`).
+- `probe/handover.rs`: reads an export's file and sends its lines over one held route as #2304 words its import's
+  write (an insert, a supersede of the replaced id, a retirement behind a retired head, with the line's own ids and
+  revision), at most G operations a commit, with `under_archive` where an operator is named; built and taken out of
+  the `daemon` crate's tree as `onroute.rs` was. `rig/handover.sh` runs it under a data root; `rig/keyed-bound.sh`:
+  the bound's file on the tip and staged; `rig/look.ts`: the four counts for a target as it stands. `runs/keyed/`:
+  the staged target whose export equals the source's file in every byte, #2304's stop at an id that another
+  workspace holds, and the groups.
 - `requests/`: the seat's requests as filed.
 
 ## The prototype

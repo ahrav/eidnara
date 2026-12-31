@@ -1,0 +1,10 @@
+$ handover w-other one-line.mem 1     (another workspace of the target's data root comes to hold one id of the file)
+{"commits_taken":1,"lines_of_the_file":1,"lines_that_stand":1,"most_in_one_commit":1,"operations":1,"seconds":0.025,"staged":false,"stopped":null,"workspace":"w-other"}
+$ handover w-B run1/source.mem 1         (the import as #2304 words it: one commit a line, the file's order)
+{"commits_taken":24,"lines_of_the_file":56,"lines_that_stand":21,"most_in_one_commit":1,"operations":63,"seconds":0.287,"staged":false,"stopped":{"at_line":22,"operations_in_the_commit":1,"state":{"kind":"invalid","reason":"already_exists"}},"workspace":"w-B"}
+$ eidnara-host workspace show --workspace w-B
+{"memories":15,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/h
+{"workspace":"w-B","served_as_at_the_source":13,"served_though_corrected_since":2,"served_though_retired_since":0,"not_yet_served":18}
+  mem_462cf73def0665d489299d1b97d2a5b6 revision 1: rq00013x wording 0 of rule 13: the orchard opens at 13
+  mem_3c0841c07e9be3ff13b20cd4161eea8e revision 1: rq00038x wording 0 of rule 38: the quarry opens at 38

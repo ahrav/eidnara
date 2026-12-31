@@ -1,0 +1,239 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.77s
+────────────
+ Nextest run ID 5a46bc53-04a1-4288-96c4-ce7f4ac98ebb with nextest profile: ci
+    Starting 231 tests across 1 binary
+        PASS [   0.294s] (  1/231) daemon::workspace_lifecycle archive::an_archive_names_the_root_that_its_route_is_pinned_to
+        PASS [   0.317s] (  2/231) daemon::workspace_lifecycle archive::a_staged_write_admitted_ahead_of_the_restore_is_refused_inside_its_commit
+        PASS [   0.323s] (  3/231) daemon::workspace_lifecycle delete::a_replayed_batch_ends_the_call
+        PASS [   0.327s] (  4/231) daemon::workspace_lifecycle delete::a_delete_names_the_root_that_its_route_is_pinned_to
+        PASS [   0.329s] (  5/231) daemon::workspace_lifecycle archive::any_harness_archives_and_a_cli_route_alone_restores
+        PASS [   0.330s] (  6/231) daemon::workspace_lifecycle claims::a_checkpoint_above_the_tip_is_no_pass
+        PASS [   0.332s] (  7/231) daemon::workspace_lifecycle archive::an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay
+        PASS [   0.336s] (  8/231) daemon::workspace_lifecycle archive::an_archive_that_stands_behind_a_failure_reaches_the_routes
+        PASS [   0.360s] (  9/231) daemon::workspace_lifecycle archive::a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit
+        PASS [   0.375s] ( 10/231) daemon::workspace_lifecycle delete::a_delete_under_the_key_of_an_erased_write_is_applied
+        PASS [   0.381s] ( 11/231) daemon::workspace_lifecycle delete::a_delete_takes_a_decision_admitted_as_explicit_user_text
+        PASS [   0.388s] ( 12/231) daemon::workspace_lifecycle archive::an_archive_creates_no_scope_and_takes_the_key_of_an_erased_write
+        PASS [   0.429s] ( 13/231) daemon::workspace_lifecycle delete::a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
+        PASS [   0.437s] ( 14/231) daemon::workspace_lifecycle claims::an_erase_is_done_with_no_claim_consumer_and_no_artifact
+        PASS [   0.438s] ( 15/231) daemon::workspace_lifecycle delete::a_spent_key_under_the_links_spelling_is_refused_and_replays_nothing
+        PASS [   0.441s] ( 16/231) daemon::workspace_lifecycle claims::an_id_that_its_writer_made_of_the_text_stays_behind_done
+        PASS [   0.444s] ( 17/231) daemon::workspace_lifecycle claims::an_overwrite_that_another_call_made_first_writes_nothing
+        PASS [   0.443s] ( 18/231) daemon::workspace_lifecycle command::a_wrong_argument_is_a_usage_error_with_no_value_repeated
+        PASS [   0.453s] ( 19/231) daemon::workspace_lifecycle delete::a_callers_intent_names_no_batch
+        PASS [   0.457s] ( 20/231) daemon::workspace_lifecycle claims::an_artifact_that_a_live_record_cites_stays
+        PASS [   0.468s] ( 21/231) daemon::workspace_lifecycle claims::an_entry_that_is_no_file_at_the_objects_path_is_pending
+        PASS [   0.470s] ( 22/231) daemon::workspace_lifecycle claims::a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it
+        PASS [   0.477s] ( 23/231) daemon::workspace_lifecycle claims::evidence_that_only_a_dispute_names_goes_with_the_record
+        PASS [   0.479s] ( 24/231) daemon::workspace_lifecycle archive::a_plan_frozen_ahead_of_the_archive_publishes_no_memory_under_it
+        PASS [   0.480s] ( 25/231) daemon::workspace_lifecycle claims::an_ingest_in_flight_completes_across_the_erase
+        PASS [   0.483s] ( 26/231) daemon::workspace_lifecycle claims::a_receipt_from_ahead_of_the_overwrite_stands_for_none
+        PASS [   0.485s] ( 27/231) daemon::workspace_lifecycle delete::a_delete_abandons_the_messages_that_wait_with_their_text_and_plan
+        PASS [   0.491s] ( 28/231) daemon::workspace_lifecycle delete::a_delete_is_refused_ahead_of_the_receipt
+        PASS [   0.493s] ( 29/231) daemon::workspace_lifecycle delete::a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing
+        PASS [   0.506s] ( 30/231) daemon::workspace_lifecycle claims::behind_done_no_retired_row_holds_the_address_or_the_length_of_an_erased_text
+        PASS [   0.508s] ( 31/231) daemon::workspace_lifecycle claims::an_erase_that_an_earlier_build_answered_is_cleared_by_its_repeat
+        PASS [   0.517s] ( 32/231) daemon::workspace_lifecycle claims::behind_done_the_class_of_an_erased_text_tells_no_guess_from_another
+        PASS [   0.521s] ( 33/231) daemon::workspace_lifecycle delete::a_delete_that_an_earlier_build_answered_is_cleared_by_its_repeat
+        PASS [   0.527s] ( 34/231) daemon::workspace_lifecycle claims::evidence_that_a_rejected_decision_cites_stays_until_the_decision_is_retired
+        PASS [   0.530s] ( 35/231) daemon::workspace_lifecycle claims::an_object_file_that_cannot_be_read_is_pending
+        PASS [   0.541s] ( 36/231) daemon::workspace_lifecycle claims::a_publication_sent_again_behind_done_leaves_no_file_and_no_address
+        PASS [   0.547s] ( 37/231) daemon::workspace_lifecycle claims::a_claims_commit_that_failed_is_pending
+        PASS [   0.548s] ( 38/231) daemon::workspace_lifecycle claims::a_delete_takes_the_class_of_the_projects_own_texts
+        PASS [   0.563s] ( 39/231) daemon::workspace_lifecycle claims::a_classification_tells_the_address_behind_done
+        PASS [   0.563s] ( 40/231) daemon::workspace_lifecycle claims::an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done
+        PASS [   0.579s] ( 41/231) daemon::workspace_lifecycle delete::a_citation_keeps_the_delete_pending_beside_the_same_words_of_another_project
+        PASS [   0.580s] ( 42/231) daemon::workspace_lifecycle delete::a_message_that_could_not_be_abandoned_is_pending
+        PASS [   0.585s] ( 43/231) daemon::workspace_lifecycle delete::a_delete_takes_a_statement_and_the_memories_it_approved
+        PASS [   0.615s] ( 44/231) daemon::workspace_lifecycle claims::a_backups_pin_keeps_the_address_and_the_artifact_beside_a_live_twin
+        PASS [   0.616s] ( 45/231) daemon::workspace_lifecycle claims::a_late_publication_is_pending_and_a_repeat_clears_it
+        PASS [   0.668s] ( 46/231) daemon::workspace_lifecycle claims::an_overwrite_touches_no_history_but_the_one_that_was_read
+        PASS [   0.741s] ( 47/231) daemon::workspace_lifecycle claims::beside_a_twin_the_address_waits_for_each_consumer
+        PASS [   0.751s] ( 48/231) daemon::workspace_lifecycle delete::a_repeated_delete_is_pending_while_a_later_erase_is
+        PASS [   0.763s] ( 49/231) daemon::workspace_lifecycle claims::an_object_that_nobody_names_at_the_overwrite_is_pending_and_a_repeat_removes_it
+        PASS [   0.839s] ( 50/231) daemon::workspace_lifecycle command::each_end_without_a_line_says_whether_anything_was_written
+        PASS [   0.842s] ( 51/231) daemon::workspace_lifecycle delete::a_cancel_ends_the_removal_of_artifacts_between_two
+        PASS [   0.917s] ( 52/231) daemon::workspace_lifecycle delete::a_citation_by_another_projects_decision_keeps_the_delete_pending
+        PASS [   0.962s] ( 53/231) daemon::workspace_lifecycle claims::an_erase_takes_the_class_of_a_records_own_text_where_no_other_evidence_has_it
+        PASS [   1.051s] ( 54/231) daemon::workspace_lifecycle claims::an_erase_that_worked_answers_done_at_its_first_call
+        PASS [   1.309s] ( 55/231) daemon::workspace_lifecycle claims::the_class_of_a_text_stays_with_its_last_record
+        PASS [   1.484s] ( 56/231) daemon::workspace_lifecycle delete::a_delete_whose_consumer_never_passes_is_pending_with_its_claims_retired
+        PASS [   1.501s] ( 57/231) daemon::workspace_lifecycle claims::an_erase_whose_consumer_never_passes_is_pending_with_its_claims_retired
+        PASS [   1.537s] ( 58/231) daemon::workspace_lifecycle delete::a_later_commit_of_the_overwrite_that_failed_is_pending
+        PASS [   1.896s] ( 59/231) daemon::workspace_lifecycle claims::a_publication_during_the_wait_is_cleared_by_the_same_call
+        PASS [   1.975s] ( 60/231) daemon::workspace_lifecycle delete::a_delete_takes_every_record_of_the_project_and_none_of_another
+        PASS [   2.247s] ( 61/231) daemon::workspace_lifecycle delete::a_delete_that_worked_answers_done_at_its_first_call
+        PASS [   2.351s] ( 62/231) daemon::workspace_lifecycle delete::a_cancel_ends_the_claims_between_two_of_their_commits
+        PASS [   3.314s] ( 63/231) daemon::workspace_lifecycle archive::a_restore_over_a_held_message_store_leaves_the_archive_and_a_repeat_ends_it
+        PASS [   3.551s] ( 64/231) daemon::workspace_lifecycle claims::a_deadline_that_passed_ahead_of_the_checkpoint_is_pending
+        PASS [   5.474s] ( 65/231) daemon::workspace_lifecycle claims::a_log_that_is_held_leaves_the_address_until_the_repeat
+        PASS [   5.508s] ( 66/231) daemon::workspace_lifecycle claims::an_overwrite_that_failed_and_a_log_that_holds_it_are_pending
+        PASS [   5.749s] ( 67/231) daemon::workspace_lifecycle claims::a_pending_erase_keeps_the_class_until_the_overwrite
+        PASS [   5.780s] ( 68/231) daemon::workspace_lifecycle claims::an_erase_removes_what_the_claim_materializer_published
+        PASS [  13.025s] ( 69/231) daemon::workspace_lifecycle delete::a_delete_takes_its_rows_in_batches_of_at_most_256
+        PASS [  14.763s] ( 70/231) daemon::workspace_lifecycle archive::a_write_under_an_archive_is_refused_and_an_erase_passes
+        PASS [  14.824s] ( 71/231) daemon::workspace_lifecycle command::a_done_erase_with_joined_records_exits_0
+        PASS [  14.890s] ( 72/231) daemon::workspace_lifecycle archive::an_archived_workspace_is_shown_and_deleted
+        PASS [  14.911s] ( 73/231) daemon::workspace_lifecycle command::a_delete_takes_a_principals_statement_that_an_erase_left
+        PASS [  15.035s] ( 74/231) daemon::workspace_lifecycle archive::an_id_under_which_nothing_is_stored_is_archived
+        PASS [  15.076s] ( 75/231) daemon::workspace_lifecycle command::a_directory_alone_names_the_project
+        PASS [  15.136s] ( 76/231) daemon::workspace_lifecycle command::an_erase_leaves_the_digest_of_the_name_in_each_revisions_scope_and_in_its_key
+        PASS [  15.204s] ( 77/231) daemon::workspace_lifecycle archive::a_binding_made_before_the_archive_is_answered_the_same
+        PASS [  15.206s] ( 78/231) daemon::workspace_lifecycle archive::a_statement_staged_under_an_archive_is_served_behind_the_restore_alone
+        PASS [  15.420s] ( 79/231) daemon::workspace_lifecycle archive::a_refused_archive_and_a_refused_restore_say_what_they_would_have_done
+        PASS [  15.489s] ( 80/231) daemon::workspace_lifecycle archive::an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_binding_stands
+        PASS [  15.625s] ( 81/231) daemon::workspace_lifecycle command::a_project_that_is_gone_is_named_once_a_directory_stands_at_its_path
+        PASS [  15.656s] ( 82/231) daemon::workspace_lifecycle command::a_seeding_statement_is_refused_behind_the_erase_of_the_memory_it_wrote
+        PASS [  15.700s] ( 83/231) daemon::workspace_lifecycle archive::archive_and_restore_sent_again_change_nothing
+        PASS [  15.862s] ( 84/231) daemon::workspace_lifecycle command::an_answer_lost_behind_the_commit_is_unknown_and_the_same_command_settles_it
+        PASS [  15.883s] ( 85/231) daemon::workspace_lifecycle command::a_captured_statement_and_its_correction_are_erased_by_the_id_of_either
+        PASS [  15.956s] ( 86/231) daemon::workspace_lifecycle delete::a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_own_memory
+        PASS [  15.993s] ( 87/231) daemon::workspace_lifecycle command::a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist
+        PASS [  16.040s] ( 88/231) daemon::workspace_lifecycle command::with_a_principal_the_command_still_erases_a_record_of_the_whole_workspace
+        PASS [  16.284s] ( 89/231) daemon::workspace_lifecycle command::an_erase_leaves_a_statement_of_another_scope_than_its_records
+        PASS [  17.608s] ( 90/231) daemon::workspace_lifecycle delete::a_deadline_with_rows_left_and_a_held_off_log_are_pending
+        PASS [  20.283s] ( 91/231) daemon::workspace_lifecycle command::the_command_erases_one_record_once_and_is_pending_beside_a_reader
+        PASS [  21.011s] ( 92/231) daemon::workspace_lifecycle command::the_command_erases_a_principals_own_note_where_it_names_the_principal
+        PASS [  31.496s] ( 93/231) daemon::workspace_lifecycle delete::a_deadline_between_two_batches_leaves_rows_and_evidence
+        SLOW [> 60.000s] (───────) daemon::workspace_lifecycle delete::a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_rest
+        PASS [  60.644s] ( 94/231) daemon::workspace_lifecycle delete::a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_rest
+        PASS [   2.676s] ( 95/231) daemon::workspace_lifecycle delete::a_waiting_writer_commits_between_the_batches
+        PASS [   0.073s] ( 96/231) daemon::workspace_lifecycle export::a_wrong_argument_of_export_is_a_usage_error
+        PASS [   0.240s] ( 97/231) daemon::workspace_lifecycle references::an_operation_of_another_shape_does_not_parse
+        PASS [   0.354s] ( 98/231) daemon::workspace_lifecycle references::a_page_withholds_the_fields_of_a_reference_that_an_older_scanner_let_pass
+        PASS [   0.363s] ( 99/231) daemon::workspace_lifecycle export::an_export_is_read_while_eidnara_is_disabled
+        PASS [   0.381s] (100/231) daemon::workspace_lifecycle export::an_export_names_the_root_that_its_route_is_pinned_to
+        PASS [   0.384s] (101/231) daemon::workspace_lifecycle references::a_page_tells_a_reference_from_a_callers_row_of_the_domain_by_the_source_kind
+        PASS [   0.384s] (102/231) daemon::workspace_lifecycle references::an_earlier_snapshot_serves_no_text_of_an_overwritten_reference
+        PASS [   0.384s] (103/231) daemon::workspace_lifecycle references::a_principal_whose_name_holds_a_secret_hands_nothing_in
+        PASS [   0.393s] (104/231) daemon::workspace_lifecycle delete::the_delete_of_a_project_never_written_is_done_and_creates_nothing
+        PASS [   0.011s] (105/231) daemon::workspace_lifecycle references::the_scan_finds_a_word_in_each_form
+        PASS [   0.394s] (106/231) daemon::workspace_lifecycle references::a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one_as_it_is_stored
+        PASS [   0.395s] (107/231) daemon::workspace_lifecycle references::a_reference_that_the_store_would_mask_is_refused
+        PASS [   0.396s] (108/231) daemon::workspace_lifecycle references::an_operation_out_of_its_bounds_or_beside_another_is_refused
+        PASS [   0.398s] (109/231) daemon::workspace_lifecycle references::an_operation_that_fails_behind_its_overwrite_runs_no_checkpoint
+        PASS [   0.406s] (110/231) daemon::workspace_lifecycle references::a_reference_is_its_projects_own
+        PASS [   0.406s] (111/231) daemon::workspace_lifecycle references::a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it_is
+        PASS [   0.412s] (112/231) daemon::workspace_lifecycle references::a_reference_is_its_principals_own
+        PASS [   0.414s] (113/231) daemon::workspace_lifecycle references::a_route_of_an_archived_project_reads_no_reference
+        PASS [   0.418s] (114/231) daemon::workspace_lifecycle delete::a_wrong_argument_of_the_delete_is_a_usage_error
+        PASS [   0.415s] (115/231) daemon::workspace_lifecycle references::a_commit_that_stands_behind_an_error_leaves_no_word
+        PASS [   0.428s] (116/231) daemon::workspace_lifecycle export::a_row_is_handed_over_at_the_present_class_of_its_evidence
+        PASS [   0.432s] (117/231) daemon::workspace_lifecycle evidence::a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file
+        PASS [   0.429s] (118/231) daemon::workspace_lifecycle references::a_row_of_another_writer_under_a_derived_id_is_left_as_it_stands
+        PASS [   0.459s] (119/231) daemon::workspace_lifecycle references::a_retired_reference_leaves_its_order_and_no_word
+        PASS [   0.077s] (120/231) daemon::workspace_lifecycle roots::a_line_stays_one_line_and_names_a_root_that_its_refusal_does_not
+        PASS [   0.463s] (121/231) daemon::workspace_lifecycle references::a_text_that_another_build_left_in_a_retired_row_goes
+        PASS [   0.470s] (122/231) daemon::workspace_lifecycle references::a_retired_decision_keeps_its_words_until_the_delete
+        PASS [   0.490s] (123/231) daemon::workspace_lifecycle projection::a_projection_file_of_unknown_origin_is_pending
+        PASS [   0.500s] (124/231) daemon::workspace_lifecycle evidence::a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_bytes
+        PASS [   0.500s] (125/231) daemon::workspace_lifecycle export::an_export_is_read_through_a_route_whose_memory_is_off
+        PASS [   0.509s] (126/231) daemon::workspace_lifecycle references::a_newer_reference_leaves_no_word_of_the_earlier_fields
+        PASS [   0.516s] (127/231) daemon::workspace_lifecycle evidence::an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes
+        PASS [   0.519s] (128/231) daemon::workspace_lifecycle evidence::a_correction_behind_a_session_delete_ends_the_capture_that_the_memory_cited
+        PASS [   0.016s] (129/231) daemon::workspace_lifecycle show::an_unknown_word_behind_workspace_names_the_six_acts
+        PASS [   0.546s] (130/231) daemon::workspace_lifecycle evidence::a_retirement_behind_a_session_delete_ends_the_capture_that_the_memory_cited
+        PASS [   0.309s] (131/231) daemon::workspace_lifecycle references::no_other_operation_of_a_caller_reaches_a_reference
+        PASS [   0.559s] (132/231) daemon::workspace_lifecycle evidence::a_backups_pin_keeps_the_file_of_an_ended_capture_and_not_the_capture
+        PASS [   0.556s] (133/231) daemon::workspace_lifecycle projection::no_address_is_overwritten_while_a_projection_is_the_cause
+        PASS [   0.066s] (134/231) daemon::workspace_lifecycle show::a_wrong_argument_of_show_is_a_usage_error
+        PASS [   0.571s] (135/231) daemon::workspace_lifecycle evidence::an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goes
+        PASS [   0.576s] (136/231) daemon::workspace_lifecycle references::a_reference_that_another_build_marked_gives_way_to_a_higher_order
+        PASS [   0.220s] (137/231) daemon::workspace_lifecycle references::the_receipt_of_another_operation_answers_no_reference
+        PASS [   0.589s] (138/231) daemon::workspace_lifecycle delete::each_end_of_a_delete_without_a_line_says_whether_anything_was_written
+        PASS [   0.588s] (139/231) daemon::workspace_lifecycle references::a_delete_takes_each_reference_and_leaves_its_order
+        PASS [   0.592s] (140/231) daemon::workspace_lifecycle evidence::a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_repeat
+        PASS [   0.594s] (141/231) daemon::workspace_lifecycle delete::an_erase_leaves_a_waiting_message_that_the_delete_takes
+        PASS [   0.597s] (142/231) daemon::workspace_lifecycle evidence::an_erase_in_one_workspace_leaves_the_others_capture_of_equal_bytes
+        PASS [   0.244s] (143/231) daemon::workspace_lifecycle references::where_memory_is_off_a_cli_route_alone_takes_the_operations
+        PASS [   0.227s] (144/231) daemon::workspace_lifecycle route::an_erase_reaches_no_statement_record_of_another_project
+        PASS [   0.645s] (145/231) daemon::workspace_lifecycle evidence::a_pass_that_fails_to_end_a_message_takes_the_other_files
+        PASS [   0.242s] (146/231) daemon::workspace_lifecycle route::an_erase_leaves_an_approval_that_is_no_statement_record
+        PASS [   0.261s] (147/231) daemon::workspace_lifecycle route::a_marked_key_answers_for_its_producer_behind_the_checks_ahead_of_the_receipt
+        PASS [   0.658s] (148/231) daemon::workspace_lifecycle evidence::a_capture_that_two_memories_cite_ends_with_the_second_erase
+        PASS [   0.658s] (149/231) daemon::workspace_lifecycle evidence::a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done
+        PASS [   0.185s] (150/231) daemon::workspace_lifecycle show::a_count_of_a_root_that_no_string_names_answers_its_state_alone
+        PASS [   0.660s] (151/231) daemon::workspace_lifecycle evidence::an_erase_leaves_no_digest_of_the_erased_text
+        PASS [   0.265s] (152/231) daemon::workspace_lifecycle route::a_retirement_and_a_mark_sent_again_behind_the_erase_replay
+        PASS [   0.231s] (153/231) daemon::workspace_lifecycle route::an_unknown_operation_is_refused_by_an_error_and_spends_no_key
+        PASS [   0.268s] (154/231) daemon::workspace_lifecycle route::an_erase_and_a_delete_keep_their_stored_digests
+        PASS [   0.679s] (155/231) daemon::workspace_lifecycle evidence::an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited
+        PASS [   0.291s] (156/231) daemon::workspace_lifecycle route::a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds
+        PASS [   0.690s] (157/231) daemon::workspace_lifecycle evidence::an_erase_sent_again_behind_done_commits_nothing
+        PASS [   0.692s] (158/231) daemon::workspace_lifecycle evidence::a_pass_ends_a_message_beside_a_spent_key_and_a_refused_id
+        PASS [   0.235s] (159/231) daemon::workspace_lifecycle show::a_count_names_the_root_that_its_route_is_pinned_to
+        PASS [   0.704s] (160/231) daemon::workspace_lifecycle evidence::an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited_it
+        PASS [   0.243s] (161/231) daemon::workspace_lifecycle show::a_count_holds_the_root_that_its_bind_resolved
+        PASS [   0.304s] (162/231) daemon::workspace_lifecycle route::an_erase_is_refused_ahead_of_the_receipt
+        PASS [   0.325s] (163/231) daemon::workspace_lifecycle route::a_repeated_erase_and_a_repeated_write_take_effect_once
+        PASS [   0.230s] (164/231) daemon::workspace_lifecycle show::a_routed_read_without_the_numbers_answers_its_state_alone
+        PASS [   0.310s] (165/231) daemon::workspace_lifecycle route::an_erase_names_no_joined_record_of_another_project
+        PASS [   0.181s] (166/231) daemon::workspace_lifecycle show::show_prints_the_numbers_of_an_available_answer_alone
+        PASS [   0.297s] (167/231) daemon::workspace_lifecycle route::the_key_of_a_fold_is_marked_by_the_erase_of_its_survivor_alone
+        PASS [   0.752s] (168/231) daemon::workspace_lifecycle evidence::a_message_that_is_held_or_cited_behind_the_passs_read_stays
+        PASS [   0.269s] (169/231) daemon::workspace_lifecycle show::an_erased_and_a_deleted_memory_do_not_count
+        PASS [   0.313s] (170/231) daemon::workspace_lifecycle route::the_key_of_each_revision_is_marked
+        PASS [   0.244s] (171/231) daemon::workspace_lifecycle show::the_routed_read_answers_two_numbers_and_takes_no_member
+        PASS [   0.244s] (172/231) daemon::workspace_lifecycle show::the_routed_read_leaves_a_waiting_message
+        PASS [   0.816s] (173/231) daemon::workspace_lifecycle evidence::only_a_hold_that_stands_keeps_a_message
+        PASS [   0.427s] (174/231) daemon::workspace_lifecycle route::a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read
+        PASS [   0.433s] (175/231) daemon::workspace_lifecycle route::an_erase_takes_one_record_and_names_those_joined_to_it
+        PASS [   0.872s] (176/231) daemon::workspace_lifecycle evidence::an_earlier_text_in_a_standing_session_ends_only_where_a_memory_once_cited_it
+        PASS [   0.907s] (177/231) daemon::workspace_lifecycle evidence::a_capture_stays_while_a_session_a_memory_or_a_review_has_it
+        PASS [   0.917s] (178/231) daemon::workspace_lifecycle evidence::a_message_of_two_sessions_ends_in_each_by_itself
+        PASS [   0.539s] (179/231) daemon::workspace_lifecycle route::an_erase_under_the_receipt_of_another_request_clears_nothing
+        PASS [   1.043s] (180/231) daemon::workspace_lifecycle delete::two_deletes_at_once_take_each_row_once
+        PASS [   0.741s] (181/231) daemon::workspace_lifecycle route::an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote
+        PASS [   1.162s] (182/231) daemon::workspace_lifecycle evidence::a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection
+        PASS [   1.182s] (183/231) daemon::workspace_lifecycle evidence::a_pass_behind_a_rebuild_takes_a_deleted_sessions_file
+        PASS [   1.192s] (184/231) daemon::workspace_lifecycle evidence::a_search_indexs_hold_keeps_the_file_of_an_ended_capture_and_not_the_capture
+        PASS [   1.124s] (185/231) daemon::workspace_lifecycle references::each_operation_is_answered_by_what_stands
+        PASS [   1.204s] (186/231) daemon::workspace_lifecycle evidence::a_retirement_behind_a_delete_and_a_rebuild_ends_the_capture_that_the_memory_cited
+        PASS [   1.211s] (187/231) daemon::workspace_lifecycle evidence::a_correction_behind_a_delete_and_a_rebuild_ends_the_capture_that_the_memory_cited
+        PASS [   1.218s] (188/231) daemon::workspace_lifecycle evidence::a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited
+        PASS [   1.227s] (189/231) daemon::workspace_lifecycle projection::search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_names
+        PASS [   1.239s] (190/231) daemon::workspace_lifecycle evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited
+        PASS [   1.258s] (191/231) daemon::workspace_lifecycle evidence::a_pass_behind_the_rebuild_of_a_start_takes_a_deleted_sessions_file
+        PASS [   0.906s] (192/231) daemon::workspace_lifecycle references::of_two_hand_ins_at_once_the_higher_order_stands
+        PASS [   1.353s] (193/231) daemon::workspace_lifecycle delete::only_a_project_never_written_is_done_beside_an_earlier_projection
+        PASS [   1.355s] (194/231) daemon::workspace_lifecycle evidence::a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text
+        PASS [   1.398s] (195/231) daemon::workspace_lifecycle evidence::a_rebuild_behind_a_session_delete_holds_nothing_of_its_text
+        PASS [   1.488s] (196/231) daemon::workspace_lifecycle evidence::a_rebuild_and_a_copy_behind_an_erase_hold_nothing_of_its_text
+        PASS [   1.549s] (197/231) daemon::workspace_lifecycle projection::a_projection_that_took_up_a_late_publication_is_pending
+        PASS [   1.617s] (198/231) daemon::workspace_lifecycle projection::an_erase_waits_for_the_projection_to_be_rebuilt
+        PASS [   2.187s] (199/231) daemon::workspace_lifecycle delete::behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_text
+        PASS [   2.315s] (200/231) daemon::workspace_lifecycle delete::evidence_that_a_live_observation_cites_keeps_the_delete_pending
+        PASS [   2.799s] (201/231) daemon::workspace_lifecycle evidence::a_temp_that_holds_an_ended_text_goes_with_one_rebuild
+        PASS [   2.833s] (202/231) daemon::workspace_lifecycle export::an_export_changes_no_byte_of_the_store
+        PASS [   2.901s] (203/231) daemon::workspace_lifecycle export::an_export_that_cannot_take_its_file_back_says_so
+        PASS [   2.950s] (204/231) daemon::workspace_lifecycle references::a_deadline_that_passes_behind_the_commit_leaves_no_word
+        PASS [   2.955s] (205/231) daemon::workspace_lifecycle export::the_file_never_holds_what_it_must_not
+        PASS [   3.173s] (206/231) daemon::workspace_lifecycle export::an_export_of_an_open_workspace_is_refused
+        PASS [   3.218s] (207/231) daemon::workspace_lifecycle isolation::a_statement_sent_again_behind_delete_memory_stores_nothing
+        PASS [   3.332s] (208/231) daemon::workspace_lifecycle export::an_export_holds_every_record_with_its_keys_and_revisions
+        PASS [   3.370s] (209/231) daemon::workspace_lifecycle delete::another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebinding_and_a_move
+        PASS [   2.941s] (210/231) daemon::workspace_lifecycle show::show_counts_a_workspace_and_its_own_records_and_prints_no_name
+        PASS [   2.973s] (211/231) daemon::workspace_lifecycle show::show_with_a_directory_prints_the_resolved_root
+        PASS [   2.982s] (212/231) daemon::workspace_lifecycle show::show_writes_nothing
+        PASS [   3.082s] (213/231) daemon::workspace_lifecycle show::show_counts_where_memory_is_off
+        PASS [   3.129s] (214/231) daemon::workspace_lifecycle show::an_id_never_written_and_the_wrong_data_root_read_zeros
+        PASS [   3.696s] (215/231) daemon::workspace_lifecycle export::an_export_leaves_out_and_counts_what_it_cannot_carry
+        PASS [   3.495s] (216/231) daemon::workspace_lifecycle roots::two_data_roots_with_one_workspace_id_are_told_apart_by_the_root_of_each_line
+        PASS [   3.310s] (217/231) daemon::workspace_lifecycle workspaces::an_erase_leaves_the_other_workspace_as_it_was_and_its_own_key_missing
+        PASS [   3.968s] (218/231) daemon::workspace_lifecycle evidence::a_pass_ends_one_page_and_with_nothing_owed_commits_nothing
+        PASS [   4.845s] (219/231) daemon::workspace_lifecycle isolation::a_new_binding_and_an_alias_are_served_the_shared_records_alone
+        PASS [   5.404s] (220/231) daemon::workspace_lifecycle references::a_reader_that_holds_the_checkpoint_back_leaves_the_text_in_the_stores_file
+        PASS [   5.968s] (221/231) daemon::workspace_lifecycle evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text
+        PASS [   6.165s] (222/231) daemon::workspace_lifecycle isolation::an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_changes
+        PASS [   7.793s] (223/231) daemon::workspace_lifecycle evidence::an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed
+        PASS [   8.218s] (224/231) daemon::workspace_lifecycle delete::the_command_deletes_a_mapped_project_whose_memory_is_off
+        PASS [   8.459s] (225/231) daemon::workspace_lifecycle isolation::every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspace
+        PASS [   8.665s] (226/231) daemon::workspace_lifecycle evidence::a_projects_delete_ends_each_capture_that_only_its_records_cite
+        PASS [   9.228s] (227/231) daemon::workspace_lifecycle files::an_erase_leaves_no_file_with_the_text_of_any_revision
+        PASS [  11.242s] (228/231) daemon::workspace_lifecycle evidence::a_standing_session_keeps_its_messages_behind_the_slice_and_the_start
+        PASS [  11.300s] (229/231) daemon::workspace_lifecycle evidence::a_start_behind_a_session_delete_clears_the_text_from_the_search_files
+        PASS [  17.550s] (230/231) daemon::workspace_lifecycle export::an_export_that_fails_leaves_no_file
+        PASS [  21.033s] (231/231) daemon::workspace_lifecycle evidence::a_deleted_message_over_the_models_limit_leaves_the_family_too
+────────────
+     Summary [  84.357s] 231 tests run: 231 passed (1 slow), 0 skipped

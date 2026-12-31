@@ -1,0 +1,7 @@
+tip, one commit a line: {"commits_taken":8722,"lines_of_the_file":7914,"lines_that_stand":7914,"most_in_one_commit":1,"operations":8722,"seconds":80.464,"staged":false,"stopped":null,"workspace":"w-bound"}
+{"records":5300,"revisions":7914,"retired":808,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+tip: the target's export and the source's file: cmp equal
+staged, up to 256 a commit: {"commits_taken":814,"lines_of_the_file":7914,"lines_that_stand":7914,"most_in_one_commit":256,"operations":8722,"seconds":14.165,"staged":true,"stopped":null,"workspace":"w-k4"}
+{"records":5300,"revisions":7914,"retired":808,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+staged: the files differ in the order of their lines; as sets without the last line: b9a96ba196722277 and b9a96ba196722277
+restore: 102 ms; {"memories":4492,"kept_for_one_person":0,"state":"open"}

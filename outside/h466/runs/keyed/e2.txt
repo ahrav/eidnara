@@ -1,0 +1,15 @@
+== root f: the same file, 256 operations a commit, staged
+{"state":"archived","at":"2026-12-31T19:25:15Z"}
+{"commits_taken":0,"lines_of_the_file":56,"lines_that_stand":0,"most_in_one_commit":256,"operations":63,"seconds":0.002,"staged":true,"stopped":{"at_line":1,"operations_in_the_commit":63,"state":{"kind":"invalid","reason":"already_exists"}},"workspace":"w-k2"}
+{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+/data/tsw/tmp/h466.Y7dddt/out/run1/source.mem /data/tsw/tmp/h466.Y7dddt/out/keyed/target-keyed-2.mem differ: byte 51, line 2
+== root d: the bound's file, 256 operations a commit, staged
+{"state":"archived","at":"2026-12-31T19:25:16Z"}
+{"commits_taken":0,"lines_of_the_file":7914,"lines_that_stand":0,"most_in_one_commit":256,"operations":8722,"seconds":0.004,"staged":true,"stopped":{"at_line":1,"operations_in_the_commit":256,"state":{"kind":"invalid","reason":"already_exists"}},"workspace":"w-k3"}
+{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+export: 0.01 s
+/data/tsw/tmp/h466.Y7dddt/out/run2/source.mem /data/tsw/tmp/h466.Y7dddt/out/keyed/target-keyed-3.mem differ: byte 51, line 2
+{"lines":0,"sha256":"f985fe2e19f35bf21ac79b49c6631192cf2acdecc7f19c37ae6e90dd69f7c224"}
+{"state":"open"}
+restore: 16 ms
+{"memories":0,"kept_for_one_person":0,"state":"open"}

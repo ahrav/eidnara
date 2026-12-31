@@ -1,0 +1,14 @@
+== root f: the 40 records' file, at most 256 operations a commit, staged
+{"commits_taken":13,"lines_of_the_file":56,"lines_that_stand":56,"most_in_one_commit":256,"operations":63,"seconds":0.078,"staged":true,"stopped":null,"workspace":"w-k2"}
+{"records":40,"revisions":56,"retired":7,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+/data/tsw/tmp/h466.Y7dddt/out/run1/source.mem /data/tsw/tmp/h466.Y7dddt/out/keyed/target-keyed-2b.mem differ: byte 67, line 2
+== root d: the bound's file, at most 256 operations a commit, staged
+{"state":"archived","at":"2026-12-31T19:26:47Z"}
+{"commits_taken":814,"lines_of_the_file":7914,"lines_that_stand":7914,"most_in_one_commit":256,"operations":8722,"seconds":28.298,"staged":true,"stopped":null,"workspace":"w-k3"}
+{"records":5300,"revisions":7914,"retired":808,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+export: 0.23 s
+/data/tsw/tmp/h466.Y7dddt/out/run2/source.mem /data/tsw/tmp/h466.Y7dddt/out/keyed/target-keyed-3b.mem differ: byte 67, line 2
+{"lines":7914,"sha256":"3853bcacc5ebcbbbf4efa9dd047e836b17a6e9ce7e7f50972a242ca4b44d03fb"}
+{"state":"open"}
+restore: 370 ms
+{"memories":4492,"kept_for_one_person":0,"state":"open"}
