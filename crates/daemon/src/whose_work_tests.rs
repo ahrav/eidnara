@@ -885,3 +885,161 @@ async fn whose_work_sixteen_sessions_answer_at_once() {
         }
     }
 }
+
+/// The memories that stand for the sentences of `sessions` sessions with `sentences` each: how many of the sentences
+/// stand as one memory, as more than one and as none.
+fn stored_of(
+    handler: &Handler,
+    project: &Path,
+    sessions: usize,
+    sentences: usize,
+) -> (usize, usize, usize) {
+    let read = kernel_routes::read::read_visible(
+        &handler.kernel.kernel_store().unwrap(),
+        &kernel_routes::ProjectBinding::new(project).read_by(None),
+        kernel::Surface::ExplicitSearch,
+        None,
+        kernel_routes::read::RowSelection::DomainDecisions("memory"),
+    );
+    let summaries: Vec<String> = (read.unwrap().decisions.into_values())
+        .map(|decision| decision.payload.summary)
+        .collect();
+    let (mut once, mut more, mut none) = (0, 0, 0);
+    for index in 0..sessions {
+        for number in 0..sentences {
+            let sentence = stated(&format!("w{index}"), number);
+            let holds = |summary: &&String| summary.contains(&sentence);
+            match summaries.iter().filter(holds).count() {
+                0 => none += 1,
+                1 => once += 1,
+                _ => more += 1,
+            }
+        }
+    }
+    (once, more, none)
+}
+
+/// Plans that their sessions froze and could not publish, and then every session of the queue asks at once, each on a
+/// task of its own, three times. A plan of any session is published by whichever session asks. Returns the plans that
+/// stood frozen ahead of the asks, how many sentences stand as one memory, as more than one and as none behind them,
+/// and what the asks were told.
+async fn frozen_plans_at_once(
+    rule: Rule,
+    sessions: usize,
+    sentences: usize,
+) -> (
+    i64,
+    (usize, usize, usize),
+    std::collections::BTreeMap<String, usize>,
+) {
+    let (handler, store, _dir, project) = desk(rule).await;
+    let waits = |plan_commit_budget| crate::memory_capture::CaptureWaits {
+        plan_commit_budget,
+        ..crate::memory_capture::CaptureWaits::for_test()
+    };
+    let set = |waits| {
+        handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .set_waits_for_test(waits)
+    };
+    // No answer has the time to publish what it froze.
+    set(waits(Duration::ZERO));
+    let mut hosts = Vec::new();
+    for index in 0..sessions {
+        let route = 40 + u16::try_from(index).unwrap();
+        let session = format!("w{index}");
+        let host = Host::bind(
+            &handler,
+            route,
+            route_of(&project, OBSERVATIONAL_HARNESS, &session),
+        );
+        let messages: Vec<Value> = (0..sentences)
+            .map(|number| {
+                let id = format!("{session}-m{number}");
+                json!({"id": id, "role": "user", "text": stated(&session, number)})
+            })
+            .collect();
+        let offer = host.request("memory.capture", json!({"messages": messages}));
+        let said = tool_body(
+            handler
+                .handle_memory_capture(test_route(route), &offer)
+                .await,
+        );
+        assert_eq!(said["state"], "accepted", "{said}");
+        let work = host.next().await;
+        assert_eq!(work["state"], "work", "{}: {work}", host.name);
+        let settled = answer_keeping(&host, &work).await;
+        assert_eq!(settled["state"], "processed", "{}: {settled}", host.name);
+        hosts.push(host);
+    }
+    assert_eq!(
+        stored_of(&handler, &project, sessions, sentences).0,
+        0,
+        "{rule:?}"
+    );
+    let frozen = store
+        .memory_capture_status(&capture_key(&project))
+        .unwrap()
+        .prepared;
+    set(crate::memory_capture::CaptureWaits::for_test());
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+        .unwrap();
+
+    let mut tasks = tokio::task::JoinSet::new();
+    for host in &hosts {
+        let own = Handler {
+            core: Arc::clone(&handler.core),
+        };
+        let (route, name, binding) = (host.route, host.name.clone(), host.binding.clone());
+        tasks.spawn(async move {
+            let host = Host {
+                handler: &own,
+                route,
+                name,
+                binding,
+            };
+            let mut told = Vec::new();
+            for _ in 0..3 {
+                told.push(host.next().await["state"].to_string());
+            }
+            told
+        });
+    }
+    let mut told = std::collections::BTreeMap::new();
+    while let Some(done) = tasks.join_next().await {
+        for state in done.unwrap() {
+            *told.entry(state).or_insert(0) += 1;
+        }
+    }
+    // What a first round left frozen is published by a later ask.
+    for _ in 0..8 {
+        for host in &hosts {
+            host.next().await;
+        }
+    }
+    (
+        frozen,
+        stored_of(&handler, &project, sessions, sentences),
+        told,
+    )
+}
+
+/// Whether a lease a session publishes each frozen plan once where sixteen sessions ask at once: three desks under
+/// each rule, 16 sessions with 8 sentences each. It prints the counts and asserts them for the default branch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 16)]
+async fn whose_work_sixteen_sessions_publish_frozen_plans_at_once() {
+    for rule in [Rule::Tip, Rule::SessionLeases] {
+        for desk in 1..=3 {
+            let (frozen, (once, more, none), told) = frozen_plans_at_once(rule, 16, 8).await;
+            println!(
+                "h421 frozen | {rule:?} | desk {desk} | 16 sessions of a contract host, 8 sentences each | frozen ahead of the asks {frozen} | stored once {once}, more than once {more}, not at all {none} | the 48 asks at once were told {told:?}"
+            );
+            if rule == Rule::Tip {
+                assert_eq!((once, more, none), (128, 0, 0));
+            }
+        }
+    }
+}
