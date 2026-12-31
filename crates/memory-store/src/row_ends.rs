@@ -74,7 +74,7 @@ const REVERT: RowEnd = Call("truncate_history_segments_for_revert");
 /// Removes the new key's own rows, or overwrites its state, for the copy of a prior key's. Of `notes` it takes those of the
 /// projects in which the prior key has a note.
 const DESCENT: RowEnd = Displaced("descend_lineage");
-const SYNC: RowEnd = Displaced("apply_authority_state_sync");
+const SYNC: RowEnd = Displaced("apply_state_sync_by_route");
 const NEW_SEED: RowEnd = Displaced("authority_begin_prepare");
 const LAPSED: RowEnd = Clock(
     "retire_settled_memory_reviewer_jobs",
@@ -204,6 +204,7 @@ const OBJECTS: FamilyRows = Kernel(
     &[StoreRemoval("a retirement marks it and deletes nothing")],
 );
 const REFUSED: &[RowEnd] = &[StoreRemoval("append-only: a trigger refuses a deletion")];
+/// The sweep takes a row only where its session has no `cache_state` row.
 const SESSION_ROOTS: FamilyRows = All(
     "transform_session_roots",
     Neither,
@@ -375,6 +376,7 @@ impl DurableWriteFamily {
                 SEEDED_PROJECT_NOTES,
                 NOTE_FEED,
                 STATE,
+                SESSION_ROOTS,
                 SEGMENTS,
                 DROPS,
                 HINTS,

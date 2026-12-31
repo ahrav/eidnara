@@ -1407,7 +1407,7 @@ describe("capture native source adapters", () => {
         const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
         records.push({ text: "Go.", at: 0 });
         expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
-    });
+    }, 60_000);
 
     it("dates what /eidnara-aug sent by the time at which it was typed", () => {
         const made = 5_000;

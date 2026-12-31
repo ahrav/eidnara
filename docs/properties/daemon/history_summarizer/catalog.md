@@ -476,7 +476,8 @@ Open questions:
   fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
   of a digest, in the stored row and in the selected range alike, so both sides
   stay equal over an edit. The summarizer is shown that result's status and size
-  beside the call that it answers, and none of its text
+  beside the call that it answers, the fixed words `output withheld` behind them
+  (#2491), and none of its text
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
   id, which call the summary names it with. Where a pass under a changed list takes
@@ -1321,7 +1322,11 @@ records are about what durable rows hold rather than what one renderer shows.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: not yet - no fixture contains a control character.
+Exercised: partial -
+`crates/daemon/src/history_summarizer.rs#a_summary_that_copied_a_marker_is_published_with_its_words`
+sends a `p1` that holds a carriage return through validation and publication and
+asserts that the stored `content` and `p1` keep it, which is the present behavior
+and the opposite of what this guarantee asks for.
 Guarantee: Model-authored text admitted by the gate cannot carry control
 characters or line/paragraph separators into durable history_segment rows.
 Check: `always` - for every accepted history_segment, no character of `title`,
@@ -1335,7 +1340,9 @@ Confidence: high - [evidence](evidence/hv-control-characters-reach-durable-rows.
 `:1-1304`: the only text transform is `unescape_xml` (`:1148-1154`), which decodes
 five entities and strips nothing. Confirmed the compensating control exists
 downstream and is asymmetric: `decay_render.rs:104-121` strips controls from
-TITLES only; `decay_render.rs:138-147` guards only `\n##` in bodies.
+TITLES only; `crates/daemon/src/decay_render.rs#push_guarded_body` guards only
+a `## ` behind one of seven line ends in bodies (`\n` alone until issue #2472),
+and leaves the line ends in place.
 Existing check: `decay_render.rs:104-121` for titles at render time, marked in its
 own comment as "HistorySummarizer-authored titles are untrusted". Bodies have no
 equivalent.

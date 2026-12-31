@@ -3038,7 +3038,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
         expect(plain.args).not.toHaveProperty("forProject");
         const { description, args } = install(true).definition;
         expect(description).toBe(
-            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id. A change of a memory of the whole project needs forProject: true as well.`,
         );
         const { forProject, ...others } = args as typeof args & {
             forProject: { isOptional(): boolean; unwrap(): { type: string }; description?: string };
@@ -3047,7 +3047,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
         expect(forProject.isOptional()).toBe(true);
         expect(forProject.unwrap().type).toBe("boolean");
         expect(forProject.description).toBe(
-            "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name",
+            "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name; in such a session a revise, a merge or an archive of a memory of the whole project needs it too",
         );
     });
 
@@ -3069,6 +3069,27 @@ describe("eidnara_memory on an install whose user file names a person", () => {
                     };
                     expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
                 }
+            }
+        }
+    });
+
+    // Rejects a word that is lost on its way to the check, and a check that goes by the install.
+    test("an archive of the project's memory needs the word on a route that names a person, also as a reduced call", async () => {
+        const refusal =
+            "Error: mem_a is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.";
+        for (const namesPerson of [true, false]) {
+            for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                const { execute, transport } = install(namesPerson, "alice");
+                transport.kernel.seedDecision({
+                    object_id: "mem_a",
+                    decision_kind: "NAMING",
+                    summary: "A.",
+                });
+                const archive = { action: "archive", objectId: "mem_a" };
+                expect(await execute(shape(archive))).toBe(refusal);
+                expect(transport.methods()).toEqual(["kernel.read"]);
+                const said = await execute(shape({ ...archive, forProject: true }));
+                expect(parseJson<CommitJson>(said).outcome).toBe("applied");
             }
         }
     });

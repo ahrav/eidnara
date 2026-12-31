@@ -859,3 +859,19 @@ export function parseChainHeads(
     }
     return { state, payload: { heads } };
 }
+
+/** Where the chain of an id ends, and whether that head lives. */
+export type ChainEnds = ReadonlyMap<string, { head: string; live: boolean }>;
+
+/** The head of the chain of each of `ids` that a `kernel.chain` answer resolves, live or not. An id that is its own head and does not live was retired with no version in its place. Each entry stands apart, as in `parseChainHeads`. */
+export function parseChainEnds(raw: unknown, ids: readonly string[]): Parsed<{ ends: ChainEnds }> {
+    const { state, payload: chains } = parseChainEntries(raw, ids);
+    if (chains === null) return { state, payload: null };
+    const ends = new Map<string, { head: string; live: boolean }>();
+    for (const [at, id] of ids.entries()) {
+        const { state: entry, head_id: head, head_live: live } = chains[at] ?? {};
+        if (entry !== "resolved" || typeof head !== "string" || typeof live !== "boolean") continue;
+        ends.set(id, { head, live });
+    }
+    return { state, payload: { ends } };
+}

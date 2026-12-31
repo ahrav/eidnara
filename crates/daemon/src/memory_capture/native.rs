@@ -40,7 +40,8 @@ pub(crate) struct NativeCaptureState {
     /// The memories a session is to be told of, oldest first, until the
     /// session where one was named ends a drain.
     held: std::collections::VecDeque<HeldId>,
-    /// The links that the last parse of a source dropped, each behind the source's row and session, until it commits.
+    /// The links that the last parse of a source dropped, each behind the source's row and its session, given by
+    /// [`session_in`], until it commits.
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
@@ -112,7 +113,7 @@ impl NativeCaptureState {
     /// go.
     pub(super) fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
         self.unlinked.retain(|held| held.0 != job.rowid);
-        let of_job = |link| (job.rowid, job.session_id.clone(), link);
+        let of_job = |link| (job.rowid, session_in(&job.project, &job.session_id), link);
         self.unlinked.extend(links.into_iter().map(of_job));
         let over = self.unlinked.len().saturating_sub(MAX_HELD_IDS);
         self.unlinked.drain(..over);
@@ -221,13 +222,18 @@ impl NativeCaptureState {
         }
     }
 
-    /// Releases what is held for a deleted session: its sources' readings, their ends without an answer and their
-    /// dropped links, and the memories it was to be told of.
-    pub(crate) fn forget_session(&mut self, session_id: &str) {
-        self.readings.forget_session(session_id);
-        self.unanswered.forget_session(session_id);
-        self.unlinked.retain(|held| held.1 != session_id);
-        self.held.retain(|held| held.session != session_id);
+    /// Releases what is held for a deleted session in each of `projects`, which its deletion was for: its sources' readings,
+    /// their ends without an answer and their dropped links, and the memories it was to be told of, of each person of the
+    /// project.
+    pub(crate) fn forget_session(&mut self, session_id: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session_id);
+            self.readings.forget_session(&session);
+            self.unanswered.forget_session(&session);
+            self.unlinked.retain(|held| held.1 != session);
+            self.held
+                .retain(|held| session_in(&held.key.0, &held.session) != session);
+        }
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -2224,7 +2230,7 @@ impl CaptureWork {
                     // extractor's proposals alone.
                     || !state
                         .readings
-                        .reserve(job.rowid, queue, &job.session_id)
+                        .reserve(job.rowid, queue, &session_in(&job.project, &job.session_id))
                 {
                     continue;
                 }

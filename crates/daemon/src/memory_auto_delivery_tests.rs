@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "principal_capture_tests.rs"]
 mod principal_capture_tests;
+#[path = "session_delete_race_tests.rs"]
+mod session_delete_race_tests;
 
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;
@@ -435,6 +437,55 @@ async fn a_user_statement_reaches_the_next_session_and_a_correction_replaces_it(
         [stated(TUESDAY)],
         "the replaced statement's approval is retired with it"
     );
+}
+
+/// The user's stale mark on a correction ends the correction alone: the rule that it replaced is in no block of a
+/// session that starts behind the mark until the user states it again. Rejects a mark that brings the replaced rule back.
+#[tokio::test]
+async fn a_correction_marked_stale_leaves_neither_rule_in_the_next_block() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let thursday = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &thursday, |_, _| {
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    let tuesday = [("m2", "user", TUESDAY)];
+    capture(&handler, SECOND, "s2", &tuesday, |_, existing| {
+        let replaces = ids_containing(existing, &stated(THURSDAY));
+        assert_eq!(replaces.len(), 1, "{existing:?}");
+        vec![Extracted {
+            replaces,
+            ..fact(TUESDAY)
+        }]
+    })
+    .await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("a session ahead of the mark has the correction");
+    assert!(block.contains(&stated(TUESDAY)), "{block}");
+
+    let correction = memory_id(&handler, &project, &stated(TUESDAY));
+    assert_eq!(
+        mark(&handler, &project, &correction, "mark_stale").await,
+        ("active".into(), "stale".into(), false)
+    );
+    const FOURTH: u16 = 26;
+    bind(&handler, FOURTH, &project, "s4", capture_config());
+    let next = project_memory_block(&serve(&handler, FOURTH, "s4").await).unwrap_or_default();
+    for statement in [THURSDAY, TUESDAY] {
+        assert!(!next.contains(&stated(statement)), "{next}");
+    }
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(TUESDAY)],
+        "a stale rule keeps its own record, and the replaced rule's stays retired"
+    );
+
+    let again = [("m3", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &again, |_, _| vec![fact(THURSDAY)]).await;
+    let next = project_memory_block(&serve(&handler, FOURTH, "s4").await)
+        .expect("the rule that is stated again has a block");
+    assert!(next.contains(&stated(THURSDAY)), "{next}");
+    assert!(!next.contains(TUESDAY), "{next}");
 }
 
 /// A subagent of a session that Eidnara folds starts with what its project holds, its parent's
@@ -1201,6 +1252,120 @@ async fn another_projects_statement_is_not_delivered() {
         explicit_search(&handler, (SECOND, "s2"), &project).await,
         [(stated(THURSDAY), "visible".to_string())]
     );
+}
+
+/// Makes `root` a clone of a made-up repository. Its one commit, at
+/// `seconds`, holds `rules` as the project's rule file.
+fn check_out_rule_file(root: &Path, seconds: i64, rules: &str) -> gix::ObjectId {
+    use named_files::change_fixtures::{check_out, commit, repository_at};
+    let files = [("AGENTS.md", rules)];
+    let tip = commit(&repository_at(root), seconds, &[], &files);
+    check_out(root, tip, &files);
+    let config = "[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = file:///made-up/origin.git\n";
+    std::fs::write(root.join(".git/config"), config).unwrap();
+    tip
+}
+
+/// Two clones of one origin hold the same rule file at the same commit.
+/// Memory goes by the path of the clone: a statement made in one is in no
+/// block of the other. It is no file of the clone either.
+#[tokio::test]
+async fn a_clone_with_the_same_files_is_served_none_of_the_other_clones_statements() {
+    let (handler, _store, dir, _project) = delivery_handler(capture_config()).await;
+    let [one, another] = ["one-clone", "another-clone"].map(|name| dir.path().join(name));
+    let [tip, other_tip] = [&one, &another].map(|root| {
+        check_out_rule_file(root, 1_772_357_400, "Run the linter before each commit.\n")
+    });
+    assert_eq!(tip, other_tip, "both are at one commit");
+    for (channel, root, session, said) in [
+        (31, &one, "one-says", ("m1", "user", PNPM)),
+        (32, &another, "another-says", ("m2", "user", THURSDAY)),
+    ] {
+        bind(&handler, channel, root, session, capture_config());
+        capture(&handler, channel, session, &[said], |text, _| {
+            vec![fact(text)]
+        })
+        .await;
+    }
+    for (channel, root, session, own, others) in [
+        (33, &one, "one-later", PNPM, THURSDAY),
+        (34, &another, "another-later", THURSDAY, PNPM),
+    ] {
+        bind(&handler, channel, root, session, capture_config());
+        let block = project_memory_block(&serve(&handler, channel, session).await)
+            .expect("a clone's own statement is delivered in it");
+        assert!(block.contains(&stated(own)), "{block}");
+        assert!(!block.contains(others), "{block}");
+        let held = std::fs::read_dir(root).unwrap();
+        let mut held: Vec<_> = held.map(|entry| entry.unwrap().file_name()).collect();
+        held.sort();
+        assert_eq!(held, [".git", "AGENTS.md"]);
+    }
+}
+
+/// The user names the project's rule file, and no line of it is in the work
+/// handed to the extractor, in a stored decision or in a served block, which
+/// lists the file as a changed document. Once the user says one of its
+/// lines, that line alone is in all three. The words that are said show that
+/// each place is read.
+#[tokio::test]
+async fn a_line_of_the_rule_file_is_captured_only_after_somebody_says_it() {
+    const SAID_LATER: &str = "Keep every migration in a commit of its own.";
+    const NEVER_SAID: &str = "Write log messages in the present tense.";
+    const LISTED: &str = "AGENTS.md (changed ";
+    let (handler, store, dir, _project) = delivery_handler(capture_config()).await;
+    let project = dir.path().join("with-a-rule-file");
+    // The block lists a document committed after the project's first memory.
+    let tomorrow = chrono::Utc::now().timestamp() + 86_400;
+    let rules = format!("{SAID_LATER}\n\n{NEVER_SAID}\n");
+    check_out_rule_file(&project, tomorrow, &rules);
+    let names_the_file = format!("Please read AGENTS.md before you start.\n\n{THURSDAY}");
+    for (session, message, quote, unsaid) in [
+        (
+            "names",
+            names_the_file.as_str(),
+            THURSDAY,
+            &[SAID_LATER, NEVER_SAID][..],
+        ),
+        ("says", SAID_LATER, SAID_LATER, &[NEVER_SAID]),
+    ] {
+        bind(&handler, 31, &project, session, capture_config());
+        enqueue(&handler, 31, session, &[("m1", "user", message)]).await;
+        let (work, _) = issue(&handler, 31, session).await;
+        answer_alone(&handler, 31, session, &work, quote).await;
+        assert_eq!(queue_counts(&store, &project).0, 0, "no other work waits");
+        // A pass waits half a second for the file's last commit and lists
+        // nothing without it, so another session asks again.
+        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let mut blocks = String::new();
+        for reader in 0.. {
+            let reader = format!("behind-{session}-{reader}");
+            bind(&handler, 32, &project, &reader, capture_config());
+            blocks += &project_memory_block(&serve(&handler, 32, &reader).await)
+                .expect("the user's statement is delivered");
+            if blocks.contains(LISTED) || std::time::Instant::now() >= read_by {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(blocks.contains(LISTED), "{blocks}");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let every_payload = "SELECT group_concat(CAST(decision_payload AS TEXT)) FROM decisions";
+        let payloads: String = database
+            .query_row(every_payload, [], |row| row.get(0))
+            .unwrap();
+        for (place, text) in [
+            ("the work", work.to_string()),
+            ("a decision", payloads),
+            ("a block", blocks),
+        ] {
+            assert!(text.contains(quote), "{place}: {text}");
+            for line in unsaid {
+                assert!(!text.contains(line), "{place}: {text}");
+            }
+        }
+    }
 }
 
 /// A user's correction replaces a memory another writer stored, which is an
@@ -17952,7 +18117,6 @@ async fn a_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_
     store
         .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs")
         .unwrap();
-    handler.purge_session_state("s1", "session_delete");
     let jobs = enqueue(&handler, FIRST, "s1", &message).await;
     let job = jobs[0].as_str();
 

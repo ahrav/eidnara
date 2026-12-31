@@ -19,7 +19,7 @@ record. No permanent prohibition on adding capabilities is inferred.
 
 ## Evidence trail
 
-- [OpenCode registry, lines 34-59](../../../../../packages/opencode-plugin/src/plugin/tool-registry.ts#L34)
+- [OpenCode registry, lines 34-59](../../../../../packages/opencode-plugin/src/plugin/tool-registry.ts#L37)
   returns no tools when disabled. When enabled, it assembles reduce, note,
   search, and memory; compaction-off removes reduce only. There is no
   dedicated native source-expansion tool in that registry.
@@ -58,7 +58,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   daemon's window protocol, so the requested compaction setting decides
   whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L775)
   pass that state to tool registration; the
-  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L134)
+  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L137)
   omits reduce when compaction is off.
 - [Pi test, lines 59-78](../../../../../packages/pi-plugin/src/index.test.ts#L59)
   now requires the flag to be `true` and checks that an acknowledged
