@@ -2486,26 +2486,85 @@ async fn a_note_and_a_memory_are_refused_behind_a_transient_shell_line() {
         let mut request = turn.request(0, 1_000);
         request["native_messages"] = json!(turn.rows[..shown]);
         source_capture_tests::pass(&handler, request).await;
-        let operation = json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{shown}"),
-            "object_id": format!("mem-{shown}"), "domain_id": "memory", "decision_kind": "CONSTRAINTS",
-            "payload": { "summary": format!("keep {shown} coins"), "rationale": "" }, "source_id": "eidnara_memory", "source_revision": 1 } });
-        let commit = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
-            "intent": { "producer": "plugin", "operation_key": shown.to_string(), "actor": "assistant", "cause": "made",
-                "request_digest": sha256_hex(operation.to_string().as_bytes()) },
-            "tokens": [], "operations": [operation], "source_kind": "assistant" });
-        let memory = tool_body(handler.dispatch_value(test_route(7), commit).await);
-        let refusal =
-            json!({ "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" });
-        let is_taken = memory["state"]["kind"] == "available";
-        assert_eq!(is_taken, !is_refused, "{shown}: {memory}");
-        assert_eq!(memory["state"] == refusal, is_refused, "{shown}: {memory}");
-        let note = json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": "count again" } });
-        let note = tool_body(handler.dispatch_value(test_route(7), note).await);
-        assert_eq!(note["isError"], is_refused, "{shown}: {note}");
-        let says_why = note
-            .to_string()
-            .contains("unsupported_retention (note_write)");
-        assert_eq!(says_why, is_refused, "{shown}: {note}");
+        let refuses = writes_are_refused(&handler, &project, &shown.to_string()).await;
+        assert_eq!(refuses, is_refused, "{shown}");
+    }
+}
+
+/// Whether a memory and a note that the assistant writes on route 7, the memory under `key`, are refused for a transient
+/// result that waits for its answer. Both are, each in its own words, or both are taken.
+async fn writes_are_refused(handler: &Handler, project: &Path, key: &str) -> bool {
+    let operation = json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{key}"),
+        "object_id": format!("mem-{key}"), "domain_id": "memory", "decision_kind": "CONSTRAINTS",
+        "payload": { "summary": format!("keep {key} coins"), "rationale": "" }, "source_id": "eidnara_memory", "source_revision": 1 } });
+    let commit = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+        "intent": { "producer": "plugin", "operation_key": key, "actor": "assistant", "cause": "made",
+            "request_digest": sha256_hex(operation.to_string().as_bytes()) },
+        "tokens": [], "operations": [operation], "source_kind": "assistant" });
+    let memory = tool_body(handler.dispatch_value(test_route(7), commit).await);
+    let refusal =
+        json!({ "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" });
+    let is_refused = memory["state"] == refusal;
+    let is_taken = memory["state"]["kind"] == "available";
+    assert_eq!(is_taken, !is_refused, "{key}: {memory}");
+    let note = json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": "count again" } });
+    let note = tool_body(handler.dispatch_value(test_route(7), note).await);
+    assert_eq!(note["isError"], is_refused, "{key}: {note}");
+    let says_why = note
+        .to_string()
+        .contains("unsupported_retention (note_write)");
+    assert_eq!(says_why, is_refused, "{key}: {note}");
+    is_refused
+}
+
+/// A row of OpenCode or Pi has ended its step by what its own harness says of it, whatever it holds of the other's. A row
+/// with parts is OpenCode's: the completed answer behind a listed result is the answer also where it holds a message
+/// whose stop reason is Pi's word for a step that the person broke off. A row with a message and no parts is Pi's: its
+/// answer is one also where it holds an `info` as OpenCode writes of a step whose process ended. The wait ends with the
+/// answer, so a note and a memory are taken once it has come, and the model's next step is kept. A read of Pi's stop
+/// reason, or of OpenCode's `info`, in each row leaves the wait open, refuses both and withholds the next step too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_ends_the_wait_whatever_its_row_holds_of_the_other_harness() {
+    let vault = listed(&[VAULT]);
+    let of_pi = json!({ "stopReason": "aborted" });
+    let of_opencode = json!({ "role": "assistant", "time": { "created": AT_MS } });
+    let cases: [(fn() -> Turn, _, _); 2] = [
+        (opencode_turn, "message", of_pi),
+        (pi_turn, "info", of_opencode),
+    ];
+    for (turn, member, beside) in cases {
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(vault.clone())).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn().harness, SESSION);
+        bound.config = keeping(vault.clone());
+        handler.bind_route(test_route(7), bound);
+        // The window ends on the result, on its answer `la1`, and on the model's next step `la2`: which of the two hold
+        // something withheld, and whether a write is refused.
+        let mut seen = Vec::new();
+        for behind in [0, 1, 3] {
+            let mut turn = turn();
+            let ([_, mut answer], [asks, next]) = ((turn.later)(1), (turn.later)(2));
+            answer[member] = beside.clone();
+            let shown = turn.rows.len() + behind;
+            turn.rows.extend([answer, asks, next]);
+            turn.rows.truncate(shown);
+            let rows: Vec<_> = turn.rows.iter().cloned().map(Arc::new).collect();
+            let last = crate::transient::LastWindow::default();
+            let answers =
+                TransientAnswers::of(&turn.messages(), &rows, &vault, &BTreeMap::new(), last);
+            let withheld = answers.mids().filter(|mid| mid.starts_with("la"));
+            let withheld: Vec<_> = withheld.map(str::to_owned).collect();
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            let refuses = writes_are_refused(&handler, &project, &behind.to_string()).await;
+            seen.push((behind, withheld, refuses));
+        }
+        let answer = vec!["la1".to_owned()];
+        let expected = [
+            (0, vec![], true),
+            (1, answer.clone(), false),
+            (3, answer, false),
+        ];
+        assert_eq!(seen, expected, "{member}");
     }
 }
 
