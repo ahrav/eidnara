@@ -1,0 +1,2 @@
+Added stdio MCP server eidnara with command: /data/tsw/tmp/h460.7n0T02/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h460.7n0T02/l/bs/tidepool","existing_project":true} to local config
+File modified: /data/tsw/tmp/h460.7n0T02/l/bs/ccconf/.claude.json [project: /data/tsw/tmp/h460.7n0T02/l/bs/tidepool]

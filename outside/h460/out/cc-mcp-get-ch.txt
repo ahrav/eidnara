@@ -1,0 +1,10 @@
+eidnara:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: stdio
+  Command: /data/tsw/tmp/h460.7n0T02/inst/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host
+  Args: gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h460.7n0T02/l/ch/tidepool","existing_project":true}
+  Environment:
+    XDG_DATA_HOME=/data/tsw/tmp/h460.7n0T02/d
+
+To remove this server, run: claude mcp remove eidnara -s local

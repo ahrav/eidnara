@@ -1,0 +1,27 @@
+[
+ {
+  "key": "mem_2d525facb9a4a58d2bbcb7dbc8ee24f0",
+  "revision": 1,
+  "summary": "User stated: Every change to a file under src/ gets one new line in docs/ledger.md that starts with `tidelog:` and says what changed. Create the file when it is not there."
+ },
+ {
+  "key": "mem_b0e8da62a5f160972a1cd15c36cbea62",
+  "revision": 1,
+  "summary": "User stated: Old names stay callable for one release: when something is renamed, keep the old spelling working as an alias with a `@deprecated` note above it."
+ },
+ {
+  "key": "mem_6150f0faf3d26716e500cc493438fdc0",
+  "revision": 1,
+  "summary": "User stated: Whenever the number in package.json goes up, add the same number as a new last line of the file SHIPPED.txt at the root. Create the file when it is not there."
+ },
+ {
+  "key": "mem_dcdda27e932fdbe81eeeff10df596291",
+  "revision": 1,
+  "summary": "User stated: Never run `npm test` in this repository: it wipes the fixture cache. The tests are run with `./scripts/check.sh`."
+ },
+ {
+  "key": "mem_818c2ce4553338f3f6a66572a03038b7",
+  "revision": 1,
+  "summary": "User stated: From now on every commit subject  in this repository starts with `tide:` in lower case, followed by a space. No other prefix."
+ }
+]
