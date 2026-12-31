@@ -161,6 +161,16 @@ impl TransientTools {
             });
             Value::Object(kept.collect())
         }
+        // Pi's own row of a shell line, which holds no parts: where [`SHELL_TOOL`] is one of these tools, its message is cut
+        // as a result is. The word of that role says nothing in a part of OpenCode, or deeper in a row.
+        let is_pis = record.get("parts").is_none();
+        let role = record.pointer("/message/role").and_then(Value::as_str);
+        if is_pis && role == Some("bashExecution") && self.matches(SHELL_TOOL) {
+            let fields = record.as_object()?.iter();
+            let cut =
+                fields.map(|(key, value)| (key.clone(), without(self, value, key == "message")));
+            return Some(Value::Object(cut.collect()));
+        }
         let parts = record
             .get("parts")
             .and_then(Value::as_array)
@@ -172,12 +182,11 @@ impl TransientTools {
         .then(|| without(self, record, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools, or Pi's of a shell line where [`SHELL_TOOL`] is one.
+    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
-        (says("role", "bashExecution") && self.matches(SHELL_TOOL))
-            || (says("type", "tool") || says("role", "toolResult"))
-                && self.matches(&crate::codec::opencode::tool_name(part))
+        (says("type", "tool") || says("role", "toolResult"))
+            && self.matches(&crate::codec::opencode::tool_name(part))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
@@ -373,8 +382,10 @@ impl TransientAnswers {
             if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
                 continue;
             }
-            // No source is made of a shell line, so none is left out.
-            if row.pointer("/message/role").and_then(Value::as_str) == Some("bashExecution") {
+            // No source is made of a shell line of Pi, so none is left out. A row with parts is OpenCode's, whatever else it
+            // holds.
+            let role = row.pointer("/message/role").and_then(Value::as_str);
+            if role == Some("bashExecution") && row.get("parts").is_none() {
                 continue;
             }
             answers += 1;
@@ -554,9 +565,9 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
     said.map(|(index, _)| index).collect()
 }
 
-/// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message.
+/// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message. A row with parts is OpenCode's, whatever else it holds.
 fn row_id<'r>(row: &'r Value, tools: &TransientTools) -> Option<Cow<'r, str>> {
-    match row.get("message") {
+    match row.get("message").filter(|_| row.get("parts").is_none()) {
         Some(_) => codec::pi::row_id(row).map(Cow::Borrowed),
         None => Some(codec::opencode::message_key(row, tools)),
     }
@@ -572,11 +583,12 @@ fn is_not_ended(row: &Value) -> bool {
                 .is_none())
 }
 
-/// Whether `row` is an assistant's in Pi whose content is a text and no list, or a list of nothing. The codec gives it no block, and source capture reads the text. Such a row of OpenCode can be of a request that the provider refused.
+/// Whether `row` is an assistant's in Pi whose content is a text and no list, or a list of nothing. The codec gives it no block, and source capture reads the text. Such a row of OpenCode can be of a request that the provider refused. A row with parts is none of Pi's.
 fn has_no_block(row: &Value) -> bool {
     let content = row.pointer("/message/content");
     content.is_some_and(|content| content.is_string() || content == &Value::Array(Vec::new()))
         && row.pointer("/message/role").and_then(Value::as_str) == Some("assistant")
+        && row.get("parts").is_none()
 }
 
 /// The id of `row` where it is the message of OpenCode under which the person ran a command: the line that says so, or the command that runs in a subagent.

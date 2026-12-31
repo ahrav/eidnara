@@ -1736,6 +1736,53 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     }
 }
 
+/// A row of OpenCode is read by its parts, whatever it holds beside them. Where the row of an answer, and each part in
+/// it, also says the role that Pi gives a shell line, source capture publishes and counts what it does without that: the
+/// answer's text is no source where `vault` is listed, and a part of a tool off the list is one where `bash` is. A pass
+/// over each row with such a member keeps the answer's text; a cut of each object that says the role loses the parts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn source_capture_reads_a_row_of_opencode_by_its_parts() {
+    let answered = |says_pis_role: bool| {
+        let mut turn = opencode_turn();
+        let call = json!([{ "type": "step-start" }, { "type": "tool", "callID": "c0", "tool": VAULT, "state": {
+            "status": "completed", "title": "", "input": {}, "metadata": {}, "output": "made",
+            "time": { "start": now_ms() - 4, "end": now_ms() - 3 } } }]);
+        turn.rows
+            .insert(1, opencode_row("a0", "assistant", AT_MS, call));
+        if says_pis_role {
+            turn.rows[2]["message"] = json!({ "role": "bashExecution" });
+            for part in turn.rows[2]["parts"].as_array_mut().unwrap() {
+                part["role"] = json!("bashExecution");
+            }
+        }
+        turn
+    };
+    // Both texts with the four calls; and the user's one text, since the assistant's is the answer to `c0`.
+    for (tools, texts, spans) in [("bash", 2, Some(4)), (VAULT, 1, None)] {
+        let mut seen = Vec::new();
+        for says_pis_role in [false, true] {
+            let turn = answered(says_pis_role);
+            let (handler, _store, _dir, project) =
+                handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+            bound.config = keeping(listed(&[tools]));
+            handler.bind_route(test_route(7), bound);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            settled(&handler).await;
+            let counts = counts_in_host_status(&handler).await;
+            let left_out = counts["transient_source_capture"].clone();
+            assert_eq!(counts["adapter_refused"], 0, "{tools}: {counts}");
+            seen.push((left_out, published(&handler)));
+        }
+        assert_eq!(seen[0].1.0, texts, "{tools}: {seen:?}");
+        assert!(
+            spans.is_none_or(|spans| seen[0].1.1 == spans),
+            "{tools}: {seen:?}"
+        );
+        assert_eq!(seen[1], seen[0], "{tools}");
+    }
+}
+
 /// The failed command of a listed tool is no fact, by the name that the result has and not the one of its call, and the
 /// count says so. A run of it that passes marks no earlier fact resolved, while the tool is listed. Nor does it under
 /// another list, since its call stands in what was withheld as the answer to the first run. Without a list both are read as any other's.
@@ -2552,6 +2599,83 @@ fn the_cut_for_source_capture_counts_no_shell_line() {
     assert_eq!(cut[2], rows[2]);
     assert_eq!(cut[4]["message"]["content"], json!([]));
     assert_eq!(cut[5]["message"]["details"], Value::Null);
+}
+
+/// What source capture is handed loses the output of Pi's own row of a shell line where the list takes `bash`, and of no
+/// other thing that says Pi's word for such a row: a part of OpenCode keeps what a tool off the list said, alone and
+/// beside a part of `bash`.
+#[test]
+fn the_cut_of_a_shell_lines_output_is_for_pis_own_row() {
+    let bash = listed(&["bash"]);
+    let line = pi_shell_turn("ls", "seven amber maps", "I go on.")
+        .rows
+        .remove(2);
+    let cut = bash.without_results(&line).unwrap();
+    assert_eq!(cut["message"]["command"], "ls");
+    assert_eq!(cut["message"].get("output"), None);
+    assert_eq!([&cut["id"], &cut["type"]], ["b1", "message"]);
+    assert_eq!(listed(&[VAULT]).without_results(&line), None);
+    let part = |tool: &str| {
+        let state = json!({ "status": "completed", "input": {}, "output": "seven amber maps" });
+        json!({ "type": "tool", "tool": tool, "callID": tool, "role": "bashExecution", "state": state })
+    };
+    let alone = opencode_row("a2", "assistant", AT_MS, json!([part("read")]));
+    assert_eq!(bash.without_results(&alone), None);
+    let beside = opencode_row(
+        "a3",
+        "assistant",
+        AT_MS,
+        json!([part("bash"), part("read")]),
+    );
+    let cut = bash.without_results(&beside).unwrap();
+    assert_eq!(cut["parts"][0]["state"].get("output"), None);
+    assert_eq!(cut["parts"][1], beside["parts"][1]);
+    // A row without an id is named by a hash of what it holds: the role takes nothing out of that either.
+    let unnamed = |output: &str| {
+        let mut row = alone.clone();
+        row["info"].as_object_mut().unwrap().remove("id");
+        row["parts"][0]["state"]["output"] = json!(output);
+        row
+    };
+    let name = |output: &str, tools: &TransientTools| {
+        codec::opencode::message_key(&unnamed(output), tools).into_owned()
+    };
+    assert_eq!(name("amber", &bash), name("amber", &listed(&[])));
+    assert_ne!(name("amber", &bash), name("other", &bash));
+}
+
+/// A row with parts is OpenCode's, whatever it holds beside them. The answer behind a listed result is withheld, cut and
+/// counted also where its row holds a member named as Pi names a shell line, with an id beside it as a row of Pi has one
+/// or without, and where it holds a message as Pi's answer without a block has one. A pass over each row with Pi's
+/// role, an id read as Pi's, and a row taken for a bare answer each keep the answer's text.
+#[test]
+fn an_answer_of_opencode_is_cut_whatever_its_row_holds_beside_its_parts() {
+    let vault = listed(&[VAULT]);
+    let line = json!({ "role": "bashExecution" });
+    let bare = json!({ "role": "assistant", "content": "I go on." });
+    for (message, has_an_id) in [(&line, true), (&line, false), (&bare, true)] {
+        let case = format!("{message} {has_an_id}");
+        let state = json!({ "status": "completed", "input": {}, "output": "made",
+            "time": { "start": AT_MS, "end": AT_MS } });
+        let call = json!([{ "type": "tool", "callID": "c0", "tool": VAULT, "state": state }]);
+        let said =
+            json!([{ "type": "step-start" }, { "type": "text", "text": "seven amber maps" }]);
+        let mut answer = opencode_row("a2", "assistant", AT_MS + 9, said);
+        answer["message"] = message.clone();
+        if has_an_id {
+            answer["id"] = json!("a2");
+        }
+        let rows = [opencode_row("a1", "assistant", AT_MS, call), answer];
+        let messages = codec::decode_opencode(&rows).messages;
+        let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+        let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+        let last = crate::transient::LastWindow::default();
+        let answers = TransientAnswers::of(&messages, &rows, &vault, &BTreeMap::new(), last);
+        assert!(answers.hold("a2", 1), "{case}");
+        let (cut, left_out) = answers.cut_from(rows, &vault);
+        assert_eq!(left_out, 1, "{case}");
+        assert_eq!(cut[1]["parts"], json!([]), "{case}");
+    }
 }
 
 /// A session that Pi folds stores an identity for the line and for the answer behind it, each with the fixed word, and for
