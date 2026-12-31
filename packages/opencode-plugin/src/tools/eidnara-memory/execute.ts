@@ -880,11 +880,13 @@ function renderStoredOutcome(
     const id = contestMemoryId(objectId);
     const stands = { ...spec, object_id: objectId, principal_only: isOwnRow(row) };
     const written = writtenMemory(client, stands);
-    // A revise that gives a finding a reason alone keeps its evidence.
-    const reason =
-        rowCategory(row) === FINDING_CATEGORY
-            ? `Its evidence is the reason that this answer gives; to give it another, revise ${id} with evidence.`
-            : `Its reason is the one this answer gives; to give it another, revise ${id}.`;
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word.
+    const isFinding = rowCategory(row) === FINDING_CATEGORY;
+    const needed = [
+        ...(isFinding ? ["evidence"] : []),
+        ...(client.person() !== undefined && !isOwnRow(row) ? ["forProject: true"] : []),
+    ].join(" and ");
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.`;
     return JSON.stringify({
         action,
         outcome: "already stored",

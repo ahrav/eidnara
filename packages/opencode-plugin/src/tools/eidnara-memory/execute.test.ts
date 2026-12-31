@@ -2358,20 +2358,44 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         JSON.stringify(calls.map(({ method, body }) => [method, body]));
 
     const STANDS =
-        " These words are stored already as mem_a; nothing was written. Its reason is the one this answer gives; to give it another, revise mem_a.";
+        " These words are stored already as mem_a; nothing was written. Its reason is the one this answer gives; to give it another, revise mem_a";
     const NOT_COMPARED =
         " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
-    // Rejects a look that passes over her own notes or the project's, one that takes her note for the project's, and an answer that names another reader than the memory has.
+    // Rejects a look that passes over her own notes or the project's, one that takes her note for the project's, an answer that names another reader than the memory has, and one that advises a revise of the project's memory which the tool refuses.
     test.each([
-        ["her own note", ["mem_a"], undefined, "already stored", FOR_ALICE + STANDS],
-        ["the project's", [], undefined, "already stored", FOR_PROJECT + STANDS],
-        ["the project's", [], true, "already stored", FOR_PROJECT + STANDS],
+        ["her own note", ["mem_a"], undefined, "already stored", `${FOR_ALICE}${STANDS}.`],
+        [
+            "the project's",
+            [],
+            undefined,
+            "already stored",
+            `${FOR_PROJECT}${STANDS} with forProject: true.`,
+        ],
+        [
+            "the project's",
+            [],
+            true,
+            "already stored",
+            `${FOR_PROJECT}${STANDS} with forProject: true.`,
+        ],
         ["her own note", ["mem_a"], true, "applied", FOR_PROJECT],
     ])("beside %s (%j) a create with forProject %p is %s", async (_, own, forProject, outcome, note) => {
         const { answer, members } = route({ own });
         const said = await answer("create", { category: "NAMING", content: "mem_a", forProject });
         expect(said).toMatchObject({ outcome, note });
         expect(members()).toEqual(outcome === "applied" ? ["none"] : []);
+    });
+
+    test("the answer to a finding of the project's names all that a revise of it needs", async () => {
+        const { answer, kernel } = route({});
+        const finding = { category: "FINDING", content: "Made up.", evidence: "first run" };
+        const { objectId } = await answer("create", { ...finding, forProject: true });
+        const said = await answer("create", { ...finding, evidence: "second run" }, "call-2");
+        expect(said.note).toEndWith(`revise ${objectId} with evidence and forProject: true.`);
+        const revise = { objectId, evidence: "second run", forProject: true };
+        const revised = await answer("revise", revise, "call-3");
+        const stored = kernel.objects.get(revised.objectId as string)?.decision;
+        expect(stored?.payload.rationale).toBe("second run");
     });
 
     test("a create of her own that was not compared says so behind the words on its reader", async () => {
