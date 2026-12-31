@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "3ee08a83e427972ceec0e5a37409bdc501a8b46dd8a4d32134baa0389c1b4b2f",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 6, identical names across organizations, a data root each: acme and globex each name their workspace shop, their user alice, their session s and their note's lineage plan, and each finds and reads its own note alone",
+      "result": "fail",
+      "step": 5,
+      "reason": "the answer holds 2 results, not 1"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

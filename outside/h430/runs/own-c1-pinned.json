@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [],
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 1, two users: in one workspace, under one session name, each of two users finds and reads the workspace's note and her own, and the other's own note is to her a key never written",
+      "result": "fail",
+      "step": 1,
+      "reason": "the provider failed: the seeding mode failed: eidnara-host: --seed: the statement does not decode: the statement holds a member its form does not list\nusage: eidnara-host <command>\n\n  serve\n  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]\n  stop\n  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]\n      (start and restart: a release build takes --payload-dir only with the digest)\n  status\n      (the lifecycle observation; also asks a running daemon's host.status once)\n  probe\n      (the lifecycle observation alone)\n  release-info\n  input-lock-digest\n  build-profile\n  install-search-admission <runtime-manifest.json> <campaign-evidence.json>\n  search <status|rebuild|disable>\n  search recover --authorization <ref>\n  search abandon --operator <id> --reason <text>\n  gateway [--scan-bound <rows>]\n  gateway --seed <statement-json> [--seed <rest of it>]...\n      (the parts joined as given, with nothing between them)\n  --version\n  --help | -h (also behind gateway)"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

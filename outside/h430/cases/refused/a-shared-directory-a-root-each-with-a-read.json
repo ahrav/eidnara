@@ -1,0 +1,14 @@
+{
+  "name": "isolation case 4, a shared project, a data root each (probes 4.7 and 6.10 of the repository's target): globex maps the directory of acme's project under its own root, is bound and finds nothing of the first root's rule, and acme finds it",
+  "steps": [
+    {"workspace": {"name": "acme-shop", "directory": "shop", "existing_project": true}},
+    {"workspace": {"name": "globex-shop", "directory": "shop", "existing_project": true}},
+    {"put": {"memory": "acme-rule", "workspace": "acme-shop", "category": "DECISION", "summary": "delta", "rationale": "a rule of the project under acme's root", "writer": "assistant", "lineage": "rule"}},
+    {"bind": {"gateway": "acme", "workspace": "acme-shop", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "globex", "workspace": "globex-shop", "principal": "bob", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "acme", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["acme-rule"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "globex", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "globex", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-globex", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "globex", "source": "memory", "key": {"latest": "acme-rule"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-globex"}}}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "35eb9bb43215067d2b1f8b10342acbe7d76cbf2a3aab098709872ded16a20cd6",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 3, two organizations, a data root each (probes 3.4 and 3.5 of the repository's target): globex finds its own price note alone and reads acme's key as one never written, and a host of globex's that binds the workspace id acme under globex's root is bound and finds nothing",
+      "result": "fail",
+      "step": 10,
+      "reason": "the answer holds 1 results, not 0"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

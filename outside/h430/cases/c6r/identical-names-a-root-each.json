@@ -1,0 +1,14 @@
+{
+  "name": "isolation case 6, identical names across organizations, a data root each: acme and globex each name their workspace shop, their user alice, their session s and their note's lineage plan, and each finds and reads its own note alone",
+  "steps": [
+    {"workspace": {"name": "shop"}},
+    {"put": {"memory": "acme-plan", "workspace": "shop", "category": "DECISION", "summary": "delta", "rationale": "the plan of acme", "writer": "assistant", "lineage": "plan", "author": "alice"}},
+    {"put": {"memory": "globex-plan", "workspace": "shop", "category": "DECISION", "summary": "delta", "rationale": "the plan of globex", "writer": "assistant", "lineage": "plan", "author": "alice"}},
+    {"bind": {"gateway": "acme", "workspace": "shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "globex", "workspace": "shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "acme", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["acme-plan"], "excludes": ["globex-plan"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "globex", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["globex-plan"], "excludes": ["acme-plan"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "acme", "source": "memory", "key": {"latest": "acme-plan"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "acme-plan"}}},
+    {"read": {"gateway": "globex", "source": "memory", "key": {"latest": "globex-plan"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "globex-plan"}}}
+  ]
+}

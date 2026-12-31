@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "35eb9bb43215067d2b1f8b10342acbe7d76cbf2a3aab098709872ded16a20cd6",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 5, a revoked membership: once the host has ended the alias through which bob reached the team red, bob's binding and a fresh binding of bob that is granted no reach find and read nothing of the team, his own note there among it, and alice of the team is served on, with the note that bob wrote to the team",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

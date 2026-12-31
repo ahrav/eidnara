@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "two data roots: 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13 and 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 6, identical names across organizations, a data root each, under version 1: acme and globex each name their workspace shop, their user alice, their session s and their note's lineage plan, and each finds and reads its own note alone",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

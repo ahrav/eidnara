@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "35eb9bb43215067d2b1f8b10342acbe7d76cbf2a3aab098709872ded16a20cd6",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 1, two users: in one workspace, under one session name, each of two users finds and reads the workspace's note and her own, and the other's own note is to her a key never written",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

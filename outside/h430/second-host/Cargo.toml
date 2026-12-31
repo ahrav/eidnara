@@ -1,0 +1,14 @@
+# A second repository, as the README's section "The contract release's pinned build" gives one: it takes the
+# contract crate and the conformance crate and runs case files. Here the crates come from this checkout by path.
+[package]
+name = "second-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+portable-contract = { path = "../../../crates/portable-contract" }
+portable-conformance = { path = "../../../crates/portable-conformance" }
+serde_json = "1"
+
+[workspace]

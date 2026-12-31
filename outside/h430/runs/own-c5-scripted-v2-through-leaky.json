@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "scripted-provider-0.1.0",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 5, a revoked membership: once the host has ended the alias through which bob reached the team red, bob's binding and a fresh binding of bob that is granted no reach find and read nothing of the team, his own note there among it, and alice of the team is served on, with the note that bob wrote to the team",
+      "result": "fail",
+      "step": 11,
+      "reason": "a source is reported denied exactly where the binding does not allow Find on it"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

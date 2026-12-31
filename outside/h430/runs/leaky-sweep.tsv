@@ -1,0 +1,135 @@
+set	file	result	step	reason
+fixtures	authority	pass	-	
+fixtures	behind-the-end	pass	-	
+fixtures	bind-accepted	pass	-	
+fixtures	bind-second	pass	-	
+fixtures	bind-unknown-version	pass	-	
+fixtures	changed-after-two-corrections	pass	-	
+fixtures	denied	pass	-	
+fixtures	find-expiry	pass	-	
+fixtures	find-limit	pass	-	
+fixtures	find-matched-text	pass	-	
+fixtures	find-no-match	pass	-	
+fixtures	find-no-term	pass	-	
+fixtures	find-prefix	pass	-	
+fixtures	find-scan-bound-lifted	pass	-	
+fixtures	find-scan-bound-visible	pass	-	
+fixtures	find-scan-bound	fail	10	"one" is not found under its current key and revision
+fixtures	find-stale-corrected	fail	6	the reports are [SourceReport { source: "derived", coverage: Complete { freshness: Current } }], not [SourceReport { source: "derived", coverage: Complete { fre
+fixtures	find-stale-retired	fail	9	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	find-stale-scan-bound	fail	9	the reports are [SourceReport { source: "derived", coverage: Partial { gap: ScanBound, freshness: Current } }], not [SourceReport { source: "derived", coverage:
+fixtures	find-stale	fail	20	the reports are [SourceReport { source: "derived", coverage: Complete { freshness: Current } }], not [SourceReport { source: "derived", coverage: Complete { fre
+fixtures	find-term-ranks-ahead	pass	-	
+fixtures	hide	fail	10	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	host-records-behind-a-restart	pass	-	
+fixtures	host-records-beside-hidden	pass	-	
+fixtures	host-records-beside-memory	pass	-	
+fixtures	host-records-withheld	pass	-	
+fixtures	identity-project	fail	14	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	label-cautioned	fail	12	"old" is not found under its current key and revision
+fixtures	label-inferred	pass	-	
+fixtures	out-of-range	pass	-	
+fixtures	pair-equal-directories	fail	25	the answer holds 0 results, not 1
+fixtures	pair-no-directory	fail	25	the answer holds 0 results, not 1
+fixtures	pair-one-mapped	fail	25	the answer holds 0 results, not 1
+fixtures	read-changed	pass	-	
+fixtures	read-missing	fail	12	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	read-out-of-bounds	pass	-	
+fixtures	read-restart	pass	-	
+fixtures	rebind-to-another-workspace	fail	8	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	restart-under-a-binding	fail	9	the answer holds 1 results, not 0
+fixtures	retired-behind-a-restart	fail	10	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	return-behind-a-loss	fail	7	the answer holds 1 results, not 0
+fixtures	round-trip	pass	-	
+fixtures	shared-case-2-delayed-search	fail	10	the reports are [SourceReport { source: "derived", coverage: Complete { freshness: Current } }], not [SourceReport { source: "derived", coverage: Complete { fre
+fixtures	shared-case-2-in-a-repository-shared-record	pass	-	
+fixtures	shared-case-2-outside-a-repository	fail	8	the answer holds 0 results, not 1
+fixtures	shared-case-3-fresh-run-behind-a-hide	pass	-	
+fixtures	shared-case-3-fresh-run-behind-a-retirement	pass	-	
+fixtures	shared-case-3-replay-and-fresh-work	fail	9	"pump" is not found under its current key and revision
+fixtures	unavailable	fail	13	a source is reported denied exactly where the binding does not allow Find on it
+fixtures	workspaces-that-read-alike	fail	8	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures	writers	pass	-	
+fixtures-version-2	author-of-a-note	pass	-	
+fixtures-version-2	candidates-under-both-versions	pass	-	
+fixtures-version-2	capture-alone	pass	-	
+fixtures-version-2	capture-answered	fail	10	the answer holds 0 results, not 1
+fixtures-version-2	capture-before-bind	pass	-	
+fixtures-version-2	capture-by-no-author	pass	-	
+fixtures-version-2	capture-by-tool-and-assistant	pass	-	
+fixtures-version-2	capture-by-user	pass	-	
+fixtures-version-2	capture-not-listed	pass	-	
+fixtures-version-2	capture-of-an-alias-binding	pass	-	
+fixtures-version-2	capture-offer-twice	pass	-	
+fixtures-version-2	capture-on-version-1	pass	-	
+fixtures-version-2	capture-result-twice	fail	14	the answer holds 0 results, not 1
+fixtures-version-2	capture-with-a-member-that-turns-a-word-on	fail	5	a malformed Find is answered
+fixtures-version-2	capture-without-infer	pass	-	
+fixtures-version-2	capture-work-of-another-binding	pass	-	
+fixtures-version-2	class-of-each-source	pass	-	
+fixtures-version-2	coverage-of-each-source	fail	10	the answer holds 2 results, not 0
+fixtures-version-2	deleted-beside-a-workspace	fail	13	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	edit-alone	pass	-	
+fixtures-version-2	end-ahead-of-a-reach	fail	10	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	end-denied	pass	-	
+fixtures-version-2	end-of-a-binding	fail	10	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	end-of-an-alias	fail	17	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	erased-behind-a-restart	fail	12	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	existing-project	fail	11	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	four-workspaces	pass	-	
+fixtures-version-2	host-records-change-between-finds	pass	-	
+fixtures-version-2	host-records-key-and-revision	pass	-	
+fixtures-version-2	members-name-no-workspace	pass	-	
+fixtures-version-2	own-note	pass	-	
+fixtures-version-2	principals-that-read-alike	fail	7	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	reach-denied	fail	18	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	reach-of-a-host-name	pass	-	
+fixtures-version-2	reach-once	pass	-	
+fixtures-version-2	reach-refused-sets-nothing	pass	-	
+fixtures-version-2	records-of-an-alias	pass	-	
+fixtures-version-2	reference-beside-a-memory	pass	-	
+fixtures-version-2	reference-capability	pass	-	
+fixtures-version-2	reference-fields-bound	pass	-	
+fixtures-version-2	reference-forms-of-each-source	fail	17	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	reference-handed-in-again	fail	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+fixtures-version-2	reference-of-its-principal	fail	9	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	reference-order	fail	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+fixtures-version-2	reference-read	pass	-	
+fixtures-version-2	reference-stale	fail	8	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	reference-under-a-scan-bound	fail	8	a result of `host_references` is no pair that stands for its binding's workspace and principal
+fixtures-version-2	select-alone	pass	-	
+fixtures-version-2	select-and-edit-without-infer	pass	-	
+fixtures-version-2	shared-case-2-in-a-repository-under-a-scan-bound	fail	7	"pump" is not found under its current key and revision
+fixtures-version-2	shared-case-2-in-a-repository	fail	21	"pump" is not found under its current key and revision
+fixtures-version-2	shared-case-2-second-harness-write	pass	-	
+fixtures-version-2	shared-case-3-fresh-run-behind-an-end	fail	11	a source is reported denied exactly where the binding does not allow Find on it
+fixtures-version-2	shared-case-3-transient-input	pass	-	
+fixtures-version-2	sources-not-reached	pass	-	
+fixtures-version-2	summarize-alone	pass	-	
+fixtures-version-2	summarize-without-infer	pass	-	
+fixtures-version-2	version-1-binding	pass	-	
+fixtures-version-2	words-on-version-1	pass	-	
+fixtures-version-2	write-acceptance-in-a-repository	fail	17	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-acceptance-of-an-unmapped-workspace	fail	17	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-acceptance-reversed	fail	17	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-acceptance-without-a-repository	fail	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-again-behind-a-later-correct	pass	-	
+fixtures-version-2	write-again-by-two-principals	pass	-	
+fixtures-version-2	write-again-correct	pass	-	
+fixtures-version-2	write-again-put	fail	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-again-retire	pass	-	
+fixtures-version-2	write-again-with-other-members	fail	23	"new" is not found under its current key and revision
+fixtures-version-2	write-at-a-later-revision	pass	-	
+fixtures-version-2	write-at-an-older-revision	fail	13	"kept" is not found under its current key and revision
+fixtures-version-2	write-before-bind	pass	-	
+fixtures-version-2	write-behind-an-end	pass	-	
+fixtures-version-2	write-correct	fail	17	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-not-listed	pass	-	
+fixtures-version-2	write-of-a-key-out-of-reach	fail	22	the answer holds 0 results, not 1
+fixtures-version-2	write-of-an-alias	pass	-	
+fixtures-version-2	write-of-host-records	pass	-	
+fixtures-version-2	write-of-memory-not-listed	pass	-	
+fixtures-version-2	write-on-version-1	pass	-	
+fixtures-version-2	write-put	fail	11	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+fixtures-version-2	write-retire	fail	14	the answer holds 1 results, not 2
+fixtures-version-2	write-under-another-handle	pass	-	

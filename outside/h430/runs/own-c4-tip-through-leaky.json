@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "3ee08a83e427972ceec0e5a37409bdc501a8b46dd8a4d32134baa0389c1b4b2f",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 4, a shared project: two organizations whose workspaces map the project at one directory each find and read the project's note, and neither finds or reads the other's note of its own workspace or the other user's own note in the project",
+      "result": "fail",
+      "step": 13,
+      "reason": "a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

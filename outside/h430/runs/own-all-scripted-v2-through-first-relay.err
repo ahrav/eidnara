@@ -1,0 +1,4 @@
+
+thread 'main' (118902) panicked at src/main.rs:91:38:
+each program ends: ProviderError("the program failed: the program of the gateway \"c\", which its case left open: the client's program wrote a line no step asked for")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

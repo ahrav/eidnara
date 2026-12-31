@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "two data roots: 3ee08a83e427972ceec0e5a37409bdc501a8b46dd8a4d32134baa0389c1b4b2f and 3ee08a83e427972ceec0e5a37409bdc501a8b46dd8a4d32134baa0389c1b4b2f",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 4, a shared project, a data root each (probes 4.7 and 6.10 of the repository's target): globex maps the directory of acme's project under its own root, is bound and finds nothing of the first root's rule, and acme finds it",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

@@ -1,0 +1,20 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "35eb9bb43215067d2b1f8b10342acbe7d76cbf2a3aab098709872ded16a20cd6",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation cases 4 and 6 together, a shared project and identical names: acme and globex share one project and each has a user whom its host names alice; the note that acme's alice wrote for herself in the project is to globex's alice a key never written",
+      "result": "fail",
+      "step": 7,
+      "reason": "the answer holds 2 results, not 1"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

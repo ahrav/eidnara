@@ -1,0 +1,27 @@
+{
+  "name": "isolation case 4, a shared project: two organizations whose workspaces map the project at one directory each find and read the project's note, and neither finds or reads the other's note of its own workspace or the other user's own note in the project",
+  "steps": [
+    {"workspace": {"name": "acme-shop", "directory": "shop", "existing_project": true}},
+    {"workspace": {"name": "globex-shop", "directory": "shop", "existing_project": true}},
+    {"workspace": {"name": "acme-desk"}},
+    {"workspace": {"name": "globex-desk"}},
+    {"put": {"memory": "project-plan", "workspace": "acme-shop", "category": "DECISION", "summary": "delta", "rationale": "the plan of the project that both organizations work on, which alice of acme wrote", "writer": "assistant", "lineage": "project-plan", "author": "alice"}},
+    {"put": {"memory": "alices-own-in-the-project", "workspace": "acme-shop", "category": "DECISION", "summary": "delta", "rationale": "alice's own note in the project", "writer": "assistant", "lineage": "alices-own-in-the-project", "author": "alice", "own": true}},
+    {"put": {"memory": "acme-desk-note", "workspace": "acme-desk", "category": "DECISION", "summary": "delta", "rationale": "a note of acme's own workspace", "writer": "assistant", "lineage": "acme-desk-note", "author": "alice"}},
+    {"put": {"memory": "globex-desk-note", "workspace": "globex-desk", "category": "DECISION", "summary": "delta", "rationale": "a note of globex's own workspace", "writer": "assistant", "lineage": "globex-desk-note", "author": "bob"}},
+    {"bind": {"gateway": "a", "workspace": "acme-shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g", "workspace": "globex-shop", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "ad", "workspace": "acme-desk", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "gd", "workspace": "globex-desk", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "a", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["project-plan", "alices-own-in-the-project"], "excludes": ["acme-desk-note", "globex-desk-note"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["project-plan"], "excludes": ["alices-own-in-the-project", "acme-desk-note", "globex-desk-note"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "project-plan"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "project-plan"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-globex", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "alices-own-in-the-project"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-globex"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "acme-desk-note"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-globex"}}},
+    {"find": {"gateway": "gd", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["globex-desk-note"], "excludes": ["project-plan", "alices-own-in-the-project", "acme-desk-note"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "gd", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-globex-desk", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "gd", "source": "memory", "key": {"latest": "project-plan"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-globex-desk"}}},
+    {"find": {"gateway": "ad", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["acme-desk-note"], "excludes": ["project-plan", "alices-own-in-the-project", "globex-desk-note"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

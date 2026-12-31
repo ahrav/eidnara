@@ -1,0 +1,53 @@
+label=pub-v1-tip provider=tip dir=/data/tsw/checkout/crates/portable-conformance/fixtures status=0 seconds=15
+passed=true bound_versions=[1] cases=51 pass=42 fail=0 not_served=9 listed_but_not_served=0 passed_over=0
+label=pub-v2-tip provider=tip dir=/data/tsw/checkout/crates/portable-conformance/fixtures-version-2 status=0 seconds=33
+passed=true bound_versions=[1,2] cases=83 pass=41 fail=0 not_served=42 listed_but_not_served=0 passed_over=0
+label=pub-v1-tip-through-relay provider=tip dir=/data/tsw/checkout/crates/portable-conformance/fixtures status=0 seconds=19
+passed=true bound_versions=[1] cases=51 pass=42 fail=0 not_served=9 listed_but_not_served=0 passed_over=0
+label=pub-v2-tip-through-relay provider=tip dir=/data/tsw/checkout/crates/portable-conformance/fixtures-version-2 status=0 seconds=38
+passed=true bound_versions=[1,2] cases=83 pass=41 fail=0 not_served=42 listed_but_not_served=0 passed_over=0
+label=own-all-tip-through-relay provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/all status=0 seconds=4
+passed=true bound_versions=[2] cases=5 pass=5 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c6r-two-tip-marked provider=two-tip-marked dir=/data/tsw/tmp/h430.Bp4fws/cases/c6r status=0 seconds=6
+passed=true bound_versions=[2] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+pairs of the first root: [("mem_e3be6c383d3e3875addd9e17491c1341", 1)]
+pairs of the second root: [("mem_e3be6c383d3e3875addd9e17491c1341", 1)]
+label=own-c6r-tip-one-root provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c6r status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c6r1-two-tip-marked provider=two-tip-marked dir=/data/tsw/tmp/h430.Bp4fws/cases/c6r1 status=0 seconds=6
+passed=true bound_versions=[1] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+pairs of the first root: [("mem_6e24fd9001c14e86f40a0ca6b79fd5cc", 1)]
+pairs of the second root: [("mem_6e24fd9001c14e86f40a0ca6b79fd5cc", 1)]
+label=own-c6r1-tip-one-root provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c6r1 status=1 seconds=3
+passed=false bound_versions=[1] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c3r-two-tip-marked provider=two-tip-marked dir=/data/tsw/tmp/h430.Bp4fws/cases/c3r status=0 seconds=6
+passed=true bound_versions=[1] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+pairs of the first root: [("mem_9f0502657a344a70cbcd5e5f800a78c8", 1)]
+pairs of the second root: [("mem_5fcb29272c3c614443f612401eb157c3", 1)]
+label=own-c3r-tip-one-root provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c3r status=1 seconds=3
+passed=false bound_versions=[1] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c4r-two-tip-marked provider=two-tip-marked dir=/data/tsw/tmp/h430.Bp4fws/cases/c4r status=0 seconds=6
+passed=true bound_versions=[1] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+pairs of the first root: [("mem_18bb18d47f1a16080b624c3502c02175", 1)]
+pairs of the second root: []
+label=own-c4r-tip-one-root provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c4r status=1 seconds=3
+passed=false bound_versions=[1] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c46-tip provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c46 status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c1-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c1 status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c2-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c2 status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c4-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c4 status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c5-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c5 status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-c5b-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/c5b status=0 seconds=3
+passed=true bound_versions=[2] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+label=pub-own-note-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/pub-own-note status=0 seconds=4
+passed=true bound_versions=[1,2] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-note-one-find-tip-through-leaky provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/own-note-one-find status=1 seconds=3
+passed=false bound_versions=[2] cases=1 pass=0 fail=1 not_served=0 listed_but_not_served=0 passed_over=0
+label=own-note-one-find-tip-through-relay provider=tip dir=/data/tsw/tmp/h430.Bp4fws/cases/own-note-one-find status=0 seconds=3
+passed=true bound_versions=[1,2] cases=1 pass=1 fail=0 not_served=0 listed_but_not_served=0 passed_over=0
+TIP-RUNS-DONE

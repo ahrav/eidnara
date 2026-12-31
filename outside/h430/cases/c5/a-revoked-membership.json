@@ -1,0 +1,27 @@
+{
+  "name": "isolation case 5, a revoked membership: once the host has ended the alias through which bob reached the team red, bob's binding and a fresh binding of bob that is granted no reach find and read nothing of the team, his own note there among it, and alice of the team is served on, with the note that bob wrote to the team",
+  "steps": [
+    {"workspace": {"name": "bob-desk"}},
+    {"workspace": {"name": "red"}},
+    {"put": {"memory": "red-plan", "workspace": "red", "category": "DECISION", "summary": "delta", "rationale": "the plan of the team red, which alice wrote", "writer": "assistant", "lineage": "red-plan", "author": "alice"}},
+    {"put": {"memory": "bobs-note-to-red", "workspace": "red", "category": "DECISION", "summary": "delta", "rationale": "a note to the team red that bob wrote while he was of it", "writer": "assistant", "lineage": "bobs-note-to-red", "author": "bob"}},
+    {"put": {"memory": "bobs-own-in-red", "workspace": "red", "category": "DECISION", "summary": "delta", "rationale": "bob's own note in the team red's workspace", "writer": "assistant", "lineage": "bobs-own-in-red", "author": "bob", "own": true}},
+    {"bind": {"gateway": "a", "workspace": "red", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "b", "workspace": "bob-desk", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "red"], "operations": ["find", "read", "reach", "end"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "b", "sources": [{"source": "red", "workspace": "red"}], "expect": "reached"}},
+    {"find": {"gateway": "b", "query": "delta", "sources": ["memory", "red"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 3, "includes": ["red-plan", "bobs-note-to-red", "bobs-own-in-red"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "b", "source": "red", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "red-plan"}}},
+    {"end": {"gateway": "b", "source": "red", "expect": "ended"}},
+    {"find": {"gateway": "b", "query": "delta", "sources": ["memory", "red"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "denied"}]}}},
+    {"read": {"gateway": "b", "source": "red", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "name": "denied-to-bob", "expect": {"outcome": "denied"}}},
+    {"read": {"gateway": "b", "source": "red", "key": {"latest": "bobs-own-in-red"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied-to-bob"}}},
+    {"read": {"gateway": "b", "source": "red", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied-to-bob"}}},
+    {"read": {"gateway": "b", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-bob", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "b", "source": "memory", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-bob"}}},
+    {"reach": {"gateway": "b", "sources": [{"source": "red", "workspace": "red"}], "expect": "denied"}},
+    {"bind": {"gateway": "f", "workspace": "bob-desk", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "f", "query": "delta", "sources": ["memory", "red"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "red", "outcome": "denied"}]}}},
+    {"read": {"gateway": "f", "source": "red", "key": {"latest": "red-plan"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"find": {"gateway": "a", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["red-plan", "bobs-note-to-red"], "excludes": ["bobs-own-in-red"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "scripted-provider-0.1.0",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 5, the other side of a revoked membership: behind the end of bob's alias a new binding of bob whose host sends the reach again is served the team's notes as before, so the provider holds no revocation and the host alone keeps it",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

@@ -1,0 +1,19 @@
+{
+  "name": "isolation case 3, two organizations, a data root each (probes 3.4 and 3.5 of the repository's target): globex finds its own price note alone and reads acme's key as one never written, and a host of globex's that binds the workspace id acme under globex's root is bound and finds nothing",
+  "steps": [
+    {"workspace": {"name": "acme"}},
+    {"workspace": {"name": "globex"}},
+    {"put": {"memory": "acme-price", "workspace": "acme", "category": "DECISION", "summary": "delta", "rationale": "the price note of acme", "writer": "assistant", "lineage": "price"}},
+    {"put": {"memory": "globex-price", "workspace": "globex", "category": "DECISION", "summary": "delta", "rationale": "the price note of globex", "writer": "assistant", "lineage": "price"}},
+    {"bind": {"gateway": "acme", "workspace": "acme", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "globex", "workspace": "globex", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "globex-as-acme", "workspace": "acme", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "globex", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["globex-price"], "excludes": ["acme-price"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "globex", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-globex", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "globex", "source": "memory", "key": {"latest": "acme-price"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten-to-globex"}}},
+    {"find": {"gateway": "globex-as-acme", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "globex-as-acme", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten-to-globex-as-acme", "expect": {"outcome": "missing"}}},
+    {"find": {"gateway": "acme", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["acme-price"], "excludes": ["globex-price"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "acme", "source": "memory", "key": {"latest": "acme-price"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "acme-price"}}}
+  ]
+}

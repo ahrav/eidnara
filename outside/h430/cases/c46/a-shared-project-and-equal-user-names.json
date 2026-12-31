@@ -1,0 +1,13 @@
+{
+  "name": "isolation cases 4 and 6 together, a shared project and identical names: acme and globex share one project and each has a user whom its host names alice; the note that acme's alice wrote for herself in the project is to globex's alice a key never written",
+  "steps": [
+    {"workspace": {"name": "acme-shop", "directory": "shop", "existing_project": true}},
+    {"workspace": {"name": "globex-shop", "directory": "shop", "existing_project": true}},
+    {"put": {"memory": "project-plan", "workspace": "acme-shop", "category": "DECISION", "summary": "delta", "rationale": "the plan of the project that both organizations work on", "writer": "assistant", "lineage": "project-plan", "author": "alice"}},
+    {"put": {"memory": "acme-alices-own", "workspace": "acme-shop", "category": "DECISION", "summary": "delta", "rationale": "the note that acme's alice wrote for herself in the project", "writer": "assistant", "lineage": "acme-alices-own", "author": "alice", "own": true}},
+    {"bind": {"gateway": "acme", "workspace": "acme-shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "globex", "workspace": "globex-shop", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "acme", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["project-plan", "acme-alices-own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "globex", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["project-plan"], "excludes": ["acme-alices-own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

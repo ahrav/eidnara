@@ -1,0 +1,19 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "3ee08a83e427972ceec0e5a37409bdc501a8b46dd8a4d32134baa0389c1b4b2f",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

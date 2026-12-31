@@ -1,0 +1,36 @@
+== a: start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== a: status
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","context":"0.1.0","lo
+== b: start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+== b: status
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","context":"0.1.0","lo
+== a: seed
+{"object_id":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1}
+== b: seed
+{"object_id":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1}
+== a: reference client
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1600,"wait_us":411}
+{"request_id":"c1","version":1,"handle":"2388d4e83473392cf6ff68b34cd1306d431af6494979ed9be4d6cbc22d444819","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"reference-client"}}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":3050,"wait_us":78}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":715,"wait_us":10}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"event":"input_ended"}
+exit=0
+== b: reference client
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1629,"wait_us":445}
+{"request_id":"c1","version":1,"handle":"0c6cd897a5e3dd540966768299b2dd2c6efc3f5afabe7fc5f9fb69ec94b3fc4c","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"reference-client"}}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":2911,"wait_us":9}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":484,"wait_us":203}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at nine","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"event":"input_ended"}
+exit=0
+== a: stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","r
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_
+== b: stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","r
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediation":"run_

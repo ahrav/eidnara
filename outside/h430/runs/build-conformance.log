@@ -1,0 +1,38 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling typenum v1.20.1
+   Compiling libc v0.2.189
+   Compiling serde_json v1.0.151
+   Compiling serde v1.0.229
+   Compiling cfg-if v1.0.4
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling cpufeatures v0.2.17
+   Compiling zmij v1.0.23
+   Compiling generic-array v0.14.7
+   Compiling syn v3.0.4
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling getrandom v0.2.17
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling serde_derive v1.0.229
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.69s
+  Executable unittests src/lib.rs (target/debug/deps/portable_conformance-7cd193e2c68f389d)
+  Executable tests/behind_the_end.rs (target/debug/deps/behind_the_end-7a83bdedc4114ea8)
+  Executable tests/cases.rs (target/debug/deps/cases-f3aa8d5da4ec2c22)
+  Executable tests/client_faults.rs (target/debug/deps/client_faults-28c47a963b0d989b)
+  Executable tests/clients_reading.rs (target/debug/deps/clients_reading-f24f7a1962338b4e)
+  Executable tests/reach.rs (target/debug/deps/reach-6f2bc9d3f46d189d)
+  Executable tests/references.rs (target/debug/deps/references-856d909b7400f4ff)
+  Executable tests/release.rs (target/debug/deps/release-7cd2462189ac0b78)
+  Executable tests/scripted.rs (target/debug/deps/scripted-175dec095963e358)
+  Executable tests/shared_cases.rs (target/debug/deps/shared_cases-1451b989c452e100)
+  Executable tests/suite.rs (target/debug/deps/suite-8307256c381a6ab5)
+  Executable tests/through_client.rs (target/debug/deps/through_client-3e617a02b4005d97)
+  Executable tests/through_program.rs (target/debug/deps/through_program-4dc39fb755d3e3d0)
+  Executable tests/version_2.rs (target/debug/deps/version_2-37b896bbb448b63d)
+  Executable tests/version_2_checks.rs (target/debug/deps/version_2_checks-d75904b45ce15004)

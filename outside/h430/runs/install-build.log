@@ -1,0 +1,462 @@
++ date -u +%H:%M:%S
+11:36:43
++ bun install --frozen-lockfile
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
+Checked 282 installs across 297 packages (no changes) [13.00ms]
++ date -u +%H:%M:%S
+11:36:43
++ cargo build --release -p daemon --bin eidnara-host --locked
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.47
+   Compiling libc v0.2.189
+   Compiling cfg-if v1.0.4
+   Compiling once_cell v1.21.4
+   Compiling memchr v2.8.3
+   Compiling smallvec v1.16.0
+   Compiling serde_core v1.0.229
+   Compiling itoa v1.0.18
+   Compiling regex-syntax v0.8.11
+   Compiling thiserror v2.0.20
+   Compiling typenum v1.20.1
+   Compiling fastrand v2.5.0
+   Compiling equivalent v1.0.2
+   Compiling allocator-api2 v0.2.21
+   Compiling foldhash v0.2.0
+   Compiling serde v1.0.229
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.4.3
+   Compiling subtle v2.6.1
+   Compiling crossbeam-utils v0.8.22
+   Compiling stable_deref_trait v1.2.1
+   Compiling shlex v2.0.1
+   Compiling bitflags v2.13.1
+   Compiling find-msvc-tools v0.1.11
+   Compiling tinyvec_macros v0.1.1
+   Compiling parking_lot_core v0.9.12
+   Compiling gix-trace v0.1.21
+   Compiling scopeguard v1.2.0
+   Compiling crc32fast v1.5.1
+   Compiling cpufeatures v0.2.17
+   Compiling same-file v1.0.6
+   Compiling rustix v1.1.4
+   Compiling pkg-config v0.3.34
+   Compiling linux-raw-sys v0.12.1
+   Compiling autocfg v1.5.1
+   Compiling bytes v1.12.1
+   Compiling pin-project-lite v0.2.17
+   Compiling byteorder v1.5.0
+   Compiling heapless v0.8.0
+   Compiling ryu v1.0.23
+   Compiling futures-core v0.3.34
+   Compiling either v1.18.0
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling hashbrown v0.14.5
+   Compiling jiff-core v0.1.0
+   Compiling percent-encoding v2.3.2
+   Compiling num-conv v0.2.2
+   Compiling outref v0.5.2
+   Compiling powerfmt v0.2.0
+   Compiling fnv v1.0.7
+   Compiling time-core v0.1.9
+   Compiling vsimd v0.8.0
+   Compiling deranged v0.5.8
+   Compiling pin-utils v0.1.1
+   Compiling fs_extra v1.3.0
+   Compiling dunce v1.0.5
+   Compiling rustversion v1.0.23
+   Compiling aws-lc-rs v1.18.1
+   Compiling crossbeam-epoch v0.9.20
+   Compiling crossbeam-deque v0.8.7
+   Compiling untrusted v0.9.0
+   Compiling futures-sink v0.3.34
+   Compiling nonempty v0.12.0
+   Compiling httparse v1.10.1
+   Compiling zmij v1.0.23
+   Compiling unicode-bom v2.0.3
+   Compiling serde_json v1.0.151
+   Compiling rustls v0.23.45
+   Compiling atomic-waker v1.1.2
+   Compiling try-lock v0.2.5
+   Compiling cmov v0.5.4
+   Compiling tower-service v0.3.3
+   Compiling ipnet v2.12.2
+   Compiling const-oid v0.10.2
+   Compiling semver v1.0.28
+   Compiling base64 v0.22.1
+   Compiling openssl-probe v0.2.1
+   Compiling strsim v0.11.1
+   Compiling writeable v0.6.4
+   Compiling tower-layer v0.3.3
+   Compiling ident_case v1.0.1
+   Compiling zerocopy v0.8.56
+   Compiling getrandom v0.3.4
+   Compiling litemap v0.8.3
+   Compiling icu_properties_data v2.3.0
+   Compiling cpufeatures v0.3.1
+   Compiling utf8_iter v1.0.4
+   Compiling icu_normalizer_data v2.3.0
+   Compiling hex v0.4.3
+   Compiling rayon-core v1.13.0
+   Compiling vcpkg v0.2.15
+   Compiling uuid v1.27.0
+   Compiling generic-array v0.14.7
+   Compiling tinyvec v1.13.2
+   Compiling lock_api v0.4.14
+   Compiling walkdir v2.5.0
+   Compiling hash32 v0.3.1
+   Compiling tracing-core v0.1.36
+   Compiling futures-channel v0.3.34
+   Compiling want v0.3.1
+   Compiling form_urlencoded v1.2.2
+   Compiling ahash v0.8.12
+   Compiling encoding_rs v0.8.35
+   Compiling unsafe-libyaml-norway v0.2.15
+   Compiling regex-lite v0.1.9
+   Compiling xmlparser v0.13.6
+   Compiling minimal-lexical v0.2.1
+   Compiling esaxx-rs v0.1.10
+   Compiling paste v1.0.15
+   Compiling rawpointer v0.2.1
+   Compiling zlib-rs v0.6.7
+   Compiling ort-sys v2.0.0-rc.13
+   Compiling itertools v0.14.0
+   Compiling pastey v0.2.3
+   Compiling base64 v0.13.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling macro_rules_attribute-proc_macro v0.2.3
+   Compiling fallible-iterator v0.3.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling urlencoding v2.1.3
+   Compiling static_assertions v1.1.0
+   Compiling aho-corasick v1.1.5
+   Compiling hashbrown v0.17.1
+   Compiling num-traits v0.2.19
+   Compiling base64-simd v0.8.0
+   Compiling ctutils v0.4.2
+   Compiling rustc_version v0.4.1
+   Compiling tower v0.5.3
+   Compiling matrixmultiply v0.3.11
+   Compiling libloading v0.9.0
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling unicode_categories v0.1.1
+   Compiling log v0.4.34
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling iana-time-zone v0.1.65
+   Compiling rustc-hash v1.1.0
+   Compiling http v1.5.0
+   Compiling bytes-utils v0.1.4
+   Compiling nom v7.1.3
+   Compiling unicode-normalization v0.1.25
+   Compiling miniz_oxide v0.9.1
+   Compiling aws-types v1.6.0
+   Compiling hybrid-array v0.4.15
+   Compiling macro_rules_attribute v0.2.3
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling crossbeam-channel v0.5.16
+   Compiling jiff v0.2.35
+   Compiling arc-swap v1.9.2
+   Compiling castaway v0.2.4
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling faster-hex v0.10.0
+   Compiling time v0.3.55
+   Compiling flate2 v1.1.10
+   Compiling indexmap v2.14.2
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling jobserver v0.1.35
+   Compiling digest v0.10.7
+   Compiling errno v0.3.14
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.3
+   Compiling memmap2 v0.9.11
+   Compiling getrandom v0.2.17
+   Compiling gix-sec v0.14.2
+   Compiling filetime v0.2.29
+   Compiling http-body v1.1.0
+   Compiling num-integer v0.1.47
+   Compiling num-complex v0.4.6
+   Compiling chrono v0.4.45
+   Compiling signal-hook-registry v1.4.8
+   Compiling cc v1.4.4
+   Compiling http-body-util v0.1.5
+   Compiling rand_core v0.9.5
+   Compiling sha1 v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling hmac v0.12.1
+   Compiling parking_lot v0.12.5
+   Compiling dashmap v6.2.1
+   Compiling sha1-checked v0.10.0
+   Compiling regex-automata v0.4.18
+   Compiling rayon v1.12.0
+   Compiling prodash v31.0.0
+   Compiling ndarray v0.17.2
+   Compiling digest v0.11.3
+   Compiling hmac v0.13.0
+   Compiling sha2 v0.11.0
+   Compiling cmake v0.1.58
+   Compiling ring v0.17.14
+   Compiling libsqlite3-sys v0.37.0
+   Compiling onig_sys v69.9.3
+   Compiling libmimalloc-sys v0.1.49
+   Compiling aws-lc-sys v0.45.0
+   Compiling hashbrown v0.16.1
+   Compiling aws-smithy-types v1.8.1
+   Compiling clru v0.6.3
+   Compiling hashlink v0.11.1
+   Compiling rayon-cond v0.4.0
+   Compiling darling_core v0.20.11
+   Compiling synstructure v0.14.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling tracing-attributes v0.1.31
+   Compiling aws-smithy-runtime-api-macros v1.1.0
+   Compiling monostate-impl v0.1.18
+   Compiling gix-macros v0.1.6
+   Compiling monostate v0.1.18
+   Compiling rand_chacha v0.9.0
+   Compiling thiserror-impl v2.0.20
+   Compiling serde_derive v1.0.229
+   Compiling tokio-macros v2.7.2
+   Compiling futures-macro v0.3.34
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.6
+   Compiling displaydoc v0.2.7
+   Compiling async-trait v0.1.92
+   Compiling bstr v1.13.1
+   Compiling regex v1.13.1
+   Compiling rand v0.9.5
+   Compiling onig v6.5.3
+   Compiling tokio v1.53.1
+   Compiling tracing v0.1.44
+   Compiling futures-util v0.3.34
+   Compiling zerofrom v0.1.8
+   Compiling gix-validate v0.11.4
+   Compiling gix-utils v0.3.6
+   Compiling gix-error v0.3.2
+   Compiling gix-imara-diff v0.2.5
+   Compiling yoke v0.8.3
+   Compiling darling_macro v0.20.11
+   Compiling gix-path v0.12.6
+   Compiling gix-packetline v0.22.2
+   Compiling gix-zlib v0.1.0
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling gix-quote v0.8.0
+   Compiling gix-date v0.16.0
+   Compiling gix-chunk v0.8.0
+   Compiling gix-bitmap v0.4.0
+   Compiling darling v0.20.11
+   Compiling derive_builder_core v0.20.2
+   Compiling tempfile v3.27.0
+   Compiling gix-features v0.49.1
+   Compiling gix-command v0.10.1
+   Compiling gix-config-value v0.19.1
+   Compiling gix-url v0.38.0
+   Compiling gix-actor v0.42.0
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling gix-hash v0.26.2
+   Compiling gix-fs v0.22.1
+   Compiling gix-glob v0.27.1
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling gix-transport v0.59.2
+   Compiling icu_collections v2.3.0
+   Compiling gix-tempfile v24.0.0
+   Compiling icu_locale_core v2.3.0
+   Compiling gix-hashtable v0.16.0
+   Compiling gix-commitgraph v0.39.0
+   Compiling gix-refspec v0.45.1
+   Compiling mimalloc v0.1.52
+   Compiling derive_builder_macro v0.20.2
+   Compiling gix-attributes v0.35.0
+   Compiling gix-ignore v0.22.1
+   Compiling gix-object v0.64.1
+   Compiling gix-lock v24.0.0
+   Compiling derive_builder v0.20.2
+   Compiling gix-shallow v0.13.0
+   Compiling gix-pathspec v0.20.0
+   Compiling ort v2.0.0-rc.13
+   Compiling icu_provider v2.3.1
+   Compiling zeroize v1.9.0
+   Compiling serde_norway v0.9.42
+   Compiling compact_str v0.9.1
+   Compiling dary_heap v0.3.9
+   Compiling storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+   Compiling spm_precompiled v0.1.4
+   Compiling safetensors v0.8.0
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling cache-stability v0.2.0 (/data/tsw/checkout/crates/cache-stability)
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling rustls-pki-types v1.15.1
+   Compiling icu_normalizer v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling gix-revwalk v0.35.0
+   Compiling gix-ref v0.67.1
+   Compiling gix-filter v0.34.0
+   Compiling gix-pack v0.74.2
+   Compiling rustls-native-certs v0.8.4
+   Compiling webpki-roots v1.0.9
+   Compiling tokenizers v0.22.2
+   Compiling gix-traverse v0.61.0
+   Compiling gix-revision v0.49.1
+   Compiling gix-index v0.55.0
+   Compiling secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling gix-discover v0.55.0
+   Compiling gix-config v0.60.0
+   Compiling gix-protocol v0.65.1
+   Compiling gix-odb v0.84.0
+   Compiling url v2.5.8
+   Compiling gix-worktree v0.56.0
+   Compiling context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+   Compiling gix-diff v0.67.1
+   Compiling gix-dir v0.29.1
+   Compiling aws-smithy-async v1.3.0
+   Compiling tokio-util v0.7.19
+   Compiling aws-smithy-runtime-api v1.18.0
+   Compiling gix-submodule v0.34.0
+   Compiling h2 v0.4.19
+   Compiling gix-status v0.34.1
+   Compiling aws-smithy-schema v0.2.1
+   Compiling aws-smithy-http v0.64.1
+   Compiling aws-credential-types v1.3.0
+   Compiling aws-smithy-observability v0.3.0
+   Compiling gix v0.87.1
+   Compiling aws-sigv4 v1.6.0
+   Compiling aws-smithy-json v0.63.1
+   Compiling aws-smithy-xml v0.62.1
+   Compiling aws-smithy-query v0.62.1
+   Compiling fastembed v6.0.0
+   Compiling hyper v1.11.1
+   Compiling hyper-util v0.1.20
+   Compiling rustls-webpki v0.103.15
+   Compiling tokio-rustls v0.26.5
+   Compiling hyper-rustls v0.27.10
+   Compiling aws-smithy-http-client v1.4.2
+   Compiling aws-smithy-runtime v1.15.0
+   Compiling aws-runtime v1.10.0
+   Compiling aws-sdk-ssooidc v1.115.0
+   Compiling aws-sdk-sso v1.113.0
+   Compiling aws-sdk-sts v1.118.0
+   Compiling aws-config v1.12.0
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling rusqlite v0.39.0
+   Compiling storage v0.3.2 (/data/tsw/checkout/crates/storage)
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 50s
++ date -u +%H:%M:%S
+11:38:33
++ bun run --cwd packages/shm-native build:native
+$ test "$(uname -s)-$(uname -m)" = Linux-x86_64 && cargo build --release -p shm-native --locked && cp -f ../../target/release/libshm_native.so ./shm_native.node
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.229
+   Compiling napi-build v2.4.1
+   Compiling futures-core v0.3.34
+   Compiling futures-sink v0.3.34
+   Compiling slab v0.4.12
+   Compiling futures-io v0.3.34
+   Compiling serde v1.0.229
+   Compiling unicode-segmentation v1.13.3
+   Compiling rustix v1.1.4
+   Compiling serde_json v1.0.151
+   Compiling ctor v1.0.13
+   Compiling hashbrown v0.16.1
+   Compiling nohash-hasher v0.2.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling rustc-hash v2.1.3
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling napi-sys v3.3.0
+   Compiling futures-channel v0.3.34
+   Compiling napi v3.12.2
+   Compiling shm-native v0.1.0 (/data/tsw/checkout/packages/shm-native)
+   Compiling convert_case v0.12.0
+   Compiling generic-array v0.14.7
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling hmac v0.12.1
+   Compiling sha2 v0.10.9
+   Compiling futures-macro v0.3.34
+   Compiling thiserror-impl v2.0.20
+   Compiling serde_derive v1.0.229
+   Compiling futures-util v0.3.34
+   Compiling napi-derive-backend v6.1.3
+   Compiling thiserror v2.0.20
+   Compiling napi-derive v3.6.4
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+    Finished `release` profile [optimized] target(s) in 8.58s
++ date -u +%H:%M:%S
+11:38:42
++ bun run build
+$ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packages/pi-plugin build && bun run --cwd packages/cli build
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+
+$ tsc -p tsconfig.build.json
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 322 modules in 48ms
+
+  index.js                              2.90 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 689 modules in 55ms
+
+  index.js                              0.52 MB  (entry point)
+  index-c9nn7y7r.js                     2.45 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.42 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+$ bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/
+$ rm -rf dist
+Bundled 1 module in 3ms
+
+  index.js  1.55 KB  (entry point)
+
+Bundled 270 modules in 36ms
+
+  dispatch.js  2.65 MB  (entry point)
+
++ date -u +%H:%M:%S
+11:38:48
++ bun run inputs:fetch
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/checkout/target/host-inputs
++ date -u +%H:%M:%S
+11:38:50
++ bun run payload:release
+$ bun scripts/build-host-payload.ts --release
+built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest ce9be59a252f6a717af5a3609e15ef2bf74e8dbea83294fffc1ca2e21ac637ed, launcher sha256 3ee08a83e427972ceec0e5a37409bdc501a8b46dd8a4d32134baa0389c1b4b2f)
++ date -u +%H:%M:%S
+11:38:53
++ echo INSTALL-BUILD-DONE
+INSTALL-BUILD-DONE
+exit=0

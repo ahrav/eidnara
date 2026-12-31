@@ -1,0 +1,42 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "scripted-provider-0.1.0",
+  "host_revision": "outside-h430-second-host",
+  "cases": [
+    {
+      "name": "isolation case 5, the other side of a revoked membership: behind the end of bob's alias a new binding of bob whose host sends the reach again is served the team's notes as before, so the provider holds no revocation and the host alone keeps it",
+      "result": "pass"
+    },
+    {
+      "name": "isolation case 5, a revoked membership: once the host has ended the alias through which bob reached the team red, bob's binding and a fresh binding of bob that is granted no reach find and read nothing of the team, his own note there among it, and alice of the team is served on, with the note that bob wrote to the team",
+      "result": "fail",
+      "step": 8,
+      "reason": "a result names a key no put of the case returned"
+    },
+    {
+      "name": "isolation case 4, a shared project: two organizations whose workspaces map the project at one directory each find and read the project's note, and neither finds or reads the other's note of its own workspace or the other user's own note in the project",
+      "result": "fail",
+      "step": 13,
+      "reason": "a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source"
+    },
+    {
+      "name": "isolation case 2, two overlapping teams: alice is of the team red, carol of the team blue and bob of both; each finds and reads the notes of her teams alone, and the team she is not of is denied to her",
+      "result": "fail",
+      "step": 19,
+      "reason": "a source is reported denied exactly where the binding does not allow Find on it"
+    },
+    {
+      "name": "isolation case 1, two users: in one workspace, under one session name, each of two users finds and reads the workspace's note and her own, and the other's own note is to her a key never written",
+      "result": "fail",
+      "step": 7,
+      "reason": "a result names a key no put of the case returned"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}
