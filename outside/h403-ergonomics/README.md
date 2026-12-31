@@ -57,15 +57,22 @@ Moment `S` (the sorting) is in both cell scripts, and `oc-cell.sh` has the act `
 session). `oc-abortown3.sh` with `NOWATCH=1 LIMIT=5000 HOLD=60000` sends no cancel and lets the person's limit end
 each extraction.
 
-## The two product commits on this branch
+## The four product commits on this branch
 
 `1ab5a19d69` adds two cases to `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts` that fail
 at the default branch's tip, and `3ff9afd2fc` is a prototype in `memory-capture-native.ts` under which they pass.
 They belong to the findings `OUTSIDE-use-host-cancel-booked-as-model-failure` and
 `OUTSIDE-use-host-deadline-booked-as-model-failure`.
 
+`bb665d6357` adds one case to `packages/opencode-plugin/src/hooks/context/command-handler.test.ts` that fails at
+the default branch's tip, and `7ad9dca0d7` is a prototype in `features/context/context-researcher/agent.ts` and
+`hooks/context/command-handler.ts` under which it passes. They belong to the finding
+`OUTSIDE-use-aug-no-cancel-for-a-program`, its OpenCode half; `aug-test-at-tip.txt` and
+`aug-test-with-prototype.txt` are the test file's output on each side.
+
 Which build a cell ran on. Pi's cells all ran on the tip's build. OpenCode loads the plugin's `dist`, which was built
-from the tip at 04:40 UTC, from the prototype at 05:30 UTC, and from the tip's source again at 06:06 UTC. So the
+from the tip at 04:40 UTC, from the prototype at 05:30 UTC, and from the tip's source again at 06:06 UTC (and once more from
+both prototypes from 06:37 to 06:42 UTC, for the three cells named `-augproto`). So the
 OpenCode cells started between 05:30 and 06:06 ran with the prototype in the plugin: those in which the change can
 matter carry `-proto` in their name (`oc-abortown3-proto`, `oc-abortown3-hostlimit-proto`,
 `oc-abortown3-limit60-proto`, `oc-abortown3-ownlimit-proto`, `oc-X-deleteown-proto`, `oc-X-deleteown-proto-r2`);

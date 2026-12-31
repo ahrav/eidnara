@@ -1,0 +1,22 @@
+06:37:51.600 cell oc-A-abortown-augproto up; data root /data/tsw/tmp/opencode-e2e-myb6zetguovn/data; opencode serve, pid 119240; session ses_d352e479cffeDLv4Y1NAnJSvla
+06:37:55.382 books (before): person's session {"id":"ses_d352e479cffeDLv4Y1NAnJSvla","title":"Seat h244 scripted session","cost":0.0033385,"tokens":{"input":3000,"output":7,"reasoning":0,"cache":{"read":0,"write":0}}}; all sessions of the server: [["Seat h244 scripted session",0.0033385,3000,7]]; children: []; opencode stats:  Sessions 1 ; Messages 2 ; Total Cost $0.00 ; Input 3.0K ; Output 7 ; Messages 1 ;; opencode session list: ["Seat h244 scripted session"]
+06:37:55.648 the researcher's request stands at the supplier
+06:37:59.410 books (during): person's session {"id":"ses_d352e479cffeDLv4Y1NAnJSvla","title":"Seat h244 scripted session","cost":0.0033385,"tokens":{"input":3000,"output":7,"reasoning":0,"cache":{"read":0,"write":0}}}; all sessions of the server: [["eidnara-context_researcher",0,0,0],["Seat h244 scripted session",0.0033385,3000,7]]; children: [{"id":"ses_d352e38b5ffeJoMrrhtR0xb1ed","title":"eidnara-context_researcher","cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}}}]; opencode stats:  Sessions 2 ; Messages 4 ; Total Cost $0.00 ; Input 3.0K ; Output 7 ; Messages 2 ;; opencode session list: ["Seat h244 scripted session"]
+06:37:59.427 session status of the server (GET /session/status): {"ses_d352e38b5ffeJoMrrhtR0xb1ed":{"type":"busy"}}; the product's session for the call: ses_d352e38b5ffeJoMrrhtR0xb1ed in /data/tsw/tmp/opencode-e2e-myb6zetguovn/work
+06:37:59.449 ACT abortown
+06:37:59.473 POST /session/<the product's>/abort: true HTTP 200
+06:38:02.482 3 s behind the act: server alive; the product's call at the supplier: [4,"arrived",null,null] [4,"cut_by_caller_before_answer",4029,4029] 
+06:39:17.526 settled, 75 s later: server alive; the product's call: [4,"arrived",null,null,null] [4,"cut_by_caller_before_answer",4029,4029,null] 
+06:39:17.530 the /eidnara-aug command's answer: HTTP 400 4.091623s; body: /eidnara-aug: Cancelled
+
+Your prompt was not sent. This is what you typed:
+
+Which prefix do temporary files take here?
+06:39:19.247 books (settled): person's session {"id":"ses_d352e479cffeDLv4Y1NAnJSvla","title":"Seat h244 scripted session","cost":0.0033385,"tokens":{"input":3000,"output":7,"reasoning":0,"cache":{"read":0,"write":0}}}; all sessions of the server: [["Seat h244 scripted session",0.0033385,3000,7]]; children: []; opencode stats:  Sessions 1 ; Messages 2 ; Total Cost $0.00 ; Input 3.0K ; Output 7 ; Messages 1 ;; opencode session list: ["Seat h244 scripted session"]
+06:39:19.320 the later turn: HTTP 200, {"cost":0.0005885,"tokens":{"total":507,"input":500,"output":7,"reasoning":0,"cache":{"write":0,"read":0}},"finish":"stop","error":null}
+06:39:46.025 books (later): person's session {"id":"ses_d352e479cffeDLv4Y1NAnJSvla","title":"Seat h244 scripted session","cost":0.003927,"tokens":{"input":3500,"output":14,"reasoning":0,"cache":{"read":0,"write":0}}}; all sessions of the server: [["Seat h244 scripted session",0.003927,3500,14]]; children: []; opencode stats:  Sessions 1 ; Messages 4 ; Total Cost $0.00 ; Input 3.5K ; Output 14 ; Messages 2 ;; opencode session list: ["Seat h244 scripted session"]
+06:39:46.048 /eidnara-status (later) through POST /session/<id>/command: HTTP 400, 2512 bytes; its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:37 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 6,055 tokens read, 104 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+06:39:46.058 the session's user messages in order (GET /session/<id>/message): ["Standing rule 1: Keep every temporary file out of the reposi","after that: go on."]
+06:39:46.097 session events on /global/event:       3 "type":"session.created"       3 "type":"session.deleted"       9 "type":"session.diff"       1 "type":"session.error"       6 "type":"session.idle"      20 "type":"session.status"      19 "type":"session.updated" 
+06:39:46.099 later read; cell ends
+down oc-A-abortown-augproto
