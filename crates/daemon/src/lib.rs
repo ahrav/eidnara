@@ -8988,7 +8988,7 @@ impl HandlerCore {
     /// Prototype (outside seat h406): whether the answer under way asks for a word once it is applied. Only where the
     /// switch is set: a serve waits on it, or it names another rendered boundary than the answer before.
     fn confirmation_wanted(&self, session_id: &str, boundary_id: &str) -> bool {
-        edit_confirmation::serves_wait_for_confirmation()
+        edit_confirmation::answers_ask_for_acknowledgement()
             && (self
                 .held_serves
                 .lock()

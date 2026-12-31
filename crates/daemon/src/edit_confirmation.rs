@@ -225,6 +225,15 @@ pub(crate) fn serves_wait_for_confirmation() -> bool {
     *WAITS.get_or_init(|| std::env::var_os("EIDNARA_H406_SERVE_AT_CONFIRMATION").is_some())
 }
 
+/// Whether an answer on which something waits asks for `transform.ack`. With the switch's value `next` it does not, and
+/// what waits is released by the next request's word alone, so that the two ways can be run one against the other.
+pub(crate) fn answers_ask_for_acknowledgement() -> bool {
+    static ASKS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKS.get_or_init(|| {
+        std::env::var_os("EIDNARA_H406_SERVE_AT_CONFIRMATION").is_some_and(|value| value != "next")
+    })
+}
+
 /// What a use-outcome serve is written from, held until it is handed off.
 pub(crate) struct HeldServe {
     pub(crate) project: crate::kernel_routes::ProjectBinding,

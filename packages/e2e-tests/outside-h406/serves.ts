@@ -36,7 +36,7 @@ const EXTRA = Number(process.env.H406_EXTRA_MEMORIES ?? 0);
 const SCAN_WINDOW = Number(process.env.H406_SCAN_WINDOW ?? 20_000);
 const SCAN = (process.env.H406_SCAN_BYTES ?? "").split(",").filter(Boolean).map(Number);
 /** Starts the daemon with the switch by which a serve waits for a request that names an answer which carried it. */
-const AT_CONFIRMATION = process.env.H406_SERVE_AT_CONFIRMATION === "1";
+const AT_CONFIRMATION = process.env.H406_SERVE_AT_CONFIRMATION ?? "";
 const FILL = "The build reads its settings from a file and writes down what it found there. ".repeat(6);
 
 const root = join(SCRATCH, "d", NAME);
@@ -55,9 +55,9 @@ const savedConfigHome = process.env.XDG_CONFIG_HOME;
 try {
     stack = await HermeticHostStack.start({
         dataDir,
-        fixtureBin: await buildDirectHostFixture(),
+        fixtureBin: process.env.H406_FIXTURE_BIN ?? (await buildDirectHostFixture()),
         startTimeoutMs: 120_000,
-        ...(AT_CONFIRMATION ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+        ...(AT_CONFIRMATION ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: AT_CONFIRMATION } } : {}),
     });
     record.serve_at_confirmation = AT_CONFIRMATION;
     const host = stack;

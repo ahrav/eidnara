@@ -40,7 +40,7 @@ const steps = record.steps as unknown[];
 let h: RustTestHarness | undefined;
 try {
     h = await RustTestHarness.create({
-        ...(process.env.H406_SERVE_AT_CONFIRMATION === "1" ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+        ...(process.env.H406_SERVE_AT_CONFIRMATION ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: process.env.H406_SERVE_AT_CONFIRMATION } } : {}),
         modelContextLimit: 70_000,
         mockDefault: { text: `Done. ${FILL}`, usage: { input_tokens: 60_200, output_tokens: 20 } },
     });

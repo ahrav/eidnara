@@ -3,7 +3,7 @@
  "sessions": [
   {
    "name": "applied",
-   "session": "01a2caa4-d46b-76db-978a-2e77a9214473",
+   "session": "01a2cab0-978d-7386-8079-1bf696c514f3",
    "prompts": 2,
    "requests": [
     {
@@ -14,19 +14,21 @@
     },
     {
      "messages": 5,
-     "bytes": 12958,
+     "bytes": 12957,
      "has_block": true,
      "has_memory": true
     }
    ],
    "notices": [],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 2,
     "boundary_moves": 0,
     "confirmed": 1,
     "followed": 1,
-    "last_issued": "65f1-18f640995fb42cc3-4",
+    "last_issued": "7ba2-18f6414cdb50b0f6-4",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -36,7 +38,7 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=65f1-18f640995fb42cc3-3 previous_named=65f1-18f640995fb42cc3-3 confirmed"
+    "2 SOFT+ applied_named=7ba2-18f6414cdb50b0f6-3 previous_named=7ba2-18f6414cdb50b0f6-3 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -47,7 +49,7 @@
   },
   {
    "name": "applied-three",
-   "session": "01a2caa4-d8d3-76db-978a-2e78f51f7f97",
+   "session": "01a2cab0-9c07-7386-8079-1bf8b3e3c7a7",
    "prompts": 3,
    "requests": [
     {
@@ -71,12 +73,14 @@
    ],
    "notices": [],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 3,
     "boundary_moves": 0,
     "confirmed": 2,
     "followed": 2,
-    "last_issued": "65f1-18f640995fb42cc3-7",
+    "last_issued": "7ba2-18f6414cdb50b0f6-7",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -86,8 +90,8 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=65f1-18f640995fb42cc3-5 previous_named=65f1-18f640995fb42cc3-5 confirmed",
-    "3 SOFT+ applied_named=65f1-18f640995fb42cc3-6 previous_named=65f1-18f640995fb42cc3-6 confirmed"
+    "2 SOFT+ applied_named=7ba2-18f6414cdb50b0f6-5 previous_named=7ba2-18f6414cdb50b0f6-5 confirmed",
+    "3 SOFT+ applied_named=7ba2-18f6414cdb50b0f6-6 previous_named=7ba2-18f6414cdb50b0f6-6 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -98,7 +102,7 @@
   },
   {
    "name": "single",
-   "session": "01a2caa4-dd66-76db-978a-2e7bb2187392",
+   "session": "01a2cab0-a08a-7386-8079-1bfb20831801",
    "prompts": 1,
    "requests": [
     {
@@ -110,12 +114,14 @@
    ],
    "notices": [],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 1,
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 0,
-    "last_issued": "65f1-18f640995fb42cc3-8",
+    "last_issued": "7ba2-18f6414cdb50b0f6-8",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -135,7 +141,7 @@
   },
   {
    "name": "undone",
-   "session": "01a2caa4-e1a6-76db-978a-2e7cb9292851",
+   "session": "01a2cab0-a4ca-7386-8079-1bfd2e09611c",
    "prompts": 2,
    "requests": [
     {
@@ -146,19 +152,21 @@
     },
     {
      "messages": 3,
-     "bytes": 1487,
+     "bytes": 1488,
      "has_block": false,
      "has_memory": false
     }
    ],
    "notices": [],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 2,
     "boundary_moves": 0,
     "confirmed": 1,
     "followed": 1,
-    "last_issued": "65f1-18f640995fb42cc3-10",
+    "last_issued": "7ba2-18f6414cdb50b0f6-10",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -168,7 +176,7 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=65f1-18f640995fb42cc3-9 previous_named=65f1-18f640995fb42cc3-9 confirmed"
+    "2 SOFT+ applied_named=7ba2-18f6414cdb50b0f6-9 previous_named=7ba2-18f6414cdb50b0f6-9 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -179,7 +187,7 @@
   },
   {
    "name": "scan-20000-30000",
-   "session": "01a2caa4-e608-76db-978a-2e7fa2531564",
+   "session": "01a2cab0-a92d-7386-8079-1bff23a43483",
    "prompts": 2,
    "requests": [
     {
@@ -190,19 +198,21 @@
     },
     {
      "messages": 5,
-     "bytes": 42010,
+     "bytes": 42009,
      "has_block": true,
      "has_memory": true
     }
    ],
    "notices": [],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 2,
     "boundary_moves": 0,
     "confirmed": 1,
     "followed": 1,
-    "last_issued": "65f1-18f640995fb42cc3-12",
+    "last_issued": "7ba2-18f6414cdb50b0f6-12",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -212,7 +222,7 @@
    },
    "ledger": [
     "1 HARD applied_named=- previous_named=- first",
-    "2 SOFT+ applied_named=65f1-18f640995fb42cc3-11 previous_named=65f1-18f640995fb42cc3-11 confirmed"
+    "2 SOFT+ applied_named=7ba2-18f6414cdb50b0f6-11 previous_named=7ba2-18f6414cdb50b0f6-11 confirmed"
    ],
    "use_outcome": {
     "disputed_after_serve": 0,
@@ -223,7 +233,7 @@
   },
   {
    "name": "scan-20000-40000",
-   "session": "01a2caa4-eaea-76db-978a-2e8134f3c1cd",
+   "session": "01a2cab0-ae0c-7386-8079-1c0052aa3d1e",
    "prompts": 2,
    "requests": [
     {
@@ -243,12 +253,14 @@
     "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 18,462 tokens, and the model can use 15,000, so its requests go out without them. They com"
    ],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 2,
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "65f1-18f640995fb42cc3-14",
+    "last_issued": "7ba2-18f6414cdb50b0f6-14",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -269,7 +281,7 @@
   },
   {
    "name": "scan-20000-50000",
-   "session": "01a2caa4-eff9-76db-978a-2e822a5ca8d9",
+   "session": "01a2cab0-b320-7386-8079-1c02d7de0439",
    "prompts": 2,
    "requests": [
     {
@@ -289,12 +301,14 @@
     "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 22,033 tokens, and the model can use 15,000, so its requests go out without them. They com"
    ],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 2,
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "65f1-18f640995fb42cc3-16",
+    "last_issued": "7ba2-18f6414cdb50b0f6-16",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -315,7 +329,7 @@
   },
   {
    "name": "scan-20000-60000",
-   "session": "01a2caa4-f52b-76db-978a-2e840585cdb3",
+   "session": "01a2cab0-b852-7386-8079-1c04abae7811",
    "prompts": 2,
    "requests": [
     {
@@ -326,7 +340,7 @@
     },
     {
      "messages": 3,
-     "bytes": 60542,
+     "bytes": 60541,
      "has_block": false,
      "has_memory": false
     }
@@ -335,12 +349,14 @@
     "Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 25,605 tokens, and the model can use 15,000, so its requests go out without them. They com"
    ],
    "edit_confirmation": {
+    "acked": 0,
     "answers": 2,
     "boundary_moves": 0,
     "confirmed": 0,
     "followed": 1,
-    "last_issued": "65f1-18f640995fb42cc3-18",
+    "last_issued": "7ba2-18f6414cdb50b0f6-18",
     "last_issued_moved": false,
+    "moves_acked": 0,
     "moves_confirmed": 0,
     "moves_named_by_previous": 0,
     "moves_unconfirmed": 0,
@@ -360,10 +376,10 @@
    }
   }
  ],
- "serve_at_confirmation": false,
+ "serve_at_confirmation": "",
  "memory": {
   "id": "mem_8d312f7b1dbd8315f0c06d07f7c71734",
-  "anchor": "mem_300713a98e8640d09f26df89fef36976",
+  "anchor": "mem_327259c2fa4278ef3c692fad1a6f3b0d",
   "admitted": {
    "effectiveMaturity": "verified",
    "disposition": "active",

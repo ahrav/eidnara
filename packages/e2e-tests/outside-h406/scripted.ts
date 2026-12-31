@@ -181,7 +181,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
         dataDir,
         fixtureBin: await fixtureBin(),
         startTimeoutMs: 120_000,
-        ...(process.env.H406_SERVE_AT_CONFIRMATION === "1" ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+        ...(process.env.H406_SERVE_AT_CONFIRMATION ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: process.env.H406_SERVE_AT_CONFIRMATION } } : {}),
     });
     const session = `h406-${name}`;
     const identity = { project_root: root, harness: "pi", session };
@@ -411,7 +411,7 @@ async function rawNothingApplied(name: string, turns: number): Promise<void> {
         dataDir,
         fixtureBin: await fixtureBin(),
         startTimeoutMs: 120_000,
-        ...(process.env.H406_SERVE_AT_CONFIRMATION === "1" ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: "1" } } : {}),
+        ...(process.env.H406_SERVE_AT_CONFIRMATION ? { daemonEnv: { EIDNARA_H406_SERVE_AT_CONFIRMATION: process.env.H406_SERVE_AT_CONFIRMATION } } : {}),
     });
     const session = `h406-${name}`;
     const identity = { project_root: root, harness: "pi", session };
