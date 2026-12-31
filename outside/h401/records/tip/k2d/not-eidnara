@@ -1,0 +1,4 @@
+#!/bin/sh
+# A file of seat h401 that is no build of Eidnara. It notes each start and ends with 1.
+echo started >> /data/tsw/tmp/h401.NHOxON/not-eidnara.starts
+exit 1

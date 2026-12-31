@@ -1,0 +1,150 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "started_at": "2026-12-31T03:42:06.257Z",
+  "build": {
+    "kind": "present",
+    "sha256": "f5c9d9559dac930af3117855f9fa4e26c8ab607f7f76dfb58bbd89e7c9cef593"
+  },
+  "binaries": [
+    {
+      "name": "outside",
+      "digest": {
+        "kind": "present",
+        "sha256": "a702c02cc94a479d21ebc552033bb2134929e8533b01c7d9bd991c1f17c3708e"
+      }
+    },
+    {
+      "name": "direct_host_fixture",
+      "digest": {
+        "kind": "present",
+        "sha256": "f5c9d9559dac930af3117855f9fa4e26c8ab607f7f76dfb58bbd89e7c9cef593"
+      }
+    },
+    {
+      "name": "eval_runner",
+      "digest": {
+        "kind": "present",
+        "sha256": "2466934189528762e4412d3a366e694e453cf7e8b691637fd28b0afb7ea1736c"
+      }
+    },
+    {
+      "name": "bun",
+      "digest": {
+        "kind": "present",
+        "sha256": "9fd36f87e4b90b07632b987a2e4ec81ca15a62c81bf983190cea6d715be2ad74"
+      }
+    }
+  ],
+  "checkout": {
+    "commit": "62b482c810c13fe032f3d38f7019089f4863c16c",
+    "clean": false
+  },
+  "fixed": {
+    "time": {
+      "digest": "5ca4c4380449e78cd185d7d1c2bf8eef7270f803f40c7a99c9f4c2e53bcaecae",
+      "value": {
+        "commit_date": {
+          "aged": "2026-01-02T03:04:05Z",
+          "fresh": "2026-01-02T03:04:05Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 120000
+      }
+    },
+    "permissions": {
+      "digest": "60142256dbf4f149b2561f880f68ed677d6794d960f93749e241a0cc886c7e67",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "outside": {
+            "keyed": [
+              "bash",
+              "mcp__keyed__lookup",
+              "mcp__keyed__search"
+            ],
+            "none": [
+              "bash"
+            ]
+          },
+          "second": {
+            "none": [
+              "bash"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "338efbc611acbc0cb4803775385136fc23e48297c69886e6aeae94bdb6912eb0",
+      "value": {
+        "project": {
+          "aged": "622ab7480ade024880d8eee552e44feb6b324023931ec7da3d23e1f64f6656a9",
+          "fresh": "622ab7480ade024880d8eee552e44feb6b324023931ec7da3d23e1f64f6656a9"
+        },
+        "workflow": "4f9e92ea01f98fb60858506491099fcf7a34b22f92de2b4afa03a64726bc5248"
+      }
+    },
+    "model": {
+      "digest": "7d1dbc6828c211804d231a567358ce850b6ab93781607c4bcf148d8f802ee03f",
+      "value": {
+        "harness": {
+          "identifier": "invented.scripted-model-v1",
+          "output_tokens": 1024
+        },
+        "product": {
+          "identifier": "invented.scripted-model-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 100000,
+        "max_tokens_out": 1024,
+        "hard_deadline_ms": 120000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 100000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "outside",
+      "version": "0.0.1"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "invented-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "outside",
+      "workflow": "invented-workflow",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed"
+      ]
+    },
+    {
+      "harness": "outside",
+      "workflow": "invented-workflow",
+      "age": "aged",
+      "means": [
+        "none",
+        "keyed"
+      ]
+    }
+  ]
+}

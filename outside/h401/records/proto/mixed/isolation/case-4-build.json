@@ -1,0 +1,19 @@
+{
+  "case": 4,
+  "daemon": "build",
+  "program": "7fe4488f3f1cc60c8dfd711a6b89ff2cf2eaf1e47b416d7496ff2da3adf9f205",
+  "bound_versions": [
+    2
+  ],
+  "probes": {
+    "4.1": "same",
+    "4.2": "same",
+    "4.3": "same",
+    "4.4": "same",
+    "4.5": "same",
+    "4.6": "same",
+    "4.7": "same",
+    "4.8": "same",
+    "4.9": "same"
+  }
+}

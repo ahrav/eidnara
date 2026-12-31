@@ -1,0 +1,18 @@
+{
+  "case": 3,
+  "daemon": "fixture",
+  "program": "a386bbd82065912690e1a37d5ec18eaa4dc58c82fd12545b26d2fe79f02ef1ff",
+  "bound_versions": [
+    2
+  ],
+  "probes": {
+    "3.1": "same",
+    "3.2": "same",
+    "3.3": "same",
+    "3.4": "same",
+    "3.5": "same",
+    "3.6": "same",
+    "3b.1": "same",
+    "3b.2": "same"
+  }
+}

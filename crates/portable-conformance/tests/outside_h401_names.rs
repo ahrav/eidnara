@@ -37,3 +37,15 @@ fn the_pinned_build_names() {
     provider.stop().expect("the daemon stops");
     keep(&out, "k1-pinned.json", &report);
 }
+
+/// Version 2's directory on the scripted provider that lists every operation its cases need, as the crate's own test
+/// runs it: what the report's `contract_version` and `bound_versions` hold for a run that binds version 2.
+#[test]
+fn the_scripted_provider_names_under_version_2() {
+    let Some(out) = out() else { return };
+    let revision = std::env::var("H401_HOST_REVISION").unwrap_or_else(|_| "h401-host".into());
+    let mut provider = ScriptedProvider::optional_operations().with_write();
+    let dir = portable_conformance::fixtures_version_2_dir();
+    let report = run_dir(&mut provider, &dir, &revision).expect("cases");
+    keep(&out, "k1-scripted-version-2.json", &report);
+}

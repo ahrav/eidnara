@@ -1,0 +1,1 @@
+eval_runner: "<S>/mixed": IsolationPrograms { daemon: Build } beside "<S>/mixed/scores.json"; exit 2

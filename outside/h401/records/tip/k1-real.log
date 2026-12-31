@@ -1,0 +1,8 @@
+
+running 1 test
+test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve has been running for over 60 seconds
+the suite ran in 13.3 s; its report: /data/tsw/checkout/target/tmp/portable-build-report.json
+test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 56 filtered out; finished in 81.58s
+

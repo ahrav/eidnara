@@ -1,0 +1,15 @@
+{
+  "case": 4,
+  "daemon": "build",
+  "probes": {
+    "4.1": "same",
+    "4.2": "same",
+    "4.3": "same",
+    "4.4": "same",
+    "4.5": "same",
+    "4.6": "same",
+    "4.7": "same",
+    "4.8": "same",
+    "4.9": "same"
+  }
+}

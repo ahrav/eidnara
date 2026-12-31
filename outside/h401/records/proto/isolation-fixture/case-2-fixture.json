@@ -1,0 +1,15 @@
+{
+  "case": 2,
+  "daemon": "fixture",
+  "program": "a386bbd82065912690e1a37d5ec18eaa4dc58c82fd12545b26d2fe79f02ef1ff",
+  "bound_versions": [
+    2
+  ],
+  "probes": {
+    "2.1": "same",
+    "2.2": "same",
+    "2.3": "same",
+    "2.4": "same",
+    "2.5": "same"
+  }
+}

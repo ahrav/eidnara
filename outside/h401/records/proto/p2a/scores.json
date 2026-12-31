@@ -1,0 +1,286 @@
+{
+  "schema": "eval-compare-scores/v1",
+  "workflow": "invented-workflow",
+  "scores": [
+    {
+      "harness": "outside",
+      "age": "fresh",
+      "means": "keyed",
+      "correctness": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "missed_evidence": {
+        "numerator": 0,
+        "denominator": 1
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 1,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 89,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 89,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 2,
+        "tool_calls": 1
+      },
+      "tokens": {
+        "tokens_in": 565,
+        "tokens_out": 233,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "log": {
+          "bytes": 358
+        }
+      }
+    },
+    {
+      "harness": "outside",
+      "age": "fresh",
+      "means": "none",
+      "correctness": {
+        "numerator": 0,
+        "denominator": 1
+      },
+      "missed_evidence": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 1,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 1,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 45,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 45,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 1,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 147,
+        "tokens_out": 83,
+        "lower_bound": false
+      },
+      "upkeep_tokens": null,
+      "index_upkeep": "none"
+    },
+    {
+      "harness": "outside",
+      "age": "aged",
+      "means": "keyed",
+      "correctness": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "missed_evidence": {
+        "numerator": 0,
+        "denominator": 1
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 1,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 88,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 88,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 2,
+        "tool_calls": 1
+      },
+      "tokens": {
+        "tokens_in": 565,
+        "tokens_out": 233,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "log": {
+          "bytes": 358
+        }
+      }
+    },
+    {
+      "harness": "outside",
+      "age": "aged",
+      "means": "none",
+      "correctness": {
+        "numerator": 0,
+        "denominator": 1
+      },
+      "missed_evidence": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 1,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 1,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 44,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 44,
+            "n": 1,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 1,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 147,
+        "tokens_out": 83,
+        "lower_bound": false
+      },
+      "upkeep_tokens": null,
+      "index_upkeep": "none"
+    }
+  ]
+}

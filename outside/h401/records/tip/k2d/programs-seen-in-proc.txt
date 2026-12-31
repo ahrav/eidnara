@@ -1,0 +1,3 @@
+/data/tsw/checkout/target/debug/deps/portable_isolation-3ddd378f77009c52
+/data/tsw/checkout/target/debug/eidnara-host
+/data/tsw/checkout/target/debug/examples/direct_host_fixture

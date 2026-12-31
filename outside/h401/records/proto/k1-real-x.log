@@ -1,0 +1,18 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.59s
+────────────
+ Nextest run ID 461937a7-6bbd-4bf4-bb6f-274ea14a8635 with nextest profile: ci
+    Starting 1 test across 1 binary (56 tests skipped)
+        PASS [  29.190s] (1/1) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+────────────
+     Summary [  29.191s] 1 test run: 1 passed, 56 skipped
+        PASS [  29.190s] (1/1) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+  stdout ───
+
+    running 1 test
+    the suite ran in 13.4 s; its report: /data/tsw/checkout/target/tmp/portable-build-report.json
+    test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 56 filtered out; finished in 29.18s
+
+

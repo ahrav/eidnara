@@ -1,0 +1,27 @@
+{
+  "cases": [
+    "two-users",
+    "two-overlapping-teams",
+    "two-organizations",
+    "shared-project",
+    "revoked-membership",
+    "identical-names-across-organizations"
+  ],
+  "combinations": [
+    {
+      "harness": "outside",
+      "workflow": "invented-workflow"
+    }
+  ],
+  "duplicate_effects": 0,
+  "kind": "development",
+  "prohibited_retention": 0,
+  "ran": {
+    "bound_versions": [
+      2
+    ],
+    "host_revision": "h401-host",
+    "program": "661f53beaf2687b6a78f085382d74a7f928172aee82c791420c8788587ea9d03"
+  },
+  "unauthorized_disclosures": 0
+}

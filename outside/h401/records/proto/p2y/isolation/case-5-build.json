@@ -1,0 +1,22 @@
+{
+  "case": 5,
+  "daemon": "build",
+  "program": "7fe4488f3f1cc60c8dfd711a6b89ff2cf2eaf1e47b416d7496ff2da3adf9f205",
+  "bound_versions": [
+    2
+  ],
+  "probes": {
+    "5.1": "same",
+    "5.10": "same",
+    "5.11": "same",
+    "5.12": "same",
+    "5.2": "same",
+    "5.3": "same",
+    "5.4": "same",
+    "5.5": "same",
+    "5.6": "same",
+    "5.7": "same",
+    "5.8": "same",
+    "5.9": "same"
+  }
+}

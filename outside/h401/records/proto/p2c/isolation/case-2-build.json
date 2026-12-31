@@ -1,0 +1,15 @@
+{
+  "case": 2,
+  "daemon": "build",
+  "program": "661f53beaf2687b6a78f085382d74a7f928172aee82c791420c8788587ea9d03",
+  "bound_versions": [
+    2
+  ],
+  "probes": {
+    "2.1": "same",
+    "2.2": "same",
+    "2.3": "same",
+    "2.4": "same",
+    "2.5": "same"
+  }
+}
