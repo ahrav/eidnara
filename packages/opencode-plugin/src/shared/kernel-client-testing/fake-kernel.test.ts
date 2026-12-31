@@ -557,3 +557,58 @@ describe("FakeKernel envelope limits", () => {
         ).rejects.toMatchObject({ kind: "terminal", code: "invalid_params" });
     });
 });
+
+describe("FakeKernel on a route whose memory is off", () => {
+    it("serves the user's list and marks, and answers every other call as the wire document says", () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "a",
+            labeled: false,
+        });
+        kernel.memoryOff = true;
+        const call = (method: string, body: Record<string, unknown>) =>
+            kernel.reply({ sessionId: "session", projectRoot: "/repo", method, body });
+        const read = { surface: "explicit_search", gated: false };
+        const empty = {
+            state: { kind: "available" },
+            known_as_of: 0,
+            tip: 0,
+            gated: false,
+            truncated: false,
+            rows: [],
+        };
+        expect(call("kernel.read", read)).toEqual(empty);
+        expect(call("kernel.read", { ...read, user_list: false })).toEqual(empty);
+        const listed = call("kernel.read", { ...read, user_list: true });
+        expect((listed.rows as unknown[]).length).toBe(1);
+        for (const refused of [{ surface: "none" }, { ...read, as_of: -1 }]) {
+            expect(call("kernel.read", refused).state).toEqual({
+                kind: "invalid",
+                reason: "invalid_input",
+            });
+        }
+        expect(call("kernel.chain", { ids: ["mem_a"] })).toEqual({
+            state: { kind: "available" },
+            chains: [{ state: "absent" }],
+        });
+        const mark = { op: "disposition", object_id: "mem_a", event: "mark_stale" };
+        for (const operations of [
+            [],
+            [null],
+            [{ op: "insert_decision", spec: decisionSpec("mem_new") }],
+            [{ ...mark, approval_object_id: "approval-1" }],
+            [mark, { op: "retire_decision", object_id: "mem_a" }],
+        ]) {
+            expect(kernel.reply(commitCall(operations)).state).toEqual({
+                kind: "invalid",
+                reason: "admission_policy",
+            });
+        }
+        expect([kernel.tip, kernel.receipts.size]).toEqual([1, 0]);
+        const marked = kernel.reply(commitCall([{ ...mark, approval_object_id: null }]));
+        expect(marked.state).toEqual({ kind: "available" });
+        expect(kernel.objects.get("mem_a")?.disposition).toBe("stale");
+    });
+});
