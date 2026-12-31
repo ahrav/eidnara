@@ -1,0 +1,26 @@
+[
+    {
+        "name": "a key of the verifier that the schema does not know",
+        "file": {
+            "history_summarizer": { "model": "prov/first" },
+            "memory_reviewer": { "enabled": true },
+            "verifier": { "bogus": 1 }
+        }
+    },
+    {
+        "name": "a key of the search hint that the schema does not know",
+        "file": {
+            "history_summarizer": { "model": "prov/first" },
+            "memory_reviewer": { "enabled": true },
+            "memory": { "auto_search": { "bogus": 1 } }
+        }
+    },
+    {
+        "name": "an empty principal",
+        "file": {
+            "history_summarizer": { "model": "prov/first" },
+            "memory_reviewer": { "enabled": true },
+            "principal": ""
+        }
+    }
+]

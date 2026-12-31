@@ -184,9 +184,10 @@ Dependencies:
   no byte of such a block. The summary holds none of the result's text: the
   summarizer is shown the call, the status, the size and the fixed words
   `output withheld` (#2491), which an edit cannot make stale. Where a pass
-  under a list that names the tool anew takes the message in between the fire and the commit, and no
-  pass had withheld the result before, the
-  entries differ, a word against a digest, and the commit is rejected. A pass
+  between the fire and the commit changes the entry between a digest and the word, as under a list that newly takes a
+  result that was kept, the entries differ and the commit is rejected. A result that already has the
+  word keeps it when its tool is named, and since #2423 whatever the list names; a shell line that the user ran in
+  Pi goes by the list alone. A pass
   that meets the message with a late blank stores the entries of the new list
   too, without the blank
   (`crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`).
@@ -194,7 +195,7 @@ Dependencies:
   each live message with such a result for edited once, lets go of what it froze
   of that block and of a fold over it that no request has held, and stores the
   digest from then on.
-- Missing evidence: None.
+- Missing evidence: no test fires a run between two lists, so what the fence does there is read from the code.
 - Conclusion: resolved with answer: the fence is silent on such an edit by
   design, since the daemon keeps nothing to compare it with. The summary can hold
   a stale status or size, or name the result with the call that it answered

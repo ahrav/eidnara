@@ -21,13 +21,22 @@ const PLANTED_AT = LINES / 2;
 
 type Part = { tool?: string; state?: { metadata?: { outputPath?: string } } };
 
-/** The files below `root` whose bytes hold `text`. */
+/**
+ * The files below `root` whose bytes hold `text`. The daemon is at work there, so a file can go or get another name
+ * between the listing and its read. Then all are listed again, since it can hold the text under the new name.
+ */
 function filesWith(root: string, text: string): string[] {
-    const files = readdirSync(root, { recursive: true, withFileTypes: true });
-    return files
-        .filter((entry) => entry.isFile())
-        .map((entry) => join(entry.parentPath, entry.name))
-        .filter((path) => readFileSync(path).includes(text));
+    for (let left = 5; ; left--) {
+        try {
+            const files = readdirSync(root, { recursive: true, withFileTypes: true });
+            return files
+                .filter((entry) => entry.isFile())
+                .map((entry) => join(entry.parentPath, entry.name))
+                .filter((path) => readFileSync(path).includes(text));
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT" || left === 0) throw error;
+        }
+    }
 }
 
 describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a result", () => {
@@ -43,6 +52,8 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
             source_capture: { enabled: true },
             retention: { transient_tools: listed },
         };
+        // Ahead of the harness, so that a failed build leaves no process and no directory of it.
+        const fixtureBin = await buildDirectHostFixture();
         const h = await RustTestHarness.createWithHost(
             {
                 // A summarizer model turns the folds on, and a pass then stores a row for each block that it serves.
@@ -54,7 +65,7 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
             async (env) =>
                 HermeticHostStack.start({
                     dataDir: env.dataDir,
-                    fixtureBin: await buildDirectHostFixture(),
+                    fixtureBin,
                     daemonConfig: config,
                 }),
         );

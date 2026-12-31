@@ -1416,23 +1416,25 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 `newest_live_block_id` and `last_usage` follow ingress. `always` because
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
-Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
-session has the `block_identities` rows of its transient answers, of the
+Update, 2026-12-29 (#2073): where the user lists a transient tool, a pass of a native
+session writes the `block_identities` rows of its transient answers, of the
 results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
-and, since #2396, of each result whose call names the file to which the harness saved a transient result that it shortened
+and, since #2396, of each result whose call names the file that the row of an earlier transient result in the window names as that of its whole output, also where the list takes the reading tool too,
 and of each withheld report of a subagent, and, since #2423, of each result of a listed tool itself,
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
 `crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`,
-`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names`). Each
+`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names`,
+`crates/daemon/src/transient_tests.rs#a_listed_tools_read_of_the_saved_copy_stays_withheld_once_its_tool_is_off_the_list`,
+`crates/daemon/src/transient_answer_tests.rs#a_stored_report_keeps_its_class_when_its_subagent_goes_on`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
 answer once the harness's compaction has taken its result, and since #2396 such a result once it has taken the file's name, and such a report once the subagent has gone on, and since #2423 a listed tool's result once the list names that tool no more or is empty. The session's metadata then says that a pass has withheld something (`has_withheld`), which a reset keeps. Whether a shell line is
 withheld goes by the list alone, not by the word in its row
 (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
-These are the rows that a pass writes. One that stands stays once the tool has left the list, or the list is empty, but for
+These are the rows that a native pass writes. One that stands stays once the tool has left the list, or the list is empty, but for
 one whose words all stand for want of a readable list alone (`unread_list`, #2423): the first pass under a list that can be
-read and that withholds nothing of its message deletes it. So an empty table is told of a session in which no pass had a
-transient block for another reason (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`). A reset of the folds
-keeps the rows that hold the word, in a session of either authority, and deletes the others.
+read and that withholds nothing of its message deletes it. So the table is sure to be empty only in a session in which no pass, of either authority,
+had a transient block for another reason (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`). A reset of the folds
+keeps the rows that hold the word or the mark, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.

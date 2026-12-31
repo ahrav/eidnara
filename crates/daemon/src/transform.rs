@@ -14,7 +14,7 @@
 
 use crate::canonical_memory::{
     CanonicalMemory, CanonicalMemoryRead, CanonicalMemorySnapshot, MayJoin, MemoryInventory,
-    ServedSet,
+    ServedSet, Stood,
 };
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
@@ -36,7 +36,8 @@ use crate::m1_compose::{
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
+    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, delivered_changes,
+    render_delivered_memory_block_with, render_m0,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -103,6 +104,8 @@ const SYNTH_REGION_KIND: &str = "synthesized-region";
 const M0_INVENTORY_KEY: &str = "m0-inventory";
 /// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
 /// project-memory epoch, as the additive path does. Off in every build; tests set the field.
+/// The inventory that a hold goes by leaves out the lines of `CHANGED_SINCE_STATED`: with it on, one that changed or went would
+/// stand until the next HARD.
 pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
 /// redaction that grows the text stays inside it. A larger inventory is stored as its
@@ -247,7 +250,7 @@ pub struct ServedMessage {
     /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
-    withheld_results: Vec<String>,
+    withheld_results: Box<[String]>,
 }
 
 impl ServedMessage {
@@ -342,7 +345,7 @@ impl ServedMessage {
             wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
             _ => None,
         });
-        let withheld_results: Vec<String> = withheld_results.collect();
+        let withheld_results: Box<[String]> = withheld_results.collect();
         let ids: usize = withheld_results.iter().map(String::capacity).sum();
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
@@ -637,6 +640,8 @@ pub struct ProducerContext<'a> {
     pub execute_threshold_percentage: f64,
     pub fold_authority: FoldAuthorityIntent,
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
+    /// What the pass's descent carries as [`LineageDescentRequest::first_marks`].
+    pub first_marks: Option<u64>,
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
@@ -677,7 +682,7 @@ pub struct ProducerContext<'a> {
 
 /// [`crate::canonical_memory::with_own_statements`] for the session of a pass, withheld where it fails.
 pub(crate) type OwnStatements<'a> =
-    dyn Fn(&CanonicalMemorySnapshot, &[String], Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
+    dyn Fn(&CanonicalMemorySnapshot, &Stood, Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
 
 /// The bound that an m0 with statements of its own session stays under. The rest of the store's bound is for what counts
 /// with m0 where a session is copied: the list of them, the other units, and the escapes of their JSON.
@@ -717,19 +722,37 @@ impl ProducerContext<'_> {
         self.injected_memory().map(CanonicalMemoryRead::composition)
     }
 
+    /// Whether the read has statements of the session's own, or keeps the ids of some that changed.
     fn has_own_statements(&self) -> bool {
         matches!(self.injected_memory(), Some(CanonicalMemoryRead::Available(read)) if !read.inventory().own.is_empty())
     }
 
     /// The context whose read has the session's own statements as well: those that stand in the m0 of `stored`, and with
-    /// `joins` each one that it admits. `None` where there is none to ask for.
-    fn with_own(&self, stored: &CoreState, joins: Option<&MayJoin<'_>>) -> Option<Self> {
+    /// `joins` each one that it admits. The lines that tell of changed ones stand as `standing` has them, the context
+    /// of [`Self::as_stored`], or else as that m0 has them. `None` where there is none to ask for.
+    fn with_own(
+        &self,
+        stored: &CoreState,
+        standing: Option<&Self>,
+        joins: Option<&MayJoin<'_>>,
+    ) -> Option<Self> {
         let stood = m0_inventory(stored).filter(|stood| stood.project == self.memory_project);
         let stood = stood.map_or_else(Vec::new, |stood| stood.own);
         let ask = (self.own_statements).filter(|_| joins.is_some() || !stood.is_empty())?;
         let CanonicalMemoryRead::Available(common) = self.injected_memory()? else {
             return None;
         };
+        let told = |ctx: &Self| {
+            let rows = ctx.project_memory_block().0.iter();
+            let told = rows.filter(|row| row.category == CHANGED_SINCE_STATED_SECTION);
+            told.map(|row| row.content.clone()).collect()
+        };
+        let read = standing.filter(|ctx| ctx.project_memory_revision().is_some());
+        let lines = read.map(told).unwrap_or_else(|| {
+            let m0 = stored.frozen_units.iter().find(|unit| unit.key == "m0");
+            m0.map_or_else(Vec::new, |m0| delivered_changes(&m0.frozen_payload))
+        });
+        let stood = Stood { ids: stood, lines };
         Some(Self {
             project_memory: Some(ask(common, &stood, joins)),
             ..self.clone()
@@ -740,7 +763,7 @@ impl ProducerContext<'_> {
     /// or reads otherwise now, changes the block as any other line does. A look that fails does not prove that it
     /// stands, so it withholds the read of the pass.
     fn as_stored(&self, stored: &CoreState) -> Self {
-        (self.with_own(stored, None)).unwrap_or_else(|| self.clone())
+        (self.with_own(stored, None, None)).unwrap_or_else(|| self.clone())
     }
 
     /// The context for an m0 whose history ends at message `end`. An own statement joins unless its message stands in the
@@ -763,7 +786,7 @@ impl ProducerContext<'_> {
         let sent = |id: &str| window().any(|message| message.ordinal > end && message.mid == id);
         let seen = |id: &str| window().chain(cut.clone()).any(|message| message.mid == id);
         let joins = |stood: bool, id: &str| !sent(id) && (stood || !req.suffix_follows || seen(id));
-        match self.with_own(stored, Some(&joins)) {
+        match self.with_own(stored, Some(standing), Some(&joins)) {
             Some(folded) if folded.project_memory_revision().is_none() => standing.clone(),
             folded => folded.unwrap_or_else(|| self.clone()),
         }
@@ -1663,7 +1686,9 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
+/// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -2314,6 +2339,7 @@ impl TransformError {
             Self::SessionStateUnsupported => "session_state_unsupported",
             Self::InvalidWindow(_) => "invalid_params",
             Self::BoundaryUnknown => "boundary_unknown",
+            Self::Store(MemoryStoreError::DescentOvertaken) => "store_unavailable",
             _ => "transform_failed",
         }
     }
@@ -4626,6 +4652,7 @@ fn apply_once(
             anchor: anchor.as_ref(),
             now_ms: ctx.now_ms,
             knows_shape: &|outline| outlined_shape(outline) != PersistedShape::Unknown,
+            first_marks: ctx.first_marks,
         })?;
         if outcome.disposition == LineageDescentDisposition::PendingBuildSkew {
             reportln! {
@@ -5745,8 +5772,8 @@ fn apply_once(
         &held_edits,
     );
     // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
-    // go of the tool of a result that no other pass has shown.
-    if let Some(mid) = provisional_tail_mid
+    // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
         && let Some(vector) = projection.identity_by_mid.get(mid)
         && vector.iter().any(tells_of_a_withheld_one)
     {
@@ -16758,6 +16785,7 @@ pub(crate) mod tests {
             execute_threshold_percentage: 65.0,
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
+            first_marks: None,
             memory_project: PROJECT_DIGEST,
             memory_reader: None,
             smart_drops: false,
@@ -25507,6 +25535,53 @@ pub(crate) mod tests {
         }
     }
 
+    /// A pass of a conversation that goes on under a new key asks nothing of the folds, so it holds back an edit under one.
+    /// Where the edited message is the turn's newest and holds a listed result, its row stays as it was, and the next pass
+    /// that asks finds the edit. A pass that writes the row there leaves the fold standing over the old text.
+    #[test]
+    fn a_held_edit_beside_a_listed_result_is_found_by_the_next_pass_that_asks() {
+        let every = TransientTools::every();
+        for answer in ["as sent", "edited"] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |answer: &str| {
+                let content = json!([{ "kind": { "type": "text", "text": answer } },
+                    { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault", "output": { "kind": { "type": "text", "text": "amber" } } } }]);
+                let step = json!({ "mid": "step", "ordinal": 2, "ck": { "role": "assistant", "content": content } });
+                vec![
+                    item("ask", 1, "a question"),
+                    serde_json::from_value(step).unwrap(),
+                ]
+            };
+            let pass = |request: &TransformRequest| {
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.transient_tools = &every;
+                transform(&s, request, &ctx).unwrap()
+            };
+            pass(&req("ses", "cfg0", window("as sent")));
+            let row = || s.all_block_identities_for_test("ses")["step"].clone();
+            let stood = row();
+            assert_eq!(stood[2].byte_fingerprint, TRANSIENT_DIGEST);
+            s.append_history_segments("ses", &[comp(1, 1, 2, "step", "S1")])
+                .unwrap();
+            let mut later = req("ses", "cfg0", window(answer));
+            later.mid_turn = true;
+            pass(&switched(later.clone()));
+            assert_eq!(s.load_history_segments("ses").unwrap().len(), 1, "{answer}");
+            assert_eq!(row(), stood, "{answer}");
+            s.arm_soft_refresh("ses").unwrap();
+            let served = pass(&later);
+            let is_edited = answer == "edited";
+            assert_eq!(
+                s.load_history_segments("ses").unwrap().is_empty(),
+                is_edited
+            );
+            let served = serde_json::to_string(&served.messages).unwrap();
+            assert_eq!(served.contains("edited"), is_edited, "{served}");
+        }
+    }
+
     /// OpenCode keeps the numbers of a step in a part of its own beside the answer. No run of the summarizer reads it, so
     /// a fold that no request has held yet stays where these alone are others, and goes where the text is.
     #[test]
@@ -27217,25 +27292,35 @@ pub(crate) mod tests {
         let s = store(dir.path());
         let [look_fails, question_fails] = [false; 2].map(Cell::new);
         let recorded: Cell<&[&str]> = Cell::new(&["own_a"]);
-        let ask =
-            |common: &CanonicalMemorySnapshot, stood: &[String], joins: Option<&MayJoin<'_>>| {
-                let fails = joins.map_or(&look_fails, |_| &question_fails);
-                if fails.get() {
-                    let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
-                    let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
-                    return CanonicalMemoryRead::Withheld(outcome);
-                }
-                let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
-                let own = recorded.get().iter().filter(stands);
-                let own = own.map(|id| CanonicalMemory {
-                    object_id: (*id).to_owned(),
-                    category: "PROJECT_RULES".to_owned(),
-                    mark: String::new(),
-                    content: format!("Rule {id}."),
-                });
-                let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
-                CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
-            };
+        let lines_that_stood = std::cell::RefCell::new(Vec::new());
+        let told = "gone: marked stale: \"a < b\"";
+        let found = Cell::new(told);
+        let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
+            lines_that_stood.borrow_mut().push(stood.lines.clone());
+            let stood = &stood.ids;
+            let fails = joins.map_or(&look_fails, |_| &question_fails);
+            if fails.get() {
+                let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
+                let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
+                return CanonicalMemoryRead::Withheld(outcome);
+            }
+            let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
+            let own = recorded.get().iter().filter(stands);
+            let own = own.map(|id| CanonicalMemory {
+                object_id: (*id).to_owned(),
+                category: "PROJECT_RULES".to_owned(),
+                mark: String::new(),
+                content: format!("Rule {id}."),
+            });
+            let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
+            let block = common.with_own(own.showing_its_rows(), 4_000.0);
+            CanonicalMemoryRead::Available(block.telling(vec![CanonicalMemory {
+                object_id: "gone".to_owned(),
+                category: crate::memory_render::CHANGED_SINCE_STATED_SECTION.to_owned(),
+                mark: String::new(),
+                content: found.get().to_owned(),
+            }]))
+        };
         let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
         ctx.project_memory = canonical_read(1, &[("shared", "PROJECT_RULES", "Rule shared.")]);
         ctx.own_statements = Some(&ask);
@@ -27264,6 +27349,11 @@ pub(crate) mod tests {
             (first.action.as_str(), rules),
             ("HARD", [true, true, false])
         );
+        let asked = lines_that_stood.take();
+        assert!(
+            !asked.is_empty() && asked.iter().all(Vec::is_empty),
+            "{asked:?}"
+        );
 
         recorded.set(&["own_a", "own_b"]);
         question_fails.set(true);
@@ -27271,6 +27361,12 @@ pub(crate) mod tests {
         assert_eq!(
             (second.action.as_str(), rules),
             ("SOFT", [true, true, false])
+        );
+        // What the stored block tells of changed statements goes with each question.
+        let asked = lines_that_stood.take();
+        assert!(
+            asked.len() >= 2 && asked.iter().all(|lines| lines == &[told]),
+            "{asked:?}"
         );
         question_fails.set(false);
         let (third, rules) = pass(3);
@@ -27280,7 +27376,9 @@ pub(crate) mod tests {
         look_fails.set(true);
         assert_eq!(pass(3).1, [true; 3], "the question alone finds them again");
         question_fails.set(true);
+        lines_that_stood.take();
         let (withheld, rules) = pass(3);
+        assert_eq!(lines_that_stood.take().last(), Some(&vec![told.to_owned()]));
         assert_eq!(rules, [false; 3]);
         assert!(matches!(
             withheld.project_memory,
@@ -27290,6 +27388,12 @@ pub(crate) mod tests {
         question_fails.set(false);
         assert_eq!(pass(3).1, [true; 3]);
         assert_ne!(pass(3).0.action, "HARD");
+
+        // What became of a statement changes. The question of the fold goes with what the look of its own pass has found.
+        lines_that_stood.take();
+        found.set("taken out: gone");
+        assert_eq!(pass(3).0.action, "HARD");
+        assert_eq!(lines_that_stood.take(), [[told], ["taken out: gone"]]);
     }
 
     #[test]
@@ -30769,7 +30873,7 @@ pub(crate) mod tests {
         assert_ne!(shape("amber maps", &vault), shape("quiet lanterns", &vault));
     }
 
-    /// A place that does not fit the text is a codec's fault. Of such a line nothing is kept, and the pass goes on.
+    /// A place that does not fit the text is a codec's fault. Of such a line no text is kept, and the pass goes on.
     #[test]
     fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
         // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.
@@ -38191,6 +38295,7 @@ pub(crate) mod tests {
                 anchor: anchor.as_ref(),
                 now_ms: 6,
                 knows_shape: &|_| true,
+                first_marks: None,
             })
             .unwrap();
         let stored = |session: &str| {

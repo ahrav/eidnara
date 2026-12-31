@@ -1539,20 +1539,28 @@ fn find_signature(value: &Value) -> Option<String> {
     }
 }
 
-/// The tool part of the row `message` that holds `call`.
-fn tool_part<'m>(message: &'m Value, call: &str) -> Option<&'m Value> {
-    let mut parts = message.get("parts")?.as_array()?.iter();
-    parts.find(|part| part.get("callID").and_then(Value::as_str) == Some(call))
+/// The tool part of the row `message` that holds `call`: its id, and how many results the message has of that id ahead of its
+/// own, since a provider can give one id twice.
+fn tool_part<'m>(message: &'m Value, (call, nth): (&str, usize)) -> Option<&'m Value> {
+    let parts = message.get("parts")?.as_array()?.iter();
+    let is_one = |part: &&Value| part.get("callID").and_then(Value::as_str) == Some(call);
+    parts.filter(is_one).nth(nth)
 }
 
-/// The file to which OpenCode saved the whole of the result of `call` in the row `message`, where it shortened that.
-pub(crate) fn saved_copy<'m>(message: &'m Value, call: &str) -> Option<&'m str> {
+/// The arguments of `call` in the row `message`.
+pub(crate) fn input<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m Value> {
+    tool_part(message, call)?.pointer("/state/input")
+}
+
+/// The file that OpenCode names in the row `message` as that of the whole result of `call`. It names one also for a result
+/// that it did not shorten.
+pub(crate) fn saved_copy<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m str> {
     let part = tool_part(message, call)?;
     part.pointer("/state/metadata/outputPath")?.as_str()
 }
 
 /// The session of the subagent whose answer the result of `call` in the row `message` brings.
-pub(crate) fn reporting_session<'m>(message: &'m Value, call: &str) -> Option<&'m str> {
+pub(crate) fn reporting_session<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m str> {
     let part = tool_part(message, call).filter(|part| tool_name(part) == TASK_TOOL)?;
     part.pointer("/state/metadata/sessionId")?.as_str()
 }

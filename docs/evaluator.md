@@ -1282,8 +1282,9 @@ stage and the daemon total, the transport round trip less the daemon's own
 span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
-decode, request checks, the lineage rule, session lane wait, and unit permit,
-less the derivation), `derivation_us` (the charge and derivation of a native profile's CK
+decode, request checks, the lineage rule, session lane wait, the walk of the
+transient answers where the route lists a tool, and unit permit, less the
+derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
 `daemon_total_us`, which the transform response carries as `timings.ledger`
@@ -4934,6 +4935,9 @@ rows and the labels:
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 
+The report's row `calls_missing_a_figure` counts, for each owner, the model calls of
+which at least one of the four token figures is null in the record.
+
 A miss is a task that has a required value and is not correct. Each is folded twice
 through the [stage ledger](#stage-ledger), from the label's `entry` on:
 
@@ -5016,14 +5020,24 @@ prints "not stated" for one that the manifest lacks. A manifest that states a ho
 revision and no contract version is refused by that member's name. A cell of the
 scores' workflow that is asked for with no means is refused by `means`. It reports
 the one workflow of the scores, so a run of several workflows takes one call for
-each. It lists each cell asked for as run, or as not run with the reason; says of
-each arm what its head's `run` holds; prints each share (`correctness`,
-`missed_evidence`, `stale_answers`) as numerator over denominator and each other
-score as the count, the sum or the reading that the scores hold; and prints the
-misses by stage as the scores count them, the fault registry's rows, the verdicts
-and the three counts. It takes no answer, no stage text, no label and no value of a
-bound from its inputs; the names, keys, reasons and open values that it prints are
-unscreened.
+each. For each cell asked for it names three kinds of means: those that ran, those
+asked for that left no record, and those that the cell was not asked for, for which
+the manifest gives no reason. Behind the list it counts the arms of that workflow
+that left a record out of those asked for in it, and says so where all that left one
+are of one means. It says that the records of a cell state equal inputs and the same
+tasks, since the step refuses a run in which two records of a cell of that workflow
+disagree (`cell_agreement`). It neither measures what an arm did with those inputs
+nor holds a head's fixed inputs against the manifest's. For each harness with a
+record at both ages it names the inputs in which the two are equal and those in
+which they are not. It says of each arm what its head's `run` holds and which limit
+(`censored`) stopped how many of its tasks; says how to read the scores; prints each
+share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
+denominator, each percentile of a latency whose `bound` is `lower` as "at least",
+and each other score as the count, the sum or the reading that the scores hold; and
+prints the misses by stage as the scores count them, the fault registry's rows, the
+verdicts and the three counts. It takes no answer, no stage text, no label and no
+value of a bound from its inputs; the names, keys, reasons and open values that it
+prints are unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
@@ -5039,12 +5053,12 @@ of the fixture daemon; a count is the number of probes that those records report
 registered in its class, each read from the build's record, or from the fixture's
 where the build did not run it. A probe that the fixture daemon's record names and
 the build's leaves out makes the case short. A pair of harness and workflow stands
-in `combinations` where every cell asked for of it ran. No object is written where
-the manifest states no kind, the checkout was not clean or is not stated, a case is
-short, or no pair is whole; the step's line names the cause. The line holds `report`
-and, with an object, `gate`, each a `path` and a `sha256`; with none, `no_gate`
-lists every cause. The step ends at status 0 in both cases and at 2 where it
-refuses. An object is what the gate judges and no pass.
+in `combinations` where each means asked for in its cells left a record. No object
+is written where the manifest states no kind, the checkout was not clean or is not
+stated, a case is short, or no pair is whole; the step's line names the cause. The
+line holds `report` and, with an object, `gate`, each a `path` and a `sha256`; with
+none, `no_gate` lists every cause. The step ends at status 0 in both cases and at 2
+where it refuses. An object is what the gate judges and no pass.
 
 ### A harness as a file
 
