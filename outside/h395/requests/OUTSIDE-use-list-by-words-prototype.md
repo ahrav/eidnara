@@ -2,11 +2,11 @@ OUTSIDE use: a prototype of the list by words (pages, a lone number, ids), with 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the measured remedy for `OUTSIDE-use-list-words-shows-three`, `OUTSIDE-use-list-number-is-a-page` and `OUTSIDE-use-list-words-match-ids`.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h395 (use, usability; statement O5.1), host x86_64, 31 December 2026. Branch `eid-outside/eid-1/outside-h395-usability`, cut from the default branch at `9d78a21f2e`; no pull request belongs to it.
+This is the measured remedy for `OUTSIDE-use-list-words-shows-three`, `OUTSIDE-use-list-number-is-a-page` and `OUTSIDE-use-list-words-match-ids`. Seat h395 (use, usability; statement O5.1), host x86_64, 31 December 2026. Branch `eid-outside/eid-1/outside-h395-usability`, cut from the default branch at `9d78a21f2e`; no pull request belongs to it.
 
 **The prototype.** Commit `331114ecbb`, one source file, `packages/opencode-plugin/src/shared/memory-list.ts`, 50 lines added and 11 taken out (Pi's command takes the same file), with its unit tests in `memory-list.test.ts` (45 added, 3 taken out):
 

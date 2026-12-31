@@ -2,11 +2,11 @@ OUTSIDE use: the stale mark in the real harnesses (four tests fail at the tip), 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the tests and one tried remedy for `OUTSIDE-use-stale-mark-gone-with-a-revise`.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h395 (use, usability; statement O5.1), build of the default branch at `9d78a21f2e`, host x86_64, 31 December 2026. Branch `eid-outside/eid-1/outside-h395-usability`.
+These are the tests and one tried remedy for `OUTSIDE-use-stale-mark-gone-with-a-revise`. Seat h395 (use, usability; statement O5.1), build of the default branch at `9d78a21f2e`, host x86_64, 31 December 2026. Branch `eid-outside/eid-1/outside-h395-usability`.
 
 **The tests.** In `packages/e2e-tests/tests/`, each with the person's commands typed into the real harness over the fixture daemon:
 
