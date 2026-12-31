@@ -401,6 +401,12 @@ fn gate_object(
     for (name, count) in counts {
         gate[name] = json!(count);
     }
+    // What the run's command held the run to, so that two objects can be held against each other.
+    let mut stated = manifest.binaries.iter().flatten();
+    let registration = stated.find(|at| at.name == "registration");
+    if let Some(BinaryDigest::Present { sha256 }) = registration.map(|at| &at.digest) {
+        gate["registration"] = json!(sha256);
+    }
     Ok(gate)
 }
 

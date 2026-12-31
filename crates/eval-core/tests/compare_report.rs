@@ -1145,15 +1145,23 @@ fn scores_read_under_other_files_than_the_manifest_names_have_no_gate_object() {
         let labels = labels.clone();
         Some(ScoredUnder { labels, thresholds })
     };
-    // The invented run's manifest names neither file, so its scores are held to none.
+    // The invented run's manifest names neither file, so its scores are held to none, and its
+    // object names no registration.
     let mut free = run();
     free.scores.scored_under = under(&other, None);
-    assert!(report_comparison(&free).unwrap().gate.is_ok());
+    let object = report_comparison(&free).unwrap().gate.unwrap();
+    assert_eq!(object.get("registration"), None);
 
+    let registration = "4".repeat(64);
     let fixed = |scored: Option<ScoredUnder>| {
         let mut run = run();
         let binaries = run.manifest.binaries.get_or_insert_default();
-        for (name, sha256) in [("labels", &labels), ("thresholds", &thresholds)] {
+        let named = [
+            ("labels", &labels),
+            ("thresholds", &thresholds),
+            ("registration", &registration),
+        ];
+        for (name, sha256) in named {
             let (name, sha256) = (name.to_string(), sha256.clone());
             let digest = BinaryDigest::Present { sha256 };
             binaries.push(ComparedBinary { name, digest });
@@ -1167,7 +1175,10 @@ fn scores_read_under_other_files_than_the_manifest_names_have_no_gate_object() {
         names.iter().map(cause).collect()
     };
     let whole = fixed(under(&labels, Some(&thresholds)));
-    assert!(whole.gate.is_ok());
+    // The object names the registration that the manifest names, and nothing of the two files.
+    let object = whole.gate.unwrap();
+    assert_eq!(object["registration"], json!(registration));
+    assert_eq!(object.as_object().unwrap().len(), 7);
     let line = format!("- scored under: labels {labels}, thresholds {thresholds}");
     assert_eq!(under_title(&whole.text).last(), Some(&line.as_str()));
     assert_eq!(

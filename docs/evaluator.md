@@ -5050,7 +5050,9 @@ that build into a new directory.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,
-`prohibited_retention` and `duplicate_effects`. A case stands where its record of
+`prohibited_retention` and `duplicate_effects`, and, where the manifest names a
+`registration` among its `binaries`, that file's SHA-256 as `registration`, so that
+two objects say whether their runs were held to one. A case stands where its record of
 the real build stands and each probe that it reports as not run was run in a record
 of the fixture daemon; a count is the number of probes that those records report as
 registered in its class, each read from the build's record, or from the fixture's

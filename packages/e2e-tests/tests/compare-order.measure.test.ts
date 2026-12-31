@@ -274,6 +274,7 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                         'file=$(sha256sum < "$BOUNDS" | cut -d" " -f1); echo "thresholds_file=$file"',
                         'echo "thresholds_in_the_manifest=$(jq -r \'.binaries[] | select(.name == "thresholds") | .digest.sha256\' "$RUN/records/manifest.json")"',
                         'echo "thresholds_of_the_scores=$(jq -r .scored_under.thresholds "$RUN/scores.json")"',
+                        'echo "registration_in_the_gate_object=$(jq -r .registration "$RUN/report/gate.json")"',
                         'salt=$(jq -r .salt "$OPENING")',
                         'echo "commitment_recomputed=$(printf "eval-compare-commitment/v1\\nthresholds\\n%s\\n%s\\n" "$salt" "$file" | sha256sum | cut -d" " -f1)"',
                         'echo "commitment_at_the_commit=$(git -C "$REPO" show "$commit:$TRACKED" | jq -r .thresholds)"',
