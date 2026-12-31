@@ -2329,8 +2329,9 @@ a file the plugin cannot tell from its own because a look found neither file; if
 the plugin cannot tell what notes are there, or a note remains from which it
 cannot read a deletion, it skips opening drains for every project. OpenCode
 starts no drain at the end of a turn either, nor behind a further checkpoint,
-while such a deletion is noted; a note that it could never read holds back none of
-these. An opening that a note holds back does not count, so the next time that
+while such a deletion is noted; a note that it cannot read at that moment holds
+back none of these, and a session that is held already stays held all the same.
+An opening that a note holds back does not count, so the next time that
 a terminal names the session is its opening. Neither the opening nor a prompt
 waits for that drain, and its calls of `memory.capture.next` name no `model`. A
 judging run that a drained `next` started (above) is the daemon's own and can
