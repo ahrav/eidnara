@@ -1125,6 +1125,19 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer the gateway
   gave it on its own standard error. On the line of a request that the gateway refused with `malformed_request`, `fault`
   names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
+  `fault` is an object: `what`, the rule, and `member`, which is left out where the fault names none. `what` is one of
+  nine words: `unread`, a line over the line bound, with a line feed within it or not UTF-8; `not_json`; `no_operation`,
+  JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`, `write` or
+  `capture`; `unknown_member`, a member that no table of the contract lists; `missing_member`; `repeated_member`;
+  `wrong_type`, a value of another JSON type than its table gives, `null` and a number with a fraction among them;
+  `out_of_range`, a value outside its bounds, and a rule between values too, such as a word that a list holds twice, a
+  candidate that repeats another's source and key, or a candidate of a source that the Find does not name; and
+  `not_served`, `candidates` where no capability of the build takes them. A fault inside an entry of `candidates` names
+  the list, or no member where the entry lacks a member, repeats one or holds one that no table lists. It never names
+  the entry, so a host checks each record against the bounds of
+  [Records the host owns](docs/portable-contract.md#records-the-host-owns) before it sends it. A line of more than
+  65,536 bytes is not read a second time for its member: its fault names a member only for a value out of its range,
+  and none for a list past its bound of entries.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a

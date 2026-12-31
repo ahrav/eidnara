@@ -1207,3 +1207,58 @@ fn loose_request_id(line: &[u8]) -> Option<String> {
     let Loose(request_id) = serde_json::from_slice(line).ok()?;
     request_id.filter(|request_id| bytes_within(request_id, REQUEST_ID_BYTES))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Rule;
+
+    /// The README's passage on the `fault` of a refused line names the word of every rule once between backquotes and
+    /// says how many words there are. A rule added to [`Rule`] does not build here until the match names it; its word
+    /// is then added to the list by hand, and fails until the README holds it. A word that the README drops, writes
+    /// twice or spells otherwise fails too, and so does a count that the README does not keep. The words are written
+    /// out here as a log holds them, so a rule whose serialized name changes fails as well.
+    #[test]
+    fn the_readme_names_the_word_of_every_rule_of_a_fault() {
+        let rules = [
+            (Rule::Unread, "unread"),
+            (Rule::NotJson, "not_json"),
+            (Rule::NoOperation, "no_operation"),
+            (Rule::UnknownMember, "unknown_member"),
+            (Rule::MissingMember, "missing_member"),
+            (Rule::RepeatedMember, "repeated_member"),
+            (Rule::WrongType, "wrong_type"),
+            (Rule::OutOfRange, "out_of_range"),
+            (Rule::NotServed, "not_served"),
+        ];
+        let readme = include_str!("../../../README.md");
+        let (_, passage) =
+            (readme.split_once("`fault` is an object:")).expect("the README's passage on a fault");
+        let (passage, _) = (passage.split_once("A fault inside an entry"))
+            .expect("the end of the passage's list of words");
+        let passage = passage.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            passage.contains("`what` is one of nine words:"),
+            "{passage}"
+        );
+        assert_eq!(rules.len(), 9);
+        for (rule, word) in rules {
+            match rule {
+                Rule::Unread
+                | Rule::NotJson
+                | Rule::NoOperation
+                | Rule::UnknownMember
+                | Rule::MissingMember
+                | Rule::RepeatedMember
+                | Rule::WrongType
+                | Rule::OutOfRange
+                | Rule::NotServed => {}
+            }
+            assert_eq!(serde_json::to_value(rule).unwrap(), word);
+            let named = passage.matches(&format!("`{word}`")).count();
+            assert_eq!(
+                named, 1,
+                "the README's passage names `{word}` {named} times"
+            );
+        }
+    }
+}
