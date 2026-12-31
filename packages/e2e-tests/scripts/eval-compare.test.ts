@@ -891,6 +891,24 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
+    it("refuses in its plan the harness file that its run refuses, by the run's own line", async () => {
+        // The tracked file of the harness with tool access alone: the driver takes its interface with no means.
+        given.argv[1] = join(REPO_ROOT, "packages/e2e-tests/harnesses/claude-code.json");
+        given.argv[given.argv.indexOf("--means") + 1] = "none";
+        const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
+        inputs.permissions.tools["claude-code"] = { none: ["Bash"] };
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        const refusal =
+            "eval:compare: the harness claude-code calls the model by another interface than bedrock-converse-stream";
+        expect(await command()).toBe(1);
+        expect(heard).toEqual([refusal]);
+        heard.length = 0;
+        // A plan that listed the file's cells and ended with 0 would send a person on to a run that cannot be.
+        expect(await command(["--plan"])).toBe(1);
+        expect(heard).toEqual([refusal]);
+        expectUntouched();
+    });
+
     it("refuses arguments and inputs that name no run, ahead of its claim", async () => {
         const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
         const refused = async (named: string, more: string[]) => {
