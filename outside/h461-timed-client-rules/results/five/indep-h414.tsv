@@ -1,0 +1,6 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.H,L.AEOF	pass	answer:b@42	unavailable@549	unavailable@251	unavailable@0	1@4	
+find:E.-,G.NOLF	pass	answer:b@42	answer:r1g@402	unavailable@0	unavailable@0	1@5	
+find:line-one-over-the-bound	pass	answer:b@42	unavailable@550	answer:r2@151	answer:r3@1	0@7	
+find:read-late-900	pass	answer:b@41	unavailable@553	answer:r2@490	answer:r3@1	0@6	
+bind:unoffered-version	pass	ended@44	-	-	-	1@0	

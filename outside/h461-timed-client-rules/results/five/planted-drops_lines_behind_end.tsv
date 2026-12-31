@@ -1,0 +1,6 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.H,L.AEOF	pass	answer:b@23	unavailable@550	unavailable@270	unavailable@0	1@0	
+find:E.-,G.NOLF	FAIL	answer:b@23	unavailable@420	unavailable@0	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+find:line-one-over-the-bound	pass	answer:b@23	unavailable@550	answer:r2@170	answer:r3@20	0@1	
+find:read-late-900	pass	answer:b@22	unavailable@557	answer:r2@488	answer:r3@20	0@1	
+bind:unoffered-version	pass	ended@23	-	-	-	1@0	

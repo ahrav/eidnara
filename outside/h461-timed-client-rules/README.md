@@ -48,7 +48,8 @@ target/debug/timed-tester run <out dir> <label> -- <your program> [<its argument
 
 The run writes `<out dir>/<label>.tsv`, one row a schedule: what the program answered each request and when, and each
 rule it broke. A schedule that fails runs once more beside half as many others and fails only where it fails both
-times. `summarize.sh <out dir>` counts the tables and names a smallest set of schedules that fails every planted fault.
+times. `summarize.sh <out dir>` counts the tables and names a smallest set of schedules that fails every planted fault;
+`--five` runs that set alone, five schedules in about a second and a half.
 
 `planted/` holds eleven faults of time and of a failing provider as a patch on a copy of the contract crate's client
 and of the example `client_filter`; `planted/make.sh` makes the copy, and `H461_FAULT=<name>` switches one fault on.

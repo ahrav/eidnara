@@ -1,0 +1,6 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.H,L.AEOF	FAIL	answer:b@2	unavailable@300	unavailable@500	unavailable@0	1@0	first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+find:E.-,G.NOLF	FAIL	answer:b@2	unavailable@300	unavailable@100	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 300 ms
+find:line-one-over-the-bound	FAIL	answer:b@3	unavailable@300	answer:r2@150	answer:r3@0	0@1	first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+find:read-late-900	FAIL	answer:b@2	unavailable@307	answer:r2@738	answer:r3@0	0@1	first: `unavailable` came early, at 307 ms, owed at 490 to 700 ms
+bind:unoffered-version	pass	ended@3	-	-	-	1@0	

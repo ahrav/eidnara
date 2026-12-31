@@ -1,6 +1,6 @@
 //! A lower tester for the portable contract's client rules on time and on a provider that fails.
 //!
-//! `timed-tester run <out dir> <label> [--jobs N] [--only <text>] [--version-2] -- <program> [<argument>...]` starts the client
+//! `timed-tester run <out dir> <label> [--jobs N] [--only <text>] [--five] [--version-2] -- <program> [<argument>...]` starts the client
 //! program once for each schedule, as `ThroughProgram` of `portable-conformance` starts it: with a gateway command
 //! behind the program's own arguments. That command is this binary, `timed-tester gateway <spec file>`, which reads
 //! the program's request lines and plays one schedule of a provider's behaviour in time: answers inside the deadline,
@@ -45,6 +45,14 @@ const AHEAD: u64 = 60;
 const BEHIND: u64 = 150;
 /// The contract's line bound.
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+/// A smallest set of schedules that fails each of the eleven planted faults of `planted/`, as `summarize.sh` found it.
+const FIVE: [&str; 5] = [
+    "find:E.-,G.H,L.AEOF",
+    "find:E.-,G.NOLF",
+    "bind:unoffered-version",
+    "find:line-one-over-the-bound",
+    "find:read-late-900",
+];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -59,7 +67,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: timed-tester run <out dir> <label> [--jobs N] [--only <text>] [--version-2] -- <program> [<argument>...]\n       timed-tester list [--version-2]\n       timed-tester gateway <spec file>"
+                "usage: timed-tester run <out dir> <label> [--jobs N] [--only <text>] [--five] [--version-2] -- <program> [<argument>...]\n       timed-tester list [--version-2]\n       timed-tester gateway <spec file>"
             );
             2
         }
@@ -1105,9 +1113,12 @@ fn run(args: &[String]) -> i32 {
         .and_then(|jobs| jobs.parse().ok())
         .unwrap_or(32);
     let only = option("--only").cloned().unwrap_or_default();
+    // `--five` runs the five schedules that, in the seat's run of record, fail every planted fault between them.
+    let five = own.iter().any(|arg| arg == "--five");
     let all: Vec<Schedule> = schedules(own.iter().any(|arg| arg == "--version-2"))
         .into_iter()
         .filter(|schedule| schedule.name.contains(&only))
+        .filter(|schedule| !five || FIVE.contains(&schedule.name.as_str()))
         .collect();
     let out = PathBuf::from(out);
     let work = out.join(format!("work-{label}"));

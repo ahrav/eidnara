@@ -98,7 +98,13 @@ a gateway's place, which the tester takes.
 | `find:line-one-over-the-bound` | an answer on a line of 16,777,217 bytes with its line feed | `no_line_bound` |
 | `find:read-late-900` | reads the first request, a Find of 147,299 bytes, 900 ms late | `clock_behind_write` |
 
-The five run one at a time against the reference client in 5.3 s and pass.
+The five run one at a time against the reference client in 5.3 s and pass. `timed-tester run <out> <label> --five --
+<program>` runs them five at a time (`results/five.log`): the reference client, the planted copy with no fault and the
+clients of h133, h325 and h414 pass the five in 1.3 to 1.4 s each; each of the eleven planted faults fails at least
+one of the five (`no_grace` and `fixed_request_id` four, `no_own_unavailable` and `late_unavailable` three, the other
+seven one each) in 1.3 to 9.1 s with the second run of what failed; the pass-through fails four. So the smallest
+form of the check is five schedules and about a second and a half for a client that keeps the rules, against three
+of eleven faults shown on all of the suite's roads and none on the README's.
 
 ## Version 2's `write`
 

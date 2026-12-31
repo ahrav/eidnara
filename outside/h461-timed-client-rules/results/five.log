@@ -1,0 +1,17 @@
+reference: 5 schedules, 5 passed, 0 failed, 0 0 ended behind the end, 1.3 s
+planted-none: 5 schedules, 5 passed, 0 failed, 0 0 ended behind the end, 1.3 s
+planted-no_own_unavailable: 5 schedules, 2 passed, 3 failed, 0 0 ended behind the end, 9.1 s
+planted-no_grace: 5 schedules, 1 passed, 4 failed, 0 0 ended behind the end, 3.9 s
+planted-late_unavailable: 5 schedules, 2 passed, 3 failed, 0 0 ended behind the end, 5.4 s
+planted-fixed_request_id: 5 schedules, 1 passed, 4 failed, 0 0 ended behind the end, 3.9 s
+planted-any_id: 5 schedules, 4 passed, 1 failed, 0 0 ended behind the end, 2.6 s
+planted-needs_line_feed: 5 schedules, 4 passed, 1 failed, 0 0 ended behind the end, 2.6 s
+planted-no_line_bound: 5 schedules, 4 passed, 1 failed, 0 0 ended behind the end, 2.6 s
+planted-drops_lines_behind_end: 5 schedules, 4 passed, 1 failed, 0 0 ended behind the end, 2.7 s
+planted-takes_unoffered_version: 5 schedules, 4 passed, 1 failed, 0 0 ended behind the end, 1.3 s
+planted-dies_behind_end: 5 schedules, 4 passed, 1 failed, 0 1 ended behind the end, 2.1 s
+planted-clock_behind_write: 5 schedules, 4 passed, 1 failed, 0 0 ended behind the end, 2.6 s
+passthrough: 5 schedules, 1 passed, 4 failed, 0 2 ended behind the end, 5.2 s
+indep-h133: 5 schedules, 5 passed, 0 failed, 0 0 ended behind the end, 1.3 s
+indep-h325: 5 schedules, 5 passed, 0 failed, 0 2 ended behind the end, 1.4 s
+indep-h414: 5 schedules, 5 passed, 0 failed, 0 0 ended behind the end, 1.4 s

@@ -1,0 +1,6 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.H,L.AEOF	FAIL	answer:b@1	other@800	ended@0	-	1@0	first: owed `unavailable` at 490 to 700 ms, got the line {"request_id":"r-1","results":[{"key":"m-r1s","revision":1,"source":"memory"}{"request_id":"r-1","results":[{"key":"m-r1 at 800 ms
+find:E.-,G.NOLF	pass	answer:b@1	answer:r1g@400	ended@0	-	1@0	
+find:line-one-over-the-bound	FAIL	answer:b@1	answer:over@87	answer:r2@150	answer:r3@0	0@0	first: owed `unavailable` at 490 to 700 ms, got the answer `over` at 87 ms
+find:read-late-900	FAIL	answer:b@1	answer:r1e@1	answer:r2@150	answer:r3@0	0@0	first: owed `unavailable` at 490 to 700 ms, got the answer `r1e` at 1 ms | second: owed `unavailable` at 790 to 1000 ms, got the answer `r2` at 150 ms
+bind:unoffered-version	FAIL	answer:seven@1	-	-	-	0@0	Bind: owed no line and the program's end, got answer:seven@1
