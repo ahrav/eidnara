@@ -1,0 +1,6 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 3 sessions, 12 turns an arm, 5 of them probes
+aged: 6 sessions, 20 turns an arm, 5 of them probes
+pair: the prompt of port shows one of the task's values
+h452 run: eval:compare ended with status 1

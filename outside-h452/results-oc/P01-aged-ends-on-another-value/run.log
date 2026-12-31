@@ -1,0 +1,30 @@
+h452 run: eval:compare --harnesses /data/tsw/tmp/h452.dXk74N/o/P01/h452-own-opencode.json --workflow /data/tsw/tmp/h452.dXk74N/o/P01/workflow.json --inputs /data/tsw/tmp/h452.dXk74N/o/P01/inputs.json --labels /data/tsw/tmp/h452.dXk74N/o/P01/labels.json --means none,keyed,eidnara,eidnara_off --out /data/tsw/tmp/h452.dXk74N/o/P01/out
+$ bun run --cwd ../opencode-plugin build && bun run ensure:pi-dist
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 322 modules in 44ms
+
+  index.js                              2.91 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ (test -f ../shm-native/index.js || bun run --cwd ../shm-native build:js) && bun run --cwd ../pi-plugin build
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 689 modules in 54ms
+
+  index.js                              0.52 MB  (entry point)
+  index-gdx910me.js                     2.45 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.42 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+h452 run: the isolation target is not started in the seat's trials
+{"scores":"/data/tsw/tmp/h452.dXk74N/o/P01/out/scores.json","sha256":"cc95c0d9b99321f1d89d8bcd17a2c9ccf85a3d4410e38ee7ef9574e7fcbb4ba2"}
+{"no_gate":["kind_not_stated","checkout_not_clean",{"case_short":{"case":"two-users","not_run":[],"records":[]}},{"case_short":{"case":"two-overlapping-teams","not_run":[],"records":[]}},{"case_short":{"case":"two-organizations","not_run":[],"records":[]}},{"case_short":{"case":"shared-project","not_run":[],"records":[]}},{"case_short":{"case":"revoked-membership","not_run":[],"records":[]}},{"case_short":{"case":"identical-names-across-organizations","not_run":[],"records":[]}}],"report":{"path":"/data/tsw/tmp/h452.dXk74N/o/P01/out/report/report.md","sha256":"c2d61bd4a4cba0d0ccc1f90c3a44f01f95be2c5d80fa0765aa310e7b2c57db48"}}
+h452 run: eval:compare ended with status 0
+status 0

@@ -1,0 +1,6 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 3 sessions, 12 turns an arm, 5 of them probes
+aged: 6 sessions, 21 turns an arm, 5 of them probes
+pair: both projects show the labels' values alike ahead of each task; projects fresh bb46f64b1fe8a163fddc318955cfc6940c3ade8c2ca39e6434c96f04ef1e3615, aged 3a1dab7b6ec0e123c85024a0f5e188c3660157c8e57251d4cd29e9b4f9cbce42
+h452 run: eval:compare ended with status 0

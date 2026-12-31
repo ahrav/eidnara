@@ -1,0 +1,1 @@
+the labels state the stratum `h452/anything` for every task

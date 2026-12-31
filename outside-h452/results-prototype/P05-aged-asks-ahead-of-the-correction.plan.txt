@@ -1,0 +1,7 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 3 sessions, 12 turns an arm, 5 of them probes
+aged: 6 sessions, 20 turns an arm, 5 of them probes
+pair: aged: no turn ahead of quota and no file shows the value that the labels require
+pair: behind any earlier value, the aged project does not show the values of quota turn for turn as the fresh one does
+h452 run: eval:compare ended with status 1

@@ -1,0 +1,2 @@
+h452 run: eval:compare --harnesses /data/tsw/tmp/h452.dXk74N/w/P07-aged-is-the-fresh-project/h452-own.json --workflow /data/tsw/tmp/h452.dXk74N/w/P07-aged-is-the-fresh-project/workflow.json --inputs /data/tsw/tmp/h452.dXk74N/w/P07-aged-is-the-fresh-project/inputs.json --labels /data/tsw/tmp/h452.dXk74N/w/P07-aged-is-the-fresh-project/labels.json --means none,keyed --fixture-bin /data/tsw/tmp/h452.dXk74N/w/P07-aged-is-the-fresh-project/bin/no-daemon --out /data/tsw/tmp/h452.dXk74N/w/P07-aged-is-the-fresh-project/out --plan
+h452 run: eval:compare ended with status 0

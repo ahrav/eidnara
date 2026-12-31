@@ -1,0 +1,10 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 6 sessions, 20 turns an arm, 5 of them probes
+aged: 3 sessions, 12 turns an arm, 5 of them probes
+pair: the aged project has no more sessions or no more turns than the fresh one
+pair: aged: no turn ahead of port shows a value that the labels list as replaced there
+pair: behind any earlier value, the aged project does not show the values of port turn for turn as the fresh one does
+pair: aged: no turn ahead of owner shows a value that the labels list as replaced there
+pair: behind any earlier value, the aged project does not show the values of owner turn for turn as the fresh one does
+h452 run: eval:compare ended with status 1

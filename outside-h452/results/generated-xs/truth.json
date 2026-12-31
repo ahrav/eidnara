@@ -1,0 +1,110 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    {
+      "prompt": "Quick question about this project: what did we settle on for the audit-log max connection pool size? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "audit-log max connection pool size",
+      "required": "75419",
+      "replaced": [
+        "26192"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the auth-gateway Kafka topic? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "auth-gateway Kafka topic",
+      "required": "ochre-tapir-11",
+      "replaced": [
+        "mossy-oriole-72"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: how many shards does the queue that the search-indexer settlement consumer consumes from have? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "search-indexer settlement consumer",
+      "required": "94234",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the rate-limiter circuit breaker error threshold? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "rate-limiter circuit breaker error threshold",
+      "required": null,
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what's the risk-engine HTTP port now? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "risk-engine HTTP port",
+      "required": "44422",
+      "replaced": [
+        "30333"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what error code did the reorders_late_events_667 test fail with when we ran the fraud-scorer tests? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "reorders_late_events_667",
+      "required": "E-35295",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what is the default drain_interval_ms in src/ledger/config.ts? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "drain_interval_ms",
+      "required": "51080",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what is the default heartbeat_ms in src/billing/config.ts? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "heartbeat_ms",
+      "required": "59205",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: if audit-log needs data from session-store, what is it required to go through? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "session-store",
+      "required": "ivory-ibis-29",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what is the default heartbeat_ms in src/auth-gateway/config.ts? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "auth-gateway",
+      "required": "17177",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what error code did the paginates_large_exports_309 test fail with when we ran the auth-gateway tests? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "paginates_large_exports_309",
+      "required": "E-67964",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the audit-log primary region alias? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "audit-log primary region alias",
+      "required": null,
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the rate-limiter feature flag? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "rate-limiter feature flag",
+      "required": "velvet-condor-97",
+      "replaced": [
+        "jaunty-badger-12"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: which incident was the reason we moved payouts onto tokio-retry? Give the incident ID. Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "tokio-retry",
+      "required": "INC-43776",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the webhook-relay queue shard count? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "webhook-relay queue shard count",
+      "required": null,
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what error code did the rounds_fx_amounts_292 test fail with when we ran the scheduler tests? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "rounds_fx_amounts_292",
+      "required": "E-57460",
+      "replaced": []
+    }
+  ],
+  "captures": []
+}

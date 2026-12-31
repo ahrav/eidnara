@@ -1,0 +1,7 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 3 sessions, 12 turns an arm, 5 of them probes
+aged: 6 sessions, 20 turns an arm, 5 of them probes
+pair: fresh: the labels' `entry` of port is not the stage at which its required value is last shown
+pair: aged: the labels' `entry` of port is not the stage at which its required value is last shown
+h452 run: eval:compare ended with status 1

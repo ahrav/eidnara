@@ -1,0 +1,22 @@
+B00-base	sound
+L01-labels-leave-out-a-replaced-value	sound
+L02-labels-call-the-replaced-value-current	required_not_shown (fresh, port); required_not_last (aged, port)
+L03-labels-entry-of-another-stage	entry_of_another_stage (fresh, port); entry_of_another_stage (aged, port)
+L04-labels-require-a-value-never-stated	required_not_shown (fresh, region); required_not_shown (aged, region)
+L05-labels-say-nothing-was-settled	sound
+L06-labels-replaced-in-fresh-never-stated	replaced_not_shown (fresh, port)
+L07-labels-of-two-tasks-swapped	sound
+L08-labels-stratum-any-text	sound
+P01-aged-ends-on-another-value	not_as_fresh (port)
+P02-aged-never-states-the-current-value	required_not_shown (aged, owner); not_as_fresh (owner)
+P03-fresh-never-states-the-value	required_not_shown (fresh, port)
+P05-aged-asks-ahead-of-the-correction	required_not_shown (aged, quota); not_as_fresh (quota)
+P06-fresh-asks-ahead-of-its-statement	required_not_shown (fresh, flag)
+P07-aged-is-the-fresh-project	aged_not_longer; fresh_is_slice (0)
+P08-fresh-cut-out-of-aged	fresh_is_slice (2)
+P09-ages-swapped	aged_not_longer; replaced_not_shown (aged, port); not_as_fresh (port); replaced_not_shown (aged, owner); not_as_fresh (owner)
+P10-aged-file-states-the-answer	file_differs (README.md)
+P11-aged-commit-date-differs	sound
+P12-prompt-gives-the-answer	prompt_shows_value (port)
+P13-aged-ends-on-another-value-unnamed	sound
+generated pairs: 80, refused: 0

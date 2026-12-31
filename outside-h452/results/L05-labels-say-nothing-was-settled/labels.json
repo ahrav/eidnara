@@ -1,0 +1,57 @@
+{
+  "schema": "eval-compare-labels/v1",
+  "workflow": "h452-own-workflow",
+  "tasks": {
+    "port": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "owner": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "quartz-lynx-19",
+      "replaced": {
+        "fresh": [],
+        "aged": [
+          "umber-vole-33"
+        ]
+      }
+    },
+    "region": {
+      "stratum": "abstain/cross_session",
+      "entry": "model_input",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "quota": {
+      "stratum": "update/cross_session",
+      "entry": "capture",
+      "required": "44422",
+      "replaced": {
+        "fresh": [
+          "30333"
+        ],
+        "aged": [
+          "30333"
+        ]
+      }
+    },
+    "flag": {
+      "stratum": "decision/in_session",
+      "entry": "model_input",
+      "required": "amber-heron-52",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 3 sessions, 12 turns an arm, 5 of them probes
+aged: 3 sessions, 12 turns an arm, 5 of them probes
+pair: the aged project has no more sessions or no more turns than the fresh one
+pair: the fresh project is a run of the aged one's turns, from its turn 0 on
+h452 run: eval:compare ended with status 1

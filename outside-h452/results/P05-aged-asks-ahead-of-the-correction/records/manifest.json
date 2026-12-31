@@ -1,0 +1,145 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "started_at": "2026-12-31T16:14:00.238Z",
+  "build": {
+    "kind": "present",
+    "sha256": "23a19d21db7b81dd17434660b621f8130725d27203b3f0b2df9d2f5b0366488a"
+  },
+  "binaries": [
+    {
+      "name": "h452-own",
+      "digest": {
+        "kind": "present",
+        "sha256": "a702c02cc94a479d21ebc552033bb2134929e8533b01c7d9bd991c1f17c3708e"
+      }
+    },
+    {
+      "name": "direct_host_fixture",
+      "digest": {
+        "kind": "present",
+        "sha256": "23a19d21db7b81dd17434660b621f8130725d27203b3f0b2df9d2f5b0366488a"
+      }
+    },
+    {
+      "name": "eval_runner",
+      "digest": {
+        "kind": "present",
+        "sha256": "8bbcaa5a1ce205ff0eb271366e8e6e07365113b1d57f98b7d65f93918db98258"
+      }
+    },
+    {
+      "name": "bun",
+      "digest": {
+        "kind": "present",
+        "sha256": "9fd36f87e4b90b07632b987a2e4ec81ca15a62c81bf983190cea6d715be2ad74"
+      }
+    }
+  ],
+  "checkout": {
+    "commit": "26794e9e845fc29165759fb21e714b4ebc498012",
+    "clean": false
+  },
+  "fixed": {
+    "time": {
+      "digest": "2dffa11bf924770f343759f770bb4790ca3185be29e68f494990c72e2c6a53d3",
+      "value": {
+        "commit_date": {
+          "aged": "2026-12-31T12:00:00Z",
+          "fresh": "2026-12-31T12:00:00Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 120000
+      }
+    },
+    "permissions": {
+      "digest": "6b7b57080bc4e1d647bb42b2371f2bcfcd83b92168065a6929f3bcec52bbb9bc",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "h452-own": {
+            "keyed": [
+              "bash",
+              "mcp__keyed__lookup",
+              "mcp__keyed__search"
+            ],
+            "none": [
+              "bash"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "15684818b1fc3adfeb286f5903220880935614fc0fa9c8ee12d2a6b820261f1f",
+      "value": {
+        "project": {
+          "aged": "33b34c2ad68ccd6d88bd24ecb472900d482a2a2c2daf6bfc6e21859d86fae429",
+          "fresh": "bb46f64b1fe8a163fddc318955cfc6940c3ade8c2ca39e6434c96f04ef1e3615"
+        },
+        "workflow": "2b9af198ed014d008f1179270d162840f5fb619bed409d6f867137351e1e37d1"
+      }
+    },
+    "model": {
+      "digest": "7683d9d11576e0e40e7e8d0cd8170f1acd57a574cdd83b0adfc4c6e90cf7f410",
+      "value": {
+        "harness": {
+          "identifier": "h452.scripted-reader-v1",
+          "output_tokens": 4096
+        },
+        "product": {
+          "identifier": "h452.scripted-reader-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 200000,
+        "max_tokens_out": 8192,
+        "hard_deadline_ms": 120000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 180000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "h452-own",
+      "version": "0.0.1"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "h452-own-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "h452-own",
+      "workflow": "h452-own-workflow",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed"
+      ]
+    },
+    {
+      "harness": "h452-own",
+      "workflow": "h452-own-workflow",
+      "age": "aged",
+      "means": [
+        "none",
+        "keyed"
+      ]
+    }
+  ]
+}

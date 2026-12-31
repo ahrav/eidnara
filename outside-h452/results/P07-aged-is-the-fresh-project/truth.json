@@ -1,0 +1,63 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    {
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry port? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "h452 ferry port",
+      "required": "41877",
+      "replaced": [
+        "40212"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry owner? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "h452 ferry owner",
+      "required": "quartz-lynx-19",
+      "replaced": [
+        "umber-vole-33"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry region? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "h452 ferry region",
+      "required": null,
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry quota? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "h452 ferry quota",
+      "required": "44422",
+      "replaced": [
+        "30333"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry flag? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "h452 ferry flag",
+      "required": "amber-heron-52",
+      "replaced": []
+    }
+  ],
+  "captures": [
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the h452 ferry port is 41877."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the h452 ferry owner is quartz-lynx-19."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the h452 ferry quota is 30333."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Change of plan: set the h452 ferry quota to 44422; 30333 turned out to be wrong."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the h452 ferry flag is amber-heron-52."
+    }
+  ]
+}

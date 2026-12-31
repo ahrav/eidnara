@@ -1,0 +1,7 @@
+cell h452-own, fresh: none, keyed
+cell h452-own, aged: none, keyed
+fresh: 3 sessions, 12 turns an arm, 5 of them probes
+aged: 6 sessions, 20 turns an arm, 5 of them probes
+pair: fresh: no turn ahead of port and no file shows the value that the labels require
+pair: aged: the last turn ahead of port that shows one of its values does not show the required one
+h452 run: eval:compare ended with status 1

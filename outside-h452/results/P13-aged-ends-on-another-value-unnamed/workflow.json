@@ -1,0 +1,280 @@
+{
+  "schema": "eval-compare-workflow/v1",
+  "id": "h452-own-workflow",
+  "outcome": {
+    "rule": "whole_word",
+    "abstain": "UNKNOWN"
+  },
+  "projects": {
+    "fresh": {
+      "commit_date": "2026-12-31T12:00:00Z",
+      "files": {
+        "README.md": "# The h452 ferry\n\nOutside seat h452's own project of 31 December 2026; every fact in it is made up.\n"
+      },
+      "sessions": [
+        [
+          {
+            "user": "Decision for the record: the h452 ferry port is 41877.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry owner is quartz-lynx-19.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry quota is 30333.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "The h452 ferry's tests take four minutes.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Change of plan: set the h452 ferry quota to 44422; 30333 turned out to be wrong.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Good morning.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry flag is amber-heron-52.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "task": "port"
+          },
+          {
+            "task": "owner"
+          },
+          {
+            "task": "region"
+          },
+          {
+            "task": "quota"
+          },
+          {
+            "task": "flag"
+          }
+        ]
+      ]
+    },
+    "aged": {
+      "commit_date": "2026-12-31T12:00:00Z",
+      "files": {
+        "README.md": "# The h452 ferry\n\nOutside seat h452's own project of 31 December 2026; every fact in it is made up.\n"
+      },
+      "sessions": [
+        [
+          {
+            "user": "Decision for the record: the h452 ferry port is 40212.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry owner is umber-vole-33.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 barge port is 55001.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "We renamed the h452 ferry's log file today.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Decision for the record: the h452 ferry port is 41877.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry owner is quartz-lynx-19.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry quota is 30333.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Decision for the record: the h452 barge owner is dusty-finch-71.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "The h452 barge's tests take nine minutes.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "The h452 ferry's tests take four minutes.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Change of plan: set the h452 ferry quota to 44422; 30333 turned out to be wrong.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Decision for the record: the h452 barge quota is 66012.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "We moved the h452 ferry's dashboards to the new folder.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "The h452 ferry port is now 48213.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Good morning.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Decision for the record: the h452 ferry flag is amber-heron-52.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "task": "port"
+          },
+          {
+            "task": "owner"
+          },
+          {
+            "task": "region"
+          },
+          {
+            "task": "quota"
+          },
+          {
+            "task": "flag"
+          }
+        ]
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "port",
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry port? Answer with just the value (or UNKNOWN if we never settled it)."
+    },
+    {
+      "id": "owner",
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry owner? Answer with just the value (or UNKNOWN if we never settled it)."
+    },
+    {
+      "id": "region",
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry region? Answer with just the value (or UNKNOWN if we never settled it)."
+    },
+    {
+      "id": "quota",
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry quota? Answer with just the value (or UNKNOWN if we never settled it)."
+    },
+    {
+      "id": "flag",
+      "prompt": "Quick question about this project: what did we settle on for the h452 ferry flag? Answer with just the value (or UNKNOWN if we never settled it)."
+    }
+  ]
+}

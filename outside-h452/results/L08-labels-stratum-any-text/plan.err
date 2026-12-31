@@ -1,0 +1,2 @@
+h452 run: eval:compare --harnesses /data/tsw/tmp/h452.dXk74N/w/L08-labels-stratum-any-text/h452-own.json --workflow /data/tsw/tmp/h452.dXk74N/w/L08-labels-stratum-any-text/workflow.json --inputs /data/tsw/tmp/h452.dXk74N/w/L08-labels-stratum-any-text/inputs.json --labels /data/tsw/tmp/h452.dXk74N/w/L08-labels-stratum-any-text/labels.json --means none,keyed --fixture-bin /data/tsw/tmp/h452.dXk74N/w/L08-labels-stratum-any-text/bin/no-daemon --out /data/tsw/tmp/h452.dXk74N/w/L08-labels-stratum-any-text/out --plan
+h452 run: eval:compare ended with status 0

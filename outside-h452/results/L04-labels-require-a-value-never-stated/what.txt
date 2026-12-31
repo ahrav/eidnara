@@ -1,0 +1,1 @@
+the labels require eu-west-7 for the region, which neither project settles
