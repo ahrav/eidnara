@@ -75,9 +75,9 @@ writes:
 
 Where OpenCode is another release than the pinned one, or another build of it,
 where no launcher script or shim stands before it, and the daemon has no copy from
-before, setup says so first and asks whether to go on. Enter means no, and setup then writes nothing. After a yes that turns OpenCode's
-compaction off, its closing note says who compacts a session, unless
-`host.connection_file` names the daemon.
+before, setup says so first and asks whether to go on. Enter means no, and setup
+then writes nothing. After a yes that turns OpenCode's compaction off, its closing
+note says who compacts a session, unless `host.connection_file` names the daemon.
 
 You can run setup again. Where your user file names a summarizer, keeping it is
 the first answer, and the question on the ContextResearcher has as its default
