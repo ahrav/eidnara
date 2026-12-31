@@ -1902,12 +1902,13 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
     assert_eq!(server.finish().0, 0);
 }
 
-/// The mode serves `memory` alone, under versions 1 and 2, whatever sources its launch lists: no call carries the
-/// candidates of `host_records`. The launch's line lists `memory` alone, a Find of `memory` is the plain gateway's, a
-/// Find of both sources is that one with `host_records` `denied` beside it, and a Find of `host_records` alone answers
-/// `denied` with that word's sentence. With a well-formed candidate, which a plain gateway that serves the source would
-/// rank and return, a call is refused. A mode that lets the source through reports it `complete` under version 1 and
-/// `unavailable` under version 2, whose row in the contract asks a caller to send the Find again.
+/// The mode, launched without `--reach`, serves `memory` alone, under versions 1 and 2, whatever sources its launch
+/// lists: no call carries the candidates of `host_records`. The launch's line lists `memory` alone, a Find of `memory`
+/// is the plain gateway's, a Find of both sources is that one with `host_records` `denied` beside it, and a Find of
+/// `host_records` alone answers `denied` with that word's sentence. With a well-formed candidate, which a plain gateway
+/// that serves the source would rank and return, a call is refused. A mode that lets the source through reports it
+/// `complete` under version 1 and `unavailable` under version 2, whose row in the contract asks a caller to send the
+/// Find again.
 #[tokio::test]
 async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     let daemon = Daemon::start().await;

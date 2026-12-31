@@ -414,7 +414,8 @@ Each cell says what this build serves.
 
 Whether a capability earns its place by a measured benefit is not measured by the repository's standing comparison yet.
 
-With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
+With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names
+(and of those that a launch with `--reach` maps beside it),
 which is a project's memory only where the launch names the project's directory (`directory` with
 `existing_project`), when the agent calls the two tools,
 and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a session, no history is folded,

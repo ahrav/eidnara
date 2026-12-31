@@ -387,7 +387,8 @@ pub struct Binding<D: Daemon = Wire> {
     version: u32,
     scope: BindingScope,
     host_session: String,
-    /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, less each that an `end` named.
+    /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, and on a launch that carries a
+    /// `reach` its aliases as well, less each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves, on every source the binding reaches.
     served: Vec<Operation>,
