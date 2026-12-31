@@ -2495,7 +2495,7 @@ async fn a_waiting_result_is_told_ahead_of_the_archive() {
             let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
                 "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "assistant", "cause": "made" },
                 "tokens": [], "operations": [mark], "source_kind": kind, "preview": is_preview });
-            let answer = tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await);
+            let answer = tool_body(handler.dispatch_value(test_route(7), request).await);
             assert_eq!(&answer, refusal, "{kind}, preview {is_preview}");
             assert_eq!(kernel.tip().unwrap(), tip, "{kind}, preview {is_preview}");
         }
