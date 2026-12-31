@@ -54,7 +54,7 @@ With the file's own lines and keys, a neighbour that writes and reads every 100 
 
 The neighbour's Find with its Read stayed under 10 ms in every phase of every form and gave the record's own text each time. The row of the insert-only table that reads "none over 43.5 ms" beside 256 lines a commit watched for 3 s; a control that watched for 75 s saw 23 of 120 writes over 100 ms in the first 15 s behind that import.
 
-**Table G: the prototype's checks, at the branch's head `8243e4dd3f`** (the production change is of `046260bd91`; `4d8407949d` and `27acb47f4d` change the test file alone).
+**Table G: the prototype's checks** (the production change is of `046260bd91`; `4d8407949d` and `27acb47f4d` change the test file alone, and the commits behind them files under `outside/h466/` alone).
 
 | check | result |
 | --- | --- |
@@ -65,6 +65,9 @@ The neighbour's Find with its Read stayed under 10 ms in every phase of every fo
 | `cargo nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle` | 231 of 231 at the head (229 of the tip and the prototype's two) |
 | `cargo nextest run --profile ci -p daemon --all-features --locked --test portable_gateway` | 383 of 383 (at `046260bd91`) |
 | three wrong builds, each one edit of `commit.rs` taken back again | each fails one of the two tests: a staged commit taken in an open project; no scope for a person's own record; the route asked alone and not the commit's transaction (`mutants.log`) |
-| not run | the rest of the workspace's tests; the TypeScript checks; `bun scripts/check-doc-anchors.ts origin/main`, whose citations into `commit.rs`, `archive.rs` and `seed.rs` the prototype does not move; GitHub ran no check on the branch (no pull request) |
+| `bun scripts/check-doc-anchors.ts origin/main` | `doc anchors: no citation fails (259 notices)`, exit 0, at the head; it reads the changed Markdown, and the citations of unchanged property records into the lines of `commit.rs`, `archive.rs` and `seed.rs` behind the prototype's insertions were not moved |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | exit 0, at `87f4b2b3b0` |
+| `cargo nextest run --profile ci --workspace --all-features --locked` | 14,265 of 14,266 passed, 184 skipped, 1,071 s, at `87f4b2b3b0`, with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0`; the one that failed, `daemon::aws_credential_transaction sticky_shared_ancestors_admit_only_private_descendants`, fails the same at the tip's source under this host's temporary directory (`tip-one-test.log`) |
+| not run | the TypeScript checks (the branch changes no TypeScript); GitHub ran no check on the branch (0 check runs, no pull request) |
 
 **What the tables leave unestablished.** One host; seeded records of about 60 bytes of text; unmapped workspaces but for one row; version 1 bindings but for one row; no harness session, so what a Pi or OpenCode session's block holds at a cut is not run; the seeding stand-in keeps no key, and the probe that keeps them names no person, so #2304's `--principal` and a keyed line that is kept for one person are not run; the bound's cuts ask 400 of 5,300 records; each time but those of table E's second row is one run.

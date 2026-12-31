@@ -71,7 +71,10 @@ one boxed variant) and `822f9c03…` (commit `046260bd91`).
   checked against the lock, by the driver's road of 19:45 UTC on 31 December (`runs/inputs-by-release.log`: 8 of
   8). `rig/build.sh` takes the inputs so. The seat's own build of 18:06 UTC ran `bun run inputs:fetch` once, which
   asks `huggingface.co` for five of them; `requests/OUTSIDE-explore-inputs-fetch.md` reports it.
-- `requests/`: the seat's requests as filed.
+- `rig/checks-workspace.sh`, `rig/tip-one-test.sh`: the workspace's tests at the branch's head, run as the
+  campaign's tickets run cargo, with a watch on the disk (`runs/checks-workspace.log`: 14,265 of 14,266), and the one
+  test that failed there, run at the tip's source under the same temporary directory (`runs/tip-one-test.log`).
+- `requests/`: the seat's requests as filed, with the lead's answers that stood at the seat's end.
 
 ## The prototype
 

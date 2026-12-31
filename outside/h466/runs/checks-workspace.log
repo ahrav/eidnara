@@ -1,0 +1,6 @@
+head: 87f4b2b3b0
+== cargo nextest run --profile ci --workspace --all-features --locked: start 20:14:40
+        FAIL [   0.054s] ( 5428/14266) daemon::aws_credential_transaction sticky_shared_ancestors_admit_only_private_descendants
+     Summary [1071.104s] 14266 tests run: 14265 passed (11 slow), 1 failed, 184 skipped
+error: test run failed
+== rc=100 end 20:32:33; free:  265G

@@ -1,0 +1,2 @@
+tip: 77cc66a206
+rc=100         FAIL [   0.024s] ( 1/23) daemon::aws_credential_transaction sticky_shared_ancestors_admit_only_private_descendants      Summary [   2.122s] 23 tests run: 22 passed, 1 failed, 0 skipped 
