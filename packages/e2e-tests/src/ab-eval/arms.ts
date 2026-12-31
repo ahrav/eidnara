@@ -138,15 +138,18 @@ export interface PromptResult {
     calls?: string[];
     /**
      * How many attempts of the turn the model ended for length, ahead of the one that ended the turn or, in a timeout's
-     * row, ahead of the deadline that did.
+     * row, ahead of the deadline that did. In that row an attempt that still ran at the deadline counts too where the
+     * model ended it for length ahead of the abort's effect.
      */
     cutAttempts?: number;
     /**
      * How many records of a run that is not this prompt's came behind this turn's prompt: an `agent_start`, an
      * `agent_end` or an `agent_settled` ahead of Pi's word that it took the prompt, an `agent_end` or an `agent_settled`
      * behind that word and ahead of the run's own `agent_start`, an `agent_end` while no attempt of the run is active,
-     * and an answer to no request that is open, at any time of the turn. None of them is read as this turn's. An answer
-     * to an abort of a turn before is not counted: its request stays open for as long as a turn can last.
+     * and an answer to no request that is open, at any time of the turn. None of them is read as this turn's. Where the
+     * `agent_end` of another run comes while an attempt of this run is active, it is taken for that attempt's, and the
+     * record counted here is the turn's own, which comes behind it. An answer to an abort of a turn before is not
+     * counted: its request stays open for as long as a turn can last.
      */
     lateEvents?: number;
     /** How many times Pi refused the turn's prompt for a compaction, whenever the refusal came. */
@@ -799,7 +802,8 @@ export class PiArm extends Arm {
                     `Pi wrote ${malformed.length} line(s) outside the RPC protocol: ${malformed[0]?.slice(0, 200)}`,
                 );
             }
-            // A cut attempt that no other followed is counted here: the deadline came in what Pi did behind it.
+            // A cut attempt that no other followed is counted here: the deadline came in what Pi did behind it, or while it
+            // still ran and the model ended it for length ahead of the abort's effect.
             if (isTimeout && isCut && last) marks.cutAttempts = (marks.cutAttempts ?? 0) + 1;
             if (isTimeout) return { answer: "", ms, error: "timeout", timedOut: true, ...marks };
             if (!last) throw new RpcOutputError("Pi settled a run and sent no agent_end of it");

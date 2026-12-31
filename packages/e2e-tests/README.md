@@ -600,6 +600,10 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 `records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
+`results/<arm>/marks.json` holds a mark for each task and each turn of history in which the model ended for length an attempt
+ahead of the turn's last one, or any attempt of a turn that its deadline stopped (`cutAttempts`), a record of another run
+came (`lateEvents`) or Pi refused the prompt for a compaction (`refusedSends`), and an empty list where none was; a run with
+a mark does not count, which the command does not check.
 
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
