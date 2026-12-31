@@ -55,6 +55,8 @@ test files).
 - `behind.ts`: the Find with its expected state while 0 to 5,000 puts of a neighbour stand behind the state.
 - `bytes.ts`: the SHA-256 of the answers to 8 Finds and 12 Reads that name no state, for two builds on one root.
 - `restart.ts`: a held state across a new gateway and across a stop and a start of the daemon.
+- `mark.ts`: a changed label behind a held result, by a scratch build whose patch stands in the file's header.
+- `other-store.ts`: the word of a state taken to a second data root that holds a workspace of the same name.
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the second, `*-prod-*` from the
   production payloads.
@@ -79,4 +81,4 @@ keeps its daemon up; stop it with the build's own `eidnara-host stop` under the 
 
 **Limits.** See the seat's requests `OUTSIDE-explore-added-record-not-reported.md`, `OUTSIDE-explore-expected-state.md`
 and `OUTSIDE-explore-result-table.md`: the build, the sizes, what the prototype leaves open (the word names no store and
-is masked, not encrypted; a cap of 4,096 commits; a changed label, a merge and a fold were not run).
+is masked, not encrypted; a cap of 4,096 commits; a dispute, an approval, a merge and a fold were not run).

@@ -1,0 +1,117 @@
+[
+ {
+  "event": "mark_stale",
+  "where": "the host's workspace",
+  "the_mark_said": "{\"object_id\":\"mem_437f923713c2bfde4b2d556a4280d007\",\"revision\":1} (status 0)",
+  "held_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "reads": [
+   "content",
+   "content"
+  ],
+  "reads_labels": [
+   "outdated",
+   "inferred"
+  ],
+  "new_find_same_pairs": true,
+  "new_find_labels": [
+   "outdated",
+   "inferred"
+  ],
+  "expected_state": "a whole answer"
+ },
+ {
+  "event": "explicit_reject",
+  "where": "the host's workspace",
+  "the_mark_said": "{\"object_id\":\"mem_e73fcb4e63398bca652e0059275c1bfe\",\"revision\":1} (status 0)",
+  "held_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "reads": [
+   "missing",
+   "content"
+  ],
+  "reads_labels": [
+   "missing",
+   "inferred"
+  ],
+  "new_find_same_pairs": false,
+  "new_find_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "expected_state": "a whole answer"
+ },
+ {
+  "event": "quarantine",
+  "where": "the host's workspace",
+  "the_mark_said": "{\"object_id\":\"mem_681f09f2e1b3c98b441ace1bc3c22f68\",\"revision\":1} (status 0)",
+  "held_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "reads": [
+   "missing",
+   "content"
+  ],
+  "reads_labels": [
+   "missing",
+   "inferred"
+  ],
+  "new_find_same_pairs": false,
+  "new_find_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "expected_state": "a whole answer"
+ },
+ {
+  "event": "mark_stale",
+  "where": "a neighbour workspace",
+  "the_mark_said": "{\"object_id\":\"mem_95a19c14895285bf8313e4945bf504a9\",\"revision\":1} (status 0)",
+  "held_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "reads": [
+   "content",
+   "content"
+  ],
+  "reads_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "new_find_same_pairs": true,
+  "new_find_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "expected_state": "unchanged"
+ },
+ {
+  "event": "explicit_reject",
+  "where": "a neighbour workspace",
+  "the_mark_said": "{\"object_id\":\"mem_52c0fec295b04ec6256e4af9c6e663de\",\"revision\":1} (status 0)",
+  "held_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "reads": [
+   "content",
+   "content"
+  ],
+  "reads_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "new_find_same_pairs": true,
+  "new_find_labels": [
+   "inferred",
+   "inferred"
+  ],
+  "expected_state": "unchanged"
+ }
+]
