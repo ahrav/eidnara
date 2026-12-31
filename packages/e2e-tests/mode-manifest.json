@@ -605,6 +605,22 @@
             ]
         },
         {
+            "path": "tests/two-people-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/two-people-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same two people in OpenCode, each on a server of her own with its own plugin",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/standing-rules-older-store.test.ts",
             "tier": "pi-rust",
             "rationale": "a store that an earlier release filled, opened by this build: the release's daemon and Pi plugin read a rule of the user, and the first request behind the update shows it without anybody saying it again; needs EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN and says NOT READ without them",
