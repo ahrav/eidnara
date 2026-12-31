@@ -338,3 +338,16 @@ pub fn laid(
 
 pub const NOTES: &str =
     "dir\tprovider\tarrangement\tdetail\trun_s\ttotal_s\treport_bytes_as_whole\tleft\n";
+
+/// The host revision that the measurement's runs pass in.
+pub const HOST_REVISION: &str = "outside-h427";
+
+/// The suite's run of the cases, or the prototype's, `run_asking`, where `H427_RUN` reads `asking`.
+pub fn run_set(provider: &mut dyn portable_conformance::Provider, cases: &[Filed]) -> Report {
+    let cases = cases_of(cases);
+    if std::env::var("H427_RUN").as_deref() == Ok("asking") {
+        portable_conformance::run_asking(provider, &cases, HOST_REVISION)
+    } else {
+        portable_conformance::run(provider, &cases, HOST_REVISION)
+    }
+}

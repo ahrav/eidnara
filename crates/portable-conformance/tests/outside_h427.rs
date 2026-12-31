@@ -14,10 +14,8 @@ mod arrange;
 
 use std::path::PathBuf;
 
-use arrange::{Filed, Ran, Tables, Tally, by_file, cases_of, filed, half, shared, shuffled};
-use portable_conformance::{ScriptedProvider, fixtures_dir, fixtures_version_2_dir, run};
-
-const HOST_REVISION: &str = "outside-h427";
+use arrange::{Filed, Ran, Tables, Tally, by_file, filed, half, shared, shuffled};
+use portable_conformance::{ScriptedProvider, fixtures_dir, fixtures_version_2_dir};
 
 /// The scripted provider's modes, each by a name for the tables.
 const MODES: [&str; 7] = [
@@ -45,7 +43,7 @@ fn provider(mode: &str) -> ScriptedProvider {
 
 /// One run of an arrangement on a fresh provider of the mode.
 fn ran(mode: &str, cases: &[Filed]) -> Ran {
-    let report = run(&mut provider(mode), &cases_of(cases), HOST_REVISION);
+    let report = arrange::run_set(&mut provider(mode), cases);
     (by_file(cases, &report), report)
 }
 
@@ -165,7 +163,7 @@ fn a_case_keeps_its_verdict_in_every_arrangement_on_the_pinned_build() {
             .expect("a data root of the run's own");
         let mut provider =
             BuildProvider::from_release(&repository, &data).expect("the pinned build");
-        let report = run(&mut provider, &cases_of(cases), HOST_REVISION);
+        let report = arrange::run_set(&mut provider, cases);
         let run = began.elapsed();
         let left = provider.stop().err().map(|error| format!("{error:?}"));
         drop(provider);

@@ -146,7 +146,16 @@ pub fn run_dir(
 /// of its own. The report lists the cases by position, so two cases of one name both stand in it; `load_cases`
 /// refuses such a pair. An empty run fails.
 pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
-    report(provider, cases, host_revision, Case::needs)
+    report(provider, cases, host_revision, Case::needs, false)
+}
+
+/// Outside seat h427, a prototype beside [`run`]: runs the cases as `run` does and, where a failed case needs a version
+/// of the contract of which no answer of the run has told, asks the build once which versions it serves, behind the
+/// last case. A case's verdict then does not hang on the cases that ran beside it. The request is one Bind on a store
+/// and a gateway of its own that offers a version no build serves; a run in which no failed case needs to know sends
+/// nothing more than `run` does.
+pub fn run_asking(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
+    report(provider, cases, host_revision, Case::needs, true)
 }
 
 /// Runs cases as [`run`] does, with no check of the case: each case needs the capability it names alone, and a case
@@ -157,9 +166,13 @@ pub(crate) fn run_unchecked(
     cases: &[Case],
     host_revision: &str,
 ) -> Report {
-    report(provider, cases, host_revision, |case| {
-        Ok(case.capability.iter().cloned().collect())
-    })
+    report(
+        provider,
+        cases,
+        host_revision,
+        |case| Ok(case.capability.iter().cloned().collect()),
+        false,
+    )
 }
 
 fn report(
@@ -167,6 +180,7 @@ fn report(
     cases: &[Case],
     host_revision: &str,
     needs: fn(&Case) -> Result<Vec<Needed>, String>,
+    asks: bool,
 ) -> Report {
     let mut run = Run {
         provider,
@@ -190,6 +204,20 @@ fn report(
             result: run.case(number, case, needs(case)),
         })
         .collect();
+    // Outside seat h427, a prototype behind `run_asking`: where a failed case needs a version of which no answer of the
+    // run has told, the run asks the build once, so that the case's verdict does not hang on the cases that ran beside it.
+    let untold = |report: &CaseReport, case: &Case| {
+        matches!(report.result, CaseResult::Fail { step: Some(_), .. })
+            && (case.needed_versions()).is_ok_and(|sets| run.is_untold(&sets))
+    };
+    if asks
+        && reports
+            .iter()
+            .zip(cases)
+            .any(|(report, case)| untold(report, case))
+    {
+        run.ask_versions(cases.len());
+    }
     // Behind the last case, since the answers of any case tell which versions the build serves. A failure ahead of the first
     // step stays: the loader refused the case, or its store did not open, which can be the fault of the case before it.
     for (number, (report, case)) in reports.iter_mut().zip(cases).enumerate() {
@@ -725,6 +753,58 @@ impl Run<'_> {
         let unserved = |version: &u32| told(version) && !self.shown.contains(version);
         let set = sets.iter().find(|set| set.iter().all(unserved))?;
         set.iter().min().copied()
+    }
+
+    /// Whether the run's answers leave open that the build serves none of a set: no set is told unserved, and of one set no
+    /// version was shown served.
+    fn is_untold(&self, sets: &[Vec<u32>]) -> bool {
+        let unshown = |set: &&Vec<u32>| !set.iter().any(|version| self.shown.contains(version));
+        self.unserved_version(sets).is_none() && sets.iter().any(|set| unshown(&set))
+    }
+
+    /// Asks the build which versions it serves: on a store and a gateway of its own, behind the last case, a Bind that
+    /// offers one version that no build serves, whose `unsupported_version` refusal lists the served ones. An answer that
+    /// is no such refusal, or a provider that fails, tells nothing, and the failed cases stay failed.
+    fn ask_versions(&mut self, number: usize) {
+        if self.provider.open(None).is_err() {
+            return;
+        }
+        let workspace = format!("case-{number}-versions");
+        let stated = Statement::Workspace {
+            workspace: workspace.clone(),
+            directory: None,
+            existing_project: false,
+            resolves: true,
+            has_repository: true,
+        };
+        if self.provider.seed(&stated).is_err() {
+            return;
+        }
+        let request = BindRequest {
+            request_id: self.request_id(),
+            versions: vec![u32::MAX],
+            workspace,
+            principal: "conformance".into(),
+            host_session: "conformance".into(),
+            sources: vec![MEMORY_SOURCE.into()],
+            operations: vec!["find".into(), "read".into()],
+            directory: None,
+            existing_project: false,
+        };
+        let sent = Sent {
+            request,
+            extra: Map::new(),
+        };
+        let Ok(answer) = self.provider.bind("versions", &sent) else {
+            return;
+        };
+        let (id, _) = judged(&sent.line());
+        if echoed(id.as_deref(), answer.request_id.as_deref()).is_ok()
+            && encodes(&answer.body).is_ok()
+            && matches!(answer.body, BindBody::Refused { .. })
+        {
+            self.hear(&sent.request, &answer.body);
+        }
     }
 
     fn bind(&mut self, state: &mut CaseState, bind: &BindCall) -> Result<Option<Needed>, String> {

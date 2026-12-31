@@ -26,16 +26,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use arrange::{
-    Filed, Once, Tables, arrangements, by_file, cases_of, filed, laid, number, pooled, seconds,
-};
+use arrange::{Filed, Once, Tables, arrangements, by_file, filed, laid, number, pooled, seconds};
 use gateway_process::{private_dir, seeding_launcher};
-use portable_conformance::{BuildProvider, Launch, fixtures_dir, fixtures_version_2_dir, run};
+use portable_conformance::{BuildProvider, Launch, fixtures_dir, fixtures_version_2_dir};
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
-
-const HOST_REVISION: &str = "outside-h427";
 
 /// A data root, a development payload and the launch of this crate's binary over it, with the test seeder in the place
 /// of its seeding mode, as `portable_build.rs` makes them. The launch names a configuration directory of the run's own.
@@ -101,7 +97,7 @@ fn once(cases: &[Filed]) -> Once {
     let began = Instant::now();
     let build = Build::new();
     let mut provider = build.provider();
-    let report = run(&mut provider, &cases_of(cases), HOST_REVISION);
+    let report = arrange::run_set(&mut provider, cases);
     let run = began.elapsed();
     let stopped = provider.stop().err().map(|error| format!("{error:?}"));
     let total = began.elapsed();
