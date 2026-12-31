@@ -932,6 +932,11 @@ fn first_ages_match_an_exhaustive_scan_at_every_decay_rate() {
     }
 }
 
+/// A stored tier with no correction as the history shows it.
+fn shown(tier: &str) -> String {
+    crate::decay_render::guarded_body(&crate::decay_render::apply_corrections(tier, &[]))
+}
+
 #[test]
 fn first_ages_hold_for_every_published_tier_shape() {
     let base = StoredHistorySegment {
@@ -949,12 +954,20 @@ fn first_ages_hold_for_every_published_tier_shape() {
         ..Default::default()
     };
     let rendered = |row: &StoredHistorySegment| {
-        [&row.p1, &row.p2, &row.p3, &row.p4]
-            .map(|body| crate::decay_render::guarded_body(body.as_deref().unwrap_or_default()))
+        [&row.p1, &row.p2, &row.p3, &row.p4].map(|body| shown(body.as_deref().unwrap_or_default()))
     };
     let expected = first_ages(&base, &rendered(&base), "base");
     let heading = "Alpha ships the first body in full.\n## Details\nAll of it.".to_owned();
+    let copied = "Alpha ships the [corrected @47: lamp.hue = teal] body in full.".to_owned();
     let shapes = [
+        (
+            "copied marker in P1",
+            StoredHistorySegment {
+                p1: Some(copied.clone()),
+                content: copied,
+                ..base.clone()
+            },
+        ),
         (
             "one-sentence P4",
             StoredHistorySegment {
@@ -2291,6 +2304,7 @@ async fn real_producer_capture_of_every_corpus_source() {
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
         cancellation: CancellationToken::new(),
         own: crate::history_summarizer_producer::OwnConnection::new(connection_file),
+        usage_supervisor: Arc::default(),
     });
     let records = capture_sources(factory, &model, "real producer through the host", wait).await;
     for record in &records {
@@ -3336,8 +3350,7 @@ async fn serve_capture(
         source.id
     );
     // Matching uses the rendered form of served text.
-    let tiers = [&row.p1, &row.p2, &row.p3, &row.p4]
-        .map(|body| crate::decay_render::guarded_body(&tier(body)));
+    let tiers = [&row.p1, &row.p2, &row.p3, &row.p4].map(|body| shown(&tier(body)));
     let p1 = tiers[0].clone();
     observations.push(
         observation(&case.id, &source.id, "generation", Terminal::Published).with(bound(
@@ -3517,7 +3530,7 @@ async fn a_real_capture_binds_every_tier_the_replay_serves_from_it() {
             ),
             "C5.V1" => example.replacen(
                 &format!("<p1>{p1}</p1>"),
-                &format!("<p1>{p1}\n## Waves\nPayments moved first.</p1>"),
+                &format!("<p1>{p1}\n## Waves\n[corrected @47: lamp.hue = teal] Payments moved first.</p1>"),
                 1,
             ),
             "C6.V1" => {

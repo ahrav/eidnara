@@ -20,6 +20,7 @@ import {
     PI_CLI,
     type PiIsolatedEnv,
 } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -36,7 +37,8 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 /** The project's prompt template; Pi stores its body, with no tag line, as the user's message. */
 const TEMPLATE_SENTENCE = "Cut release branches from main every Tuesday.";
 const TEMPLATE = `Prepare the release notes for $1.\n\n${TEMPLATE_SENTENCE}\n`;
-const TYPED = "/release v2";
+const WORDS = "v2";
+const TYPED = `/release ${WORDS}`;
 /** A message with no expansion: Pi stores what the user typed. */
 const PLAIN = "Please also update the changelog.";
 
@@ -78,7 +80,9 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
     let dataDir: string;
 
     beforeAll(async () => {
-        hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-typed-host-")));
+        hostRoot = noteFixtureRoot(
+            realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-typed-host-"))),
+        );
         dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
         stack = await HermeticHostStack.start({
@@ -121,10 +125,10 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         await h?.dispose();
         await stack?.stop();
         if (env) rmSync(env.baseDir, { recursive: true, force: true });
-        if (hostRoot) rmSync(hostRoot, { recursive: true, force: true });
+        if (hostRoot) removeFixtureRoot(hostRoot);
     });
 
-    it("offers the typed line of a prompt template, not its body, before the model call and at the run's end", async () => {
+    it("offers the words behind a prompt template's name, not its body, before the model call and at the run's end", async () => {
         const sessionId = (await h.getState()).sessionId;
         if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
         let ended = false;
@@ -143,7 +147,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         }
         expect(ended, "the user's source was queued before the run ended").toBe(false);
         expect(answered, "the user's source was queued before the first model answer").toBe(false);
-        expect(early.map((job) => job.text)).toEqual([TYPED]);
+        expect(early.map((job) => job.text)).toEqual([WORDS]);
         const result = await turn;
         expect(result.assistantText).toBe("Release notes drafted.");
         // The model was sent the template's body, as Pi expands it.
@@ -151,7 +155,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         const jobs = captureJobs(dataDir, sessionId);
         expect(jobs.filter((job) => job.role === "user")).toEqual(early);
         expect(jobs.filter((job) => job.text.includes(TEMPLATE_SENTENCE))).toEqual([]);
-        // Pi stored the body as the user's message and, beside it, the product's record of the typed line.
+        // Pi stored the body as the user's message and, beside it, the product's record of the words.
         const sessionFile = (await h.getState()).sessionFile;
         if (typeof sessionFile !== "string") throw new Error("Pi reported no session file");
         const readEntries = () =>
@@ -170,7 +174,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
             entries
                 .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-typed")
                 .map((entry) => entry.data),
-        ).toEqual([{ entry: expanded?.id, text: TYPED, at: expect.any(Number) }]);
+        ).toEqual([{ entry: expanded?.id, text: WORDS, at: expect.any(Number) }]);
         // The transform's row of the expanded entry carried the plugin's record, so source
         // capture admits the stored body as text nobody vouches for, not as the user's words.
         const admitted = (entryId: string) => {

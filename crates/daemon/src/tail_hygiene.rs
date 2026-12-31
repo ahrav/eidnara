@@ -17,6 +17,7 @@ use memory_store::{
 };
 use sha2::{Digest, Sha256};
 
+use crate::transient::TRANSIENT_DIGEST;
 use crate::wire::{FlatBlock, FlatProjection};
 
 pub(crate) const CHANNEL1_MIN_TOKENS: i64 = 60_000;
@@ -57,7 +58,8 @@ impl HygieneBand {
 /// One hygiene walk, with token counts and content-addressed part evidence.
 ///
 /// `u` and `t` are estimated token counts. `content_signature` commits to part
-/// order, identity, kind, and content without retaining rendered content.
+/// order, identity, kind, and content without retaining rendered content. A
+/// transient block has a fixed word there in the place of its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TailHygieneMeasurement {
     pub(crate) u: i64,
@@ -810,7 +812,7 @@ fn block_is_protected(
 /// Measures eligible projection parts in projection order.
 ///
 /// Synthetic, system, covered, reduced, sentinel, reasoning, and opaque parts
-/// contribute zero. Protected parts contribute to `T` but not `U`. Arithmetic
+/// contribute zero. A transient block contributes the count of its tag row, and zero without one. Protected parts contribute to `T` but not `U`. Arithmetic
 /// saturates, and the returned counts preserve `0 <= U <= T`.
 /// Each clone of `tag_rows` must independently yield the same row sequence.
 pub(crate) fn measure_tail_hygiene<'a>(
@@ -823,6 +825,9 @@ pub(crate) fn measure_tail_hygiene<'a>(
     memo: &mut TailHygieneMemo,
 ) -> TailHygieneMeasurement {
     let (tags_by_block, tags_by_arc) = tag_numbers_by_block_and_arc(projection, tag_rows.clone());
+    let rows: HashMap<&str, &TagRow> = (tag_rows.clone().into_iter())
+        .map(|row| (row.block_id.as_str(), row))
+        .collect();
     let protected_numbers = protected_tag_numbers(tag_rows, protected_tags);
     let protected_arc_ids = projection
         .blocks
@@ -844,7 +849,7 @@ pub(crate) fn measure_tail_hygiene<'a>(
             let memory_store::BlockKind::ToolResult { output, .. } = block.wire.kind() else {
                 return None;
             };
-            if is_drop_sentinel(&tool_output_content(&output.kind)) {
+            if !block.transient && is_drop_sentinel(&tool_output_content(&output.kind)) {
                 block.arc_id.as_deref()
             } else {
                 None
@@ -878,7 +883,27 @@ pub(crate) fn measure_tail_hygiene<'a>(
             protected_block_ids,
             &protected_arc_ids,
         );
-        let measured = if let Some(measured) =
+        let measured = if block.transient {
+            // The block's tag row holds the one count that is kept, and one without a row counts nothing.
+            let row = rows.get(block.id.as_str());
+            let count = row.map_or(0, |row| crate::transform::count_as_it_stands(block, row));
+            let kind = match block.wire.kind() {
+                _ if excluded => TailHygienePartKind::Excluded,
+                memory_store::BlockKind::ToolResult { .. } => TailHygienePartKind::ToolOutput,
+                memory_store::BlockKind::ToolCall { .. } => TailHygienePartKind::ToolInput,
+                memory_store::BlockKind::Text { .. } => TailHygienePartKind::Text,
+                _ => TailHygienePartKind::Excluded,
+            };
+            let tokens = match kind {
+                TailHygienePartKind::Excluded => 0,
+                _ => count,
+            };
+            MeasuredPart {
+                content_hash: TRANSIENT_DIGEST.to_owned(),
+                kind,
+                tokens,
+            }
+        } else if let Some(measured) =
             memo.get(&key, block, terse_text_compression_fingerprint, excluded)
         {
             measured
@@ -2830,6 +2855,19 @@ mod tests {
                 part.content_hash,
                 format!("{:x}", Sha256::digest(format!("excluded\0{}", block.bytes)))[..32]
             );
+        }
+        // A transient part behind a fold counts nothing either, whatever its tag row says.
+        let mut answer = project_messages(&messages).unwrap();
+        answer.blocks[1].transient = true;
+        let mut row = tag(1, "result#0");
+        row.token_count = 5;
+        for (covered, counted) in [(None, 5), (Some(2), 0)] {
+            let mut memo = TailHygieneMemo::default();
+            let none = HashSet::new();
+            let core = CoreState::empty();
+            let measured =
+                measure_tail_hygiene(&answer, &core, covered, [&row], 0, &none, &mut memo);
+            assert_eq!(measured.parts[1].tokens, counted, "{covered:?}");
         }
     }
 

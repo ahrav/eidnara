@@ -93,7 +93,7 @@ describe("captureQueueLines", () => {
     it("names each state's count, the next pause's end, the oldest statement's age and the sample's", () => {
         expect(captureQueueLines(QUEUE, NOW)).toEqual([
             "Capture queue: waiting 3, leased 4, retrying 2, paused 1 (next pause ends 29 min after the sample), prepared 5; oldest 26 h; sampled 12 s ago",
-            "Capture outcomes: given up 6 that the store still holds; since the daemon started, stored 12, ended with their session 7, offers refused by a full queue 16",
+            "Capture outcomes: given up 6 that the store still holds; since the daemon started, stored 12, ended by a delete of their session 7, offers refused by a full queue 16",
         ]);
     });
 

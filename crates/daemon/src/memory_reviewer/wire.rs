@@ -372,6 +372,7 @@ impl HandlerCore {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        let archived = scope.archived;
         let bound = match self.with_ledger(scope) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
@@ -383,6 +384,10 @@ impl HandlerCore {
         }
         if let Err(outcome) = require_operation_key(&parsed.operation_key) {
             return outcome;
+        }
+        // An acceptance writes a memory, and an archived project takes none, whatever the owner's record admits.
+        if archived {
+            return terminal("disabled");
         }
         let home = self.memory_reviewer_home();
         let held = Arc::clone(&self.memory_reviewer_acceptance_record);
@@ -404,7 +409,7 @@ impl HandlerCore {
             record
                 .admits_memory_store(&memstore_incarnation)
                 .map_err(|_| "disabled")?;
-            // The Kernel checks its live incarnation against the one the record names before it reads anything else, so an acceptance it answers ran under an open gate. A refusal reads the live Kernel incarnation, so a closed gate answers `disabled` before any other terminal.
+            // The Kernel's acceptance checks its live incarnation against the one the record names before it reads anything else, so an acceptance it answers ran under an open gate. A refusal reads the live Kernel incarnation, so a closed gate answers `disabled` before any other terminal.
             let outcome = accept_selected_proposal(
                 &scope.kernel,
                 receipt.clone(),

@@ -820,32 +820,29 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(anyRelease(["1.9.0", "1.10.2", "1.11.0"])).toBe("1.9.0, 1.10.2 or 1.11.0");
     });
 
-    test("a Pi that does not fit is sent to doctor, and the log has what to install by the Node.js that runs it", () => {
+    // README.md states these pins in Pi's row of the table of harnesses and under Install: a pin that moves changes
+    // each sentence there.
+    test("the daemon's own Pi is 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0", () => {
+        expect(PI_RELEASES).toEqual(["1.10.0", "1.11.0", "1.12.0"]);
+        expect(harness_runtimes.node).toBe("24.24.0");
+    });
+
+    test("a Pi that brings no runner is sent to setup, whatever it is that keeps it from it", () => {
         setHarness("pi");
         const notice = of(anthropic, absent, {
             reason: "Node 24.1.0 is not\u001b[2J the pinned Node",
-            otherNode: true,
         });
         expect(notice).toStartWith(
             `For its model calls, Eidnara's daemon runs ${PI} alone and has no copy, so it cannot fold history or sort ` +
                 "memories for this session. This installation brings none (Node 24.1.0 is not\\u001b[2J the pinned Node). ",
         );
         const step =
-            " Install what `eidnara doctor --harness pi` names. Then start again. Or let Pi compact by itself: " +
-            "set `compaction.enabled` to `false` in eidnara.jsonc, and start again. ";
-        const path = `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org (where it finds node on PATH`;
-        const npm = `\`npm install -g @earendil-works/pi-coding-agent@${NEWEST_PI}\``;
-        expect(notice).toContain(`${step}Let ${path}`);
+            " Run `eidnara setup --harness pi`, which can fetch both. Then start again. Or let Pi compact by itself: " +
+            "set `compaction.enabled` to `false` in eidnara.jsonc, and start again. Run";
+        expect(notice).toContain(step);
         const another = { reason: "the installed release is not 1.11.0" };
         for (const withheld of [another, undefined])
-            expect(of(anthropic, absent, withheld)).toContain(
-                `${step}Install it with ${npm}, and let ${path}`,
-            );
-        const brought = { reason: "Node 22.19.0 is not the pinned Node", otherNode: "brought" };
-        const installers = of(anthropic, absent, brought as Withheld);
-        expect(installers).toContain(`${step}Pi's own installer brought its Node.js, and its Pi `);
-        expect(installers).toContain(` Run ${npm} with Node.js ${harness_runtimes.node} from `);
-        expect(installers).not.toContain(path);
+            expect(of(anthropic, absent, withheld)).toContain(step);
     });
 
     test("names what kept the start from bringing the runner, and no install", () => {

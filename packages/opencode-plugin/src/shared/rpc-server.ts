@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
+import { closeOverWait } from "./augmentation-wait";
 import { log } from "./logger";
 import {
     acknowledgeNotifications,
@@ -27,7 +28,11 @@ import { isPidAlive, parseRpcPortFile, rpcPortDir, rpcPortFilePath } from "./rpc
 type RpcHandler = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
 /** `send` sends one notification frame to the socket that issued the hello and returns the result of `sendFrame`. */
-export type HelloHandoff = (send: (notification: RpcNotification) => boolean) => void;
+export type HelloHandoff = (
+    send: (notification: RpcNotification) => boolean,
+    /** The session that the terminal shows, where it shows one. */
+    sessionId?: string,
+) => void;
 
 /** Upper bound on a request body in bytes; `Bun.serve` rejects larger bodies with 413 before buffering. */
 const MAX_BODY_BYTES = 1_048_576;
@@ -98,6 +103,8 @@ export class EidnaraRpcServer {
     // The token blocks local processes and browser scripts that discover or guess the port from accessing protected endpoints.
     private readonly token = randomBytes(32).toString("hex");
     private helloHandoff: HelloHandoff | undefined;
+    /** Called behind the end of each connection, once its sink is gone. */
+    onSocketClosed: (() => void) | undefined;
 
     constructor(storageDir: string, directory: string) {
         this.portFilePath = rpcPortFilePath(storageDir, directory, process.pid, this.instanceId);
@@ -149,6 +156,7 @@ export class EidnaraRpcServer {
                     if (ws.data.authTimer) clearTimeout(ws.data.authTimer);
                     ws.data.unregister?.();
                     self.sockets.delete(ws);
+                    self.onSocketClosed?.();
                 },
             },
         });
@@ -333,6 +341,7 @@ export class EidnaraRpcServer {
             ackScope?: string;
             protocol?: number;
             instanceId?: string;
+            shownWait?: unknown;
             ids?: unknown;
             cursor?: number;
         };
@@ -387,6 +396,7 @@ export class EidnaraRpcServer {
                 protocol: 2,
                 instanceId: this.instanceId,
             });
+            closeOverWait(msg.shownWait);
 
             let backlog: ReturnType<typeof drainNotifications>;
             if (usesExactAcknowledgements) {
@@ -428,8 +438,9 @@ export class EidnaraRpcServer {
                     this.sendFrame(ws, { type: "notification", notification }),
                 );
             }
-            this.helloHandoff?.((notification) =>
-                this.sendFrame(ws, { type: "notification", notification }),
+            this.helloHandoff?.(
+                (notification) => this.sendFrame(ws, { type: "notification", notification }),
+                ws.data.sessionId,
             );
             return;
         }

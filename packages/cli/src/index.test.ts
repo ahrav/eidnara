@@ -29,6 +29,7 @@ afterAll(() => {
 function dependencies() {
     const daemonArgs: string[][] = [];
     const reviewArgs: string[][] = [];
+    const projectsArgs: string[][] = [];
     const stdout: string[] = [];
     const stderr: string[] = [];
     const deps: CliDispatchDependencies = {
@@ -40,6 +41,10 @@ function dependencies() {
             reviewArgs.push(args);
             return 0;
         },
+        runProjects: async (args) => {
+            projectsArgs.push(args);
+            return 1;
+        },
         stdout: (line) => stdout.push(line),
         stderr: (line) => stderr.push(line),
     };
@@ -47,6 +52,7 @@ function dependencies() {
         deps,
         daemonArgs,
         reviewArgs,
+        projectsArgs,
         stdout,
         stderr,
     };
@@ -63,6 +69,13 @@ describe("import-safe CLI dispatch", () => {
         await dispatchCli(["--help"], help.deps);
         expect(help.stdout.join("\n")).toContain("review list");
         expect(help.stdout.join("\n")).toContain("review status");
+    });
+
+    test("projects dispatches its arguments and ends with the command's status", async () => {
+        const h = dependencies();
+        expect(await dispatchCli(["projects", "--json"], h.deps)).toBe(1);
+        expect(h.projectsArgs).toEqual([["--json"]]);
+        expect(h.stdout).toEqual([]);
     });
 
     test("help lists all daemon actions and --json", async () => {
@@ -363,6 +376,25 @@ describe("import-safe CLI dispatch", () => {
         expect(stdout).toContain(shownFilePath(file));
         expect(stdout).not.toMatch(/zz-provider|zz-model/);
         expect(readFileSync(file, "utf8")).toBe(text);
+    });
+
+    test("a doctor whose harness selection is refused says so on standard error and ends the process with status 1", () => {
+        const child = spawnSync(process.execPath, ["src/index.ts", "doctor", "--harness", "omp"], {
+            cwd: join(import.meta.dir, ".."),
+            env: {
+                ...process.env,
+                HOME: entrypointHome,
+                XDG_DATA_HOME: entrypointDataRoot,
+                // Bun colors standard error where the caller's environment forces color.
+                FORCE_COLOR: "0",
+            },
+            encoding: "utf8",
+        });
+        expect([child.status, child.stdout, child.stderr]).toEqual([
+            1,
+            "",
+            "Invalid --harness value: omp (expected opencode or pi)\n",
+        ]);
     });
 
     test("subprocess entrypoint dispatches a daemon action as one JSON result", async () => {

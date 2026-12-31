@@ -49,13 +49,23 @@
 //! `cause`.
 //!
 //! Refusals: a dispute with neither field, an empty value, a malformed reference, evidence on another
-//! event, a capped or secret-bearing reason, or an inserted row id under a verifier prefix answers
-//! `invalid_input`; a nonexistent, retired, uncited, or foreign evidence id answers `not_found`; an
+//! event, a capped or secret-bearing reason, or a reserved id for a new row answers
+//! `invalid_input`; a nonexistent, retired, uncited, or foreign-cited evidence id answers `not_found`; an
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
-//! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
-//! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused
-//! with different bytes answers `operation_key_reused`. Each refusal writes nothing, and a preview
-//! answers the same name its commit would. The route's refusal comes ahead of the receipt lookup.
+//! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
+//! route that names a principal, on any decision kept for the project, or a route of another harness
+//! than `cli` whose memory is off, but to a commit of `mark_stale`, `explicit_reject` and `quarantine` alone
+//! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
+//! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
+//! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
+//! erase, while the newest committed window of the session holds a transient result that no message answers,
+//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
+//! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
+//! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
+//! operator's orders from `cli`: an erase of a record or of the project, and an `archive_project`.
+//! `admission_policy` also answers a replace and a retirement of a decision the user stated or
+//! approved and, from a route that names a principal, of one kept for the project whose lineage is
+//! not the memory tool's.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
 //! `Envelope::record_admission` (the memory classifier, review acceptance,
@@ -97,11 +107,11 @@ use crate::transform_unit::UnitRunner;
 const OPERATION: &str = "kernel.commit";
 /// Namespace of this route's receipts within a project.
 const RECEIPT_FAMILY: &str = "commit";
-/// Namespace of an erase's receipts, of a record's and of a project's: steps behind the commit act on what the request
-/// names, or on the project, so no receipt of another operation may answer it. A project's batches have a namespace of
-/// their own.
-const ERASE_FAMILY: &str = "erase";
-const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
+/// Namespace of the receipts of the operator's operations, an erase of a record or of a project and an archive: steps
+/// behind the commit act on what the request names, or on the project, so no receipt of another operation may answer it.
+/// The daemon's own commits behind them, a project's batches and its archives, have namespaces of their own.
+const OPERATOR_FAMILY: &str = "erase";
+pub(super) const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
 /// admission, including the blocking queue and SQLite's lock wait, not the admitted work;
@@ -114,7 +124,7 @@ const MAX_TOKENS: usize = 1024;
 /// Dependencies are summed across every observation in the request, since
 /// each one is validated and inserted inside the same writer transaction.
 pub const MAX_DEPENDENCIES: usize = 1024;
-/// The longest `operator_id` of an erase, in bytes.
+/// The longest `operator_id` of an erase, an archive or a restore, in bytes.
 pub const MAX_OPERATOR_ID_BYTES: usize = 512;
 /// Reason recorded on the admission decision of every route-written object.
 const ADMISSION_REASON: &str = "kernel.commit";
@@ -139,6 +149,23 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+}
+
+impl CommitRequest {
+    /// Whether the model's words can stand in the commit. The user's own mark is a disposition under the source kind
+    /// `user`, and an erase takes words away. Every other commit is a write of the memory tool, a dispute with the path
+    /// that it cites among them, also where a revised memory gives it another source kind.
+    fn is_the_models_own(&self) -> bool {
+        let is_disposition = |operation: &Operation| operation.disposition().is_some();
+        let is_mark = self.source_kind == "user"
+            && !self.operations.is_empty()
+            && self.operations.iter().all(is_disposition);
+        let is_erase = matches!(
+            &*self.operations,
+            [only] if matches!(only.order(), Some((Order::EraseRecord(_) | Order::EraseProject, _)))
+        );
+        !is_mark && !is_erase
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -169,6 +196,11 @@ enum Operation {
     /// Overwrites the text of every record of the bound project; it stands alone in its commit, which changes no row.
     EraseProject {
         operator_id: String,
+    },
+    /// Archives the bound project, or ends its archive; it stands alone in its commit, which changes no row.
+    ArchiveProject {
+        operator_id: String,
+        archived: bool,
     },
     InsertObservation {
         spec: ObservationRequest,
@@ -207,16 +239,27 @@ struct DispositionArgs<'a> {
     reason: &'a str,
 }
 
+/// What an operator orders. It stands alone in its commit, and is taken for an archived project too.
+enum Order<'a> {
+    EraseRecord(&'a str),
+    EraseProject,
+    SetArchived(bool),
+}
+
 impl Operation {
-    /// The one reading of which operations erase: the record that is named, or `None` for every one of the project, and
-    /// the operator. A new operation has to be placed here.
-    fn erase(&self) -> Option<(Option<&str>, &str)> {
+    /// The one reading of which operations are the operator's, each with the operator's id. A new operation has to be
+    /// placed here.
+    fn order(&self) -> Option<(Order<'_>, &str)> {
         match self {
             Self::EraseDecision {
                 object_id,
                 operator_id,
-            } => Some((Some(object_id), operator_id)),
-            Self::EraseProject { operator_id } => Some((None, operator_id)),
+            } => Some((Order::EraseRecord(object_id), operator_id)),
+            Self::EraseProject { operator_id } => Some((Order::EraseProject, operator_id)),
+            Self::ArchiveProject {
+                operator_id,
+                archived,
+            } => Some((Order::SetArchived(*archived), operator_id)),
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
@@ -632,7 +675,7 @@ pub(crate) fn admit(
     envelope: &mut Envelope<'_>,
     object_id: &str,
     classes: (SourceClass, TaintClass),
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -647,7 +690,7 @@ pub(crate) fn admit_capture(
     envelope: &mut Envelope<'_>,
     object_id: &str,
     approval: Option<&str>,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     let kind = if approval.is_some() {
         EventKind::Approve
     } else {
@@ -666,7 +709,7 @@ pub(crate) fn admit_capture(
 pub(crate) fn accept_statement(
     envelope: &mut Envelope<'_>,
     object_id: &str,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -684,8 +727,8 @@ fn record(
     kind: EventKind,
     approval: Option<&str>,
     reason: &str,
-) -> Result<(), KernelError> {
-    envelope.record_admission(AdmissionRequest {
+) -> Result<Outcome, KernelError> {
+    let decision = envelope.record_admission(AdmissionRequest {
         candidate_id: None,
         subject_object_id: Some(object_id.to_string()),
         source_class: Some(source_class),
@@ -698,7 +741,7 @@ fn record(
             reason: reason.to_string(),
         },
     })?;
-    Ok(())
+    Ok(decision.outcome)
 }
 
 fn refuse_rewriting_user_authority(
@@ -714,6 +757,35 @@ fn refuse_rewriting_user_authority(
         return Err(KernelError::AdmissionPolicy);
     }
     Ok(())
+}
+
+/// How an operation of a caller changes the row it names.
+enum RowChange {
+    /// A replace, a fold or a retirement.
+    Rewrite,
+    /// A mark, by a reporter of this taint.
+    Mark(TaintClass),
+}
+
+/// Refuses a change of a row that [`ProjectBinding::may_change`] withholds from the route: every reader of the project
+/// is served it. Two changes are excepted, a rewrite of a row of the memory tool's own lineage and the person's own
+/// mark. The lineage and the taint are a caller's words, so this keeps an agent from a mistake and is no boundary.
+fn refuse_changing_the_projects_row(
+    project: &ProjectBinding,
+    state: &ObjectState,
+    change: RowChange,
+) -> Result<(), KernelError> {
+    let excepted = match change {
+        RowChange::Rewrite => {
+            state.object.source_id == crate::memory_capture::AGENT_MEMORY_SOURCE_ID
+        }
+        RowChange::Mark(reporter_taint) => reporter_taint == TaintClass::UserInferred,
+    };
+    if excepted || project.may_change(state.scope_id.as_deref()) {
+        Ok(())
+    } else {
+        Err(KernelError::AdmissionPolicy)
+    }
 }
 
 /// The domain every route-materialized project scope belongs to. Scopes are
@@ -781,20 +853,25 @@ pub(crate) fn ensure_scope(
 ) -> Result<(), KernelError> {
     if !*ready {
         let expected = project.scope_spec(PROJECT_SCOPES_DOMAIN_ID);
-        ensure_scope_object(envelope, expected, domains_ready, refused)?;
+        ensure_scope_object(envelope, project, expected, domains_ready, refused)?;
         *ready = true;
     }
     Ok(())
 }
 
 /// The scope `expected`, materialized with its domain where the store holds none; a stored one whose terms differ
-/// refuses the commit.
+/// refuses the commit. While the project is archived it answers `Busy`, which has background work keep its source and try
+/// again. Every commit that makes the project's scope passes here. One that changes a memory of the project without it, a
+/// review's settlement and a verifier's write among them, calls `archive::refuse_write` itself. Three ask nothing: a
+/// source that capture publishes, an artifact whose upload ends, and the record of what a session was served.
 fn ensure_scope_object(
     envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
     expected: ScopeSpec,
     domains_ready: &mut HashSet<String>,
     refused: &mut Option<CommitFailure>,
 ) -> Result<(), KernelError> {
+    super::archive::refuse_write(envelope, project.digest(), KernelError::Busy)?;
     ensure_domain(envelope, PROJECT_SCOPES_DOMAIN_ID, domains_ready)?;
     match envelope.scope_terms(&expected.scope_id)? {
         None => {
@@ -833,7 +910,7 @@ pub(crate) fn decision_scope(
         let expected = project
             .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
             .ok_or(KernelError::InvalidInput)?;
-        ensure_scope_object(envelope, expected, domains_ready, refused)?;
+        ensure_scope_object(envelope, project, expected, domains_ready, refused)?;
         *hers_ready = true;
     }
     let (scope_id, applies_to) = (project.reader_id(), author.clone());
@@ -845,26 +922,26 @@ const NEVER_WRITTEN: &str = "";
 
 /// Puts [`NEVER_WRITTEN`] in the place of the evidence and the anchor of a new row that the route may not cite, so
 /// the kernel refuses the row as it refuses one that cites an id never written, at the same point among its own
-/// checks. The route may cite evidence that a live row it reads cites, or that no live row with a scope cites: a
-/// first citing row is how a project comes to hold evidence it ingested. It may name an anchor that a live decision
-/// or observation it reads names.
+/// checks. An id that the kernel refuses as an identity stays, so that the kernel refuses it. The route may cite no
+/// evidence that another project holds, and any other where a live row it reads cites it or no live row with a scope
+/// does. It may name an anchor that a live decision or observation it reads names.
 fn hide_citations_outside(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     [evidence_id, anchor_id]: [&mut Option<String>; 2],
 ) -> Result<(), KernelError> {
-    if let Some(id) = evidence_id {
-        let mut elsewhere = false;
-        let own = envelope.evidence_cited_in(id, |scope_id| {
-            let own = filter.matches_in(envelope, Some(scope_id))?;
-            elsewhere |= !own;
-            Ok(own)
-        })?;
-        if elsewhere && !own {
-            *id = NEVER_WRITTEN.to_owned();
-        }
+    let mut elsewhere = false;
+    if let Some(id) = evidence_id
+        && kernel::is_clean_identity(id)
+        && (envelope.evidence_held_elsewhere(id, filter.project())?
+            || (!envelope.evidence_cited_in(id, |scope_id| {
+                let own = filter.matches_in(envelope, Some(scope_id))?;
+                elsewhere |= !own;
+                Ok(own)
+            })? && elsewhere))
+    {
+        *id = NEVER_WRITTEN.to_owned();
     }
-    // An id that the kernel refuses as an identity stays, so that the kernel refuses it: no anchor holds it.
     if let Some(id) = anchor_id
         && kernel::is_clean_identity(id)
         && !envelope.anchor_named_in(id, |scope_id| filter.matches_in(envelope, Some(scope_id)))?
@@ -946,9 +1023,10 @@ pub(crate) fn domain_spec(domain_id: &str, object_id: String) -> DomainSpec {
 
 /// The object, when its scope names the bound project by the same algebra
 /// `kernel.read` serves rows with, so every row a read hands a token for is
-/// a row the same route may mutate. Returning `NotFound` for an out-of-scope
-/// object, the same answer a missing object gets, prevents cross-project
-/// object-id enumeration.
+/// one the same route may name. Whether the route may change it is judged
+/// apart, by [`refuse_changing_the_projects_row`] among others. Returning
+/// `NotFound` for an out-of-scope object, the same answer a missing object
+/// gets, prevents cross-project object-id enumeration.
 pub(crate) fn scoped_object_state(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -976,14 +1054,17 @@ pub(crate) fn names_bound_project(
 }
 
 /// The admission request `event` makes against a live decision of the bound
-/// project, once the object and every approval it would rest on are in scope.
-/// A reporter whose taint is not the user's is refused, whatever it cites, on
-/// a decision that [`refuse_rewriting_user_authority`] protects.
+/// project, once the object is in scope, and with its chain the approval that
+/// the request names or, where it names none, the stored one. A reporter whose
+/// taint is not the user's is refused, whatever it cites, on a decision that
+/// [`refuse_rewriting_user_authority`] protects.
+/// [`refuse_changing_the_projects_row`] is asked behind that approval's check,
+/// so one out of scope answers as an id never written on such a row too.
 fn disposition_request(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     args: DispositionArgs<'_>,
-    reporter_taint: TaintClass,
+    plan: &CommitPlan,
 ) -> Result<(PriorDecision, AdmissionRequest), KernelError> {
     let DispositionArgs {
         object_id,
@@ -997,6 +1078,7 @@ fn disposition_request(
     if state.object.object_kind != "decision" || state.object.invalidated_commit_seq.is_some() {
         return Err(KernelError::NotFound);
     }
+    let reporter_taint = plan.reporter.taint_class;
     if reporter_taint != TaintClass::UserInferred {
         refuse_rewriting_user_authority(envelope, object_id)?;
     }
@@ -1009,6 +1091,7 @@ fn disposition_request(
             scoped_object_state(envelope, filter, &member)?;
         }
     }
+    refuse_changing_the_projects_row(&plan.project, &state, RowChange::Mark(reporter_taint))?;
     if let Some(evidence_id) = evidence_id {
         require_visible_evidence(envelope, filter, evidence_id)?;
     }
@@ -1029,10 +1112,10 @@ fn disposition_request(
 }
 
 /// A dispute may cite an evidence row only while it is live and a live row
-/// whose scope names the bound project cites it. Every failing case answers
-/// `NotFound`, the answer a nonexistent id gets, so this check answers the
-/// same for another project's evidence as for an unknown id, also where that
-/// project's stored scope does not load ([`ScopeFilter::matches_in`]).
+/// whose scope names the bound project cites it, whoever holds the evidence.
+/// Every failing case answers `NotFound`, the answer a nonexistent id gets,
+/// also where another project's stored scope does not load
+/// ([`ScopeFilter::matches_in`]).
 fn require_visible_evidence(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -1076,15 +1159,15 @@ fn record_disposition(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     args: DispositionArgs<'_>,
-    reporter: &DisputeReporter,
+    plan: &CommitPlan,
 ) -> Result<DispositionResult, KernelError> {
-    let (prior, request) = disposition_request(envelope, filter, args, reporter.taint_class)?;
+    let (prior, request) = disposition_request(envelope, filter, args, plan)?;
     let decision = if dispute::is_dispute(args.event.kind()) {
         envelope.record_dispute_admission(
             request,
             &DisputeReporter {
                 event_payload: args.evidence_ref.map(EvidenceRef::payload),
-                ..reporter.clone()
+                ..plan.reporter.clone()
             },
         )?
     } else {
@@ -1129,13 +1212,12 @@ impl PreviewRun {
         &mut self,
         preview: &mut Preview<'_>,
         args: DispositionArgs<'_>,
-        reporter_taint: TaintClass,
+        plan: &CommitPlan,
     ) -> Result<DispositionPreview, KernelError> {
         let DispositionArgs {
             object_id, event, ..
         } = args;
-        let (prior, request) =
-            disposition_request(preview, &mut self.filter, args, reporter_taint)?;
+        let (prior, request) = disposition_request(preview, &mut self.filter, args, plan)?;
         let evaluation = preview.preview_admission(request)?;
         let served = self.served.get(object_id).ok_or(KernelError::NotFound)?;
         let current = match self.judged.get(object_id) {
@@ -1176,18 +1258,21 @@ enum PreviewOutcome {
 }
 
 /// Every operation of a preview must be a disposition; the tokens must be
-/// absent because a preview checks none.
+/// absent because a preview checks none. The identity of a commit that wrote
+/// a since-erased decision is refused as a reused one, as the commit refuses it.
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
-            if let Some(receipt) = preview.stored_receipt(plan.intent.clone())? {
+            let error = KernelError::AdmissionPolicy;
+            super::archive::refuse_write(preview, plan.project.digest(), error)?;
+            if let Some(receipt) = preview.stored_receipt_unless_remediated(plan.intent.clone())? {
                 return Ok(PreviewOutcome::Replay(receipt));
             }
             let mut run = PreviewRun::new(preview, plan)?;
             plan.operations
                 .iter()
                 .map(|operation| match operation.disposition() {
-                    Some(args) => run.disposition(preview, args, plan.reporter.taint_class),
+                    Some(args) => run.disposition(preview, args, plan),
                     None => Err(KernelError::InvalidInput),
                 })
                 .collect::<Result<Vec<_>, _>>()
@@ -1254,6 +1339,7 @@ fn apply(
                 )?;
                 let predecessor = caller_target(envelope, filter, replaced_object_id)?;
                 refuse_rewriting_user_authority(envelope, replaced_object_id)?;
+                refuse_changing_the_projects_row(&plan.project, &predecessor, RowChange::Rewrite)?;
                 // The recorder alone writes the rows of a failure lineage:
                 // it finds a command's record as the newest row there and
                 // orders runs by the rationale it wrote, so a caller's
@@ -1332,8 +1418,9 @@ fn apply(
                 result.touched.push(outcome.object_id);
             }
             Operation::RetireDecision { object_id } => {
-                caller_target(envelope, filter, object_id)?;
+                let target = caller_target(envelope, filter, object_id)?;
                 refuse_rewriting_user_authority(envelope, object_id)?;
+                refuse_changing_the_projects_row(&plan.project, &target, RowChange::Rewrite)?;
                 envelope.retire_decision(object_id)?;
                 result.touched.push(object_id.clone());
             }
@@ -1346,14 +1433,13 @@ fn apply(
             }
             // Its rows are taken behind this commit, in commits of their own.
             Operation::EraseProject { .. } => {}
+            // The state is set behind this commit, in a commit of the daemon's own.
+            Operation::ArchiveProject { .. } => {}
             Operation::Disposition { .. } => {
                 let args = operation.disposition().expect("a disposition operation");
-                result.dispositions.push(record_disposition(
-                    envelope,
-                    filter,
-                    args,
-                    &plan.reporter,
-                )?);
+                result
+                    .dispositions
+                    .push(record_disposition(envelope, filter, args, plan)?);
                 result.touched.push(args.object_id.to_string());
             }
             Operation::InsertObservation { spec } => {
@@ -1396,6 +1482,7 @@ fn apply(
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
 
+/// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
@@ -1408,8 +1495,13 @@ fn run(
         budget.eval(),
         || budget.is_exhausted(),
         plan.intent.clone(),
+        true,
         |envelope| {
             entered = true;
+            if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
+                let error = KernelError::AdmissionPolicy;
+                super::archive::refuse_write(envelope, plan.project.digest(), error)?;
+            }
             for token in &plan.tokens {
                 scoped_object_state(envelope, &mut filter, &token.object_id)?;
                 if let TokenCheck::Conflict(conflict) =
@@ -1435,56 +1527,76 @@ fn run(
     }
 }
 
+/// The member that the steps behind an operator's commit add to its answer, by name.
+type Settled = Option<(&'static str, Value)>;
+
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
-/// again. For the erase of a project it takes the project's rows there too.
+/// again. For the erase of a project it takes the project's rows there too, and for an archive or a restore it sets the
+/// project's state there and answers the reply's `archive`.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
     waiting: &super::erase::WaitingMessages,
     data_home: Option<&std::path::Path>,
+    bindings: &std::sync::Mutex<crate::RouteBindings>,
     budget: &SharedBudget,
-) -> Result<(CommitReceipt, Option<Value>), CommitFailure> {
-    let Some((object_id, operator_id)) = plan.operations.first().and_then(Operation::erase) else {
+) -> Result<(CommitReceipt, Settled), CommitFailure> {
+    let Some((order, operator_id)) = plan.operations.first().and_then(Operation::order) else {
         return Ok((run(store, &plan, budget)?, None));
     };
     if budget.is_exhausted() {
         return Err(CommitFailure::Kernel(KernelError::Deadline));
     }
     let deadline = budget.deadline();
-    // Nothing binds a caller's digest to its operations: the receipt of another erase under the same key and digest must
+    // Nothing binds a caller's digest to its operations: the receipt of another order under the same key and digest must
     // not replay as this one. The Kernel refuses a digest of another form.
     let digest = &mut plan.intent.request_digest;
     if is_lower_hex(digest, 64) {
-        *digest = identity_digest(
-            json!([digest, object_id, operator_id])
-                .to_string()
-                .as_bytes(),
-        );
+        let ordered = match order {
+            Order::EraseRecord(object_id) => json!(object_id),
+            Order::EraseProject => Value::Null,
+            Order::SetArchived(archived) => json!(archived),
+        };
+        *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
     }
-    if let Some(object_id) = object_id {
+    if let Order::EraseRecord(object_id) = order {
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
     }
     let receipt = run(store, &plan, budget)?;
-    let erase = match object_id {
-        // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
-        Some(object_id) => {
+    let project = &plan.project;
+    let settled = match order {
+        // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for
+        // the claim consumer alone.
+        Order::EraseRecord(object_id) => {
             let record = (object_id, receipt.commit_seq);
-            super::erase::settle(store, &plan.project, record, data_home, deadline)
+            super::erase::settle(store, project, record, waiting, data_home, budget)
+                .map(|erase| ("erase", erase))
         }
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
-        None => {
+        Order::EraseProject => {
             let by = (operator_id, receipt.commit_seq);
-            super::erase::erase_project(store, &plan.project, by, waiting, data_home, budget)
-                // The request's commit stands, so no failure behind it may answer as a rejection of the request.
-                .map_err(|error| match KernelOutcome::from(error) {
-                    KernelOutcome::Unavailable { .. } => error,
-                    _ => KernelError::Io,
-                })
+            super::erase::erase_project(store, project, by, waiting, data_home, budget)
+                .map(|erase| ("erase", erase))
+        }
+        Order::SetArchived(archived) => {
+            let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
+            let act = (operator_id, archived, may_restore);
+            super::archive::set(store, project, act, waiting, bindings, budget)
+                .map(|archive| ("archive", archive))
         }
     };
-    Ok((receipt, Some(erase.map_err(CommitFailure::Kernel)?)))
+    let settled = settled.map_err(behind_the_commit);
+    Ok((receipt, Some(settled.map_err(CommitFailure::Kernel)?)))
+}
+
+/// The request's commit stands, so no failure behind it may answer as a rejection of the request.
+fn behind_the_commit(error: KernelError) -> KernelError {
+    match KernelOutcome::from(error) {
+        KernelOutcome::Unavailable { .. } => error,
+        _ => KernelError::Io,
+    }
 }
 
 impl HandlerCore {
@@ -1504,20 +1616,14 @@ impl HandlerCore {
         let named_root = (request.get("project_root").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let (scope, mut parsed) = match self.kernel_request_behind_switch::<CommitRequest>(
-            channel,
-            request,
-            OPERATION,
-            |binding| {
-                // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
-                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary.
-                (!binding.is_observational())
-                    .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
-            },
-        ) {
+        let (scope, mut parsed) = match self.commit_request(channel, request) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
+        if parsed.is_the_models_own() && self.transient_result_waits(channel).await {
+            return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
+        }
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} carries at most {MAX_OPERATIONS} operations"
@@ -1542,20 +1648,31 @@ impl HandlerCore {
             ));
         }
         let lone = !parsed.preview && parsed.operations.len() == 1;
+        let ordered = |operation: &Operation| operation.order().is_some();
+        if scope.archived && !parsed.operations.iter().any(ordered) {
+            return state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
+        }
         let refused = |operation: &Operation| {
-            operation.erase().is_some_and(|(_, operator_id)| {
-                !lone || operator_id.trim().is_empty() || operator_id.len() > MAX_OPERATOR_ID_BYTES
+            operation.order().is_some_and(|(order, operator_id)| {
+                !lone
+                    || operator_id.trim().is_empty()
+                    || operator_id.len() > MAX_OPERATOR_ID_BYTES
+                    // The state's readers are told the id as it was given, so the Kernel has to store it so.
+                    || matches!(order, Order::SetArchived(_))
+                        && !kernel::is_clean_identity(operator_id)
             })
         };
         if parsed.operations.iter().any(refused) {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         }
-        // The spelling that the route was opened with can lead to another project than the caller resolved it to, and
-        // a delete has no way back.
-        let erase = parsed.operations.first().and_then(Operation::erase);
-        let is_erase = erase.is_some();
-        if matches!(erase, Some((None, _)))
-            && scope.project.root().as_os_str() != named_root.as_str()
+        let order = parsed.operations.first().and_then(Operation::order);
+        let is_order = order.is_some();
+        // The spelling that the route was opened with can lead to another project than the caller resolved it to. A delete
+        // has no way back, and an archive takes the memory it reaches out of use.
+        if matches!(
+            order,
+            Some((Order::EraseProject | Order::SetArchived(_), _))
+        ) && scope.project.root().as_os_str() != named_root.as_str()
         {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
@@ -1574,8 +1691,8 @@ impl HandlerCore {
                 return state_only(KernelOutcome::invalid(reason));
             }
         }
-        let family = if is_erase {
-            ERASE_FAMILY
+        let family = if is_order {
+            OPERATOR_FAMILY
         } else {
             RECEIPT_FAMILY
         };
@@ -1655,13 +1772,17 @@ impl HandlerCore {
         };
         let shared = budget.shared().clone();
         let data_home = self.memory_reviewer_home();
+        let bindings = Arc::clone(&self.bindings);
         let waiting = super::erase::WaitingMessages {
             store: self.store(),
             gate: Arc::clone(&self.capture_commit_gate),
+            held: Arc::clone(&self.native_capture),
+            routes: Arc::clone(&self.bindings),
         };
         let write = write_unit(runner, move || {
-            match run_and_settle(&store, plan, &waiting, data_home.as_deref(), &shared) {
-                Ok((receipt, erase)) => commit_response(receipt, erase),
+            let data_home = data_home.as_deref();
+            match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
+                Ok((receipt, settled)) => commit_response(receipt, settled),
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
         });
@@ -1673,7 +1794,7 @@ impl HandlerCore {
     }
 }
 
-fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutcome {
+fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome {
     let result: CommitResult =
         serde_json::from_str(&receipt.result).unwrap_or_else(|_| CommitResult::default());
     let tokens: Vec<Value> = result
@@ -1690,8 +1811,8 @@ fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutc
     if !result.dispositions.is_empty() {
         body["dispositions"] = json!(result.dispositions);
     }
-    if let Some(erase) = erase {
-        body["erase"] = erase;
+    if let Some((member, value)) = settled {
+        body[member] = value;
     }
     kernel_response(&KernelOutcome::Available, body)
 }
@@ -1701,7 +1822,7 @@ fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutc
 pub(crate) fn reject_capture(
     envelope: &mut Envelope<'_>,
     object_id: &str,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -1710,6 +1831,41 @@ pub(crate) fn reject_capture(
         None,
         CAPTURE_ADMISSION_REASON,
     )
+}
+
+impl HandlerCore {
+    /// The store and the parsed body of a commit, or its answer ahead of them. A route whose memory is off takes marks
+    /// alone ([`is_mark_where_off`]). It refuses every other commit in one form, which tells nothing of a body that does
+    /// not parse nor of the store. A `cli` route commits also there: the gateway's seeding mode binds with it and writes
+    /// into a project whose memory may be off. `harness` is a claim and no authority, so this is no boundary. An archived
+    /// project's route takes the operator's operations alone, which only the body tells.
+    fn commit_request(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+    ) -> Result<(super::RouteScope, CommitRequest), PreparedOutcome> {
+        let binding = self.checked_binding(channel, &request, OPERATION)?;
+        let parse = |request| super::parse_request_body::<CommitRequest>(request, OPERATION);
+        if binding.memory_on() || binding.is_observational() {
+            return Ok((self.scope_of(channel, binding)?, parse(request)?));
+        }
+        let refused = || state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
+        let parsed = parse(request).map_err(|_| refused())?;
+        if parsed.operations.is_empty() || !parsed.operations.iter().all(is_mark_where_off) {
+            return Err(refused());
+        }
+        Ok((self.scope_of(channel, binding)?, parsed))
+    }
+}
+
+/// Whether a plugin's route takes `operation` also where its memory is off: a `mark_stale`, an `explicit_reject` or a
+/// `quarantine` that names no approval. The commit's `source_kind` is not asked: it is the caller's own word.
+fn is_mark_where_off(operation: &Operation) -> bool {
+    use DispositionEvent::{ExplicitReject, MarkStale, Quarantine};
+    operation.disposition().is_some_and(|mark| {
+        matches!(mark.event, MarkStale | ExplicitReject | Quarantine)
+            && mark.approval_object_id.is_none()
+    })
 }
 
 #[cfg(test)]
@@ -1857,9 +2013,10 @@ mod tests {
 // Placed after the test module so the cited lines above keep their numbers.
 #[allow(clippy::items_after_test_module)]
 impl Operation {
-    /// The per-operation checks that run before any transaction: the row ids
-    /// must lie outside the ids the daemon's own writers derive, and a
-    /// disposition's reason must compose.
+    /// The per-operation checks that run before any transaction and before the
+    /// look-up of a receipt: the row ids must lie outside the ids the daemon
+    /// derives for rows of its own, so the answer to one of those ids does not
+    /// say whether a row holds it, and a disposition's reason must compose.
     fn validate(&mut self, reporter_taint: TaintClass) -> Result<(), InvalidReason> {
         if self.names_verifier_ids() {
             return Err(InvalidReason::InvalidInput);
@@ -1867,9 +2024,9 @@ impl Operation {
         self.compose_reason(reporter_taint)
     }
 
-    /// Whether the operation writes a row under an id one of the daemon's own
-    /// writers derives ([`super::is_writer_reserved_id`]). A row a caller
-    /// placed under one would occupy the writer's id for good.
+    /// Whether the operation writes a row under an id the daemon derives for a
+    /// row of its own ([`super::is_writer_reserved_id`]). A row a caller
+    /// placed under one would occupy that id for good.
     fn names_verifier_ids(&self) -> bool {
         let reserved = super::is_writer_reserved_id;
         match self {
@@ -1882,6 +2039,7 @@ impl Operation {
             Self::RetireDecision { .. }
             | Self::EraseDecision { .. }
             | Self::EraseProject { .. }
+            | Self::ArchiveProject { .. }
             | Self::Disposition { .. } => false,
         }
     }

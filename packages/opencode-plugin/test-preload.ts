@@ -3,13 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as shmNative from "@eidnara/shm-native";
-import { deterministicTestTokenCount } from "../test-token-counter";
+import { addonStandIn } from "../test-addon-stand-in";
 
 if (process.env.EIDNARA_SHM_NATIVE_CLAIMED_TARGET !== "1") {
-    mock.module("@eidnara/shm-native", () => ({
-        ...shmNative,
-        estimateTokens: deterministicTestTokenCount,
-    }));
+    const standIn = addonStandIn(shmNative, import.meta.dir);
+    mock.module("@eidnara/shm-native", () => standIn);
 }
 
 const isolatedRoot = mkdtempSync(join(tmpdir(), "eidnara-plugin-test-xdg-"));
@@ -32,6 +30,8 @@ process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
 // The conflict check reads what these name as further layers of OpenCode's configuration.
 delete process.env.OPENCODE_CONFIG;
 delete process.env.OPENCODE_CONFIG_CONTENT;
+// Capture is off under it, whatever Eidnara's own files say.
+delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
 delete process.env.AWS_PROFILE;
 delete process.env.AWS_CONFIG_FILE;
 delete process.env.AWS_SHARED_CREDENTIALS_FILE;

@@ -15,11 +15,14 @@ use std::{
 };
 
 use async_trait::async_trait;
+use host_runtime::model_execution::backend::Harness;
 use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
     STATUS_RUNNING,
 };
+use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::model_execution::usage::UsageReceipt;
 use host_runtime::{
     CLIENT_CANCEL_QUEUE_FRAMES, CLIENT_CLEANUP_QUEUE_FRAMES, CLIENT_HANDSHAKE_TIMEOUT, CallError,
     Client, ClientError, ClientRoute, EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV,
@@ -954,6 +957,7 @@ pub struct HistorySummarizerProducer {
     session_id: Option<String>,
     command_route: Option<BoundRoute>,
     subscribe_route: Option<BoundRoute>,
+    usage_supervisor: Option<Arc<Supervisor>>,
 }
 
 /// `text` with a space in the place of each NUL. What a tool printed can hold one, and a chunk shows it. The host refuses
@@ -1035,7 +1039,26 @@ impl HistorySummarizerProducer {
             session_id: None,
             command_route: None,
             subscribe_route: None,
+            usage_supervisor: None,
         })
+    }
+
+    pub(crate) fn with_usage_supervisor(mut self, supervisor: Option<Arc<Supervisor>>) -> Self {
+        self.usage_supervisor = supervisor;
+        self
+    }
+
+    /// Adopts an acknowledged run from the same supervisor this daemon serves. The key is
+    /// the producer's actual route identity, not an accounting field in a request.
+    pub(crate) fn claim_usage_receipt(&self, run_id: &str) -> Option<UsageReceipt> {
+        let supervisor = self.usage_supervisor.as_ref()?;
+        let identity = self.semantic_identity().ok()?;
+        let key = SessionKey {
+            project_root: identity.project_root,
+            harness: Harness::parse(&identity.harness)?,
+            session: identity.session,
+        };
+        supervisor.claim_usage(&key, run_id)
     }
 
     pub fn bind_session(&mut self, session_id: impl Into<String>) {
@@ -1826,10 +1849,10 @@ fn retry_after_secs_from_value(value: &Value) -> Option<u64> {
 }
 
 #[cfg(test)]
-mod host_tests;
+pub(crate) mod host_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
     use std::sync::Mutex;
@@ -1880,7 +1903,7 @@ mod tests {
                 "z".repeat(33)
             ),
             format!("{}\t\r\u{0}\u{1}\u{8}\u{c}\u{b}", "\u{e9}".repeat(41)),
-            SYSTEM[..SYSTEM.len() / 3].to_owned(),
+            SYSTEM[..SYSTEM.floor_char_boundary(SYSTEM.len() / 3)].to_owned(),
             // Equal to the summarizer prompt at another address, so the frame takes the
             // content comparison instead of the pointer check.
             SYSTEM.to_owned(),
@@ -2302,6 +2325,30 @@ mod tests {
         assert_eq!(first.requests.len(), 1);
         assert_eq!(second.requests.len(), 1);
         assert_eq!(first.requests[0], second.requests[0]);
+    }
+
+    /// A producer whose first connection is lost behind its first request. It sends that again over a second one, where
+    /// the run is `run-2`, and `cancelled` is cancelled while the route for it opens. The second value tells the methods
+    /// asked over each connection, with the run that each names.
+    pub(crate) async fn a_producer_that_sends_its_start_again(
+        cancelled: CancellationToken,
+    ) -> (HistorySummarizerProducer, impl Fn() -> [Vec<String>; 2]) {
+        let first = connection(7, [Err(unknown())]);
+        let second = connection(7, [Ok(br#"{"run_id":"run-2"}"#.to_vec())]);
+        second.state.lock().unwrap().cancel_on_open_route = Some(cancelled);
+        let states = [Arc::clone(&first.state), Arc::clone(&second.state)];
+        let (producer, _connector) = producer(first, Some((second, None))).await;
+        let asked = move || {
+            states.each_ref().map(|state| {
+                let asked = |body: &Vec<u8>| {
+                    let body: Value = serde_json::from_slice(body).unwrap();
+                    let run = body["params"]["run_id"].as_str().unwrap_or("no run");
+                    format!("{} {run}", body["method"].as_str().unwrap())
+                };
+                state.lock().unwrap().requests.iter().map(asked).collect()
+            })
+        };
+        (producer, asked)
     }
 
     #[tokio::test]

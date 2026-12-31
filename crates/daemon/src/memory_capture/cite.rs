@@ -133,7 +133,7 @@ pub(super) fn settlement_key(job: &CaptureJob) -> Option<SessionIdentity> {
 
 /// The fragment id a capture checkpoint writes for a message it cannot pass
 /// through: a SHA-256 hex digest, `:`, and a canonical decimal offset.
-pub(super) fn is_hashed_source_id(id: &str) -> bool {
+pub(crate) fn is_hashed_source_id(id: &str) -> bool {
     let Some((digest, offset)) = id.split_once(':') else {
         return false;
     };
@@ -407,7 +407,7 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
     let digest = lower_hex(&Sha256::digest(format!("{}:{oid}", job.job_id).as_bytes()));
     Some(AnchorSpec {
         anchor_id: format!("anchor_{}", &digest[..32]),
-        object_id: format!("anchorobj_{}", &digest[..32]),
+        object_id: format!("{ANCHOR_OBJECT_ID_PREFIX}{}", &digest[..32]),
         domain_id: "memory".into(),
         source_kind: "assistant".into(),
         source_id: "memory_capture".into(),
@@ -572,6 +572,8 @@ mod tests {
             attempts: 0,
             failures: 0,
             rowid: 1,
+            created_at_ms: 0,
+            said_at_ms: None,
         };
         assert_eq!(
             settlement_key(&job("pi", "pi-1")),
@@ -612,6 +614,8 @@ mod tests {
             attempts: 0,
             failures: 0,
             rowid: 1,
+            created_at_ms: 0,
+            said_at_ms: None,
         };
         assert!(message_lineages(&job, 0..MAX_CITATION_BLOCKS).is_empty());
         let dir = tempfile::tempdir().unwrap();
@@ -762,6 +766,8 @@ mod tests {
             attempts: 0,
             failures: 0,
             rowid: 1,
+            created_at_ms: 0,
+            said_at_ms: None,
         };
         let dir = tempfile::tempdir().unwrap();
         let kernel = kernel::KernelStore::open(dir.path()).unwrap();
@@ -970,3 +976,8 @@ mod tests {
         }
     }
 }
+
+// Placed after the test module so the cited lines above keep their numbers.
+/// What precedes the digest in the object id of a job's anchor.
+#[allow(clippy::items_after_test_module)]
+pub(crate) const ANCHOR_OBJECT_ID_PREFIX: &str = "anchorobj_";

@@ -1,0 +1,17 @@
+{
+  "name": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each binding here serves alike", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "none", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "none", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "plain", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "none", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "name": "text", "expect": {"outcome": "content", "memory": "own"}}},
+    {"bind": {"gateway": "all", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read", "capture", "select", "summarize", "edit", "infer"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "all", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
+    {"read": {"gateway": "all", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"equal_to": "text"}}},
+    {"bind": {"gateway": "four", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read", "capture", "select", "summarize", "edit"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "four", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
+    {"read": {"gateway": "four", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"equal_to": "text"}}}
+  ]
+}

@@ -7,6 +7,7 @@
 //! The complete API and model profile (canonical model id and `max_tokens`) is bound to the marker through the body digest: the profile is serialized into the body, and the marker records that body's digest and byte length.
 
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::Duration;
 
 use kernel::{ArtifactDestination, KernelStore, MemoryReviewerHoldKind};
@@ -21,9 +22,10 @@ use tokio_util::sync::CancellationToken;
 
 use super::broker::{
     BrokerId, EvidenceBroker, OriginClass, ProvenanceTag, Refusal, RefusalCode, RenderedBuffer,
-    check_render, hold_refusal,
+    check_json, check_render, hold_refusal,
 };
 use super::classifier::{Answers, ClassifierRoute, ClassifyError};
+use super::host_execution::HostAnswer;
 use super::model_request::{
     AssistantText, Message, MessagesRequest, RequestBody, ResponseAccounting, Role,
     SIGNED_REQUEST_WINDOW_MS, SendError, Sender, Signed,
@@ -106,7 +108,7 @@ impl PreparedBody {
 /// Why a disclosure did not happen or did not yield text; host-authored, never provider text. Aliases and codes inside are the run's own; they are for the host's log, not for a client.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DisclosureRefusal {
-    /// No startup approval covers this provider, model, credential, and live incarnation pair; nothing was sent.
+    /// No startup approval covers this provider, model, credential, and live incarnation pair, or a call on the sender's own connection has no [`Disclosure::admits`]; nothing was sent.
     #[error("unavailable")]
     Unavailable,
     /// The broker judged its disclosures for a local destination; they were never admitted for a remote model.
@@ -119,6 +121,12 @@ pub enum DisclosureRefusal {
     SystemNotHostAuthored,
     #[error("cancelled")]
     Cancelled,
+    /// [`Disclosure::admits`] said no; nothing was sent and nothing was charged.
+    #[error("withdrawn")]
+    Withdrawn,
+    /// The job's own root is archived, or its archive could not be read, and the log says which; nothing was sent and nothing was charged.
+    #[error("archive")]
+    Archive,
     #[error("prompt_not_utf8")]
     PromptNotUtf8,
     /// The assembled prompt failed the render check: a secret or redaction marker was formed where two buffers meet, though each buffer passed alone.
@@ -182,10 +190,38 @@ impl DisclosureRefusal {
 }
 
 /// One accepted disclosure.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Disclosed {
     pub attempt_index: u32,
     pub text: AssistantText,
+    pub(super) credit: Option<crate::model_usage::Call>,
+}
+
+/// Whether the text of the named project may go to the sender's provider now.
+pub type Admits = dyn Fn(&str) -> bool + Send + Sync;
+
+/// What `admits` says of `project`, asked on the blocking pool among the jobs that a stop waits for. One that ends without an answer says no.
+pub(crate) async fn admitted(admits: &Arc<Admits>, project: &str) -> bool {
+    let (admits, project) = (Arc::clone(admits), project.to_string());
+    let answer = crate::kernel_routes::STORE_JOBS
+        .spawn_blocking(move || admits(&project))
+        .await;
+    answer.unwrap_or_else(|error| {
+        reportln!(
+            "daemon: memory_reviewer open routes gave no answer: {}",
+            crate::panic_words::how_it_ended(&error)
+        );
+        false
+    })
+}
+
+/// Says in the log what holds the job `job` of `project` where its own root was asked for its archive: the archive, where `why` is `None`, or the failure of the read, a busy store's among them.
+pub(crate) fn say_archive_holds(project: &str, job: &str, why: Option<kernel::KernelError>) {
+    if let Some(why) = why {
+        reportln!("daemon: memory_reviewer job {project}/{job} waits: archive not read: {why}");
+    } else {
+        reportln!("daemon: memory_reviewer job {project}/{job} waits: its root is archived");
+    }
 }
 
 /// Everything one attempt needs, borrowed for the call: the stores, the broker whose disclosures it sends, the sender, the approval, the live claim, and the ledger clock. The job, its generation, and the Kernel incarnation the ledger binds the attempt to are the broker's execution hold binding, so the marker cannot be charged under a job other than the one whose evidence it sends; the credential the marker names is the sender's own.
@@ -200,6 +236,8 @@ pub struct Disclosure<'a> {
     /// The live claim under the hold's job and generation.
     pub claim_id: &'a str,
     pub now_ms: &'a (dyn Fn() -> i64 + Sync),
+    /// Asked with [`Self::project`] once the sender's own connection stands, ahead of the request. Without it nothing is sent on such a connection; the host route needs none.
+    pub admits: Option<&'a Arc<Admits>>,
 }
 
 /// Assembles the body from `system` (which must be host-authored, or the body is refused) and the `turn` buffers, in order, recording each buffer's range in the prompt text. Every buffer keeps the tag the broker gave it; the union is the broker's complete disclosed-input union, encoded canonically. Buffers are consumed: a rendered buffer enters one body once, so the assembled evidence bytes are the bytes the broker charged.
@@ -241,7 +279,7 @@ pub fn prepare_body(
     let content = String::from_utf8(content).map_err(|_| DisclosureRefusal::PromptNotUtf8)?;
     // A tool's output can hold control characters, and the host refuses a prompt that holds a NUL. Each is a space from here on, ahead of the check, the digest and the size; one byte takes the place of one, so each tag's range holds.
     let content = blank_controls(&content).unwrap_or(content);
-    // Each buffer passed the render check alone; the assembled prompt is checked whole so a secret or marker split across two buffers cannot reach the provider.
+    // Each buffer passed the render check alone; the assembled prompt is checked whole, with the host's markers between the buffers. A key's name that ends one buffer and its value that opens the next are found only where the scan takes the marker between them for the value: not behind `Authorization: Bearer`, and not behind a memory that ends in `=`.
     check_render(format!("{system_text}{content}").as_bytes(), None)
         .map_err(|_| DisclosureRefusal::RenderCheck)?;
     let request = MessagesRequest {
@@ -316,16 +354,27 @@ impl Disclosure<'_> {
                 .disclose_through_host(host, prepared, cancel, deadline)
                 .await;
         }
+        let admits = self.admits.ok_or(DisclosureRefusal::Unavailable)?;
         // The handshakes carry no request byte; a commit that fails simply drops the connection.
         let connected = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(DisclosureRefusal::Cancelled),
-            connected = self.sender.connect(deadline) => connected.map_err(|error| DisclosureRefusal::Send {
-                attempt_index: None,
-                error,
-                sent: false,
-            })?,
+            connected = self.sender.connect(deadline) => connected,
         };
+        // Asked also where the connection failed, which spends a round of the run. The project can have other roots than the job's, so the job's own is asked for its archive.
+        let hold = &self.broker.binding().hold;
+        if let Err(why) = crate::kernel_routes::archive::refuse(self.store, &hold.project_digest) {
+            say_archive_holds(self.project, &hold.subject, why);
+            return Err(DisclosureRefusal::Archive);
+        }
+        if !admitted(admits, self.project).await {
+            return Err(DisclosureRefusal::Withdrawn);
+        }
+        let connected = connected.map_err(|error| DisclosureRefusal::Send {
+            attempt_index: None,
+            error,
+            sent: false,
+        })?;
         if cancel.is_cancelled() {
             return Err(DisclosureRefusal::Cancelled);
         }
@@ -498,6 +547,7 @@ impl Disclosure<'_> {
         Ok(Disclosed {
             attempt_index,
             text,
+            credit: None,
         })
     }
 
@@ -532,7 +582,7 @@ impl Disclosure<'_> {
             credential_id: self.sender.credential_id().to_string(),
             policy_union_digest: prepared.policy_union_digest.clone(),
         };
-        let (attempt_index, text) = self
+        let (attempt_index, answer) = self
             .exchange_through_host(
                 host,
                 &marker,
@@ -544,7 +594,8 @@ impl Disclosure<'_> {
             .await?;
         Ok(Disclosed {
             attempt_index,
-            text,
+            text: answer.text,
+            credit: answer.usage,
         })
     }
 
@@ -610,7 +661,7 @@ impl Disclosure<'_> {
         max_tokens: u32,
         cancel: &CancellationToken,
         deadline: Instant,
-    ) -> Result<(u32, AssistantText), DisclosureRefusal> {
+    ) -> Result<(u32, HostAnswer), DisclosureRefusal> {
         let (attempt_index, attempt_deadline_ms, allowance) = self.begin_attempt(marker)?;
         let hold = &self.broker.binding().hold;
         let remaining = u64::try_from(attempt_deadline_ms - (self.now_ms)()).unwrap_or(0);
@@ -636,8 +687,11 @@ impl Disclosure<'_> {
             ) => completed,
         };
         let usage = consumed(&accounting);
-        let text = match completed {
-            Ok(text) => text,
+        let HostAnswer {
+            text,
+            usage: credit,
+        } = match completed {
+            Ok(answer) => answer,
             Err(failure) => {
                 return Err(self.end(
                     attempt_index,
@@ -676,7 +730,13 @@ impl Disclosure<'_> {
             error,
             cause: None,
         })?;
-        Ok((attempt_index, text))
+        Ok((
+            attempt_index,
+            HostAnswer {
+                text,
+                usage: credit,
+            },
+        ))
     }
 
     /// The approval must name exactly the provider this sender dials, the requested model, the credential, and both live incarnations. The hold's Memory Store incarnation is checked against the live store because the hold copied it at acquisition and a restored ledger changes it.
@@ -701,7 +761,7 @@ impl Disclosure<'_> {
         Ok(())
     }
 
-    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked whole in both forms it takes, as the text that leaves the host and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two fields meet stays with the host. Returns the digest of the policy union the request discloses under.
+    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked in both forms it takes, as the JSON text that leaves the host ([`check_json`]) and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two references meet stays with the host. Returns the digest of the policy union the request discloses under.
     fn admit_stage_one(
         &self,
         review: &ReviewState,
@@ -774,7 +834,7 @@ impl Disclosure<'_> {
             credential_id: self.sender.credential_id().to_string(),
             policy_union_digest: union_digest,
         };
-        let (_, text) = self
+        let (_, HostAnswer { text, usage }) = self
             .exchange_through_host(
                 host,
                 &marker,
@@ -784,9 +844,15 @@ impl Disclosure<'_> {
                 deadline,
             )
             .await?;
-        let answers = (text.stop_reason == Some(StopReason::EndTurn))
+        let complete = text.stop_reason == Some(StopReason::EndTurn);
+        let answers = complete
             .then(|| ChatAnswers::parse(review, &text.text))
             .flatten();
+        if ((complete && answers.is_none()) || text.stop_reason == Some(StopReason::MaxTokens))
+            && let Some(usage) = usage
+        {
+            usage.refuse();
+        }
         Ok((answers, body.digest().to_string()))
     }
 
@@ -997,7 +1063,7 @@ impl Disclosure<'_> {
     }
 }
 
-/// Whether a stage-1 request may leave the host: it fits [`MAX_REQUEST_BYTES`] and passes the render check whole, as the text that is sent and as the plain texts of the state in order.
+/// Whether a stage-1 request may leave the host: it fits [`MAX_REQUEST_BYTES`] and passes the render check as the JSON text that is sent ([`check_json`]) and as the plain texts of the state in order, read as one text.
 fn admits_request(review: &ReviewState, request: &str) -> Result<(), DisclosureRefusal> {
     if request.len() > MAX_REQUEST_BYTES {
         return Err(DisclosureRefusal::Send {
@@ -1006,7 +1072,7 @@ fn admits_request(review: &ReviewState, request: &str) -> Result<(), DisclosureR
             sent: false,
         });
     }
-    check_render(request.as_bytes(), None).map_err(|_| DisclosureRefusal::RenderCheck)?;
+    check_json(request).map_err(|_| DisclosureRefusal::RenderCheck)?;
     check_render(review.plain_text().as_bytes(), None).map_err(|_| DisclosureRefusal::RenderCheck)
 }
 
@@ -1085,6 +1151,36 @@ mod tests {
         assert!(check_render(block.plain_text().as_bytes(), None).is_err());
         assert_eq!(
             admits_request(&block, &block.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+
+        // One reference ends in a key's name and the next holds its value: the JSON's strings pass, and the plain texts read as one do not.
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let split = user_statement(vec![
+            reference("ref-3", Writer::User, "Set UPLOAD_PASSWORD="),
+            reference("ref-4", Writer::User, &value),
+        ]);
+        assert_eq!(check_json(&split.state_json()), Ok(()));
+        assert_eq!(
+            admits_request(&split, &split.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+
+        // A memory that ends in a key's name takes no text behind it for a value. One that holds a value is refused.
+        let of_memory = |memory: &str| ReviewState {
+            memory: memory.to_owned(),
+            ..user_statement(vec![reference("ref-3", Writer::User, "It is set now.")])
+        };
+        let empty = of_memory("User stated: End it with UPLOAD_PASSWORD=");
+        assert_eq!(admits_request(&empty, &empty.state_json()), Ok(()));
+        let held = of_memory(&format!("User stated: Set UPLOAD_PASSWORD={value}"));
+        assert_eq!(
+            admits_request(&held, &held.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+        // The bytes that leave are judged too, not the state alone.
+        assert_eq!(
+            admits_request(&empty, &held.state_json()),
             Err(DisclosureRefusal::RenderCheck)
         );
 

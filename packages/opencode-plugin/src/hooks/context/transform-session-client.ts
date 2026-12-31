@@ -15,6 +15,7 @@ import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
+import type { NamedPerson } from "../../shared/named-person";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -22,9 +23,17 @@ import {
     parseRecipe,
     type RecipeSourceBase,
 } from "./edit-recipe";
-import { endsInMemory, isPlaceholder, lacksHistory, summariesSince } from "./history-blocks";
+import {
+    endsInHistory,
+    endsInMemory,
+    isPlaceholder,
+    lacksHistory,
+    summariesSince,
+    withoutMemoryBlock,
+} from "./history-blocks";
 import {
     BYTE_BUDGET_BYTES_PER_TOKEN,
+    chargeInvocation,
     type HarnessProfileIdentity,
     type InvocationValidation,
     MAX_LATEST_INPUT_BYTES,
@@ -39,7 +48,11 @@ import {
     untilAborted,
     wasSent,
 } from "./module-transport";
-import { buildPagedModuleTransformPayloads, type ModuleMethod } from "./module-wire";
+import {
+    buildPagedModuleTransformPayloads,
+    holdsHalfOfAPair,
+    type ModuleMethod,
+} from "./module-wire";
 import {
     isSummaryRunAlive,
     MOST_BYTES_A_TOKEN,
@@ -74,6 +87,13 @@ import { logTransformTiming } from "./transform-stage-logger";
 import { isAtCap, type TransformWindowSize } from "./window-cap";
 
 export interface RustModeModuleClient {
+    /**
+     * Names the store behind the client by the path of the connection file that it reads now, the same at each start of
+     * the daemon. The data home's own file is `managed-default`, also for a setting that spells it by the home's path or
+     * by where its links lead, so that the name moves with the home and stands while its root is refused. A client that
+     * leaves the name out notes its deletions for no store, and sends only the notes that name none.
+     */
+    readonly store?: string;
     call(args: {
         sessionId: string;
         projectRoot: string;
@@ -84,13 +104,16 @@ export interface RustModeModuleClient {
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
     }): Promise<unknown>;
-    deleteSession?(sessionId: string, projectRoot: string): Promise<void>;
+    /** Where `mayGo` answers `false` in the moment ahead of the send, the call is rejected with nothing sent. */
+    deleteSession?(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession?(sessionId: string): void;
     /**
      * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
      */
     hasSessionRoute?(sessionId: string): boolean;
+    /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. A client without it names nobody. */
+    personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
     /** Lets no later call ask for a managed start of the daemon. */
     endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
@@ -153,6 +176,8 @@ interface AppliedOutput {
     charge: number;
     /** It has a placeholder in the place of the history. */
     isWithoutHistory: boolean;
+    /** What the output stood behind: `null` where nothing is folded, `undefined` where the daemon's answer did not say. */
+    boundary: TransformBoundary | null | undefined;
 }
 
 /**
@@ -356,6 +381,12 @@ function reportedRefusedModels(response: Record<string, unknown>): RefusedModels
     return isRecord(diagnostics) ? parseRefusedModels(diagnostics.refused_models) : undefined;
 }
 
+function reportedKeepsFailing(response: Record<string, unknown>): boolean | undefined {
+    const diagnostics = response.history_summarizer;
+    const says = isRecord(diagnostics) ? diagnostics.keeps_failing : undefined;
+    return typeof says === "boolean" ? says : undefined;
+}
+
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
 function parseAnchorPage(
     reply: unknown,
@@ -397,7 +428,7 @@ export function isOtherFront(then: RequestFront, now: RequestFront): boolean {
     );
 }
 
-/** A request that went out only because its growth is small. */
+/** A request that went out by its count alone or as a small growth, so that its length can still be too much. */
 interface GrownRequest {
     readonly front: RequestFront;
     /**
@@ -592,6 +623,30 @@ function measureInputLengths(
     for (let index = lengths.length; index < messages.length; index += 1)
         lengths.push(canonicalJsonLength(messages[index]));
     return lengths;
+}
+
+/**
+ * Takes the project's memory out of `values`, which begin with an applied output. The first message of the daemon's holds
+ * a history, with the memory right behind it, so what is left ends with the history. What goes has escaped rows, so no
+ * history opens in it and no other memory ends. `false` where the tags that are left say otherwise: a mask has taken the
+ * end of the history or a tag of the memory along, or the message is that of a subagent of a session that Eidnara folds,
+ * which holds the memory alone.
+ */
+function cutMemory(source: TransformPassSource, values: unknown[]): boolean {
+    const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
+    const at = texts.findIndex((text) => text !== undefined);
+    const m0 = texts[at];
+    if (m0 === undefined) return source.textAhead !== undefined;
+    if (isPlaceholder(m0)) return true;
+    const text = withoutMemoryBlock(m0);
+    const isWhole =
+        text !== undefined &&
+        endsInHistory(text) &&
+        !/<session-history>|<\/project-memory>/.test(m0.slice(text.length, -1));
+    const cut = isWhole ? source.withTextAhead?.(values[at], text) : undefined;
+    if (cut === undefined) return false;
+    values[at] = cut;
+    return true;
 }
 
 export interface RustPassTimings {
@@ -939,8 +994,8 @@ export interface TransformPassPreparation {
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
  * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
  * `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
- * and one whose answer lacks the history, may call `liveWindow`, `userBytesAt`, `publicationRejection`, and `publish` after `contextLimit`
- * to fail open.
+ * and one whose answer lacks the history, may call `textAhead`, `withTextAhead`, `liveWindow`, `userBytesAt`, `publicationRejection`,
+ * and `publish` after `contextLimit` to fail open.
  */
 export interface TransformPassSource {
     readonly serializerProfile: string;
@@ -963,6 +1018,12 @@ export interface TransformPassSource {
     idOf(value: unknown): string | undefined;
     /** The text of a message that the daemon put ahead of the harness's own, and `undefined` for any other. */
     textAhead?(value: unknown): string | undefined;
+    /**
+     * A copy of a message that `textAhead` reads, with `text` in the place of its own, and `undefined` where the message
+     * has not one part alone. Without it, a failed pass that has to leave the project's memory out serves the harness's
+     * own array.
+     */
+    withTextAhead?(value: unknown, text: string): unknown;
     /**
      * Whether the model has refused the session's latest request as too long. A harness that makes room by itself behind
      * a refusal leaves it out.
@@ -1082,11 +1143,15 @@ export interface TransformSessionClientOptions {
 }
 
 /** Shown once in a session whose pass was declined with `overLimit`. */
-export const OVER_LIMIT_NOTICE =
+export const overLimitNotice = ({ tokens, usable, isAloneOver }: OverLimit): string =>
     "Eidnara's memory and project documents do not fit this model's context window beside this " +
-    "session, so its requests go out without them. They can come back with a later message or " +
-    "once a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or " +
-    "shorter files in project_docs.files, makes them take less of it.";
+    `session: with them the request is about ${tokens.toLocaleString("en-US")} tokens, and the model can use ` +
+    `${usable.toLocaleString("en-US")}, so its requests go out without them. ` +
+    (isAloneOver
+        ? "They cannot come back while they are this large. "
+        : "They come back with a later message that leaves room, or once a summary or a compaction has made room. ") +
+    "A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, " +
+    "makes them take less of it.";
 
 /** Shown once in a session whose pass was declined with `isBareAgain`. */
 export const BARE_NOTICE =
@@ -1108,7 +1173,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
- * leaves it out. In Pi `/compact` is cancelled where Eidnara has folded the session.
+ * leaves it out. In Pi `/compact` asks first where Eidnara has folded the session, and says itself what it takes.
  */
 const HALF_REMEDIES = {
     opencode:
@@ -1144,9 +1209,6 @@ export function refusedNotice(
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
-
-/** Half of a surrogate pair in a JSON text, which writes a whole one as it is, and not a text that spells such an escape. */
-const HALF_OF_A_PAIR = /(?<!\\)(?:\\\\)*\\ud[89a-f][0-9a-f]{2}/;
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1193,6 +1255,15 @@ export const NOT_UP_NOTICE =
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
 
+/** What the gate read of a request that it declined, for {@link overLimitNotice}. */
+export interface OverLimit {
+    /** The request with what Eidnara adds: the provider's count where that decided, and the charge elsewhere. */
+    readonly tokens: number;
+    readonly usable: number;
+    /** What Eidnara adds is over `usable` by itself, so no room that the session makes is enough. */
+    readonly isAloneOver: boolean;
+}
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -1207,7 +1278,9 @@ export type TransformPassOutcome =
           readonly hasMemoryBlock?: true;
           /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
           readonly refusedModels?: RefusedModels;
-          /** The output is over the limit and went out only because its growth is small. */
+          /** Whether eight runs of the summarizer in a row gave this session no summary. Absent where the daemon did not look. */
+          readonly keepsFailing?: boolean;
+          /** The output went out by its count alone or as a small growth, so that its length can still be too much. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
           readonly isWithoutHistory?: true;
@@ -1219,9 +1292,11 @@ export type TransformPassOutcome =
           /** What was served so has a placeholder in the place of the history. */
           readonly isWithoutHistory?: true;
           /** What Eidnara adds does not fit the model's window. */
-          readonly overLimit?: true;
+          readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
           readonly sessionStateUnsupported?: true;
+          /** The daemon refused the pass with `session_unresolved`, and this is its message. */
+          readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
            * known to have a summary, and nothing was said of it but `isNotUp`.
@@ -1267,6 +1342,16 @@ export interface TransformSessionClient {
     readonly retainedOutputs: RetainedOutputs;
 }
 
+/** What the gate reads a candidate's tokens from where the provider has counted a request before it. */
+interface JudgedText {
+    /** Read alone for the size of what the daemon puts ahead of the harness's messages. */
+    readonly values: readonly unknown[];
+    readonly textBytes: () => number;
+    readonly window: CapturedWindow;
+    /** Whether the session had a fold ahead of the daemon's answer to this pass. */
+    readonly hadFolds: boolean;
+}
+
 /** The window as the pass captured it, with the host slot of its first member. */
 interface CapturedWindow {
     readonly start: number;
@@ -1290,9 +1375,15 @@ function withUsage(
     return { ...fields, usage: { ...usage, current_total_input_tokens: tokens } };
 }
 
-/** For the line of a declined pass: its size alone does not say why a small addition stays out. */
-function heldBack(state: TransformSessionState): string {
-    return state.growthHold ? " while additions are held back" : "";
+/** The figures of a declined pass for its line, and whether a hold keeps a small addition out. */
+function declineDetail(
+    invocation: Extract<InvocationValidation, { ok: false }>,
+    state: TransformSessionState,
+): string {
+    const { candidate, incoming, limit, countedTokens } = invocation;
+    const counted = countedTokens === undefined ? "" : `, ${countedTokens} counted,`;
+    const held = state.growthHold ? " while additions are held back" : "";
+    return `${candidate.chargedTokens} charged tokens${counted} over ${limit}, growing from ${incoming.bytes} to ${candidate.bytes} bytes${held}`;
 }
 
 /** Keeps further additions over the limit out of a session whose last one got no answer. */
@@ -1439,14 +1530,16 @@ export function createTransformSessionClient(
         state: TransformSessionState,
         error: unknown,
         servedLastApplied: boolean,
+        isWithoutMemory: boolean,
     ): void => {
         state.consecutiveFailures += 1;
         state.failureCount += 1;
+        const lastApplied = isWithoutMemory
+            ? "the last applied output without the project's memory"
+            : "the last applied output with the messages appended since";
         sessionLog.warn(
             sessionId,
-            servedLastApplied
-                ? "rust transform failed; serving the last applied output with the messages appended since:"
-                : "rust transform failed; serving the input unchanged:",
+            `rust transform failed; serving ${servedLastApplied ? lastApplied : "the input unchanged"}:`,
             error,
         );
     };
@@ -1506,6 +1599,7 @@ export function createTransformSessionClient(
         let projectMemoryEpoch = "none";
         let servedFrom = "none";
         let admission = NO_ADMISSION;
+        let overLimit: OverLimit | undefined;
         let historyBudgetTokens: number | undefined;
         let moduleElapsedMs = 0;
         let emergencyWaitMs = 0;
@@ -1674,6 +1768,7 @@ export function createTransformSessionClient(
         if (state.grown && !source.summarizes) {
             holdGrowth(sessionId, state, state.grown.front);
             state.grown = undefined;
+            state.answeredRow = undefined;
         }
         // Only a pass that waits ends with the turn, and at the end of its time. Any other one is
         // over sooner than its answer.
@@ -1748,6 +1843,8 @@ export function createTransformSessionClient(
                 throw error;
             }
         };
+        /** What was judged last goes out by its count alone or as a small growth, and is no shorter than what came in. */
+        let grows = false;
         let hostHead: string | undefined;
         let newestId: string | undefined;
         /** The size of what stands behind the window and goes out with it, up to the context limit. */
@@ -1788,7 +1885,7 @@ export function createTransformSessionClient(
             let counted: number | undefined;
             for (; answer >= 0; answer -= 1) {
                 counted = source.requestTokensAt(answer);
-                if (counted !== undefined) break;
+                if (Number.isFinite(counted)) break;
             }
             return { answer, counted };
         };
@@ -1860,36 +1957,57 @@ export function createTransformSessionClient(
          * The latest request ahead of the host's slot `answer`, which is the one that was counted there: those
          * behind it brought none. `newest` is the slot of its newest message, and -1 where none is known.
          */
-        const requestOf = (answer: number): { newest: number; sent: SentRequest["window"] } => {
+        const requestOf = (answer: number): { newest: number } & Partial<SentRequest> => {
             const from = Math.max(0, host.length - REQUEST_LOOKBACK_SLOTS);
-            if (state.requests.length === 0 || answer <= from)
-                return { newest: -1, sent: undefined };
-            const requests = new Map<string, SentRequest["window"]>();
-            for (const { newestId, window } of state.requests)
-                if (host.holds?.(newestId) !== false) requests.set(newestId, window);
+            if (state.requests.length === 0 || answer <= from) return { newest: -1 };
+            const requests = new Map<string, SentRequest>();
+            for (const request of state.requests)
+                if (host.holds?.(request.newestId) !== false)
+                    requests.set(request.newestId, request);
             if (requests.size > 0) {
                 for (let index = answer - 1; index >= from; index -= 1) {
                     const id = host.idAt(index);
+                    const request = id === undefined ? undefined : requests.get(id);
                     // An untransformed receipt still takes precedence over an older windowed one.
-                    if (id !== undefined && requests.has(id))
-                        return { newest: index, sent: requests.get(id) };
+                    if (request) return { newest: index, ...request };
                 }
             }
-            return { newest: -1, sent: undefined };
+            return { newest: -1 };
         };
-        /** The tokens of a request by the provider's count of the one before it, where the two can be compared. */
+        /** The first id of the harness's own array behind a compaction. It can cost the host a walk over the session. */
+        const compactedHead = (): string | undefined => {
+            try {
+                return source.isCompacted?.() ? host.idAt(0) : undefined;
+            } catch {
+                return undefined;
+            }
+        };
+        /**
+         * The tokens of a request by the provider's count of the one before it, where the two can be compared. Where
+         * no record says what that one held, what this one puts in is left out unless `countsAll`. The gate asks so, and
+         * it alone gets the count of a request that went out bare behind the compaction that the session begins with.
+         */
         const countSince = (
             answer: number,
             counted: number | undefined,
             captured: CapturedWindow,
             hadFolds: boolean,
             bytesOfRequest: () => number | undefined,
+            countsAll = false,
         ): number | undefined => {
             if (counted === undefined) return undefined;
-            const { newest: known, sent } = requestOf(answer);
+            const { newest: known, window: sent, hostHead: sentHead } = requestOf(answer);
             // Of any other one the client knows nothing more. The harness sent its own array, or, where the session
             // had folds, what went out can have held already what the daemon puts in.
-            if (!sent && (hadFolds || source.isCompacted?.())) return undefined;
+            if (!sent && hadFolds) return undefined;
+            // Behind a compaction the answer can be to a longer request from before it, or to one that left no record. A
+            // record that does not stand right ahead of the answer can be of another request than the counted one.
+            const isBareSince = () =>
+                countsAll &&
+                known === answer - 1 &&
+                sentHead !== undefined &&
+                sentHead === compactedHead();
+            if (!sent && source.isCompacted?.() && !isBareSince()) return undefined;
             const newest = sent ? known : answer - 1;
             const window = captured.members;
             const since = unlessShort(() =>
@@ -1907,38 +2025,87 @@ export function createTransformSessionClient(
             const bytes = bytesOfRequest();
             if (bytes === undefined) return undefined;
             const grown = bytes - before;
-            // Without `sent` the two cannot be told apart, so what is put in counts against a known request alone.
-            return counted + inTokens(since + (sent ? grown : Math.min(grown, 0)));
+            // Without `sent` what is put in can stand in the counted request already.
+            return counted + inTokens(since + (sent || countsAll ? grown : Math.min(grown, 0)));
         };
-        /** Whether a candidate may go out in the place of what came in. It changes nothing of the pass. */
-        const verdictOn = (
+        /**
+         * The tokens of a candidate for the gate. What it puts in and what another plugin put beside the window count
+         * whole where the request before can have held them already, so those are rather too many than too few.
+         */
+        const countOf = ({ window, hadFolds, textBytes }: JudgedText): number | undefined => {
+            if (source.summarizes) return undefined;
+            const { answer, counted } = latestCount();
+            const bytes = (): number => textBytes() + (source.besideBytes?.() ?? 0);
+            const tokens = countSince(answer, counted, window, hadFolds, bytes, true);
+            return tokens === undefined ? undefined : Math.ceil(tokens);
+        };
+        /** The texts of the messages that the daemon put ahead of the harness's own. */
+        const textsAhead = (values: readonly unknown[]): string[] =>
+            values.slice(0, MESSAGES_AHEAD).flatMap((value) => source.textAhead?.(value) ?? []);
+        /** Judges whether a candidate may go out in the place of what came in, and keeps what the pass says of that. */
+        const judge = (
             candidateLengths: readonly number[],
             incomingLengths: readonly number[],
             maxTokens: number | undefined,
             servedBefore: (needed: number) => number | undefined,
+            text: JudgedText,
         ): InvocationValidation => {
             // A note is acknowledged once it is published, so a pass that carries one takes no
-            // chance on its answer.
+            // chance on its answer by a small growth. What fits by its count or its charge goes out with it.
             const mayGrow =
                 !state.growthHold && !source.summarizes && deliveries.attempted.size === 0;
-            return validateInvocation(
+            const lengths = [
                 [...candidateLengths, restBytes],
                 [...incomingLengths, restBytes],
+            ] as const;
+            const byCharge = {
+                maxTokens,
+                headroomPermille: INVOCATION_HEADROOM_PERMILLE,
+                profile: source.invocationProfile,
+            };
+            const invocation = validateInvocation(
+                ...lengths,
                 {
-                    maxTokens,
-                    headroomPermille: INVOCATION_HEADROOM_PERMILLE,
-                    profile: source.invocationProfile,
+                    ...byCharge,
                     ...(mayGrow ? { latestInputBytes } : {}),
+                    // While additions are held back, the count alone lets nothing in.
+                    countedTokens: () => {
+                        const counted = countOf(text);
+                        const isLetIn = counted !== undefined && counted <= (maxTokens ?? 0);
+                        return state.growthHold && isLetIn ? undefined : counted;
+                    },
                 },
                 servedBefore,
             );
-        };
-        const judge = (...asked: Parameters<typeof verdictOn>): InvocationValidation => {
-            const invocation = verdictOn(...asked);
             admission = admissionOf(invocation);
+            overLimit = invocation.ok
+                ? undefined
+                : {
+                      tokens: invocation.countedTokens ?? invocation.candidate.chargedTokens,
+                      usable: invocation.limit,
+                      // The charge with its headroom decides for good where no request is ever counted, and during a hold.
+                      isAloneOver:
+                          chargeInvocation(
+                              textsAhead(text.values).map((ahead) => Buffer.byteLength(ahead)),
+                              {
+                                  headroomPermille:
+                                      source.requestTokensAt && !state.growthHold
+                                          ? 0
+                                          : INVOCATION_HEADROOM_PERMILLE,
+                                  profile: source.invocationProfile,
+                              },
+                          ).chargedTokens > invocation.limit,
+                  };
+            // A fold that makes the request shorter goes out by the charge as well, so it is no growth.
+            const isByCount =
+                admission.branch === "fits" &&
+                !validateInvocation(...lengths, byCharge, servedBefore).ok;
+            grows = admission.branch === "small_growth" || isByCount;
+            if (isByCount)
+                for (newestAnswer = host.length - 1; newestAnswer >= 0; newestAnswer -= 1)
+                    if (source.userBytesAt?.(newestAnswer) === null) break;
             // Read ahead of the publication, which can write into the host's own array, and only
             // where `noteServed` asks: the first id can be a walk over the whole session.
-            const grows = admission.branch === "small_growth";
             newestId = grows && newestAnswer >= 0 ? host.idAt(newestAnswer) : undefined;
             hostHead =
                 grows || (state.growthHold && admission.branch === "fits")
@@ -1948,15 +2115,15 @@ export function createTransformSessionClient(
         };
         /**
          * Records what has just gone out behind `boundary`. A candidate that was not published says
-         * nothing, and neither does a summary call, whose compaction can still fail.
+         * nothing, and neither does a summary call, whose compaction can still fail, or a turn that the user stopped.
          */
         const noteServed = (
             invocation: InvocationValidation,
             boundary: TransformBoundary | null | undefined,
         ): void => {
-            if (!invocation.ok || source.summarizes) return;
+            if (!invocation.ok || source.summarizes || source.turn?.aborted) return;
             const front = { boundary, hostHead };
-            state.grown = invocation.reason === "small_growth" ? { front, newestId } : undefined;
+            state.grown = grows ? { front, newestId } : undefined;
             const hold = state.growthHold;
             if (hold && invocation.reason === "fits" && isOtherFront(hold, front)) {
                 state.growthHold = undefined;
@@ -1967,6 +2134,8 @@ export function createTransformSessionClient(
             }
         };
         let sentMembers: readonly unknown[] = [];
+        /** What the last output stood for where it went out again, as the record of a request has it. */
+        let servedAs: SentRequest["window"];
         let failOpenSource:
             | {
                   previous: RetainedOutput;
@@ -1977,6 +2146,8 @@ export function createTransformSessionClient(
                   servedBeforeWindow: (needed: number) => number | undefined;
                   /** The trusted limit the main publication's invocation gate reads. */
                   contextLimit: number | undefined;
+                  /** Whether the session had a fold ahead of the daemon's answer. */
+                  hadFolds: boolean;
                   /** Leading applied values the fallback serves; the rest come from the capture. */
                   prefix: number;
                   /** The pass's measured lengths of `captured.members`. */
@@ -1988,8 +2159,10 @@ export function createTransformSessionClient(
          * pass declared at the retained basis republishes the applied output followed by the window
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
+         * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
+         * so it goes out only where the whole of it would.
          */
-        const serveLastApplied = (): boolean => {
+        const serveLastApplied = (isWithoutMemory = false): boolean => {
             const failOpen = failOpenSource;
             const applied = failOpen?.previous.applied;
             if (!failOpen || !applied || source.failOpen === false) return false;
@@ -2012,6 +2185,10 @@ export function createTransformSessionClient(
                 // The fallback is a candidate too: it may not grow past the limit the pass would refuse.
                 let judged: InvocationValidation | undefined;
                 if (gated) {
+                    // The count reads the messages plainly, as ahead of the normal path's verdict.
+                    failOpen.recheck("fail-open-count");
+                    if (!capturedMessagesUnchanged(applied.values, applied.capture, prefix))
+                        return false;
                     const incoming =
                         failOpen.inputLengths ??
                         measureInputLengths(
@@ -2024,12 +2201,18 @@ export function createTransformSessionClient(
                         incoming,
                         failOpen.contextLimit,
                         failOpen.servedBeforeWindow,
+                        {
+                            values: served,
+                            textBytes: () => textBytesOf(served),
+                            window: { start: failOpen.boundaryIndex, members },
+                            hadFolds: failOpen.hadFolds,
+                        },
                     );
                     judged = invocation;
                     if (!invocation.ok) {
                         sessionLog.debug(
                             sessionId,
-                            `rust transform fail-open declined: invocation_budget (${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)})`,
+                            `rust transform fail-open declined: invocation_budget (${declineDetail(invocation, state)})`,
                         );
                         return false;
                     }
@@ -2042,6 +2225,7 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
+                if (isWithoutMemory && !cutMemory(source, served)) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
@@ -2053,7 +2237,9 @@ export function createTransformSessionClient(
                     );
                     return false;
                 }
-                if (judged) noteServed(judged, state.boundary);
+                if (judged) noteServed(judged, applied.boundary);
+                const endId = source.requestTokensAt ? source.idOf(members.at(-1)) : undefined;
+                if (endId !== undefined) servedAs = { endId, bytes: textBytesOf(served) };
                 return true;
             } catch (error) {
                 sessionLog.debug(sessionId, "rust transform fail-open reuse declined:", error);
@@ -2106,7 +2292,7 @@ export function createTransformSessionClient(
             const needed = longest * MOST_BYTES_A_TOKEN;
             const whole = sureBytesBetween(0, host.length, held, needed);
             if (whole === undefined || whole >= needed) return whole !== undefined;
-            const { newest, sent } = requestOf(answer);
+            const { newest, window: sent } = requestOf(answer);
             const putAhead = rerun?.ahead?.putAhead;
             if (!sent && putAhead !== undefined) {
                 // The request before this one was the harness's own array, or that with what the daemon puts ahead.
@@ -2530,6 +2716,7 @@ export function createTransformSessionClient(
                     recheck: recheckCapture,
                     servedBeforeWindow,
                     contextLimit: reportedContextLimit,
+                    hadFolds: state.hasFolded === true || boundary !== null,
                     prefix: servedPrefix,
                 };
             if (ended) throw ended.error;
@@ -2793,9 +2980,7 @@ export function createTransformSessionClient(
                 );
                 const candidate = application.values;
                 // The two messages of the history, behind a system message at the most.
-                const [m0 = "", m1 = ""] = candidate
-                    .slice(0, MESSAGES_AHEAD)
-                    .flatMap((value) => source.textAhead?.(value) ?? []);
+                const [m0 = "", m1 = ""] = textsAhead(candidate);
                 const passIds = noteDeliveryPassIds(response);
                 // The notes stand in m1. Where a placeholder stands for all of it, the model gets none, and the daemon hears
                 // nothing of them: by a `nack` it would render m1 anew for each request.
@@ -2827,6 +3012,7 @@ export function createTransformSessionClient(
                     inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
                     reportedContextLimit,
                     servedBeforeWindow,
+                    { values: candidate, textBytes: candidateBytes, window, hadFolds },
                 ] as const;
                 const boundaryId = response.boundary_id;
                 if (typeof boundaryId === "string" && boundaryId.length > 0) {
@@ -2949,7 +3135,7 @@ export function createTransformSessionClient(
                     throw new PassDeclined(
                         sessionId,
                         "invocation_budget",
-                        `${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
+                        `${declineDetail(invocation, state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
                         "warn",
                     );
                 }
@@ -2970,6 +3156,7 @@ export function createTransformSessionClient(
                         application.lengths.length * LENGTH_SLOT_BYTES +
                         reserved.bytes,
                     isWithoutHistory,
+                    boundary: nextBoundary,
                 };
                 // Final synchronous guards, after the last read of host values: ownership, source
                 // membership and content, and the host container contract.
@@ -3039,6 +3226,7 @@ export function createTransformSessionClient(
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const memory = response.project_memory;
                 const refusedModels = reportedRefusedModels(response);
+                const keepsFailing = reportedKeepsFailing(response);
                 const isRequest = !source.summarizes && !source.turn?.aborted;
                 const hasMemoryBlock = isRequest && !kernelStoreRefused && endsInMemory(m0);
                 const outcome = {
@@ -3050,7 +3238,11 @@ export function createTransformSessionClient(
                         : {}),
                     ...(hasMemoryBlock ? { hasMemoryBlock } : {}),
                     ...(refusedModels ? { refusedModels } : {}),
-                    ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
+                    // That Pi has none of the models is a notice of its own.
+                    ...(keepsFailing === undefined
+                        ? {}
+                        : { keepsFailing: keepsFailing && !refusedModels?.summarizerStopped }),
+                    ...(grows ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };
                 deliveries.outcome = outcome;
@@ -3091,14 +3283,11 @@ export function createTransformSessionClient(
             }
             servedFrom = "raw";
             materializeReason = "none";
-            // The harness sends its own array all the same, and what stands in it is not told here. Only a turn
-            // that is over sends none. Of a call that took the place of this pass `sentUnchanged` tells.
+            // Read ahead of the try below with the last output, whose publication can write into the host's own array.
             const lastId =
                 source.requestTokensAt && !source.summarizes
                     ? host.idAt(host.length - 1)
                     : undefined;
-            if (lastId !== undefined && !source.turn?.aborted && states.get(sessionId) === state)
-                noteRequest(state.requests, { newestId: lastId });
             const error =
                 caught instanceof CaptureBudgetExceeded
                     ? new PassDeclined(sessionId, "capture_bytes", caught.message)
@@ -3111,7 +3300,12 @@ export function createTransformSessionClient(
             // However a wait ended without the summary, the user is told so, but for a turn that is over.
             const hasBegun = rerun?.ahead?.isTold || hasTold === "begins" || hasTold === "without";
             const isOver = source.turn?.aborted || lease.signal.aborted;
+            // Read ahead of the last output, as `lastId` is. A request that another call took over is told by that call.
+            const firstId = lastId === undefined || isOver ? undefined : compactedHead();
             const isUnreadable = reason === "history_unreadable";
+            const later = error instanceof PassDeclined ? error.later : answersLater(error);
+            // Until somebody acts no pass can say which memories still hold.
+            const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
@@ -3124,15 +3318,31 @@ export function createTransformSessionClient(
                     LAST_APPLIED_DECLINES.has(error.reason) &&
                     // It can be the very request that the model refused.
                     !(isUnreadable && source.isRefused?.()) &&
-                    (hasServedLast ?? serveLastApplied())
-                )
+                    (hasServedLast ?? serveLastApplied(isWithoutMemory))
+                ) {
                     servedFrom = "last_applied";
+                    if (isWithoutMemory)
+                        sessionLog.warn(
+                            sessionId,
+                            "rust transform declined; serving the last applied output without the project's memory",
+                        );
+                }
             } else {
                 decision = "error";
-                const servedLastApplied = serveLastApplied();
+                const servedLastApplied = serveLastApplied(isWithoutMemory);
                 if (servedLastApplied) servedFrom = "last_applied";
-                if (!rerun?.absent) markFailure(sessionId, state, error, servedLastApplied);
+                if (!rerun?.absent)
+                    markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
             }
+            // The harness sends its own array all the same, of which no more than the first id behind a compaction is told
+            // here, or the last output, with what that put in the window's place. Only a turn that is over sends none. Of a
+            // call that took the place of this pass `sentUnchanged` tells.
+            if (lastId !== undefined && !source.turn?.aborted && states.get(sessionId) === state)
+                noteRequest(state.requests, {
+                    newestId: lastId,
+                    ...(servedAs ? { window: servedAs } : {}),
+                    ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
+                });
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
@@ -3142,20 +3352,22 @@ export function createTransformSessionClient(
                     : {}),
                 // The last candidate's verdict: a retained output can be the one that is too large.
                 ...(servedFrom === "raw" &&
-                admission.branch === "declined" &&
+                overLimit &&
                 !source.summarizes &&
                 deliveries.attempted.size === 0
-                    ? { overLimit: true as const }
+                    ? { overLimit }
                     : {}),
                 ...(isHostCallError(error) && error.code === "session_state_unsupported"
                     ? { sessionStateUnsupported: true as const }
+                    : {}),
+                ...(isHostCallError(error) && error.code === "session_unresolved"
+                    ? { sessionUnresolved: error.message }
                     : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a
             // daemon that can still answer, in a session that Eidnara folds. A request that waited for a summary goes out,
             // and one that the daemon was only asked for by its count has not waited yet.
             const isWhole = servedFrom === "raw" && !isOver;
-            const later = error instanceof PassDeclined ? error.later : answersLater(error);
             const until = waitsUntil ?? performance.now() + summaryWait.forMs;
             const canWait =
                 isWhole &&
@@ -3217,6 +3429,7 @@ export function createTransformSessionClient(
                     !isTooLong &&
                     !deliveries.outcome.overLimit &&
                     !deliveries.outcome.sessionStateUnsupported &&
+                    !deliveries.outcome.sessionUnresolved &&
                     !hasBegun &&
                     !state.hasWaitedInVain;
                 const isMissing = lacksSummary(Boolean(state.boundary) || isUnreadable);
@@ -3237,9 +3450,7 @@ export function createTransformSessionClient(
             const cause =
                 isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
             if (cause) {
-                const half = sentMembers.find((member) =>
-                    HALF_OF_A_PAIR.test(JSON.stringify(member)),
-                );
+                const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
                 const row = refusedOnceMore(last, half ? "half" : cause, host);
                 state.refused = row;

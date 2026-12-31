@@ -23,7 +23,7 @@ record on every request before any store read, then reads the route's
 authority, the Memory Store incarnation, and the job's receipt in one Memory
 Store read. A record that does not name the live Memory Store incarnation
 answers `disabled`. `crates/daemon/src/memory_reviewer/settlement.rs` -
-`accept_selected_proposal` copies the receipt, and the Kernel refuses
+`accept_selected_proposal` copies the receipt, and the Kernel's acceptance refuses
 `unavailable` before it reads anything else when its live incarnation is not the
 record's; every refusal reads the live Kernel incarnation and answers `disabled`
 when the record does not name it, so a closed gate answers before any other

@@ -295,7 +295,7 @@ function fakeTransport(replies: Record<string, Reply[]>) {
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
 
 function foldReply(
-    boundary: { mid: string; sequence: number },
+    boundary: { mid: string; sequence: number } | null,
     text = "m0",
     ...behind: Json[]
 ): Reply {
@@ -334,6 +334,15 @@ function passOver(
         branch,
     };
 }
+
+/**
+ * For tests of the wait alone: a request waits for a summary from 10,000 tokens on, and the gate stays out of it up to
+ * 20,000. No window of a model gives these two.
+ */
+const WAITS_BY_10_000 = {
+    contextLimit: 20_000,
+    fields: () => ({ model_key: "faux/faux-model", geometry: { usable_hard: 10_000 } }),
+};
 
 function transformOver(client: RustModeModuleClient, branch: PiBranchIndex) {
     return createPiTransform({
@@ -898,7 +907,7 @@ describe("Pi publication by return", () => {
         const run = (context: readonly Json[]) =>
             transform.run({
                 ...passOver(branchOver(context), context, branch),
-                contextLimit: 10_000,
+                ...WAITS_BY_10_000,
                 model: { provider: "faux", id: "faux-model" },
             });
         const before = await run(messages.slice(0, at));
@@ -1531,7 +1540,7 @@ describe("a request that another extension changed ahead of Eidnara", () => {
         const applied = await isTaken([...session, long], session, 100_000);
         expect(applied?.kind).toBe("applied");
         const over_ = await isTaken([...session, long], session, 5_000);
-        expect(over_).toMatchObject({ kind: "declined", overLimit: true });
+        expect(over_).toMatchObject({ kind: "declined", overLimit: expect.anything() });
         expect((await isTaken([...session, goal], session, 5_000))?.kind).toBe("applied");
         expect(changedContext([...session, goal], session)?.otherBytes).toBe(
             Buffer.byteLength(JSON.stringify(goal)),
@@ -1595,6 +1604,39 @@ describe("a Pi request that would pass the limit of the model", () => {
         }
     });
 
+    // Rejects an adapter by whose rows the two requests do not begin with the same summary of Pi. By its bytes, which are
+    // more than 28,571 tokens with the headroom, the second one stays without the block as well. Pi folds the session itself.
+    it("has the block again behind a compaction by the count of the request that went out without it", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("word ".repeat(16_000)));
+        manager.appendCompaction("pi summary", kept, 100);
+        manager.appendMessage(user("go on"));
+        const rules = "r".repeat(1_750);
+        const reply: Reply = (body) => ({
+            ...(foldReply(null, rules)(body) as Json),
+            history_summarizer: { no_fire: "native_authority" },
+        });
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [reply, reply],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = () => {
+            const pass = passOver(manager, agentMessages(manager), branch);
+            return transform.run({ ...pass, eidnaraFolds: false, contextLimit: 27_904, model });
+        };
+        const first = await run();
+        expect(first.outcome).toMatchObject({ kind: "declined", overLimit: {} });
+        expect(first.messages).toBeUndefined();
+        const usage = { ...assistant("").usage, input: 16_227 };
+        manager.appendMessage({ ...assistant("ok"), usage });
+        manager.appendMessage(user("go on"));
+        const { outcome, messages: sent } = await run();
+        expect(outcome).toMatchObject({ kind: "applied", grew: true });
+        expect(sent).toEqual([{ ...m0.message, content: rules }, ...agentMessages(manager)]);
+    });
+
     it("is not counted against one that went out past its pass, with an array that no pass had", async () => {
         const answered = (input: number) => ({
             ...assistant("an answer"),
@@ -1634,7 +1676,7 @@ describe("a Pi request that would pass the limit of the model", () => {
             });
             const run = async (turn?: AbortSignal) => {
                 const pass = passOver(manager, agentMessages(manager), branch);
-                const inputs = { ...pass, contextLimit: 10_000, model, turn };
+                const inputs = { ...pass, ...WAITS_BY_10_000, model, turn };
                 return (await transform.run(inputs)).outcome?.kind;
             };
             expect(await run()).toBe("applied");
@@ -2530,7 +2572,7 @@ describe("Pi eviction at a reserved boundary row", () => {
         `<session-history-since>\n${blocks.join("\n")}\n</session-history-since>`;
     const PROFILE = "<new-user-profile>\nSpeaks Danish.\n</new-user-profile>";
     const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
-    // The daemon does not escape a note.
+    // An m1 of an earlier build can hold a note that is not escaped.
     const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
     /** A note with the end of each of the two blocks on a line of its own. */
     const CLOSING_NOTES =
@@ -3320,7 +3362,7 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         expect([rows.length, rows[0]?.typedLine]).toEqual([1, isAhead ? undefined : line]);
         expect(messages !== undefined).toBe(applies);
         // The limit declined it, and no other rule.
-        expect((outcome as { overLimit?: true }).overLimit).toBe(applies ? undefined : true);
+        expect(Boolean((outcome as { overLimit?: object }).overLimit)).toBe(!applies);
         // The gate logs no figure of a row ahead of the window, which its verdict alone holds. Of a row in the window it
         // logs the bytes: a record that offers nothing leaves the same entry's row its mark and no line, and the gate
         // counts the same bytes for it.

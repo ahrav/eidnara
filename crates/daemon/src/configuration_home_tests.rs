@@ -1,4 +1,5 @@
-//! Every reader of the user's configuration file in one daemon, under a configuration home whose name is no UTF-8.
+//! Every reader of the user's configuration file in one daemon, under a configuration home whose name is no UTF-8, and
+//! under one that no plugin can hand on as it is.
 
 use super::*;
 use crate::memory_reviewer::worker::MemoryReviewerHost;
@@ -29,6 +30,20 @@ const READ: [&str; 10] = [
     "listing.memory_by_root=false",
 ];
 
+/// What each reader answers where no file is read. With memory on in [`USER_FILE`] each one answers otherwise.
+const UNREAD: [&str; 10] = [
+    "route.memory=false",
+    "route.pasted_text=false",
+    "route.verifier=false",
+    "consent.capture=No { unread: true }",
+    "consent.pasted_text=false",
+    "consent.review_reads=Nothing",
+    "verifier.enabled=false",
+    "sweep.candidates=false",
+    "listing.review=None",
+    "listing.memory_by_root=false",
+];
+
 /// A daemon as its own start builds it, and one bound project. Prints what each reader read.
 async fn print_what_each_reader_reads() {
     let data = tempfile::tempdir().unwrap();
@@ -37,6 +52,7 @@ async fn print_what_each_reader_reads() {
         credentials: Default::default(),
         credential_identities: Default::default(),
         worker_instance: "worker-one-home".to_owned(),
+        names_bedrock_endpoint: false,
     }));
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
     handler.begin_store_open(descriptor).unwrap();
@@ -68,6 +84,11 @@ async fn print_what_each_reader_reads() {
         verifier_task::enabled_reader()(&project)
     );
     println!("sweep.candidates={}", handler.candidates_enabled()());
+    // The worker runs passes of its own from its start, and the first listing of a switched root gives the root its
+    // authority in several writes. This listing has the worker to itself, so no pass stands between those writes.
+    let _no_pass = tokio::time::timeout(Duration::from_secs(30), worker.switched.serial.lock())
+        .await
+        .expect("the pass at work ends");
     let listed = (worker.projects)();
     let review = listed.first().and_then(|project| project.review.as_ref());
     println!(
@@ -78,6 +99,30 @@ async fn print_what_each_reader_reads() {
     println!("listing.memory_by_root={}", memory_by_root(&project));
 }
 
+/// Runs the test `name` of this module again as a child, with `variable` naming its configuration home. Gives what the
+/// child's readers printed, and its log.
+fn child_under(name: &str, variable: &str, home: &Path, scratch: &Path) -> (Vec<String>, String) {
+    let module = module_path!().split_once("::").unwrap().1;
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "--nocapture", &format!("{module}::{name}")])
+        .env_remove("XDG_CONFIG_HOME")
+        .env("HOME", scratch)
+        .env(CHILD, "1")
+        .env(variable, home)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&child.stdout);
+    let stderr = String::from_utf8_lossy(&child.stderr).into_owned();
+    assert!(child.status.success(), "{variable}: {printed}\n{stderr}");
+    let of_readers = ["route.", "consent.", "verifier.", "sweep.", "listing."];
+    let read = printed
+        .lines()
+        .filter(|line| of_readers.iter().any(|reader| line.starts_with(reader)))
+        .map(str::to_owned)
+        .collect();
+    (read, stderr)
+}
+
 /// The environment is one for all threads of a process, so the test starts itself as a child under each home. Rejects a
 /// reader that takes the home by `std::env::var`: it has no value then, and the reader falls to `$HOME/.config`, where no
 /// file stands, or to no home at all.
@@ -86,7 +131,6 @@ async fn every_reader_of_the_daemon_takes_one_home() {
     if std::env::var_os(CHILD).is_some() {
         return print_what_each_reader_reads().await;
     }
-    let module = module_path!().split_once("::").unwrap().1;
     let name = stringify!(every_reader_of_the_daemon_takes_one_home);
     for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
         let scratch = tempfile::tempdir().unwrap();
@@ -96,22 +140,45 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         let tier = home.join(directory).join("eidnara");
         std::fs::create_dir_all(&tier).unwrap();
         std::fs::write(tier.join("eidnara.jsonc"), USER_FILE).unwrap();
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "--nocapture", &format!("{module}::{name}")])
-            .env_remove("XDG_CONFIG_HOME")
-            .env("HOME", scratch.path())
-            .env(CHILD, "1")
-            .env(variable, &home)
-            .output()
-            .unwrap();
-        let printed = String::from_utf8_lossy(&child.stdout);
-        let stderr = String::from_utf8_lossy(&child.stderr);
-        assert!(child.status.success(), "{variable}: {printed}\n{stderr}");
-        let of_readers = ["route.", "consent.", "verifier.", "sweep.", "listing."];
-        let read: Vec<_> = printed
-            .lines()
-            .filter(|line| of_readers.iter().any(|reader| line.starts_with(reader)))
-            .collect();
-        assert_eq!(read, READ, "{variable}");
+        let (read, log) = child_under(name, variable, &home, scratch.path());
+        assert_eq!(read, READ, "{variable}: {log}");
+    }
+}
+
+/// The two homes that a plugin cannot hand on as they are: a name in which its runtime put U+FFFD for bytes that are no
+/// UTF-8, and a path that goes up from a directory that is not there. The file of each turns memory and each grant on, at
+/// the place that the name spells or the folded path gives. Rejects a daemon in which any reader reads that file or takes
+/// it for missing, and one that takes any `..` for the sign. `configuration-home.test.ts` holds each plugin to the same
+/// homes, and `a_home_that_is_not_followed_is_told_with_its_cause` of `config.rs` the warnings.
+#[tokio::test]
+async fn a_home_that_is_not_decoded_or_not_resolved_turns_memory_off() {
+    if std::env::var_os(CHILD).is_some() {
+        return print_what_each_reader_reads().await;
+    }
+    let name = stringify!(a_home_that_is_not_decoded_or_not_resolved_turns_memory_off);
+    let on = USER_FILE.replacen("\"enabled\": false", "\"enabled\": true", 1);
+    for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
+        for (home, stands, is_read) in [
+            ("home-\u{fffd}", "home-\u{fffd}", false),
+            ("missing/../cfg", "cfg", false),
+            ("real/../cfg", "cfg", true),
+        ] {
+            let scratch = tempfile::tempdir().unwrap();
+            std::fs::create_dir(scratch.path().join("real")).unwrap();
+            let tier = scratch.path().join(stands).join(directory).join("eidnara");
+            std::fs::create_dir_all(&tier).unwrap();
+            std::fs::write(tier.join("eidnara.jsonc"), &on).unwrap();
+            let home = scratch.path().join(home);
+
+            let (read, log) = child_under(name, variable, &home, scratch.path());
+
+            let case = format!("{variable} {}: {read:?}\n{log}", home.display());
+            if is_read {
+                let other = |(read, unread): (&String, &str)| read != unread;
+                assert!(read.iter().zip(UNREAD).all(other), "{case}");
+            } else {
+                assert_eq!(read, UNREAD, "{case}");
+            }
+        }
     }
 }

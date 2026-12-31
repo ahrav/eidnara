@@ -2020,7 +2020,9 @@ fn the_removal_of_owed_reservations_takes_no_other_row() {
 /// The class of a refused reference is the refusal's own: it is exhausted storage where the limit is lifted behind the
 /// refusal and ahead of the ingest's answer, here by the store's observer, and where the root was moved behind the
 /// open and an empty directory stands at its old path. An ingest that reads the limit at its end fails the first, and
-/// one that measures the log at the path the store was opened by fails the second.
+/// one that measures the log at the path the store was opened by fails the second. The write that the limit refused
+/// left no whole commit, so the bytes that the ingest added are gone; an ingest that keeps them for every refused
+/// write but the engine's full device fails here.
 #[test]
 fn a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root() {
     const NAME: &str = "a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root";
@@ -2057,6 +2059,8 @@ fn a_refused_references_class_outlasts_a_lifted_limit_and_a_moved_root() {
         assert_eq!(cause, Some(StorageRefusal::IoError), "moved {moved}");
         let kind = refused.unwrap_err().kind();
         assert_eq!(kind, ArtifactErrorKind::StorageExhausted, "moved {moved}");
+        let added = format!("{:x}", Sha256::digest(b"refused"));
+        assert!(!object_path(&root, &added).exists(), "moved {moved}");
     }
 }
 

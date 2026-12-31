@@ -1,16 +1,20 @@
 //! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
-//! said, and nothing else the record holds. The rows of the first test are written by the daemon's capture, whose
+//! said, and nothing else the record holds. The rows of the first test, and of the one on a rule that a host saved, are
+//! written by the daemon's capture, whose
 //! model the test plays over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
 //! seeded.
 
 use std::path::Path;
+use std::time::Duration;
 
 use daemon::kernel_route_fixtures::read_request as kernel_read;
+use host_runtime::ClientRoute;
 use portable_gateway::{Gateway, SeedMemory, SeedStatement};
 use serde_json::{Value, json};
 
 use super::find::find_request;
 use super::label::{bound_on, read, read_request};
+use super::scripted::wall_ms;
 use super::support::direct_host::request_json;
 use super::{ALPHA_ROOT, Daemon, decoded, find, seeded};
 
@@ -35,13 +39,13 @@ async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
 const SESSION: &str = "violetquay-7";
 const MODEL: &str = "glasshouse/teallantern";
 const LISTED: &str = "Please fix the retry test. House rules:\n- never push straight to main";
-const STATED: &str = "Rotate the signing key every ninety days.";
+pub(super) const STATED: &str = "Rotate the signing key every ninety days.";
 const REPORTED: &str = "The gateway listens on port 4321.";
 const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a ledger twice";
 
 /// Has the daemon capture the four messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
-async fn capture(daemon: &Daemon) {
+pub(super) async fn capture(daemon: &Daemon) {
     let tier = daemon.scratch.path().join("config-home/eidnara");
     std::fs::create_dir(&tier).expect("the user tier's directory");
     let settings = json!({
@@ -187,6 +191,7 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
         let answer = answer(&gateway, &handle, key).await;
         let content = json!({"category": category, "summary": summary, "rationale": rationale});
         assert_eq!(answer["content"], content);
+        assert_eq!(answer["provenance"]["source_kind"], "assistant");
         let bytes = answer.to_string();
         for id in planted {
             assert!(!bytes.contains(id), "{id:?} stands in {bytes}");
@@ -216,6 +221,91 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
     assert_eq!(bounded["results"], json!([]));
     let stopped = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
     assert_eq!(bounded["sources"], stopped);
+    gateway.close().await;
+}
+
+/// The rule that a host saved, and an older sentence of the user's on the same port.
+const PORT_RULE: &str = "Use port 5000 for the staging server, not 4321.";
+const OLDER_PORT: &str = "Use port 4321 for the staging server.";
+
+/// Hands `text` in as a message that the user typed at `typed_at_ms` in the `session` of `route`, and has it extracted
+/// with an answer that replaces the memory of `replaced`, where one is named.
+async fn state(
+    daemon: &Daemon,
+    (route, session): (ClientRoute, &str),
+    text: &str,
+    typed_at_ms: u64,
+    replaced: Option<&str>,
+) {
+    let call = |method: &str, mut body: Value| {
+        body["method"] = json!(method);
+        body["session_id"] = json!(session);
+        request_json(&daemon.client, route, body)
+    };
+    let message =
+        json!({"id": "typed", "role": "user", "text": text, "created_at_ms": typed_at_ms});
+    let taken = call("memory.capture", json!({"messages": [message]})).await;
+    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    let work = call("memory.capture.next", json!({"model": MODEL})).await;
+    let prompt = work["prompt"].as_str().unwrap_or_else(|| panic!("{work}"));
+    let prompt: Value = serde_json::from_str(prompt).unwrap();
+    let offered = &prompt["existing_memories"][0];
+    let is_offered = |replaced| offered["content"].as_str().unwrap().contains(replaced);
+    assert!(replaced.is_none_or(is_offered), "{prompt}");
+    let memory = json!({
+        "category": "CONSTRAINTS", "content": text, "quote": text, "speaker": "user",
+        "replaces": offered["id"],
+    });
+    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": [memory]});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+    let submitted = call("memory.capture.submit", submission).await;
+    assert_eq!(submitted["state"], "processed", "{submitted}");
+}
+
+/// A host saves the key of a rule that the user typed in Pi. A sentence that the user typed ahead of it in OpenCode is
+/// then handed in and names the rule as replaced. A Read of the saved pair still answers the rule's content, and a Find
+/// finds the rule and the sentence. It rejects a daemon that orders the two by their arrival, on which the pair is
+/// gone.
+#[tokio::test]
+async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() {
+    let chain = json!({"history_summarizer": {"model": MODEL}}).to_string();
+    let daemon = Daemon::start_beside(Some(&chain)).await;
+    let root = Path::new(ALPHA_ROOT);
+    let pi = (daemon.route(root, "pi", "pi-port").await, "pi-port");
+    let opencode = daemon.route(root, "opencode", "opencode-port").await;
+    // The daemon reads no message typed ahead of the change of the user's file, and orders two of one second by their
+    // arrival, so the rule is typed once the clock shows a later second.
+    let typed_first = wall_ms();
+    while wall_ms() / 1_000 == typed_first / 1_000 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let typed_last = wall_ms();
+    state(&daemon, pi, PORT_RULE, typed_last, None).await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let saved = found(&gateway, &handle, "5000").await;
+    let [key] = saved.as_slice() else {
+        panic!("one memory holds the rule: {saved:?}");
+    };
+    state(
+        &daemon,
+        (opencode, "opencode-port"),
+        OLDER_PORT,
+        typed_first,
+        Some(PORT_RULE),
+    )
+    .await;
+    let read = answer(&gateway, &handle, key).await;
+    assert_eq!(
+        (&read["outcome"], &read["content"]["rationale"]),
+        (&json!("content"), &json!(PORT_RULE)),
+        "{read}"
+    );
+    let both = found(&gateway, &handle, "4321").await;
+    assert!(both.len() == 2 && both.contains(key), "{both:?}");
+    let other = both.iter().find(|found| *found != key).unwrap();
+    let other = answer(&gateway, &handle, other).await;
+    assert_eq!(other["content"]["rationale"], OLDER_PORT, "{other}");
     gateway.close().await;
 }
 

@@ -207,11 +207,13 @@ export function notifySession(
  * The answer has been shown when a TUI of protocol 2 acknowledges it, and at no other time: a socket can
  * take a frame that its TUI declines, for its route or for an open dialog. Until then it waits, and each
  * TUI that names the session is offered it. A legacy TUI cannot acknowledge one by its id, so there the
- * socket that took it counts. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
+ * socket that took it counts, but for the dialog of a wait, which
+ * none of them draws. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
  * at once where no TUI of protocol 2 is connected, and for an answer that a cap drops while that time
  * runs; its argument says whether the answer still waits. `onShown` runs once it has been shown, which can be behind
  * `onUnshown`. The deletion of the session drops its answers, and the end of the server all, without a word. An answer
- * that `isPassing` is true at its time alone, so it is dropped there, and no terminal is offered it later.
+ * that `isPassing` is true at its time alone, so it is dropped there, and no terminal is offered it later. The function
+ * that this returns takes the answer back while it waits, without a word.
  */
 export function answerSession(answer: {
     command: string;
@@ -222,22 +224,23 @@ export function answerSession(answer: {
     isPassing?: boolean | undefined;
     onUnshown: (waits: boolean) => void;
     onShown?: () => void;
-}): void {
+}): () => void {
     const { command, sessionId, prompt, onUnshown, onShown } = answer;
     takeWaitingAnswers(
         (waiting) => waiting.command === command && waiting.notification.sessionId === sessionId,
     );
     const payload = { ...answer.payload, answer: true };
     const notification = { ...liveNotification(answer.type, payload), sessionId };
-    if (sendToSession(notification, isLegacySink)) {
+    if (sendToSession(notification, isLegacySink) && answer.payload.action !== "show-wait-dialog") {
         onShown?.();
-        return;
+        return () => undefined;
     }
     const timer = undefined;
     const waiting: WaitingAnswer = { notification, command, prompt, timer, onUnshown, onShown };
     waitingAnswers.push(waiting);
+    const takeBack = () => void takeWaitingAnswers((candidate) => candidate === waiting);
     const goUnshown = () => {
-        if (answer.isPassing) takeWaitingAnswers((candidate) => candidate === waiting);
+        if (answer.isPassing) takeBack();
         onUnshown(!answer.isPassing);
     };
     if ([...sinks].some((sink) => !isLegacySink(sink))) {
@@ -248,10 +251,11 @@ export function answerSession(answer: {
     } else {
         goUnshown();
     }
-    if (waitingAnswers.length <= MAX_WAITING_ANSWERS) return;
+    if (waitingAnswers.length <= MAX_WAITING_ANSWERS) return takeBack;
     const [oldest] = waitingAnswers;
     if (oldest?.timer !== undefined) oldest.onUnshown(false);
     takeWaitingAnswers((candidate) => candidate === oldest);
+    return takeBack;
 }
 
 /** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. */

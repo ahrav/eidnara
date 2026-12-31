@@ -1,0 +1,42 @@
+{
+  "name": "shared case 3, a transient input: Bind names the class of the host's own records as transient; a candidate is ranked from its request alone and answered under the host's own key and revision, and a later revision of it as sent; no Read serves the source; and behind a close and a restart of the store a Find answers nothing of an earlier request's candidate",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"put": {"memory": "compost", "workspace": "authorized", "category": "DECISION", "summary": "The compost heap is turned on Mondays", "rationale": "it stays warm that way", "writer": "assistant", "lineage": "compost"}},
+    {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "permitted-run", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}},
+    {"find": {"gateway": "run", "name": "used", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "conformance-unwritten", "revision": 0, "fields": ["The seedling trays stand by the door", "a trellis is on order"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "window compost", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "conformance-unwritten", "revision": 1, "fields": ["The seedling trays stand by the window", "a trellis is on order"]}
+    ], "expect": {
+      "count": 2,
+      "includes": ["compost"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "name": "nothing-held", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {
+      "count": 0,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "run", "query": "seedling trellis", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "run", "source": "host_records", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"close": {"gateway": "run"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {"version": 2, "retention": {"memory": "durable", "host_records": "transient"}}}}},
+    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {"equal_to": "nothing-held"}}},
+    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "fresh", "query": "seedling trellis", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "conformance-unwritten", "revision": 0, "fields": ["The seedling trays stand by the door", "a trellis is on order"]}
+    ], "expect": {"count": 1, "equal_to": "used"}}}
+  ]
+}

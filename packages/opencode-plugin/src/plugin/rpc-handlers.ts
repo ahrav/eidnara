@@ -40,6 +40,7 @@ import {
 import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/tokenizer-calibration";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
+import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { CaptureQueue } from "../shared/capture-queue";
 import {
@@ -57,25 +58,31 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
-import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
+import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
+    type KernelClient,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
     stateKey,
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
+    captureNoStands,
     captureStatusText,
-    isMemoryOffUnread,
-    memoryAutoCaptureEnabled,
-    memoryExtractionNotice,
-    memoryOffNotice,
+    currentExtractionNotice,
+    isOfLoadedProject,
+    memoryOffBeside,
     memoryStatusText,
     projectCaptureOffText,
+    sessionMemoryOff,
+    unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
+import { modelUsageLines } from "../shared/model-usage";
+import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
+import { type NamedPerson, sessionNameLines } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -130,6 +137,10 @@ interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
     memory: KernelMemorySnapshot;
     queue?: CaptureQueue | undefined;
+    /** The person whose name the session's route was opened with, for a user who asks. */
+    person: NamedPerson | undefined;
+    /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the session's own directory, and the agent's memory tools under the root of its checkout. */
+    memoryClient: KernelClient | undefined;
 }
 
 /**
@@ -144,10 +155,11 @@ interface SessionOwner {
     memoryNotice: string | undefined;
     /** What the status says while capture is off, where the project's file alone turned it off. */
     projectCaptureOff: string | undefined;
-    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
-    memoryOffUnread: string | undefined;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture: boolean;
+    /** That memory is off, by the user's own file and the project's. */
+    memoryOff: ReturnType<typeof sessionMemoryOff>;
+    /** Whether this instance hands in what is said in a session that it runs, its subagents aside, as the files stand now.
+     * `route` is the folder under which the session's text goes to the daemon. */
+    offersCapture: (route: string) => boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
     /**
@@ -770,6 +782,9 @@ export function buildStatusDetail(
         summarizeCompactionTiming(sessionId, directory, moduleStatus),
     );
     if (compactionTiming.length > 0) detail.compactionTiming = compactionTiming;
+    const isRootKnown = memory !== undefined && !memory.blockRootUnknown;
+    const modelUsage = modelUsageLines(moduleStatus, isRootKnown);
+    if (modelUsage.length > 0) detail.modelUsage = modelUsage;
     if (ownership.foldAuthority) {
         detail.foldAuthorityLines = formatFoldAuthorityLines(ownership.foldAuthority);
     }
@@ -790,6 +805,10 @@ export function buildStatusDetail(
                 activeModel.providerID,
                 activeModel.modelID,
                 liveSessionState.modelLimits,
+            );
+            detail.windowUnderFloor = getSdkWindowUnderFloor(
+                liveSessionState.modelLimits,
+                activeModel,
             );
         }
 
@@ -927,24 +946,25 @@ export function registerRpcHandlers(
                         ),
                 );
             };
-            const load = () =>
-                Promise.all([
-                    loadRustSessionStatus(
-                        rustModeModuleClient,
-                        sessionId,
-                        dir,
-                        registration,
-                        looks,
-                    ),
-                    readMemory(),
-                ]);
+            const readStatus = () =>
+                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks);
+            const load = () => Promise.all([readStatus(), readMemory()]);
             const latest = performance.now() + QUEUE_DEADLINE_MS;
             let [moduleStatus, memory] = await load();
             // An event of the session during this last read has emptied the caches; without one both answer again from them.
             const asks = looks && performance.now() < latest;
             const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;
             if (asks) [moduleStatus, memory] = await load();
-            return { moduleStatus, memory: { ...memory, projectRoot }, queue };
+            // The sidebar shows no name.
+            const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
+            const memoryClient = looks ? kernelClient({ sessionId, projectRoot: dir }) : undefined;
+            return {
+                moduleStatus,
+                memory: { ...memory, projectRoot },
+                person,
+                memoryClient,
+                queue,
+            };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
     // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
@@ -953,12 +973,15 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         get memoryNotice() {
-            const waits = memoryExtractionNotice(config, args.admission);
+            const waits = currentExtractionNotice(config, args.admission, directory);
             return waits ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
-        memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
-        offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
+        memoryOff: sessionMemoryOff(config, true),
+        // A session has this owner only where OpenCode named this very directory for it. Its text can still go under another
+        // folder's route, where the read of the session had failed.
+        offersCapture: (route) =>
+            !projectConfigDisabled() && !captureNoStands(config, directory, directory, route),
         ownership: {
             enabled: isCompactionEnabled(config),
             nativeActive: args.nativeCompaction?.auto,
@@ -971,6 +994,8 @@ export function registerRpcHandlers(
         kernelClientResolver({ host: config.host }, args.lifetime),
         false,
     );
+    // Of a session that no instance here runs the user's own file is all that this one has read, unless it is of this project.
+    const offByUser = { memoryOff: sessionMemoryOff(config, false), projectCaptureOff: undefined };
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
     args.lifetime?.addEventListener("abort", () => {
@@ -991,7 +1016,8 @@ export function registerRpcHandlers(
     /**
      * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
      * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
-     * OpenCode's database know, and none of this terminal's own settings.
+     * OpenCode's database know, and none of this terminal's own settings but the no of the files that count for it. Whether a
+     * summary can come goes by the daemon that this instance speaks with, which answers for the session.
      */
     const locate = async (
         sessionId: string,
@@ -1021,8 +1047,8 @@ export function registerRpcHandlers(
     };
 
     // An unreachable daemon fails the poll rather than yielding zero counts, because `applyStickySnapshotCache` treats zero counts as lost state and blanks the sidebar.
-    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none, and it alone asks
-    // for the capture queue.
+    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none, and
+    // it alone asks for the capture queue.
     const loadPollInputs = async (
         sessionId: string,
         dir: string,
@@ -1055,6 +1081,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, true);
+        if (inputs === SESSION_OUTDATED) return { error: inputs };
         if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
@@ -1074,10 +1101,20 @@ export function registerRpcHandlers(
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
+        const unreadLines = unreadCommandLinesText(
+            owner?.liveSessionState.unreadCommandLines.get(sessionId)?.size,
+        );
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
+        const named = liveSessionState.namedDirectoryBySession.get(sessionId);
+        const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
+        // Where no instance here runs the session, the daemon's "on" or "refused" goes before what this one read as it
+        // started: the daemon says "refused" only of a session whose memory and capture were on at the bind.
+        const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
+        const isOn = answered === "on" || answered === "refused";
+        const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
-            const stillHolds = [owner?.memoryOffUnread, standing, compactionOff]
+            const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
@@ -1103,21 +1140,41 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        if (compactionOff && foldAuthority?.edits_alone === undefined)
+            detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
-        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
+        const projectOff = detail.isSubagent ? undefined : files.projectCaptureOff;
+        const { foldsNothing } = (owner ?? own).liveSessionState;
+        const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
+        const offers = detail.isSubagent ? undefined : owner?.offersCapture(dir);
         const memory = [
-            owner?.memoryOffUnread,
+            unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, inputs.queue),
+            unreadLines,
+            memoryStatusText(
+                inputs.moduleStatus,
+                owner?.memoryNotice,
+                projectOff,
+                offers,
+                noFold,
+                inputs.queue,
+            ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const offers = owner?.offersCapture === true && !detail.isSubagent;
-        const capture = captureStatusText(inputs.moduleStatus, offers);
+        const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
+        // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
+        // for none yet. Without an owner nobody here knows whether they refuse it.
+        const live = owner?.liveSessionState;
+        const isPinned = live?.sessionDirectoryBySession.has(sessionId);
+        const isFallback = isPinned && live?.namedDirectoryBySession.get(sessionId) !== dir;
+        const memoryClient = owner && !isFallback ? inputs.memoryClient : undefined;
+        detail.personLine = sessionNameLines(inputs.person, memoryClient);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });
+
+    rpcServer.handle("cancel-augmentation", async ({ id }) => ({ ended: cancelAugmentation(id) }));
 
     rpcServer.handle("toast-duration", async () => ({
         toastDurationMs: resolveToastDurationMs(rawConfig),

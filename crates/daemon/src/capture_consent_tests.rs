@@ -26,6 +26,23 @@ async fn answer(handler: &HandlerCore, method: &str, fields: Value) -> Value {
     })
 }
 
+fn reported() -> Value {
+    json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2})
+}
+
+fn one_reported_call() -> Value {
+    let mut row = json!({"kind": "extraction", "calls": 1, "unreported": 0, "refused": 0});
+    let tokens = reported().as_object().unwrap().clone();
+    row.as_object_mut().unwrap().extend(tokens);
+    json!([row])
+}
+
+async fn counted(handler: &Handler) -> Value {
+    let request = json!({"method": "session.status", "session_id": "ses"});
+    let shown = handler.dispatch_value(test_route(7), request).await;
+    tool_body(shown)["model_usage"]["project"].clone()
+}
+
 fn rule() -> Value {
     let text = "From now on always run clippy before a commit.";
     json!({"messages": [{"id": "native-user-1", "role": "user", "text": text}]})
@@ -243,52 +260,93 @@ fn a_look_that_ends_late_changes_nothing() {
     }
 }
 
-/// A look waits for another one, so it begins a second behind its question, and its file answers a second later than the
-/// asker waits. The file took less than its two seconds, so the no counts though its asker has gone.
+/// Two looks by a clock that the test steps, so each time here is one that the test wrote, and the machine's clock decides
+/// nothing. Each look tells its beginning and its end and reads what the test gives it, and each asker tells what it has.
+///
+/// The first look is given a yes 1.1 seconds behind its beginning, part-way into its two seconds, and its asker has that
+/// yes. A second asker has asked while that look ran. It takes nothing of it: its own look begins behind the first one,
+/// 1.1 seconds behind the question. When its two seconds are over it goes with no answer. Then its look is given a no. The
+/// file took 0.9 seconds of the look's own two, so the no counts though its asker has gone.
 #[test]
 fn a_look_that_began_late_counts_when_its_asker_has_gone() {
     use crate::config::{CaptureModels, CaptureSetting, Changed};
+    use crate::memory_capture::UserConsent;
+    use crate::memory_capture::stepped_clock::SteppedClock;
     use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+    enum Step {
+        Began,
+        Ended,
+        Has(&'static str, &'static str),
+    }
+    let clock = SteppedClock::new();
+    clock.holds_here();
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
     let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
-    let (begins, begun) = std::sync::mpsc::channel();
+    let (steps, stepped) = std::sync::mpsc::channel();
     let (lets_go, let_go) = std::sync::mpsc::channel::<CaptureSetting>();
     let let_go = Mutex::new(let_go);
-    let consent = crate::memory_capture::UserConsent::of_user_tier(
+    let (look_clock, look_steps) = (clock.clone(), steps.clone());
+    let consent = UserConsent::of_user_tier(
         || (None, None),
         move |_: &mut (), _, _| {
-            switch.look(|| {
-                begins.send(()).unwrap();
+            look_clock.holds_here();
+            let word = switch.look(|| {
+                look_steps.send(Step::Began).unwrap();
                 let_go.lock().unwrap().recv().ok()
-            })
+            });
+            look_steps.send(Step::Ended).unwrap();
+            word
         },
     );
-    let first = consent.clone();
-    let first = std::thread::spawn(move || first.word());
-    begun.recv().unwrap();
-    let asker = std::thread::spawn(move || consent.word());
-    std::thread::sleep(Duration::from_secs(1));
+    let asks = |who: &'static str| {
+        let (clock, consent, steps) = (clock.clone(), consent.clone(), steps.clone());
+        std::thread::spawn(move || {
+            clock.holds_here();
+            let has = match consent.word() {
+                CaptureWord::Yes { .. } => "a yes",
+                CaptureWord::No { .. } => "a no",
+                CaptureWord::Unanswered => "no answer",
+                CaptureWord::Failed => "a failure",
+            };
+            steps.send(Step::Has(who, has)).unwrap();
+        })
+    };
+    // What follows one step of the test comes in no order of its own, so it is compared sorted.
+    let next = |count: usize| {
+        let mut next: Vec<Step> = (0..count).map(|_| stepped.recv().unwrap()).collect();
+        next.sort();
+        next
+    };
+    asks("the first");
+    assert_eq!(next(1), [Step::Began]);
+    // The second has asked once it has read the time twice: for its bound, and at the lock of the looks for what is left of
+    // it. It keeps that lock until it waits, so the first look cannot end ahead of that.
+    let second = asks("the second");
+    clock.read_by(second.thread().id(), 2);
+
+    clock.step(Duration::from_millis(1_100));
     let yes = CaptureSetting::Yes {
         in_jsonc: true,
         changed: Changed::NEVER,
         models: CaptureModels::Any,
     };
     lets_go.send(yes).unwrap();
-    assert!(first.join().unwrap().is_yes());
-    begun.recv().unwrap();
-    assert_eq!(asker.join().unwrap(), CaptureWord::Unanswered);
+    let (first_has, second_look) = (Step::Has("the first", "a yes"), Step::Began);
+    assert_eq!(next(3), [second_look, Step::Ended, first_has]);
+
+    clock.step(Duration::from_millis(900));
+    assert_eq!(next(1), [Step::Has("the second", "no answer")]);
     assert_eq!(store.capture_mark().unwrap(), Default::default());
     let no = CaptureSetting::No {
         in_jsonc: true,
         unread: false,
     };
     lets_go.send(no).unwrap();
-    let until = Instant::now() + Duration::from_secs(10);
-    while store.capture_mark().unwrap().off_ms.is_none() {
-        assert!(Instant::now() < until, "the look left nothing");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    assert_eq!(next(1), [Step::Ended]);
+    let mark = store.capture_mark().unwrap();
+    assert!(mark.off_ms.is_some(), "the look left nothing");
 }
 
 /// The user's no stands in `eidnara.jsonc`, and an `eidnara.json` beside it is edited meanwhile, which nobody reads. Then the
@@ -424,7 +482,7 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
     let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
     let output = json!({"version": 1, "decisions": [decision]}).to_string();
-    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output, "usage": reported()});
 
     handler.capture_yeses.store(0, SeqCst);
     let submitted = answer(&handler, "memory.capture.submit", submission).await;
@@ -435,6 +493,25 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
         (status.pending, status.prepared, status.completed),
         (1, 0, 0)
     );
+    // The harness ran the call all the same, and the user's no is no refusal of its answer.
+    assert_eq!(counted(&handler).await, one_reported_call());
+}
+
+/// The same where the session comes back with capture off in its own configuration while the model answers.
+#[tokio::test]
+async fn an_answer_to_a_session_that_turned_capture_off_is_counted_and_not_kept() {
+    let (handler, store, _dir, project) = capturing().await;
+    answer(&handler, "memory.capture", rule()).await;
+    let work = answer(&handler, "memory.capture.next", json!({})).await;
+    let mut off = capture_binding(&project, "pi");
+    off.config.memory_auto_capture = false;
+    handler.bind_route(test_route(7), off);
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}", "usage": reported()});
+    let submitted = answer(&handler, "memory.capture.submit", submission).await;
+    assert_eq!(submitted, json!({"state": "disabled"}));
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 1);
+    assert_eq!(counted(&handler).await, one_reported_call());
 }
 
 /// Has `handler` ask the user's file under `home`, as the daemon does.
@@ -446,23 +523,27 @@ fn asks_the_file_under(handler: &mut Handler, home: &Path) {
         crate::memory_capture::UserConsent::of_user_file(base, &core.capture_switch).of_capture();
 }
 
-/// A typing error in the user's file stops capture as their no does, also one in the name of a key. The answer to each call says which of the two it is.
+/// A typing error in the user's file stops capture as their no does, also one in the name of a key, and so does a directory of the configuration that the daemon cannot follow. The answer to each call says which of the two it is.
 #[tokio::test]
 async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
     let off = r#"{"memory":{"auto_capture":false}}"#;
+    // The directory of the configuration goes up from `up`, and a row without a document takes `up` away.
     for (document, no) in [
-        ("{", json!({"state": "disabled", "unread": true})),
+        (Some("{"), json!({"state": "disabled", "unread": true})),
         (
-            r#"{"memory.auto_capture":false}"#,
+            Some(r#"{"memory.auto_capture":false}"#),
             json!({"state": "disabled", "unread": true}),
         ),
-        (off, json!({"state": "disabled"})),
+        (None, json!({"state": "disabled", "unread": true})),
+        (Some(off), json!({"state": "disabled"})),
     ] {
         let (mut handler, _store, _dir, _project) = capturing().await;
         let home = tempfile::tempdir().unwrap();
-        let file = home.path().join("eidnara/eidnara.jsonc");
-        std::fs::create_dir(file.parent().unwrap()).unwrap();
-        asks_the_file_under(&mut handler, home.path());
+        let up = home.path().join("up");
+        std::fs::create_dir(&up).unwrap();
+        let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, &up.join("../cfg"));
         let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
         std::fs::write(&file, named).unwrap();
         answer(&handler, "memory.capture", rule()).await;
@@ -470,7 +551,10 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
         assert_eq!(work["state"], "work", "{work}");
         let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
 
-        std::fs::write(&file, document).unwrap();
+        match document {
+            Some(document) => std::fs::write(&file, document).unwrap(),
+            None => std::fs::remove_dir(&up).unwrap(),
+        }
         for (method, fields) in [
             ("memory.capture", rule()),
             ("memory.capture.submit", submission),
@@ -571,6 +655,8 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     handler.capture_changed_ms.store(edited, SeqCst);
     let second = said("second", Some(morning + 22));
     assert_eq!(offer(&handler, &[second]).await, accepted(0));
+    // What is passed over is not named either where the queue holds it.
+    assert_eq!(offer(&handler, &before[..1]).await, accepted(0));
 
     let mut replies = [
         capture_ingress("reply-late", "assistant", "Use port 4321.", 1),
@@ -601,6 +687,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         1,
     )];
     reply[0].ck.meta.created_at_ms = Some(edited + 21);
+    tokio::time::sleep(Duration::from_millis(40)).await;
     let request = capture_transform_request(&reply);
     let checkpointed = handler
         .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
@@ -608,6 +695,108 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     assert_eq!(checkpointed, 1);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(status.pending, 4);
+    // Its row holds that time, as a row of the capture request does.
+    let jobs = store.pending_memory_captures(&capture_key(&project), "pi", now_ms());
+    let jobs = jobs.unwrap();
+    let behind = jobs
+        .iter()
+        .find(|job| job.text == "Use port 2468.")
+        .unwrap();
+    assert_eq!(behind.said_at_ms, Some(edited + 21));
+}
+
+/// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`
+/// comes back without a mark on the file. Rejects a daemon that reads from the edit on: what was said between the edit
+/// and the look that found the file again was said while nobody could know what the user wants.
+#[tokio::test]
+async fn what_was_said_while_the_directory_was_away_is_not_taken_once_it_is_back() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    let up = home.path().join("up");
+    std::fs::create_dir(&up).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
+    std::fs::write(&file, named).unwrap();
+    asks_the_file_under(&mut handler, &up.join("../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    std::fs::remove_dir(&up).unwrap();
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, format!("{named}\n")).unwrap();
+    a_moment().await;
+    let away = said("away", Some(now_ms()));
+    a_moment().await;
+
+    std::fs::create_dir(&up).unwrap();
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&away)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms() + 1_100));
+    assert_eq!(offer(&handler, &[away, behind]).await, accepted(1));
+}
+
+/// The directory of the configuration goes up from `real`, which is there from first to last. The file says no and is
+/// then edited to say yes. Under such a path the yes begins with the look that finds it, whether or not the directory was
+/// ever away (Section 7.9 of `docs/host-wire-protocol.md`). Rejects a daemon that counts the look only where a look has
+/// seen the directory away, and reads from the edit on otherwise. The edit comes a moment behind the no, since a stamp that
+/// is no later than the no counts the look for every path. On a file system that keeps whole seconds alone the second
+/// that the stamp gains covers the message too.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_begins_with_the_look_that_finds_it() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"memory":{"auto_capture":false}}"#).unwrap();
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    a_moment().await;
+    let edited = said("edited", Some(now_ms()));
+    a_moment().await;
+
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&edited)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms() + 1_100));
+    assert_eq!(offer(&handler, &[edited, behind]).await, accepted(1));
+}
+
+/// The directory of the configuration goes up from `real`, and no look met a no. What was said ahead of the last change of
+/// the file is passed over there as under every other path. Rejects a daemon that knows no change under such a path.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_passes_over_what_was_said_ahead_of_the_files_change() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    let stamp = std::fs::metadata(&file).unwrap();
+    let changed = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000;
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let messages = [
+        said("ahead", Some(changed - 1)),
+        said("behind", Some(changed + 1_100)),
+    ];
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages[..1]).await, accepted(0));
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
 }
 
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
@@ -720,7 +909,7 @@ pub(super) async fn settled(handler: &HandlerCore) {
 }
 
 /// Has the looks of `handler` at the user's file go without an answer while the switch that this gives says so.
-fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
+pub(super) fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
     let holds = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let (file, is_held) = (core.capture_consent.clone(), Arc::clone(&holds));
@@ -1094,13 +1283,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         (None, None, None),
     ] {
         let mut binding = capture_binding(&project, "pi");
-        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        let says = handler.capture_says(looked.clone(), &store, &binding).await;
         assert_eq!(says, with_our_key, "{looked:?}");
         // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
         for (held, says) in [(true, with_another), (false, Some("off"))] {
             binding.config.session_keys.held = held;
-            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
+            let said = handler.capture_says(looked.clone(), &store, &binding).await;
             assert_eq!(said, says, "{looked:?}, held: {held}");
         }
     }

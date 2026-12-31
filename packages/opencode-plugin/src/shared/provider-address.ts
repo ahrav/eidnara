@@ -349,7 +349,7 @@ export interface AddressSource {
     readonly listed?: () => readonly ModelExecutionProvider[];
     /** The models that the daemon can be asked for as the user's file stands. Behind another list a route is opened anew. */
     readonly names?: () => string;
-    /** Settles once `current` can say it. */
+    /** Settles once `current` can say it, or once its instance ends and takes no answer any more. */
     readonly known?: Promise<unknown>;
     /** Asks the harness once more, where it has not said and nobody asks it already. */
     readonly ask?: () => void;
@@ -572,5 +572,9 @@ export function openCodeAddressSource(
             return [...listedInOpenCode(answer ?? []), ...unlisted];
         },
         known: first.promise,
+        /** For the end of the instance: a call that waits for the answer goes on without it. */
+        end(): void {
+            first.resolve();
+        },
     };
 }

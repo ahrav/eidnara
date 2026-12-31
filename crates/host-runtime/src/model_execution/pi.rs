@@ -28,6 +28,7 @@ use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, EnvSnapshot, PrivateDir, ProbeSignal, StdoutFilter, SubprocessLimits, SubprocessSpec,
 };
+use super::usage::TokenUsage;
 use crate::harness_closure::ValidatedHarnessClosure;
 
 /// The Eidnara Pi recursion guard causes the plugin to return before full extension registration.
@@ -357,6 +358,7 @@ async fn run_pi_with_provider_fallback(
     let mut again = run;
     again.deadline = Some(started + again.limits.run_timeout);
     again.limits.run_timeout = remaining;
+    let _ = events.emit(BackendEvent::AttemptReplaced);
     run_pi(again, request, events, cancel, canonical).await
 }
 
@@ -636,7 +638,15 @@ async fn run_pi(
         );
     }
 
-    let result = match subprocess::run(spec, &limits, &cancel, PI_STDOUT_FILTER).await {
+    let result = match subprocess::run_with_child_release(
+        spec,
+        &limits,
+        &cancel,
+        PI_STDOUT_FILTER,
+        events.child_release(),
+    )
+    .await
+    {
         Ok(result) => result,
         Err(err) => {
             return subprocess::merge_cleanup(
@@ -1074,17 +1084,25 @@ fn assistant_message_terminal(
             let is_filtered = names_content_filter(provider_text, raw_stop_reason);
             // A provider stop takes a fixed message of its own, whatever its text names.
             if reason == "error" && (is_filtered || names_provider_stop(provider_text)) {
-                let message = if is_filtered {
+                let detail = if is_filtered {
                     backend::PI_CONTENT_FILTER_MESSAGE
                 } else {
                     backend::PI_PROVIDER_STOP_MESSAGE
                 };
+                let report = if is_filtered && filter_counts_are_final(message, raw_stop_reason) {
+                    message_usage(message)
+                } else {
+                    None
+                };
                 return Ok(Some((
-                    Vec::new(),
+                    report
+                        .map(BackendEvent::ReportedUsage)
+                        .into_iter()
+                        .collect(),
                     BackendTerminal::Failed(BackendError {
                         class: ErrorClass::Permanent,
                         retry_after_secs: None,
-                        message: message.to_owned(),
+                        message: detail.to_owned(),
                         provider_code: None,
                     }),
                 )));
@@ -1114,7 +1132,40 @@ fn assistant_message_terminal(
             return Err(format!("unknown stop reason at line {line_no}"));
         }
     };
-    Ok(decision)
+    Ok(decision.map(|(mut events, terminal)| {
+        // Pi can put opening stream counts on an error message. Beside the filter's own stop above,
+        // take a report only from a successful deciding message with written text, before the
+        // replay-charged answer.
+        if matches!(&terminal, BackendTerminal::Completed { .. })
+            && events.iter().any(|event| {
+                matches!(event, BackendEvent::AssistantText { text, .. } if !text.is_empty())
+            })
+            && let Some(usage) = message_usage(message)
+        {
+            events.insert(0, BackendEvent::ReportedUsage(usage));
+        }
+        (events, terminal)
+    }))
+}
+
+/// Bedrock fills the initially empty tally from ConverseStream metadata; Responses fills it from
+/// the terminal response. A filter's structured stop plus a complete tally suffices for those
+/// adapters. Some others can carry opening counts right through a stop with no new usage.
+fn filter_counts_are_final(message: &serde_json::Value, raw_stop_reason: Option<&str>) -> bool {
+    match message.get("api").and_then(serde_json::Value::as_str) {
+        Some("bedrock-converse-stream") => matches!(
+            raw_stop_reason,
+            Some("content_filtered" | "guardrail_intervened")
+        ),
+        Some("openai-responses" | "openai-codex-responses" | "azure-openai-responses") => {
+            raw_stop_reason == Some("incomplete.content_filter")
+        }
+        _ => false,
+    }
+}
+
+fn message_usage(message: &serde_json::Value) -> Option<TokenUsage> {
+    message.get("usage").and_then(TokenUsage::from_pi)
 }
 
 /// `content` must be an array; an explicitly empty array is a valid empty answer. Each `text` block must carry a string `text`; other block kinds are skipped, since this executor never publishes them.
@@ -1187,6 +1238,90 @@ mod tests {
         assert!(!pi_line_discardable(deep.as_bytes()));
     }
 
+    #[test]
+    fn opening_counts_on_a_pi_error_or_abort_are_not_final_usage() {
+        for reason in ["error", "aborted"] {
+            let message = serde_json::json!({
+                "role": "assistant",
+                "stopReason": reason,
+                "errorMessage": "the stream ended early",
+                "content": [{ "type": "text", "text": "partial" }],
+                "usage": { "input": 12, "output": 1, "cacheRead": 0, "cacheWrite": 0 }
+            });
+            let (events, terminal) = assistant_message_terminal(&message, 1).unwrap().unwrap();
+            assert!(events.is_empty(), "{reason}: {events:?}");
+            assert!(
+                matches!(terminal, BackendTerminal::Failed(_)),
+                "{terminal:?}"
+            );
+        }
+    }
+
+    /// The filter's own stop carries the provider's last counts and no text. The same counts beside a
+    /// filter that only the error text names, a lost connection, or an abort are the opening's.
+    #[test]
+    fn a_pi_filter_stop_hands_on_its_final_counts_and_no_text() {
+        let usage =
+            serde_json::json!({ "input": 12, "output": 7, "cacheRead": 4, "cacheWrite": 0 });
+        let told = "Provider stopped with: content_filtered";
+        let bedrock = "bedrock-converse-stream";
+        let filtered = Some("content_filtered");
+        let tally = TokenUsage::from_wire(&serde_json::json!({
+            "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
+        }))
+        .unwrap();
+        for (api, reason, raw, text, reported) in [
+            (bedrock, "error", filtered, told, true),
+            (
+                "openai-responses",
+                "error",
+                Some("incomplete.content_filter"),
+                "Response incomplete: content_filter",
+                true,
+            ),
+            (
+                "anthropic-messages",
+                "error",
+                Some("refusal"),
+                "The model refused to complete the request",
+                false,
+            ),
+            (bedrock, "error", None, told, false),
+            (bedrock, "error", Some("end_turn"), told, false),
+            (bedrock, "error", filtered, "socket hang up", false),
+            (bedrock, "aborted", filtered, told, false),
+        ] {
+            let message = serde_json::json!({
+                "role": "assistant",
+                "api": api,
+                "stopReason": reason,
+                "rawStopReason": raw,
+                "errorMessage": text,
+                "content": [{ "type": "text", "text": "withheld" }],
+                "usage": usage
+            });
+            let (events, terminal) = assistant_message_terminal(&message, 1).unwrap().unwrap();
+            let expected = reported.then_some(BackendEvent::ReportedUsage(tally));
+            assert_eq!(events, Vec::from_iter(expected), "{reason} {raw:?} {text}");
+            assert!(
+                matches!(terminal, BackendTerminal::Failed(_)),
+                "{terminal:?}"
+            );
+        }
+        // Bedrock's counts come behind its stop: a stream that broke between them has none.
+        let message = serde_json::json!({
+            "role": "assistant",
+            "api": bedrock,
+            "stopReason": "error",
+            "rawStopReason": "content_filtered",
+            "errorMessage": told,
+            "content": [],
+            "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        });
+        let (events, _) = assistant_message_terminal(&message, 1).unwrap().unwrap();
+        assert!(events.is_empty(), "{events:?}");
+    }
+
     /// A Pi 1.8.0 print-mode run records its system message, ends with `agent_settled` after
     /// `agent_end`, and appends an `entry_appended` line when it omits a failed attempt; the
     /// final assistant message still decides the run.
@@ -1218,6 +1353,12 @@ mod tests {
         assert_eq!(
             events,
             [
+                BackendEvent::ReportedUsage(
+                    TokenUsage::from_wire(&serde_json::json!({
+                        "input": 4, "output": 1, "cache_read": 0, "cache_write": 0
+                    }))
+                    .unwrap()
+                ),
                 BackendEvent::AnsweringModel {
                     model: "global.anthropic.claude-haiku-5-5".to_owned(),
                 },
@@ -1366,6 +1507,49 @@ mod tests {
             (won_events.as_slice(), &completed)
         );
         assert_eq!(pi_line_probe_signal(end.as_bytes()), ProbeSignal::Quiet);
+    }
+
+    /// A run whose first request got an answer that Pi sends again reports the tokens of the last request alone, or none.
+    /// Rejects a sum of the two and the first request's counts beside the second's end. The cut first answer reports
+    /// tokens where it stands alone.
+    #[test]
+    fn a_request_sent_again_reports_the_last_ones_tokens_or_none() {
+        let message = |stop: &str, text: &str, input: u64, output: u64| {
+            format!(
+                r#"{{"role":"assistant","content":[{{"type":"text","text":"{text}"}}],"stopReason":"{stop}","errorMessage":"overloaded","usage":{{"input":{input},"output":{output},"cacheRead":0,"cacheWrite":0}},"timestamp":1}}"#
+            )
+        };
+        let tally = |input: u64, output: u64| {
+            let counts = serde_json::json!({
+                "input": input, "output": output, "cache_read": 0, "cache_write": 0
+            });
+            TokenUsage::from_wire(&counts).unwrap()
+        };
+        let end = |message: &str| format!(r#"{{"type":"message_end","message":{message}}}"#);
+        let retry = r#"{"type":"auto_retry_start","attempt":1,"maxAttempts":1,"delayMs":10,"errorMessage":"e"}"#;
+        let tallies = |lines: &[String]| -> Vec<TokenUsage> {
+            let (events, _) = parse_pi_transcript(lines.join("\n").as_bytes()).expect("parses");
+            events
+                .iter()
+                .filter_map(|event| match event {
+                    BackendEvent::ReportedUsage(tally) => Some(*tally),
+                    _ => None,
+                })
+                .collect()
+        };
+        let cut = message("length", "cut", 31, 17);
+        assert_eq!(tallies(&[end(&cut)]), [tally(31, 17)]);
+        for first in [cut, message("error", "cut", 31, 17)] {
+            for (last, reported) in [
+                (message("stop", "won", 12, 5), Some(tally(12, 5))),
+                (message("stop", "won", 0, 0), None),
+                (message("error", "cut", 12, 5), None),
+            ] {
+                let agent_end = format!(r#"{{"type":"agent_end","messages":[{last}]}}"#);
+                let run = [end(&first), retry.to_owned(), end(&last), agent_end];
+                assert_eq!(tallies(&run), Vec::from_iter(reported), "{first} {last}");
+            }
+        }
     }
 
     /// A producer holds an answer to the model its request named, so a completed answer carries the model id its message reports, ahead of the text.

@@ -208,7 +208,12 @@ describe("Pi start notice delivery order", () => {
         const callSpy = spyOn(
             moduleTransport.HostModuleTransport.prototype,
             "call",
-        ).mockImplementation(async () => ({ history_summarizer }));
+        ).mockImplementation(async () => ({
+            history_summarizer,
+            capture: "off",
+            summary: "fold authority eidnara; user config none; session ses: idle",
+        }));
+        const still = "A long session is still summarized by the summarizer model";
         const statusText = async () => {
             shown.length = 0;
             const sessionManager = { getSessionId: () => "ses-pi-moved", ...branchReader([]) };
@@ -219,6 +224,12 @@ describe("Pi start notice delivery order", () => {
             const differs = { credentialDifferences: { anthropic: "differs" } } as const;
             answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
             expect(await statusText()).toContain("sends the calls to anthropic to gateway.example");
+            expect(await statusText()).toContain(still);
+            // Without the addresses the daemon calls no model for the session.
+            answered?.({ credentialDifferences: {} }, Uint8Array.of(1), undefined);
+            const unaddressed = await statusText();
+            expect(unaddressed).toContain("it gets no summaries");
+            expect(unaddressed).not.toContain(still);
             // Also what no try has shown yet.
             history_summarizer = {};
             const keyless = "Eidnara's daemon has no OPENAI_API_KEY, this session shows none";
@@ -226,6 +237,14 @@ describe("Pi start notice delivery order", () => {
             const answer = { credentialDifferences: {}, keyless: ["openai"] } as const;
             answered?.(answer, Uint8Array.of(1), {});
             expect(await statusText()).toContain(keyless);
+            // A missing key for the first model ends the chain, so no summary can come.
+            expect(await statusText()).not.toContain(still);
+            // The latest route counts, so a word on an earlier one does not stay.
+            answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
+            const asked = await statusText();
+            expect(asked).toContain(still);
+            expect(asked).not.toContain(keyless);
+            answered?.(answer, Uint8Array.of(1), {});
             // Another list, by which the daemon goes at once, and no route opens for it.
             writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');
             expect(await statusText()).not.toContain(keyless);
@@ -438,7 +457,7 @@ describe("Pi start notice delivery order", () => {
         process.env.XDG_DATA_HOME = join(root, "data");
         const project = join(root, "project");
         for (const [dir, principal] of [
-            [join(root, "config", "eidnara"), "alice"],
+            [join(root, "config", "eidnara"), "Jos\u{e9} Jose\u{301} "],
             [join(project, ".eidnara"), "mallory"],
         ] as const) {
             mkdirSync(dir, { recursive: true });
@@ -455,13 +474,21 @@ describe("Pi start notice delivery order", () => {
             activeTest = module.__test;
             activeTest.clearPiEidnaraActive();
             await module.default(orderedPi().pi);
-            expect(principalSpy.mock.calls).toEqual([["alice"]]);
+            const file = join(root, "config", "eidnara", "eidnara.jsonc");
+            const named = [{ name: "Jos\u{e9} Jose\u{301} ", file, readAtMs: expect.any(Number) }];
+            expect(principalSpy.mock.calls).toEqual([named]);
 
             const { default: subagent } = await import("./subagent-entry");
             const { pi, handlers } = orderedPi();
             subagent(pi);
             for (const start of handlers.get("session_start") ?? []) await start({}, {});
-            expect(principalSpy.mock.calls).toEqual([["alice"], ["alice"]]);
+            expect(principalSpy.mock.calls).toEqual([named, named]);
+
+            // With the name taken out of the file, the next load of the extension, as at a reload, names nobody.
+            writeFileSync(file, "{}");
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            expect(principalSpy.mock.calls).toEqual([named, named, [undefined]]);
         } finally {
             principalSpy.mockRestore();
             cwd.mockRestore();
@@ -656,6 +683,7 @@ describe("Pi start notice delivery order", () => {
             obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const warned = spyOn(loggerModule.log, "warn").mockImplementation(() => {});
         const logSpy = spyOn(loggerModule, "log").mockImplementation(() => {});
         Object.assign(loggerModule.log, { warn: warned });
@@ -740,7 +768,18 @@ describe("Pi start notice delivery order", () => {
                 lines.filter((line) => line.includes("notice not shown: TypeError")),
             ).toHaveLength(1);
             expect(lines.filter((line) => line.includes("/srv/data"))).toEqual([]);
+
+            // A daemon serves again before the notice that there is none was shown.
+            const full = { ok: false, state: "stopped", reason: "insufficient_storage" };
+            outcome = { result: { ...full, remediation: "free_disk_space" }, storage: null };
+            await demandStart(demand);
+            expect(String(warned.mock.calls.at(-1)?.[0])).toContain("(insufficient_storage)");
+            const shown = notify.mock.calls.length;
+            clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+            module.showPendingStartNotices(ctx);
+            expect(notify).toHaveBeenCalledTimes(shown);
         } finally {
+            clientSpy.mockRestore();
             logSpy.mockRestore();
             warned.mockRestore();
             configureSpy.mockRestore();
