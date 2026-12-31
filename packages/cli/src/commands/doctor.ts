@@ -27,7 +27,8 @@ export async function runDoctor(options: RunDoctorOptions): Promise<number> {
             "A report asks for a title and a description, and with no terminal nobody can give them. Nothing was written.",
         );
     const adapters = await resolveAdaptersForCommand(argv, {
-        allowMulti: true,
+        // A repair writes, so with no terminal it goes to a harness that is named or the only one.
+        allowMulti: promptIO.interactive || !options.force,
         verb: "diagnose",
     });
 
