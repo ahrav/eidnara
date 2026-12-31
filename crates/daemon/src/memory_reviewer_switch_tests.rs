@@ -1962,14 +1962,20 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
     assert_eq!(named(), None);
 }
 
-/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence and no handicap. The closer statement is the older of the two in both cases, so neither its age nor its kind names it.
+/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence and no handicap. The closer statement is the older of the two in both cases, so neither its age nor its kind names it. Where the command is edited just ahead of the write, the claim's statement contests nothing and the message's still contests: the commit asks of the claim whose statement it names, wherever the proposal cites it. Rejects a commit that asks of the first citation, or of each.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
     const CLOSER: &str = "Name helper modules with the prefix lib_, never util_.";
     const FARTHER: &str = "Name test files with the suffix _test from v2 on.";
     const REVISE_CITING_BOTH: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Name test files with the suffix _test and helper modules with the prefix lib_.","support":[],"contradictions":[{"alias":"ref-4"},{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
-    for closer_is_typed in [true, false] {
-        let rig = Rig::open(ReviewApply::Contest).await;
+    const REVISE_CITING_THE_FARTHER_FIRST: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Name test files with the suffix _test and helper modules with the prefix lib_.","support":[],"contradictions":[{"alias":"ref-3"},{"alias":"ref-4"}],"limitations":[],"uncertainty":"low"}}"#;
+    for (closer_is_typed, falls) in [(true, false), (false, false), (true, true), (false, true)] {
+        let (mode, step) = if falls {
+            (ReviewApply::Propose, REVISE_CITING_THE_FARTHER_FIRST)
+        } else {
+            (ReviewApply::Contest, REVISE_CITING_BOTH)
+        };
+        let rig = Rig::open(mode).await;
         rig.state_rules(&[TWO_RULES]).await;
         // The newer of the two is the first later reference.
         let mut shown = Vec::new();
@@ -1989,7 +1995,7 @@ async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
                 shown.insert(0, line.to_owned());
             }
         }
-        rig.flagged(&[REVISE_CITING_BOTH]);
+        rig.flagged(&[step]);
         assert_eq!(rig.drain().await, 1, "{closer_is_typed}");
         let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
         let later: Vec<&Value> = state["later"]
@@ -1999,13 +2005,22 @@ async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
             .map(|reference| &reference["text"])
             .collect();
         assert_eq!(later, [&shown[0], &shown[1]]);
+        let stands = !(falls && closer_is_typed);
+        if falls {
+            let typed = if closer_is_typed { CLOSER } else { FARTHER };
+            let contest = ReviewApply::Contest;
+            let (applied, _) = applied_by_hand(&rig, contest, typed, "edited").await;
+            let contested = matches!(applied, Applied::Contested { .. });
+            assert_eq!(contested, stands, "{applied:?}");
+        }
         let block = rig.block().await;
         let line = block
             .lines()
             .find(|line| line.contains(TWO_RULES))
-            .unwrap_or_default();
-        assert!(line.contains("; contested "), "{block}");
-        assert!(line.contains(&format!("\"{}\"", stated(CLOSER))), "{line}");
+            .unwrap_or_else(|| panic!("the statement left the block: {block}"));
+        assert_eq!(line.contains("; contested "), stands, "{block}");
+        let quotes_the_closer = line.contains(&format!("\"{}\"", stated(CLOSER)));
+        assert_eq!(quotes_the_closer, stands, "{line}");
     }
 }
 
@@ -4868,7 +4883,7 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
     }
 }
 
-/// Reviews [`THURSDAY`] on the claim of the later [`TYPED_LINE`] under `propose`, with the model's answer `step`, and applies the proposal by hand in `mode`. `fall` befalls the later statement between the worker's question whether it stands and the write. Returns the outcome, and whether the store's tip is still the one `fall` left.
+/// Reviews [`THURSDAY`] on the claim of the later [`TYPED_LINE`] under `propose`, with the model's answer `step`, and applies the proposal as [`applied_by_hand`] does.
 async fn applied_as_the_later_statement_falls(
     mode: ReviewApply,
     step: &str,
@@ -4879,17 +4894,30 @@ async fn applied_as_the_later_statement_falls(
     let rig = a_later_statement_under(propose, SAID_AT_MS, body, Some(line), line, "first").await;
     rig.flagged(&[step]);
     assert_eq!(rig.drain().await, 1, "{fall}");
+    let (applied, wrote_nothing) = applied_by_hand(&rig, mode, TYPED_LINE, fall).await;
+    (rig, applied, wrote_nothing)
+}
+
+/// Applies in `mode` the one proposal `rig` holds under `propose`, which cites the claim of `typed`, the line of command `cmd-1`. `fall` befalls that later statement between the worker's question whether it stands and the write; `replayed` marks it stale there in a second call, behind a first that disputed. Returns the outcome, and whether the store's tip is still the one `fall` left.
+async fn applied_by_hand(rig: &Rig, mode: ReviewApply, typed: &str, fall: &str) -> (Applied, bool) {
     assert_eq!(rig.active_review_holds(), 1, "{fall}");
-    let later = memory_id(&rig, &stated(TYPED_LINE)).await;
-    let claim = claim_of(&rig, &stated(TYPED_LINE)).await.detail;
-    let (selected, job, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
-    let cited = [selected.proposal.contradictions[0].evidence_id.clone()];
-    assert_eq!(cited[0], claim.evidence_id, "the review cites the claim");
+    let later = memory_id(rig, &stated(typed)).await;
+    let claim = claim_of(rig, &stated(typed)).await.detail;
+    let (selected, job, [kernel_incarnation, memstore_incarnation]) = selected_proposal(rig);
+    let contradictions = selected.proposal.contradictions.iter();
+    let cited: Vec<String> = contradictions
+        .map(|cited| cited.evidence_id.clone())
+        .collect();
+    assert!(
+        cited.contains(&claim.evidence_id),
+        "the review cites the claim"
+    );
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let befall = async || match fall {
-        "stale" => dispose(&rig, &later, "mark_stale").await,
+        "stale" | "replayed" => dispose(rig, &later, "mark_stale").await,
         "edited" => {
-            let edited = opencode_user("s2", "cmd-1", SAID_AT_MS + 9_000, "Edited.", Some(line));
+            let (at_ms, line) = (SAID_AT_MS + 200_000, Some(COMMAND_LINE));
+            let edited = opencode_user("s2", "cmd-1", at_ms, "Edited.", line);
             rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
                 .await;
             rig.settle_capture().await;
@@ -4916,24 +4944,30 @@ async fn applied_as_the_later_statement_falls(
     };
     let root = rig.project.to_string_lossy().to_string();
     let project = kernel_routes::ProjectBinding::new(&rig.project);
-    let scope = ApplyScope {
-        ledger_project: &root,
-        project_root: &rig.project,
-        project_digest: project.digest(),
-        kernel_incarnation: &kernel_incarnation,
-        memstore_incarnation: &memstore_incarnation,
-        walk: Walk::PRODUCTION,
-        before_dispute_for_test: Some(&before_write),
+    let apply = |before_write: Option<&(dyn Fn() + Sync)>| {
+        let scope = ApplyScope {
+            ledger_project: &root,
+            project_root: &rig.project,
+            project_digest: project.digest(),
+            kernel_incarnation: &kernel_incarnation,
+            memstore_incarnation: &memstore_incarnation,
+            walk: Walk::PRODUCTION,
+            before_dispute_for_test: before_write,
+        };
+        let now = crate::now_ms();
+        apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&cited), now)
     };
-    let now = crate::now_ms();
-    let applied = apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&cited), now);
+    if fall == "replayed" {
+        let first = apply(None);
+        assert!(matches!(first, Applied::Disputed { .. }), "{first:?}");
+    }
+    let applied = apply(Some(&before_write));
     let fallen_tip = fallen_tip.load(Ordering::SeqCst);
     assert_ne!(fallen_tip, -1, "the hook ran: {fall}");
-    let wrote_nothing = kernel.tip().unwrap() == fallen_tip;
-    (rig, applied, wrote_nothing)
+    (applied, kernel.tip().unwrap() == fallen_tip)
 }
 
-/// A later statement that falls between the worker's question and the write disputes nothing: the user marks it stale, edits the command it came from, or its claim's text is deleted. The commit asks again, writes nothing and ends the review hold, and the next session's block holds the earlier statement. Rejects a write that acts on the answer of the question ahead of it.
+/// A later statement that falls between the worker's question and the write disputes nothing: the user marks it stale, edits the command it came from, or its claim's text is deleted. The dispute asks again and writes nothing, the review hold ends, and the next session's block holds the earlier statement. Rejects a write that acts on the answer of the question ahead of the hook; that the dispute asks inside its commit is the replay's to show ([`a_second_dispute_of_a_job_answers_the_first_though_the_statement_fell`]).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_that_falls_between_the_check_and_the_write_disputes_nothing() {
     let mut read = Vec::new();
@@ -4965,6 +4999,18 @@ async fn a_statement_that_falls_between_the_check_and_the_write_contests_nothing
         let standing = |fall| (fall, Applied::Standing, 0, true);
         assert_eq!(read, ["stale", "edited"].map(standing), "{mode:?}");
     }
+}
+
+/// A second call for a job whose dispute is on record answers that dispute, also where the later statement falls just ahead of the second write: the commit's replay comes before its question, so the call writes nothing and the hold stays for a reader. Rejects a question asked between the hook and the commit, which would answer `Dropped` and leave a window of its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_second_dispute_of_a_job_answers_the_first_though_the_statement_fell() {
+    let mode = ReviewApply::Contest;
+    let (rig, applied, wrote_nothing) =
+        applied_as_the_later_statement_falls(mode, RETIRE_CITING_LATER, "replayed").await;
+    let disposition = "disputed".to_owned();
+    assert_eq!(applied, Applied::Disputed { disposition });
+    assert!(wrote_nothing);
+    assert_eq!(rig.active_review_holds(), 1);
 }
 
 /// A later statement that stands at the write disputes the earlier one, or contests it, as before. Rejects a commit that refuses every cited claim.
