@@ -45,12 +45,23 @@ describe("errorFields", () => {
         const cases: [unknown, FactFields][] = [
             [
                 new HostCallError("not_sent", "acme", "deadline_expired"),
-                { class: "HostCallError", code: "deadline_expired" },
+                { class: "HostCallError", code: "deadline_expired", kind: "not_sent" },
+            ],
+            // A call that left and had no answer in its time: the daemon can have done what it asked. The kind says so in the
+            // client's own word; a fact that leaves it out tells the reader a code alone, which names the wait.
+            [
+                new HostCallError("outcome_unknown", "acme", "request_deadline"),
+                { class: "HostCallError", code: "request_deadline", kind: "outcome_unknown" },
+            ],
+            // Another error's member of that name is none of the list's words.
+            [
+                Object.assign(new TypeError("acme"), { kind: "outcome_unknown" }),
+                { class: "TypeError" },
             ],
             // The daemon's refusal of a session whose stored state its build does not know is named by its own code.
             [
                 new HostCallError("terminal", "acme", "session_state_unsupported"),
-                { class: "HostCallError", code: "session_state_unsupported" },
+                { class: "HostCallError", code: "session_state_unsupported", kind: "terminal" },
             ],
             [
                 new TypeError("acme", { cause: refused }),

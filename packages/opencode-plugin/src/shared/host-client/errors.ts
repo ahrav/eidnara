@@ -7,7 +7,7 @@
  * This module must not import connection or facade code.
  */
 
-const CALL_ERROR_KINDS: readonly string[] = ["not_sent", "outcome_unknown", "terminal"];
+export const CALL_ERROR_KINDS: readonly string[] = ["not_sent", "outcome_unknown", "terminal"];
 
 /**
  */

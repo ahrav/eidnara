@@ -1,5 +1,6 @@
 import { MAX_PLAUSIBLE_LIMIT, MIN_PLAUSIBLE_LIMIT } from "./context-limit-provenance";
 import { readField } from "./guarded-read";
+import { CALL_ERROR_KINDS } from "./host-client/errors";
 import { FAILING_REASONS, NON_FAILING_REASONS } from "./host-lifecycle/daemon-reasons";
 import { isRecord } from "./record-type-guard";
 
@@ -133,6 +134,8 @@ const NO_SUMMARY = [
 const ERROR = {
     class: ERROR_CLASSES,
     code: ERROR_CODES,
+    /** Of a call to the daemon, whether it left: behind `outcome_unknown` the daemon can have done what was asked. */
+    kind: CALL_ERROR_KINDS,
     http_status: HTTP_STATUS,
     sqlite_code: SQLITE_CODE,
 } as const satisfies Record<string, Field>;
@@ -221,6 +224,10 @@ export function errorFields(error: unknown): Record<string, unknown> {
         code:
             first((member) => known(member("code"))) ??
             first((member) => (text(member("code")) === undefined ? undefined : "other")),
+        // Another error can have a member of this name, and it says something else there.
+        kind: first((member) =>
+            member("name") === "HostCallError" ? text(member("kind")) : undefined,
+        ),
         // An error can have a number of another kind there, and the status is that of its cause.
         http_status: first(
             (member) =>
