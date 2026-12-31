@@ -404,9 +404,14 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
-/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
-function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
+/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. It says as well where the call's stated `reason` is not what the memory stores. Called behind the commit, which can have opened the route. */
+function writtenMemory(client: KernelClient, spec: DecisionSpecInput, reason: string | undefined) {
     const person = client.person();
+    const stated = reason?.trim();
+    const unstored =
+        stated && stated !== spec.payload.rationale
+            ? " The evidence is stored as this memory's rationale; the reason given beside it is not."
+            : "";
     let kept = "Stored for search.";
     if (person !== undefined) {
         kept = spec.principal_only
@@ -416,7 +421,7 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
     return {
         objectId: spec.object_id,
         served: "search_only",
-        note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.`,
+        note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.${unstored}`,
     };
 }
 
@@ -949,7 +954,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
-        const written = writtenMemory(client, spec);
+        const written = writtenMemory(client, spec, args.reason);
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
@@ -1045,7 +1050,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 ],
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [], writtenMemory(client, spec));
+                return renderCommit(action, probe, [], writtenMemory(client, spec, args.reason));
             }
             if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
@@ -1075,7 +1080,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             action,
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
             predecessors,
-            writtenMemory(client, spec),
+            writtenMemory(client, spec, args.reason),
             input.captureOff,
             client.person() !== undefined,
         );
@@ -1137,21 +1142,26 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             })),
         });
         if (isAvailable(probe) && probe.receipt.replayed) {
-            return renderCommit(action, probe, [], writtenMemory(client, spec));
+            return renderCommit(action, probe, [], writtenMemory(client, spec, args.reason));
         }
         if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     refuseCapturedRewrite(action, args, predecessors);
     const predecessorCategory = requireMergeableCategory(predecessors);
-    // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
-    const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;
-    if (predecessorCategory === FINDING_CATEGORY && withEvidence > 1 && !args.evidence?.trim()) {
-        throw new MemoryInputError(
-            "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically",
-        );
-    }
     const merged = revisionArgs(args, predecessors);
+    // A survivor keeps one rationale, so a merge that would leave a target's evidence behind asks the caller for it.
+    if (predecessorCategory === FINDING_CATEGORY && !args.evidence?.trim()) {
+        const kept = rationaleOf(merged);
+        const left = predecessors
+            .filter((row) => !["", kept].includes(row.decision?.payload.rationale.trim() ?? ""))
+            .map((row) => markableId(row.object.object_id));
+        if (left.length > 0) {
+            throw new MemoryInputError(
+                `merge of findings requires 'evidence' where a target's evidence would leave with it: ${left.join(", ")} ${left.length === 1 ? "holds" : "hold"} evidence that the merged memory would not keep; state what shows the merged memory; the targets' evidence is not combined automatically`,
+            );
+        }
+    }
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
     const category = merged.category?.trim();
     if (!category) throw new MemoryInputError("merge requires a category");
@@ -1181,7 +1191,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         action,
         await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
         predecessors,
-        writtenMemory(client, spec),
+        writtenMemory(client, spec, args.reason),
         input.captureOff,
         person !== undefined,
     );
