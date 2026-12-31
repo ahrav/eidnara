@@ -1178,13 +1178,9 @@ impl<D: Daemon> Gateway<D> {
         let has_candidates =
             asks_host_records && (version == CONTRACT_VERSION || request.candidates.is_some());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
-        let asks_references = request
-            .sources
-            .iter()
-            .any(|it| it == HOST_REFERENCES_SOURCE);
-        let references = binding
-            .filter(|_| asks_references)
-            .and_then(Binding::references_to_find);
+        let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
+        let references =
+            (binding.filter(|_| asks_references)).and_then(Binding::references_to_find);
         let searched = find::search(
             &self.daemon,
             &memories,
