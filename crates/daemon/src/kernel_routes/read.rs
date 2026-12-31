@@ -231,13 +231,27 @@ impl ReadCursor {
 }
 
 /// The mark of a page that is read with `since`: an object id of a record of the route's project, the revision of that
-/// record that the asker holds, and the domain whose decisions the page serves.
+/// record that the asker holds, the domain whose decisions the page serves, and the most rows it serves, from 1 to
+/// [`MAX_READ_ROWS`], which it is without the member.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SinceMark {
     object_id: String,
     revision: i64,
     decisions_of: String,
+    #[serde(default)]
+    max_rows: Option<u64>,
+}
+
+impl SinceMark {
+    /// The most rows the mark's page serves, or `None` where the member is out of its bound.
+    fn most(&self) -> Option<usize> {
+        let Some(rows) = self.max_rows else {
+            return Some(MAX_READ_ROWS);
+        };
+        let rows = usize::try_from(rows).ok()?;
+        (1..=MAX_READ_ROWS).contains(&rows).then_some(rows)
+    }
 }
 
 /// The most steps from a mark's object along its corrections to the revision that the mark names.
@@ -284,22 +298,23 @@ fn mark_commit(
 }
 
 /// The page of a mark: the rows that the project's surface serves, at the tip or at `as_of`, of the decision objects
-/// of the domain `domain_id` that a commit behind `behind` made, in serving order, the newest first.
+/// of the domain `domain_id` that a commit behind `behind` made, in serving order, the newest first, at most `most`.
 ///
 /// The kernel walks the project's decisions, newest commit first, as a matching page's walk does, and keeps each;
-/// one walk tests [`SINCE_WALK_DECISIONS`] decisions, and the page walks on behind a walk whose bound ended it until a
-/// decision of `behind` or of an earlier commit is met, so what it reads follows the decisions made since and not the
-/// project's size, and no row of another kind, as an observation, is read or served. The decisions it keeps are read by
-/// id through [`read_visible_page`], so each row served passes every check that a plain page's row passes. The page is
-/// truncated where more than [`MAX_READ_ROWS`] decisions were made since or where the rows' text passes the page's
-/// byte budget; it answers no position to read on from.
+/// one walk tests [`SINCE_WALK_DECISIONS`] decisions. The decisions of each walk that a commit behind `behind` made are
+/// read by id through [`read_visible_page`], so each row served passes every check that a plain page's row passes, and
+/// a decision of another domain is left out there. The page walks on behind a walk whose bound ended it until it holds
+/// `most` rows or a decision of `behind` or of an earlier commit is met. So what it reads follows the smaller of `most`
+/// and the decisions made since, and not the project's size, and no row of another kind, as an observation, is read or
+/// served. The page is truncated where it ends ahead of the mark: at `most` rows, or where the rows' text passes the
+/// page's byte budget. It answers no position to read on from.
 #[allow(clippy::too_many_arguments)] // The page's mark travels with its route's lists and its budget.
 fn since_page(
     store: &KernelStore,
     project: &ProjectBinding,
     surface: Surface,
     as_of: Option<i64>,
-    behind: i64,
+    (behind, most): (i64, usize),
     domain_id: &str,
     lists: &ScopeListSlot,
     budget: &EvalBudget,
@@ -308,11 +323,12 @@ fn since_page(
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
-    let mut made: Vec<MatchingCandidate> = Vec::new();
+    let page_budget = MAX_READ_ROW_BYTES as u64;
+    let mut rows: PageRows = Vec::new();
+    let mut text_bytes: u64 = 0;
     let mut position: Option<ReadCursor> = None;
     let mut tip;
-    let mut truncated = false;
-    loop {
+    let truncated = 'page: loop {
         let walk = store.matching_decisions_within_budget(
             requested,
             position.as_ref().map(ReadCursor::position),
@@ -332,65 +348,54 @@ fn since_page(
         let is_newer = |candidate: &&MatchingCandidate| candidate.created_commit_seq > behind;
         let newer = walk.candidates.iter().take_while(is_newer).count();
         let reached = newer < walk.candidates.len();
-        made.extend(walk.candidates.into_iter().take(newer));
+        let made = &walk.candidates[..newer];
+        let listed: HashMap<&str, &MatchingCandidate> = made
+            .iter()
+            .map(|candidate| (candidate.object_id.as_str(), candidate))
+            .collect();
+        let mut rest = made;
+        while !rest.is_empty() {
+            if text_bytes > page_budget {
+                break 'page true;
+            }
+            let batch_budget = (page_budget - text_bytes).max(MIN_CHUNK_TEXT_BYTES);
+            let taken = batch_len(rest, MIN_CANDIDATE_BATCH, batch_budget);
+            let (batch, later) = rest.split_at(taken);
+            rest = later;
+            let ids = ids_of(batch);
+            let response = read_visible_page(
+                store,
+                project,
+                surface,
+                Some(requested),
+                RowSelection::DomainObjects(&ids, domain_id, &listed),
+                None,
+                (most - rows.len(), MAX_READ_ROW_BYTES),
+                rows.is_empty(),
+                Some(budget),
+                Some(lists),
+            )?;
+            let cut = response.truncated;
+            for (row, decision) in Page::from(response).rows {
+                let candidate = candidate_of(&listed, &row)?;
+                text_bytes =
+                    text_bytes.saturating_add(candidate.payload_bytes + candidate.text_bytes);
+                rows.push((row, decision));
+            }
+            if cut || rows.len() >= most {
+                break 'page true;
+            }
+        }
         match walk.cut {
             Some(commit) if !reached && commit > behind => {
-                if made.len() > MAX_READ_ROWS {
-                    break;
-                }
                 position = Some(ReadCursor {
                     created_commit_seq: commit,
                     object_id: String::new(),
                 });
             }
-            _ => break,
+            _ => break false,
         }
-    }
-    if made.len() > MAX_READ_ROWS {
-        made.truncate(MAX_READ_ROWS);
-        truncated = true;
-    }
-    let listed: HashMap<&str, &MatchingCandidate> = made
-        .iter()
-        .map(|candidate| (candidate.object_id.as_str(), candidate))
-        .collect();
-    let page_budget = MAX_READ_ROW_BYTES as u64;
-    let mut rest = &made[..];
-    let mut rows: PageRows = Vec::new();
-    let mut text_bytes: u64 = 0;
-    while !rest.is_empty() {
-        if text_bytes > page_budget {
-            truncated = true;
-            break;
-        }
-        let batch_budget = (page_budget - text_bytes).max(MIN_CHUNK_TEXT_BYTES);
-        let taken = batch_len(rest, MIN_CANDIDATE_BATCH, batch_budget);
-        let (batch, later) = rest.split_at(taken);
-        rest = later;
-        let ids = ids_of(batch);
-        let caps = (MAX_READ_ROWS - rows.len(), MAX_READ_ROW_BYTES);
-        let response = read_visible_page(
-            store,
-            project,
-            surface,
-            Some(requested),
-            RowSelection::DomainObjects(&ids, domain_id, &listed),
-            None,
-            caps,
-            rows.is_empty(),
-            Some(budget),
-            Some(lists),
-        )?;
-        truncated |= response.truncated;
-        for (row, decision) in Page::from(response).rows {
-            let candidate = candidate_of(&listed, &row)?;
-            text_bytes = text_bytes.saturating_add(candidate.payload_bytes + candidate.text_bytes);
-            rows.push((row, decision));
-        }
-        if truncated {
-            break;
-        }
-    }
+    };
     Ok(Page {
         known_as_of: requested,
         tip,
@@ -2157,6 +2162,15 @@ impl HandlerCore {
                 "{OPERATION} since stands on a first page with no other selection"
             ));
         }
+        let most = match parsed.since.as_ref().map(SinceMark::most) {
+            Some(None) => {
+                return crate::invalid_params_error(format!(
+                    "{OPERATION} since.max_rows is from 1 to 8192"
+                ));
+            }
+            Some(Some(most)) => most,
+            None => MAX_READ_ROWS,
+        };
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
@@ -2256,9 +2270,9 @@ impl HandlerCore {
                 (None, None, Some(mark)) => mark_commit(&store, &project, mark, budget)
                     .and_then(|commit| match commit {
                         Some(behind) => {
-                            let domain = &mark.decisions_of;
+                            let (domain, mark) = (&mark.decisions_of, (behind, most));
                             since_page(
-                                &store, &project, surface, as_of, behind, domain, &lists, budget,
+                                &store, &project, surface, as_of, mark, domain, &lists, budget,
                             )
                         }
                         None => Ok(Page {

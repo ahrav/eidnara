@@ -997,8 +997,9 @@ impl<'a> Mark<'a> {
 /// The mark stands only where a Read of it answers `content` or `changed`, so a key that Read answers `missing`, one
 /// never written, one retired and one hidden from the binding alike, names nothing: the source answers `unavailable`,
 /// as it does where the daemon does not know the mark. Every source behind the first answers `unavailable`, and so do
-/// the candidates. The page is read from the newest row down to the mark and no further, so what it costs follows what
-/// was made since. A page that the daemon cuts answers `partial` with `scan_bound`; a source that answers `complete`
+/// the candidates. The daemon walks the project's decisions from the newest down to the mark, or to one row more than
+/// the limit, and no further, so what it costs follows the smaller of the two. A page that ends ahead of the mark and
+/// gives fewer rows than the limit answers `partial` with `scan_bound`; a source that answers `complete`
 /// with fewer results than the limit names every record made since.
 pub(crate) async fn since<D: Daemon>(
     daemon: &D,
@@ -1040,7 +1041,9 @@ pub(crate) async fn since<D: Daemon>(
     if left.is_zero() {
         return answer;
     }
-    let asked = daemon.since(source.route, mark.key, mark.revision, left);
+    // One row more than the limit, so that a page of so many rows says that more was made than the limit takes.
+    let most = query.limit().saturating_add(1).min(PAGE_ROWS);
+    let asked = daemon.since(source.route, mark.key, mark.revision, most, left);
     let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
     let Ok(Some(page)) = decoded(&budget, source.is_own, asked.await, keep) else {
         return answer;
@@ -1053,13 +1056,15 @@ pub(crate) async fn since<D: Daemon>(
         .filter(Row::ranks)
         .filter_map(|row| Memory::made(row, source, query.received.unix_ms));
     let kept: Vec<(usize, Memory)> = made.take(query.limit()).enumerate().collect();
+    // A page that ends ahead of the mark and gives fewer rows than the limit left out a record made since.
+    let is_short = is_cut && kept.len() < query.limit();
     let mut longest = Duration::ZERO;
     let reserve = (&mut longest, 0);
     let Ok((keyed, gap, _)) = keys(daemon, source, &budget, query, kept, snapshot, reserve).await
     else {
         return answer;
     };
-    let gap = gap.or(is_cut.then_some(Gap::ScanBound));
+    let gap = gap.or(is_short.then_some(Gap::ScanBound));
     answer.coverages[0] = coverage(gap, budget.left().is_zero());
     answer.results = (keyed.into_iter())
         .map(|keyed| FindResult {

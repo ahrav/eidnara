@@ -344,12 +344,14 @@ pub trait Daemon: Sync {
 
     /// The ungated `kernel.read` of the explicit-search surface at the tip for the rows that were made behind the commit
     /// that made `revision` of the record of `object_id`, newest first: the page of a mark (a prototype of the outside
-    /// seat h447). The default, for an implementation that serves no mark, answers as a daemon that refuses the call.
+    /// seat h447), at most `max_rows` of them. The default, for an implementation that serves no mark, answers as a daemon
+    /// that refuses the call.
     fn since(
         &self,
         _route: &Self::Route,
         _object_id: &str,
         _revision: u64,
+        _max_rows: usize,
         _limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
         async { Err(CallFailed::Answered) }
@@ -463,14 +465,14 @@ impl Daemon for Wire {
         route: &Route,
         object_id: &str,
         revision: u64,
+        max_rows: usize,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
         let decisions_of = crate::MEMORY_DOMAIN;
-        body["since"] =
-            json!({"object_id": object_id, "revision": revision, "decisions_of": decisions_of});
+        body["since"] = json!({"object_id": object_id, "revision": revision, "decisions_of": decisions_of, "max_rows": max_rows});
         route.call(&body, limit).await
     }
 
