@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
-import { eidnaraUserConfigBasePath, homeFault } from "@eidnara/opencode/config/config-paths";
 import {
+    eidnaraUserConfigBasePath,
     findTierFile,
+    homeFault,
+    resolveEidnaraProjectConfigPath,
+} from "@eidnara/opencode/config/config-paths";
+import {
     literalChainModel,
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
@@ -20,7 +24,9 @@ import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibil
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { stateKey } from "@eidnara/opencode/shared/kernel-client/state";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { readConfigurationTier } from "../lib/configuration-tier";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import {
     boundedText,
@@ -339,6 +345,20 @@ function sessionReviewLine(path: string | undefined): string {
     return `Session review: off; ${file} turns on the review of single memories: mode ${reviewer.apply}; review model ${shown(model)}; first-stage model ${firstStage}${classifier}.`;
 }
 
+/** The line of the person's switch, and behind it one where the working directory's project says no by its own file. That one names no project and no path. */
+function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
+    const own = sessionReviewLine(dependencies.userConfigFile());
+    try {
+        const root = dependencies.resolveProjectRoot(dependencies.cwd());
+        const file = resolveEidnaraProjectConfigPath(root);
+        const { memory_reviewer: ofProject } = readConfigurationTier(file, "project").written;
+        if (!isRecord(ofProject) || ofProject.enabled !== false) return own;
+    } catch {
+        return own;
+    }
+    return `${own}\nThis project: kept out of review by its own file (memory_reviewer.enabled: false).`;
+}
+
 function measured(value: number | null, unit = ""): string {
     return value === null ? "unavailable" : `${value}${unit}`;
 }
@@ -429,7 +449,7 @@ export async function runReviewCommand(
         return 1;
     }
     try {
-        const rendered = await render(parsed, connection, projectRoot, dependencies.userConfigFile);
+        const rendered = await render(parsed, connection, projectRoot, dependencies);
         dependencies.stdout(rendered.text);
         return rendered.ok ? 0 : 1;
     } catch (error) {
@@ -444,7 +464,7 @@ async function render(
     parsed: ReviewArgs,
     connection: ReviewConnection,
     projectRoot: string | null,
-    userConfigFile: () => string | undefined,
+    dependencies: ReviewCommandDependencies,
 ): Promise<{ text: string; ok: boolean }> {
     const expectedDaemonId = connection.authenticated?.daemonId;
     if (!expectedDaemonId) throw new Error("the daemon went before it was asked for its build");
@@ -466,7 +486,7 @@ async function render(
                 ? toJson({ kind: "status", health: snapshot.health, ...status })
                 : [
                       `Host health: ${snapshot.health}`,
-                      ...statusLines(status, sessionReviewLine(userConfigFile())),
+                      ...statusLines(status, reviewSwitchText(dependencies)),
                   ].join("\n"),
         };
     }
