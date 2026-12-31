@@ -75,4 +75,4 @@ try 22  eval:compare: workflow file: $.projects.fresh.sessions does not ask ever
 try 25  eval:compare: workflow file: $.projects.fresh.sessions[0][0].steps[0].tool is not a tool of the form: `read` with a `path`, or `bash` with a `command` and a `description`
 ```
 
-The files that the reader accepts are the same but for the file with no task: the old and the new condition on the asks hold for the same files, and the 69 rows that stood pass with the 6 new ones. `bun run test` of `packages/e2e-tests` at `993a3ac585`: 1323 tests, 0 fail; the type check and the lint as before; I did not run `check:repo` whole a third time.
+The files that the reader accepts are the same but for the file with no task: the old and the new condition on the asks hold for the same files, and the 69 rows that stood pass with the 6 new ones. `bun run test` of `packages/e2e-tests` at `993a3ac585`: 1323 tests, 0 fail; the type check and the lint as before; `bun run check:repo` whole at the branch's head behind it: status 0, 0 fail.
