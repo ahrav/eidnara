@@ -780,10 +780,13 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     match answer {
         Ok(answer) => {
             println!("{answer}");
+            // The answer is the daemon's and names no root: two roots answer a status, a rebuild and a disable alike.
+            name_data_root("search");
             i32::from(answer["kind"] == "terminal")
         }
         Err(reason) => {
             errln!("eidnara-host: search {}: {reason}", operation.method());
+            name_data_root("search");
             1
         }
     }
@@ -3845,6 +3848,28 @@ fn envelope_failure_result(
     }
 }
 
+/// [`emit`] for a `stop`, a `start` or a `restart` that ran, and behind a result that says `ok` one line on standard
+/// error with the data root that the command used, where one resolves: two roots answer these commands with equal
+/// results, and the command has by then stopped or started the daemon of one of them. The result keeps its members,
+/// which the plugins and the CLI read. A refusal has its own line, which names the directory that it is about.
+fn emit_acted(result: DaemonResult) -> i32 {
+    let command = result.command;
+    let status = emit(result);
+    if status == 0 {
+        name_data_root(command);
+    }
+    status
+}
+
+/// One line on standard error with the data root that `command` used, where one resolves, in the words that the line of
+/// a `workspace` command ends with.
+fn name_data_root(command: &str) {
+    if let Ok(root) = host_runtime::data_dir_path(None) {
+        let root: PathBuf = root.components().collect();
+        errln!("eidnara-host {command}: data root: {}", one_line(&root));
+    }
+}
+
 fn emit(result: DaemonResult) -> i32 {
     let result = result.finish();
     match serde_json::to_string(&result) {
@@ -3986,7 +4011,7 @@ fn real_main() -> i32 {
                 return emit(refused);
             }
             match serve::read_launcher_envelope() {
-                Ok(envelope) => emit(cmd_start(
+                Ok(envelope) => emit_acted(cmd_start(
                     payload_dir.as_deref(),
                     payload_manifest_digest.as_deref(),
                     envelope,
@@ -3998,7 +4023,7 @@ fn real_main() -> i32 {
                 }
             }
         }
-        Command::Stop => emit(cmd_stop()),
+        Command::Stop => emit_acted(cmd_stop()),
         Command::Restart {
             payload_dir,
             payload_manifest_digest,
@@ -4008,7 +4033,7 @@ fn real_main() -> i32 {
                 return emit(refused.with_effects(Effects::default()));
             }
             match serve::read_launcher_envelope() {
-                Ok(envelope) => emit(cmd_restart(
+                Ok(envelope) => emit_acted(cmd_restart(
                     payload_dir.as_deref(),
                     payload_manifest_digest.as_deref(),
                     envelope,

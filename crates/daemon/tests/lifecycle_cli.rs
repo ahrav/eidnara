@@ -4104,7 +4104,9 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
 }
 
 /// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
-/// leads to.
+/// leads to. A `start` that started, one that found the daemon running and a `stop` that stopped name that directory's
+/// root in one line on standard error, since their results name none and two roots answer them alike. Rejects a line
+/// that repeats the home's spelling, and a command that names no root.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory_behind_it() {
@@ -4121,7 +4123,7 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
         root: disk.join(".local/share"),
         active: true,
     };
-    let launch = |home: &Path, args: &[&str]| -> Value {
+    let told = |home: &Path, args: &[&str]| -> (Value, String) {
         let out = Command::new(BIN)
             .args(args)
             .env_clear()
@@ -4131,23 +4133,36 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
             .stdin(Stdio::null())
             .output()
             .expect("eidnara-host runs");
-        serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("no result line: {out:?}"))
+        let result = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|_| panic!("no result line: {out:?}"));
+        (result, String::from_utf8(out.stderr).expect("UTF-8"))
     };
+    let launch = |home: &Path, args: &[&str]| told(home, args).0;
 
     let start = ["start", "--payload-dir", payload];
-    assert_result(&launch(&home, &start), "start", true, "running", "started");
+    let (started, said) = told(&home, &start);
+    assert_result(&started, "start", true, "running", "started");
     let incumbent = daemon_id(&janitor.root);
     let resolved = std::fs::canonicalize(&janitor.root).expect("the root's real path");
+    let named = |command: &str| {
+        format!(
+            "eidnara-host {command}: data root: {}\n",
+            resolved.display()
+        )
+    };
+    assert_eq!(said, named("start"));
     for spelled in [&home, &disk] {
         let status = launch(spelled, &["status"]);
         assert_result(&status, "status", true, "running", "healthy");
         assert_eq!(status["data_root"], resolved.to_str().expect("UTF-8"));
-        let again = launch(spelled, &start);
+        let (again, said) = told(spelled, &start);
         assert_result(&again, "start", true, "running", "already_running");
+        assert_eq!(said, named("start"));
     }
     assert_eq!(daemon_id(&janitor.root), incumbent, "a second daemon");
-    let stopped = launch(&home, &["stop"]);
+    let (stopped, said) = told(&home, &["stop"]);
     assert_result(&stopped, "stop", true, "stopped", "stopped");
+    assert_eq!(said, named("stop"));
     janitor.active = false;
     assert!(home.is_symlink(), "the link was replaced");
 }
@@ -7295,16 +7310,23 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
 /// the caller still reads is the exit, which is the answer's own: 1 for `status` and `probe` under a data root with no
 /// daemon and 0 for `stop`. An answer printed with `println!` ends each with 101 and a panic text on standard error.
 /// On a full device each exits 1 and says so on standard error: a `stop` that exits 0 there passes an empty file off as
-/// its answer, and one that says nothing leaves its caller to guess.
+/// its answer, and one that says nothing leaves its caller to guess. A `stop` that says `ok` names its data root on
+/// standard error, with a reader of its answer or without one, and names none behind an answer that was not printed.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let root = scratch.path().join("data");
     std::fs::create_dir(&root).expect("the data root");
+    let resolved = std::fs::canonicalize(&root).expect("the root's real path");
     for (name, code) in [("status", 1), ("probe", 1), ("stop", 0)] {
         let read = run(&root, &[name]);
         assert_eq!(read.code, code, "`{name}` with its output read");
+        let named = match name {
+            "stop" => format!("eidnara-host stop: data root: {}\n", resolved.display()),
+            _ => String::new(),
+        };
+        assert_eq!(read.stderr, named, "`{name}` with its output read");
         let (reader, writer) = std::io::pipe().expect("a pipe");
         drop(reader);
         let full = std::fs::OpenOptions::new()
@@ -7312,7 +7334,7 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
             .open("/dev/full")
             .expect("/dev/full opens for writing");
         for (output, code, said, place) in [
-            (Stdio::from(writer), code, "", "with no reader"),
+            (Stdio::from(writer), code, &*named, "with no reader"),
             (Stdio::from(full), 1, NOT_PRINTED, "on a full device"),
         ] {
             let out = host_command(&root, &[name])

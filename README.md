@@ -793,7 +793,12 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
 refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
-in the tool mode's launch line.
+in the tool mode's launch line. An operator's command takes the same variable and says what it resolved to:
+`eidnara daemon status` in its line `Data root:`, `eidnara-host status` as `data_root`, and each `workspace` command in
+the last words of its line on standard error. A build from this checkout's source says it for every `eidnara daemon`
+action, and in one line on standard error behind an `eidnara-host stop`, `start` or `restart` that did what it was
+asked and behind each `search` command. Read it where two data roots hold equal names: the answers of the two are
+otherwise the same.
 
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
 alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
@@ -1717,7 +1722,9 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 ```
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
-error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
+error that says what an erase leaves; that line is no error. It ends with `data root:` and the data root that the
+command used: where two data roots hold a memory under the same key, these words alone tell which of them the erase
+reached, and `workspace show` ends its line with them too, so read them there first. The command exits 0 for `"state":"done"` alone, which
 says that the log of the store that holds your memories was written back behind this run, that this log's file is empty, and that no search file
 stands that may have been built before the erase, and that no copy made for search stands, unless something else in
 the store holds the same words. With `"state":"pending"` it exits 1:
