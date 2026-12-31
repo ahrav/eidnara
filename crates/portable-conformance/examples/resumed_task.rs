@@ -4,11 +4,14 @@
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
-//! Both starts of one task have to name the same store, the same project behind the directory and the same principal. The
-//! task does not check that: under another binding the saved pair can read `missing` though its record stands.
+//! Both starts of one task have to name the same store, the same project behind the directory and the same principal. Of
+//! these the task checks the principal alone, which the state file keeps where the first start named one: a second start
+//! under another name, or under none, ends before its gateway is started. Under another store or another project the
+//! saved pair can read `missing` though its record stands.
 //!
 //! Where the state file does not stand, the task finds with the query, reads the first result with no label or, where each
-//! has one, the first, closes its gateway, and writes the record's source, key and revision and the query to the state file,
+//! has one, the first, closes its gateway, and writes the record's source, key and revision, the query and the principal
+//! that it was given, if any, to the state file,
 //! and no text of the record. It says on standard error that it is half way and reads its standard input to the end, so a
 //! kill there leaves no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
@@ -23,7 +26,8 @@
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
 //!
-//! - `the state file was not read`, `the state file holds no state of this task`, `the state file was not written`;
+//! - `the state file was not read`, `the state file holds no state of this task`, `the state file was not written`,
+//!   `the task was begun under another principal`, or under none where this start names one;
 //! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
 //! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
 //!   not whole and no result was named;
@@ -70,6 +74,9 @@ struct Saved {
     key: String,
     revision: u64,
     query: String,
+    /// The principal of the first start, which the second has to name again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    principal: Option<String>,
 }
 
 /// The task's result, as it is printed.
@@ -168,12 +175,23 @@ impl<'a> Task<'a> {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(_) => return Err("the state file was not read".into()),
         };
+        // Under another name the saved pair would read `missing` though its record stands, and the task would drop it.
+        if saved
+            .as_ref()
+            .is_some_and(|saved| saved.principal.as_deref() != self.principal)
+        {
+            return Err("the task was begun under another principal".into());
+        }
         let mut gateway = self.bound()?;
         let Some(saved) = saved else {
             let first = gateway.first(self.query);
             let _ = gateway.client.close(EXIT_WAIT);
-            self.save(&first?)
-                .map_err(|_| "the state file was not written")?;
+            let principal = self.principal.map(str::to_owned);
+            self.save(&Saved {
+                principal,
+                ..first?
+            })
+            .map_err(|_| "the state file was not written")?;
             let state_file = self.state_file.display();
             say(&format!("half way; the state is in `{state_file}`"));
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
@@ -252,6 +270,7 @@ impl Gateway {
             key: used.key,
             revision: used.revision,
             query: query.to_owned(),
+            principal: None,
         })
     }
 
