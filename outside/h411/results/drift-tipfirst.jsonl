@@ -1,0 +1,7 @@
+{"build":"tipfirst","cell":"create/none","first":"applied","rowsFirst":"1|1","retry":"refused:key-reused","rowsRetry":"1|1","repeat":"applied","rowsRepeat":"2|2","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst","cell":"revise/none","first":"applied","rowsFirst":"1|1","retry":"refused:already-written-unmatched","rowsRetry":"1|1","repeat":"stands","rowsRepeat":"1|1","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst","cell":"merge/none","first":"applied","rowsFirst":"1|1","retry":"refused:already-written-unmatched","rowsRetry":"1|1","repeat":"stands","rowsRepeat":"1|1","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst","cell":"create-anti/none","first":"applied","rowsFirst":"1|1","retry":"refused:key-reused","rowsRetry":"1|1","repeat":"applied","rowsRepeat":"2|2","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst","cell":"revise-anti/none","first":"applied","rowsFirst":"1|1","retry":"refused:already-written-unmatched","rowsRetry":"1|1","repeat":"stands","rowsRepeat":"1|1","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst","cell":"revise-inherit/none","first":"applied","rowsFirst":"4|3","retry":"refused:already-written-unmatched","rowsRetry":"4|3","repeat":"stands","rowsRepeat":"4|3","follow":"","rowsFollow":"","moverRows":""}
+{"build":"tipfirst","cell":"archive/none","first":"applied","rowsFirst":"3|2","retry":"refused:taken-out","rowsRetry":"3|2","repeat":"refused:taken-out","rowsRepeat":"3|2","follow":"","rowsFollow":"","moverRows":""}

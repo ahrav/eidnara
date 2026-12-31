@@ -1,0 +1,66 @@
+## put/none (project /data/tsw/tmp/h411.zTJkWk/proj/seed/1)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/1","existing_project":true,"write":{"put":{"name":"w-1","memory":{"category":"CONSTRAINTS","summary":"wsseed1x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_2dfbbf3d9f5a8fb344bcfbfd35e89fcf","revision":1} 
+moved: 
+retry [1|1]: {"object_id":"mem_2dfbbf3d9f5a8fb344bcfbfd35e89fcf","revision":1} 
+
+## put/seed-correct (project /data/tsw/tmp/h411.zTJkWk/proj/seed/2)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/2","existing_project":true,"write":{"put":{"name":"w-2","memory":{"category":"CONSTRAINTS","summary":"wsseed2x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_763eb3db3d786f1a6deeec0c4e3b9dc9","revision":1} 
+moved: {"object_id":"mem_5bb56793d929a1062a78f7cf56e4ab0d","revision":2} 
+retry [1|0]: {"object_id":"mem_763eb3db3d786f1a6deeec0c4e3b9dc9","revision":1} 
+
+## put/pi-revise (project /data/tsw/tmp/h411.zTJkWk/proj/seed/3)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/3","existing_project":true,"write":{"put":{"name":"w-3","memory":{"category":"CONSTRAINTS","summary":"wsseed3x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_f7b42dae3e55c9442bc9c345c9a5ca49","revision":1} 
+moved: {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":223,\"knownAsOf\":223,\"objectId\":\"mem_56875909fa7a78c8bff83e3d6d11705a\",\"served\":\
+retry [1|0]: {"object_id":"mem_f7b42dae3e55c9442bc9c345c9a5ca49","revision":1} 
+
+## put/pi-archive (project /data/tsw/tmp/h411.zTJkWk/proj/seed/4)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/4","existing_project":true,"write":{"put":{"name":"w-4","memory":{"category":"CONSTRAINTS","summary":"wsseed4x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_cb6d65315073bd759dadd1b0cbe65994","revision":1} 
+moved: {"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":226,\"knownAsOf\":226,\"note\":\"The memory is hidden from every list, search and read.
+retry [1|0]: {"object_id":"mem_cb6d65315073bd759dadd1b0cbe65994","revision":1} 
+
+## put/user-reject (project /data/tsw/tmp/h411.zTJkWk/proj/seed/5)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/5","existing_project":true,"write":{"put":{"name":"w-5","memory":{"category":"CONSTRAINTS","summary":"wsseed5x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_f341f8e7861d2d5e1248be1745ce688b","revision":1} 
+moved: {"outcome":"applied","answer":"## Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule t
+retry [1|1]: {"object_id":"mem_f341f8e7861d2d5e1248be1745ce688b","revision":1} 
+
+## correct/none (project /data/tsw/tmp/h411.zTJkWk/proj/seed/6)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/6","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_d9d425406d7f5533ef88a32e0651ee4b","revision":1},"memory":{"category":"CONSTRAINTS","summary":"wsseed6x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_c761b57e33f310a100a620669004bb0a","revision":2} 
+moved: 
+retry [1|1]: {"object_id":"mem_c761b57e33f310a100a620669004bb0a","revision":2} 
+
+## correct/seed-correct (project /data/tsw/tmp/h411.zTJkWk/proj/seed/7)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/7","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_2c8f04586e5cf0cde73c18f08f7d8190","revision":1},"memory":{"category":"CONSTRAINTS","summary":"wsseed7x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_3f5836292eab66e3c6d06b28c7075909","revision":2} 
+moved: {"object_id":"mem_62a71de83b1d23974b38c0ab87e335c9","revision":3} 
+retry [1|0]: {"object_id":"mem_3f5836292eab66e3c6d06b28c7075909","revision":2} 
+
+## correct/pi-revise (project /data/tsw/tmp/h411.zTJkWk/proj/seed/8)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/8","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_135423027ec795e502c1afe4bb14a103","revision":1},"memory":{"category":"CONSTRAINTS","summary":"wsseed8x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_09975976bbf7c94eee310eb8588b5d0d","revision":2} 
+moved: {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":237,\"knownAsOf\":237,\"objectId\":\"mem_8f72212c50a445d75b7569e59a593d42\",\"served\":\
+retry [1|0]: {"object_id":"mem_09975976bbf7c94eee310eb8588b5d0d","revision":2} 
+
+## correct/pi-archive (project /data/tsw/tmp/h411.zTJkWk/proj/seed/9)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/9","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_212bbd2c9f51a2a05009255b166e2222","revision":1},"memory":{"category":"CONSTRAINTS","summary":"wsseed9x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_8c3c589a3fd440c6592c2dec5ca0a75e","revision":2} 
+moved: {"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":240,\"knownAsOf\":240,\"note\":\"The memory is hidden from every list, search and read.
+retry [1|0]: {"object_id":"mem_8c3c589a3fd440c6592c2dec5ca0a75e","revision":2} 
+
+## correct/user-reject (project /data/tsw/tmp/h411.zTJkWk/proj/seed/10)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/10","existing_project":true,"write":{"correct":{"predecessor":{"object_id":"mem_74af1e401777e76ebf41ecb22aefae83","revision":1},"memory":{"category":"CONSTRAINTS","summary":"wsseed10x the gate opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+first [1|1]: {"object_id":"mem_75719a0fb404d71e12a848fcbf1e4d73","revision":2} 
+moved: {"outcome":"applied","answer":"## Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule t
+retry [1|1]: {"object_id":"mem_75719a0fb404d71e12a848fcbf1e4d73","revision":2} 
+
+## retire/none (project /data/tsw/tmp/h411.zTJkWk/proj/seed/11)
+statement: {"workspace":"ws-seed","directory":"/data/tsw/tmp/h411.zTJkWk/proj/seed/11","existing_project":true,"write":{"retire":{"memory":{"object_id":"mem_86fcda0861b8a4c9c8ce781744a9f607","revision":1}}}}
+first [1|0]: {"object_id":"mem_86fcda0861b8a4c9c8ce781744a9f607","revision":1} 
+moved: 
+retry [1|0]: {"object_id":"mem_86fcda0861b8a4c9c8ce781744a9f607","revision":1} 
+

@@ -1,0 +1,16 @@
+bun test v1.3.14 (0d9b296a)
+
+../../../../../home/tsw/research/outside/rig/same-id-pi.test.ts:
+H411 turn 1 (create): [toolCallId toolu_h411_setup] {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_93fa67570207e87ee6850a3b5baa1e5e","objects":["mem_93fa67570207e87ee6850a3b5baa1e5e"]}
+H411 turn 2 (revise, tool-call id toolu_h411_same): [toolCallId toolu_h411_same] {"action":"revise","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_b1c33754d086009363c816cacdd055e1","objects":["mem_93fa67570207e87ee6850a3b5baa1e5e","mem_b1c33754d086009363c816cacdd055e1"]}
+H411 rows behind turn 2: the call's word 1|1, the other hand's 0|0
+H411 the other hand (the tool body as OpenCode, another session): {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_1ea8437005cd03c4fb5de3bc62877a40\","objects":[\"mem_1ea8437005cd03c4fb5de3bc62877a40\",\"mem_b1c33754d086009363c816cacdd055e1\"]}"}
+H411 rows behind the other hand: the call's word 1|0, the other hand's 1|1
+H411 turn 3 (the same revise, the same tool-call id): [toolCallId toolu_h411_same] {"action":"revise","outcome":"already applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_b1c33754d086009363c816cacdd055e1","note":"An earlier delivery of this call wrote it, and this delivery wrote nothing. Another change has replaced it or taken it out since: read it with get, which names a newer version where one stands.","objects":["mem_93fa67570207e87ee6850a3b5baa1e5e","mem_b1c33754d086009363c816cacdd055e1"]}
+H411 rows behind turn 3: the call's word 1|0, the other hand's 1|1
+(pass) one tool-call id delivered twice, in a real harness > Pi [1686.15ms]
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [1.96s]
+EXIT:0

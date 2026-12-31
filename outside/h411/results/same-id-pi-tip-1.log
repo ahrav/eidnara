@@ -1,0 +1,18 @@
+bun test v1.3.14 (0d9b296a)
+
+../../../../../home/tsw/research/outside/rig/same-id-pi.test.ts:
+H411 turn 1 (create): [toolCallId toolu_h411_setup] {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_1a6d1c56e083524a1f4320191323cd5f","objects":["mem_1a6d1c56e083524a1f4320191323cd5f"]}
+H411 turn 2 (revise, tool-call id toolu_h411_same): [toolCallId toolu_h411_same] {"action":"revise","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_25c4fcc8a34798bcb2b65e9cd690cb47","objects":["mem_1a6d1c56e083524a1f4320191323cd5f","mem_25c4fcc8a34798bcb2b65e9cd690cb47"]}
+H411 rows behind turn 2: the call's word 1|1, the other hand's 0|0
+H411 the other hand (the tool body as OpenCode, another session): {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_c491f5cb691d4655bef1170a86b666f8\","objects":[\"mem_25c4fcc8a34798bcb2b65e9cd690cb47\",\"mem_c491f5cb691d4655bef1170a86b666f8\"]}"}
+H411 rows behind the other hand: the call's word 1|0, the other hand's 1|1
+H411 turn 3 (the same revise, the same tool-call id): [toolCallId toolu_h411_same, isError] Error: mem_1a6d1c56e083524a1f4320191323cd5f is an earlier version of mem_c491f5cb691d4655bef1170a86b666f8, which now reads: sameidmq the gate opens at seven. Nothing was written. To change it, revise mem_c491f5cb691d4655bef1170a86b666f8.
+H411 rows behind turn 3: the call's word 1|0, the other hand's 1|1
+H411 turn 4 (the advice followed: revise mem_c491f5cb691d4655bef1170a86b666f8): [toolCallId toolu_h411_follow] {"action":"revise","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_eb2d2d65face9b1efbd732b36a2835a3","objects":["mem_c491f5cb691d4655bef1170a86b666f8","mem_eb2d2d65face9b1efbd732b36a2835a3"]}
+H411 rows behind turn 4: the call's word 2|1, the other hand's 1|0
+(pass) one tool-call id delivered twice, in a real harness > Pi [1817.40ms]
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [2.14s]
+EXIT:0

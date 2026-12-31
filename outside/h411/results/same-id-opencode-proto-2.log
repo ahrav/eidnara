@@ -1,0 +1,16 @@
+bun test v1.3.14 (0d9b296a)
+
+../../../../../home/tsw/research/outside/rig/same-id-opencode.test.ts:
+H411 turn 1 (create): [callID toolu_h411_setup, 1 tool part(s) of it in the session, status completed] {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_e6676062abd7c7116a579facd7d74c1e","objects":["mem_e6676062abd7c7116a579facd7d74c1e"]}
+H411 turn 2 (revise, tool-call id toolu_h411_same): [callID toolu_h411_same, 1 tool part(s) of it in the session, status completed] {"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_387828af0b91849225e8161b9bbee3df","objects":["mem_387828af0b91849225e8161b9bbee3df","mem_e6676062abd7c7116a579facd7d74c1e"]}
+H411 rows behind turn 2: the call's word 1|1, the other hand's 0|0
+H411 the other hand (the tool body as Pi, another session): {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_24d861d37505128d882d7f769cde1407\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_24d861d37505128d882d7f769cde1407\",\"mem_387828af0b91849225e8161b9bbee3df\"]}"}
+H411 rows behind the other hand: the call's word 1|0, the other hand's 1|1
+H411 turn 3 (the same revise, the same tool-call id): [callID toolu_h411_same, 2 tool part(s) of it in the session, status completed] {"action":"revise","outcome":"already applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_387828af0b91849225e8161b9bbee3df","note":"An earlier delivery of this call wrote it, and this delivery wrote nothing. Another change has replaced it or taken it out since: read it with get, which names a newer version where one stands.","objects":["mem_387828af0b91849225e8161b9bbee3df","mem_e6676062abd7c7116a579facd7d74c1e"]}
+H411 rows behind turn 3: the call's word 1|0, the other hand's 1|1
+(pass) one tool-call id delivered twice, in a real harness > OpenCode [6885.78ms]
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [7.20s]
+EXIT:0

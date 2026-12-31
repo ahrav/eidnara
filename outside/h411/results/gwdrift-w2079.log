@@ -1,0 +1,185 @@
+# gwdrift.ts 2026-12-31T05:40:00.181Z root=/data/tsw/tmp/h411.zTJkWk/r4 host=/data/tsw/tmp/h411.zTJkWk/bin/w2079/eidnara-host plugin=/data/tsw/tmp/h411.zTJkWk/wt-2079/packages/opencode-plugin/src label=w2079
+## put/none (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/1; words wgw20791x bgw20791x mgw20791x)
+setup: {"request_id":"base","outcome":"written","key":"mem_f8baf52600c13bc7d577f79c9de1057c","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw20791x the gate opens at six","rationale":""}}} (write_id w-w2079-1; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_90bdaddcf975eb9462e4085699bc06b8","revision":1}
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_90bdaddcf975eb9462e4085699bc06b8","revision":1}
+repeat (new write_id) [2|2]: {"request_id":"repeat","outcome":"written","key":"mem_af83d5e0c63a7ab53dca2647014d0d4f","revision":1}
+
+## correct/none (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/2; words wgw20792x bgw20792x mgw20792x)
+setup: {"request_id":"base","outcome":"written","key":"mem_540f8fe5cca0d82675269eaf087b95a7","revision":1}
+write under test: {"correct":{"key":"mem_540f8fe5cca0d82675269eaf087b95a7","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw20792x the gate opens at six","rationale":""}}} (write_id w-w2079-2; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_540f8fe5cca0d82675269eaf087b95a7","revision":2}
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_540f8fe5cca0d82675269eaf087b95a7","revision":2}
+repeat (new write_id) [1|1]: {"request_id":"repeat","outcome":"changed","key":"mem_540f8fe5cca0d82675269eaf087b95a7","revision":2}
+
+## put/restart (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/3; words wgw20793x bgw20793x mgw20793x)
+setup: {"request_id":"base","outcome":"written","key":"mem_527270d11cbce28cabf9b6a0d8ca5f73","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw20793x the gate opens at six","rationale":""}}} (write_id w-w2079-3; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_a2f7d6511b5bc5c1b9a7e4bc2563bebd","revision":1}
+moved: restarted
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_a2f7d6511b5bc5c1b9a7e4bc2563bebd","revision":1}
+repeat (new write_id) [2|2]: {"request_id":"repeat","outcome":"written","key":"mem_726d98bb916b884f24f4d638f570a5fa","revision":1}
+
+## correct/restart (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/4; words wgw20794x bgw20794x mgw20794x)
+setup: {"request_id":"base","outcome":"written","key":"mem_69ccfeb40466f01361554ab4add4c9a1","revision":1}
+write under test: {"correct":{"key":"mem_69ccfeb40466f01361554ab4add4c9a1","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw20794x the gate opens at six","rationale":""}}} (write_id w-w2079-4; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_69ccfeb40466f01361554ab4add4c9a1","revision":2}
+moved: restarted
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_69ccfeb40466f01361554ab4add4c9a1","revision":2}
+repeat (new write_id) [1|1]: {"request_id":"repeat","outcome":"changed","key":"mem_69ccfeb40466f01361554ab4add4c9a1","revision":2}
+
+## put/gw-correct (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/5; words wgw20795x bgw20795x mgw20795x)
+setup: {"request_id":"base","outcome":"written","key":"mem_7be918a9a7509819a62b64a2d575c624","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw20795x the gate opens at six","rationale":""}}} (write_id w-w2079-5; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_d41c26fe046e6d76f9320854a919d889","revision":1}
+moved: {"request_id":"m","outcome":"written","key":"mem_d41c26fe046e6d76f9320854a919d889","revision":2}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_d41c26fe046e6d76f9320854a919d889","revision":1}
+repeat (new write_id) [2|1]: {"request_id":"repeat","outcome":"written","key":"mem_9f0353c8879c50a586df0992d0358f6a","revision":1}
+
+## correct/gw-correct (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/6; words wgw20796x bgw20796x mgw20796x)
+setup: {"request_id":"base","outcome":"written","key":"mem_757e615b61a5b597d0a2a870622a1386","revision":1}
+write under test: {"correct":{"key":"mem_757e615b61a5b597d0a2a870622a1386","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw20796x the gate opens at six","rationale":""}}} (write_id w-w2079-6; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_757e615b61a5b597d0a2a870622a1386","revision":2}
+moved: {"request_id":"m","outcome":"written","key":"mem_757e615b61a5b597d0a2a870622a1386","revision":3}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_757e615b61a5b597d0a2a870622a1386","revision":2}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"changed","key":"mem_757e615b61a5b597d0a2a870622a1386","revision":3}
+
+## put/gw-retire (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/7; words wgw20797x bgw20797x mgw20797x)
+setup: {"request_id":"base","outcome":"written","key":"mem_f73619527f74406335beafeb53b7fc8c","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw20797x the gate opens at six","rationale":""}}} (write_id w-w2079-7; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_42bdb7932fd0430220eeabb240e2c97c","revision":1}
+moved: {"request_id":"m","outcome":"written","key":"mem_42bdb7932fd0430220eeabb240e2c97c","revision":1}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_42bdb7932fd0430220eeabb240e2c97c","revision":1}
+repeat (new write_id) [2|1]: {"request_id":"repeat","outcome":"written","key":"mem_78ac8261eae29d1d7c9b98dcd29c6ec2","revision":1}
+
+## correct/gw-retire (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/8; words wgw20798x bgw20798x mgw20798x)
+setup: {"request_id":"base","outcome":"written","key":"mem_b50aaafad1326c4521b7add643971add","revision":1}
+write under test: {"correct":{"key":"mem_b50aaafad1326c4521b7add643971add","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw20798x the gate opens at six","rationale":""}}} (write_id w-w2079-8; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_b50aaafad1326c4521b7add643971add","revision":2}
+moved: {"request_id":"m","outcome":"written","key":"mem_b50aaafad1326c4521b7add643971add","revision":2}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_b50aaafad1326c4521b7add643971add","revision":2}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"missing"}
+
+## put/pi-revise (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/9; words wgw20799x bgw20799x mgw20799x)
+setup: {"request_id":"base","outcome":"written","key":"mem_1f94c6533c84a11351b252f20f09db95","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw20799x the gate opens at six","rationale":""}}} (write_id w-w2079-9; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_ee600dd5b0795a4f5bc9c6f40d746d1a","revision":1}
+moved: {"action":"revise","outcome":"applied","commitSeq":28,"knownAsOf":28,"objectId":"mem_89be79c9145f8f00290f9b8ce07da922","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_89be79c9145f8f00290f9b8ce07da922","mem_ee600dd5b0795a4f5bc9c6f40d746d1a"]}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_ee600dd5b0795a4f5bc9c6f40d746d1a","revision":1}
+repeat (new write_id) [2|1]: {"request_id":"repeat","outcome":"written","key":"mem_df3cdbd133db8a5bf619b85e501e4785","revision":1}
+
+## correct/pi-revise (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/10; words wgw207910x bgw207910x mgw207910x)
+setup: {"request_id":"base","outcome":"written","key":"mem_9d7e4c07e9619f1f66581d84475846a5","revision":1}
+write under test: {"correct":{"key":"mem_9d7e4c07e9619f1f66581d84475846a5","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw207910x the gate opens at six","rationale":""}}} (write_id w-w2079-10; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_9d7e4c07e9619f1f66581d84475846a5","revision":2}
+moved: {"action":"revise","outcome":"applied","commitSeq":32,"knownAsOf":32,"objectId":"mem_dddacbb59b326fcb4542c005edb849a8","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d34285ba29002f4d419fddbf5b7cf2e1","mem_dddacbb59b326fcb4542c005edb849a8"]}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_9d7e4c07e9619f1f66581d84475846a5","revision":2}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"changed","key":"mem_9d7e4c07e9619f1f66581d84475846a5","revision":3}
+
+## put/pi-archive (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/11; words wgw207911x bgw207911x mgw207911x)
+setup: {"request_id":"base","outcome":"written","key":"mem_f777a48787a1cf6fc435676b5a6443fc","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw207911x the gate opens at six","rationale":""}}} (write_id w-w2079-11; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_b461461965581911ce08d7a402d1b179","revision":1}
+moved: {"action":"archive","outcome":"applied","commitSeq":35,"knownAsOf":35,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_b461461965581911ce08d7a402d1b179"]}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_b461461965581911ce08d7a402d1b179","revision":1}
+repeat (new write_id) [2|1]: {"request_id":"repeat","outcome":"written","key":"mem_5bc947e65295a0a85cde07e702e46af5","revision":1}
+
+## correct/pi-archive (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/12; words wgw207912x bgw207912x mgw207912x)
+setup: {"request_id":"base","outcome":"written","key":"mem_cb49914eeff42ba0fff65f66e5264745","revision":1}
+write under test: {"correct":{"key":"mem_cb49914eeff42ba0fff65f66e5264745","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw207912x the gate opens at six","rationale":""}}} (write_id w-w2079-12; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_cb49914eeff42ba0fff65f66e5264745","revision":2}
+moved: {"action":"archive","outcome":"applied","commitSeq":39,"knownAsOf":39,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_55bf33d377726d3fa0966a032f9cdee6"]}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_cb49914eeff42ba0fff65f66e5264745","revision":2}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"missing"}
+
+## put/user-stale (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/13; words wgw207913x bgw207913x mgw207913x)
+setup: {"request_id":"base","outcome":"written","key":"mem_0a135bcc4a0a011c32f1892219713db3","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw207913x the gate opens at six","rationale":""}}} (write_id w-w2079-13; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_d597abb60547547eb46fc0fdfd414ec5","revision":1}
+moved: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_d597abb60547547eb46fc0fdfd414ec5
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #42.
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_d597abb60547547eb46fc0fdfd414ec5","revision":1}
+repeat (new write_id) [2|2]: {"request_id":"repeat","outcome":"written","key":"mem_62d032283d5cb575c3721d09c4b84a9a","revision":1}
+
+## correct/user-stale (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/14; words wgw207914x bgw207914x mgw207914x)
+setup: {"request_id":"base","outcome":"written","key":"mem_4d7df800027662327e7e39213d9ec950","revision":1}
+write under test: {"correct":{"key":"mem_4d7df800027662327e7e39213d9ec950","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw207914x the gate opens at six","rationale":""}}} (write_id w-w2079-14; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_4d7df800027662327e7e39213d9ec950","revision":2}
+moved: ## Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_0e30b737993b7669924916b4aae448bf
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #46.
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_4d7df800027662327e7e39213d9ec950","revision":2}
+repeat (new write_id) [1|1]: {"request_id":"repeat","outcome":"changed","key":"mem_4d7df800027662327e7e39213d9ec950","revision":2}
+
+## put/user-reject (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/15; words wgw207915x bgw207915x mgw207915x)
+setup: {"request_id":"base","outcome":"written","key":"mem_2d726d42aa001bc07be05059bfb20ec9","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw207915x the gate opens at six","rationale":""}}} (write_id w-w2079-15; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_5eb884f46e61a59e6847e40f8c54560d","revision":1}
+moved: ## Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_5eb884f46e61a59e6847e40f8c54560d
+The memory's text stays in the store and is hidden from every read.
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+Receipt #49.
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_5eb884f46e61a59e6847e40f8c54560d","revision":1}
+repeat (new write_id) [2|2]: {"request_id":"repeat","outcome":"written","key":"mem_911a5e134093fc654c3f44827c79992d","revision":1}
+
+## correct/user-reject (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/16; words wgw207916x bgw207916x mgw207916x)
+setup: {"request_id":"base","outcome":"written","key":"mem_45602f72b13222e0e9ee0ba87ea2abb0","revision":1}
+write under test: {"correct":{"key":"mem_45602f72b13222e0e9ee0ba87ea2abb0","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw207916x the gate opens at six","rationale":""}}} (write_id w-w2079-16; first under principal p-1, retry under p-1)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_45602f72b13222e0e9ee0ba87ea2abb0","revision":2}
+moved: ## Eidnara Memory: Applied
+
+explicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.
+Disposition active -> rejected, by explicit_reject on mem_f02c073f0a2260042b39d3d79f2e41ae
+The memory's text stays in the store and is hidden from every read.
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+Receipt #53.
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"written","key":"mem_45602f72b13222e0e9ee0ba87ea2abb0","revision":2}
+repeat (new write_id) [1|1]: {"request_id":"repeat","outcome":"missing"}
+
+## put/other-principal (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/17; words wgw207917x bgw207917x mgw207917x)
+setup: {"request_id":"base","outcome":"written","key":"mem_891eb25f04aac6d02615d11967208b30","revision":1}
+write under test: {"put":{"content":{"category":"CONSTRAINTS","summary":"wgw207917x the gate opens at six","rationale":""}}} (write_id w-w2079-17; first under principal p-1, retry under p-9)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_40012f77f52ef5f983b636fdba90e5f1","revision":1}
+retry (same write_id) [2|2]: {"request_id":"retry","outcome":"written","key":"mem_22bf6b82edb33b32ae3fa612a70ee0f1","revision":1}
+repeat (new write_id) [3|3]: {"request_id":"repeat","outcome":"written","key":"mem_4a61003bdd0b5ca5a8eeafdc6a3e2d20","revision":1}
+
+## correct/other-principal (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/18; words wgw207918x bgw207918x mgw207918x)
+setup: {"request_id":"base","outcome":"written","key":"mem_a5752a3c11f73fc3b2cb4a28fb2cb6fe","revision":1}
+write under test: {"correct":{"key":"mem_a5752a3c11f73fc3b2cb4a28fb2cb6fe","revision":1,"content":{"category":"CONSTRAINTS","summary":"wgw207918x the gate opens at six","rationale":""}}} (write_id w-w2079-18; first under principal p-1, retry under p-9)
+first [1|1]: {"request_id":"first","outcome":"written","key":"mem_a5752a3c11f73fc3b2cb4a28fb2cb6fe","revision":2}
+retry (same write_id) [1|1]: {"request_id":"retry","outcome":"changed","key":"mem_a5752a3c11f73fc3b2cb4a28fb2cb6fe","revision":2}
+repeat (new write_id) [1|1]: {"request_id":"repeat","outcome":"changed","key":"mem_a5752a3c11f73fc3b2cb4a28fb2cb6fe","revision":2}
+
+## retire/none (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/19; words wgw207919x bgw207919x mgw207919x)
+setup: {"request_id":"base","outcome":"written","key":"mem_e7cf011093386c9390457af8ff033915","revision":1}
+write under test: {"retire":{"key":"mem_e7cf011093386c9390457af8ff033915","revision":1}} (write_id w-w2079-19; first under principal p-1, retry under p-1)
+first [1|0]: {"request_id":"first","outcome":"written","key":"mem_e7cf011093386c9390457af8ff033915","revision":1}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_e7cf011093386c9390457af8ff033915","revision":1}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"missing"}
+
+## retire/restart (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/20; words wgw207920x bgw207920x mgw207920x)
+setup: {"request_id":"base","outcome":"written","key":"mem_7b27e7fffd80ce9eb7b3acc03f8458ce","revision":1}
+write under test: {"retire":{"key":"mem_7b27e7fffd80ce9eb7b3acc03f8458ce","revision":1}} (write_id w-w2079-20; first under principal p-1, retry under p-1)
+first [1|0]: {"request_id":"first","outcome":"written","key":"mem_7b27e7fffd80ce9eb7b3acc03f8458ce","revision":1}
+moved: restarted
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"written","key":"mem_7b27e7fffd80ce9eb7b3acc03f8458ce","revision":1}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"missing"}
+
+## retire/other-principal (project /data/tsw/tmp/h411.zTJkWk/proj/w2079/21; words wgw207921x bgw207921x mgw207921x)
+setup: {"request_id":"base","outcome":"written","key":"mem_9b3d49df69e9a2c093119cd4bf0cce7a","revision":1}
+write under test: {"retire":{"key":"mem_9b3d49df69e9a2c093119cd4bf0cce7a","revision":1}} (write_id w-w2079-21; first under principal p-1, retry under p-9)
+first [1|0]: {"request_id":"first","outcome":"written","key":"mem_9b3d49df69e9a2c093119cd4bf0cce7a","revision":1}
+retry (same write_id) [1|0]: {"request_id":"retry","outcome":"missing"}
+repeat (new write_id) [1|0]: {"request_id":"repeat","outcome":"missing"}
+

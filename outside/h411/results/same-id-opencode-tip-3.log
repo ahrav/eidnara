@@ -1,0 +1,18 @@
+bun test v1.3.14 (0d9b296a)
+
+../../../../../home/tsw/research/outside/rig/same-id-opencode.test.ts:
+H411 turn 1 (create): [callID toolu_h411_setup, 1 tool part(s) of it in the session, status completed] {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_4404a6dac561039363a919e86e960f94","objects":["mem_4404a6dac561039363a919e86e960f94"]}
+H411 turn 2 (revise, tool-call id toolu_h411_same): [callID toolu_h411_same, 1 tool part(s) of it in the session, status completed] {"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_70f0c4163e7297046981be55eb953fc0","objects":["mem_4404a6dac561039363a919e86e960f94","mem_70f0c4163e7297046981be55eb953fc0"]}
+H411 rows behind turn 2: the call's word 1|1, the other hand's 0|0
+H411 the other hand (the tool body as Pi, another session): {"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_d39bd26d3ff5a03b416d333708b68bb5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_70f0c4163e7297046981be55eb953fc0\",\"mem_d39bd26d3ff5a03b416d333708b68bb5\"]}"}
+H411 rows behind the other hand: the call's word 1|0, the other hand's 1|1
+H411 turn 3 (the same revise, the same tool-call id): [callID toolu_h411_same, 2 tool part(s) of it in the session, status completed] Error: mem_4404a6dac561039363a919e86e960f94 is an earlier version of mem_d39bd26d3ff5a03b416d333708b68bb5, which now reads: sameidmo the gate opens at seven. Nothing was written. To change it, revise mem_d39bd26d3ff5a03b416d333708b68bb5.
+H411 rows behind turn 3: the call's word 1|0, the other hand's 1|1
+H411 turn 4 (the advice followed: revise mem_d39bd26d3ff5a03b416d333708b68bb5): [callID toolu_h411_follow, 1 tool part(s) of it in the session, status completed] {"action":"revise","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_4201ab6d34aa34ff1f3e8a5e9829c189","objects":["mem_4201ab6d34aa34ff1f3e8a5e9829c189","mem_d39bd26d3ff5a03b416d333708b68bb5"]}
+H411 rows behind turn 4: the call's word 2|1, the other hand's 1|0
+(pass) one tool-call id delivered twice, in a real harness > OpenCode [7155.05ms]
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [7.42s]
+EXIT:0

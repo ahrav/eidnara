@@ -1,0 +1,76 @@
+# Seat h411 (outside, explore, system): a write sent again, built twice
+
+The rig and the raw tables behind the requests `OUTSIDE-explore-retry-told-by-present-state`,
+`OUTSIDE-explore-prototype`, `OUTSIDE-explore-real-harness-same-id`, `OUTSIDE-explore-result-table-1` and
+`OUTSIDE-explore-result-table-2`, for the source's statement O5.1 (explicit authorized memory writes and corrections
+work across harnesses, and a retried write takes effect once). This directory is a seat's measurement and belongs to
+no tree that a ticket lands. The prototype is the three commits ahead of it on this branch, in
+`packages/opencode-plugin/src/tools/eidnara-memory/` alone.
+
+Run on 31 December 2026 on x86_64 Linux (96 cores). The default branch stood at `3e3647d13c`, the open branch
+`eid/eid-1/2079-gateway-serves-write` at `a499c64de8`.
+
+## The question
+
+The daemon replays a commit whose operation key and request digest equal a stored receipt's, ahead of its checks of
+what the commit names. The digest is the client's. The memory tool of Pi and OpenCode took it from the operations
+that it derives at each send; the gateway's `write` of ticket 2079 takes it from the members of the contract alone and
+asks for the receipt ahead of the pair. What does each answer where something moved between a first send and the
+same send again, and what does the tool answer once it has the gateway's shape?
+
+## What stands here
+
+- `rig/env.sh`: a fixture daemon under a data root of its own, the read-only look into the kernel store.
+- `rig/tool.ts`: one process where a harness with the plugin stands; it runs the plugins' own `eidnara_memory`
+  body and `/eidnara-memory-mark` (after seat h395's driver).
+- `rig/drift.ts`: the tool's table, 42 cells: a call takes effect, something moves, the same call is sent again
+  with its tool-call id, then under a new one (`results/drift-tip*.jsonl`, `drift-proto*.jsonl`, each run twice; the
+  `.log` beside each holds every answer word for word; `results/table-tool.md` lays the two builds side by side).
+  With `H411_FIRST_SRC` the first send is another build's (`drift-tipfirst`, `drift-protofirst`); with
+  `H411_GW_HOST` the other hand is a `write` of the contract (`drift-x2079tip`, `drift-x2079proto`).
+- `rig/gw.ts`, `rig/gwdrift.ts`: a real `eidnara-host gateway` of the build of 2079, by the lines of
+  `docs/portable-contract.md`; 21 cells of a `write` sent again under its `write_id` (`results/gwdrift-w2079*.jsonl`,
+  run twice; `results/table-gateway.md`).
+- `rig/seeddrift.sh`: the seeding mode at the tip, 11 cells of a statement sent again (`results/seeddrift-seed.tsv`).
+- `rig/bench.ts`: the time of four kinds of call at both builds against a release daemon, three runs each by turns
+  (`results/bench.jsonl`, `results/table-bench.md`). A timing of one operation; it stays here.
+- `rig/same-id-pi.test.ts`, `rig/same-id-opencode.test.ts`: one tool-call id delivered twice by a real Pi 1.10.0 and
+  a real OpenCode 1.19.6 with the suite's mock provider, three runs a harness and a build
+  (`results/same-id-*.log`).
+
+The scripts read the seat's scratch directory from `~/research/outside/scratch-path.txt` and their own files from
+`~/research/outside/rig/`; `env.sh` names the checkout and takes the daemon's binaries from `$S/bin/<build>/`.
+
+## Builds
+
+Debug, but for the timing: `cargo build --locked -p daemon --bin eidnara-host`, `cargo build --locked -p daemon
+--example direct_host_fixture --features direct-host-fixture`, `cargo build --release -p shm-native --locked` copied
+to `packages/shm-native/shm_native.node`. The build of 2079 came from a worktree of that branch. The plugin source of
+the tip's column is `git archive origin/main packages/opencode-plugin release docs/host-wire-protocol.md`, with the
+checkout's `node_modules` linked in.
+
+One thing to know before a second build: a worktree of another branch built into this checkout's `target` directory
+leaves a daemon of mixed crates behind the next build from the checkout (Cargo held `host-runtime` for fresh, and the
+daemon published the other branch's wire word, so every plugin refused it as "not confirmed as this install's"). No
+run kept here used such a daemon: the binaries of each build were copied out as it finished, and after `cargo clean`
+of the workspace's crates the checkout's build has the SHA-256 of the first one again (`cd32df20...` for
+`eidnara-host`, `652c51e7...` for the fixture). Give a second checkout a target directory of its own.
+
+## What the runs showed
+
+| | tool at `3e3647d13c` | tool at the prototype | gateway `write` at `a499c64de8` | seeding mode at `3e3647d13c` |
+|---|---|---|---|---|
+| the same send again is answered as the first | 22 of 42, and 1 "the change stands" | 34 of 42 | 18 of 21 | 11 of 11 |
+| of the rest | 8 under another name; 11 behind another hand's change or the user's reject | 8 under another name | 3 under another principal | |
+| the second send itself wrote | 0 of 42 | 0 of 42 | 1 of 21 (a `put` under another principal, as the contract states) | 0 of 11 |
+
+At the tip, 6 of the tool's refusals say "Nothing was written. To change it, revise <newer id>"; that revise, sent
+with the same words, was applied in each, and the other hand's correction was no longer live behind it. A real Pi
+and a real OpenCode showed the same in 3 of 3 runs each, and `already applied` in 3 of 3 with the prototype.
+
+## Limits
+
+Debug builds but for the timing; one host; the plugins' tool body driven by a script in the model's place but for
+the two real-harness files, whose provider is the suite's mock; the gateway's `write` is an open ticket's head. The
+classes of an answer are read from its words by `drift.ts`. The prototype's price is in `results/drift-tipfirst.jsonl`:
+a call that the tip's build delivered first is not known again by the prototype's.
