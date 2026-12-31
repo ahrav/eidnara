@@ -501,8 +501,8 @@ With no name set, a session id that one of them chose with `pi --session-id` is 
 other opens a session of that id in the same folder, and Pi keeps the sessions of both in one directory, as it does by
 default, it goes on in the first one's session. With a `principal` each,
 what was captured under a name is given to sessions of that name alone; what was captured before the names were set
-stays the project's and reaches both. What the agent writes with `eidnara_memory` is kept for the person whose session
-wrote it, unless the call says that it is for the project.
+stays the project's and reaches both. What the agent creates with `eidnara_memory` is kept for the person whose session
+created it, unless the call says that it is for the project; what it revises or merges stays with whom it was kept for.
 
 OpenCode keeps one database for a data home, unless `OPENCODE_DB` names another: in a run with
 OpenCode 1.19.6, `opencode session list` and `opencode export` showed each person the other's sessions, and each can
