@@ -1,0 +1,5 @@
+[
+ {"label":"W11 a typed sentence","kind":"say","text":"Use tabs in Makefiles."},
+ {"label":"W12 a second typed sentence","kind":"say","text":"Keep the changelog in reverse order."},
+ {"label":"W13 a third typed sentence","kind":"say","text":"Name test files after the module they test."}
+]

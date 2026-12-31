@@ -1,0 +1,26 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-deleted-session-opencode.test.ts:
+(pass) a project whose one OpenCode session the person deleted > still shows a project whose one note the agent archived, behind the delete of its session [8006.99ms]
+167 |         );
+168 |         const behind = projects("behind the session's delete");
+169 |         const stored = behind.filter((line) => line.includes("memories stored: 1 "));
+170 |         expect(stored, behind.join("\n")).toHaveLength(1);
+171 |         // The memory stays, as the README says of a session's delete, and the operator still finds its project by the path.
+172 |         expect(stored[0], behind.join("\n")).toStartWith(`${root}  `);
+                                                   ^
+error: Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdf9npow9v/data
+project:8e5364e110a68f82b6b7f73c16d9bc33870669d3d25aacdb0a0fac876f25f9fd  (no path is kept for it)  memories stored: 1  waiting: none
+project:f639044856e77743795add5e98cf8b69c31ebde70acabca9f1b5fbbd78719c9d  (no path is kept for it)  memories stored: 0  archived, text kept: 1  waiting: none
+A line that begins with project: is of a project for which the store holds no session of Pi or OpenCode (none ran there, or each was deleted), or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.
+
+Expected to start with: "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdf9npow9v/work  "
+Received: "project:8e5364e110a68f82b6b7f73c16d9bc33870669d3d25aacdb0a0fac876f25f9fd  (no path is kept for it)  memories stored: 1  waiting: none"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-deleted-session-opencode.test.ts:172:46)
+(fail) a project whose one OpenCode session the person deleted > keeps the path of the project in the operator's list while the project's memory stands [2812.95ms]
+
+ 1 pass
+ 1 fail
+ 14 expect() calls
+Ran 2 tests across 1 file. [14.70s]

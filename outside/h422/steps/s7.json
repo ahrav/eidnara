@@ -1,0 +1,5 @@
+[
+ {"label":"W01 a typed sentence","kind":"say","text":"From now on run the linter before each commit."},
+ {"label":"W02 a second typed sentence","kind":"say","text":"Always tag releases on Mondays."},
+ {"label":"W03 a third typed sentence","kind":"say","text":"Never push on Fridays."}
+]

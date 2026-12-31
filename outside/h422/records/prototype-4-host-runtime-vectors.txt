@@ -1,0 +1,134 @@
+   Compiling smallvec v1.16.0
+   Compiling hashbrown v0.17.1
+   Compiling rustls v0.23.45
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling sha1 v0.10.7
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling ort v2.0.0-rc.13
+   Compiling aho-corasick v1.1.5
+   Compiling nom v7.1.3
+   Compiling serde_json v1.0.151
+   Compiling indexmap v2.14.2
+   Compiling regex-automata v0.4.18
+   Compiling darling_core v0.20.11
+   Compiling synstructure v0.14.0
+   Compiling tracing-attributes v0.1.31
+   Compiling aws-smithy-runtime-api-macros v1.1.0
+   Compiling monostate-impl v0.1.18
+   Compiling monostate v0.1.18
+   Compiling serde_derive v1.0.229
+   Compiling tokio-macros v2.7.2
+   Compiling futures-macro v0.3.34
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.6
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.20
+   Compiling tracing v0.1.44
+   Compiling tokio v1.53.1
+   Compiling futures-util v0.3.34
+   Compiling regex v1.13.1
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.3
+   Compiling darling_macro v0.20.11
+   Compiling thiserror v2.0.20
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling darling v0.20.11
+   Compiling derive_builder_core v0.20.2
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.3.0
+   Compiling icu_locale_core v2.3.0
+   Compiling derive_builder_macro v0.20.2
+   Compiling derive_builder v0.20.2
+   Compiling serde v1.0.229
+   Compiling icu_provider v2.3.1
+   Compiling zeroize v1.9.0
+   Compiling spm_precompiled v0.1.4
+   Compiling compact_str v0.9.1
+   Compiling dary_heap v0.3.9
+   Compiling ahash v0.8.12
+   Compiling safetensors v0.8.0
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling icu_properties v2.3.0
+   Compiling icu_normalizer v2.3.0
+   Compiling rustls-pki-types v1.15.1
+   Compiling aws-lc-rs v1.18.1
+   Compiling tokenizers v0.22.2
+   Compiling rustls-native-certs v0.8.4
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling rustls-webpki v0.103.15
+   Compiling url v2.5.8
+   Compiling aws-smithy-async v1.3.0
+   Compiling tokio-util v0.7.19
+   Compiling aws-smithy-runtime-api v1.18.0
+   Compiling h2 v0.4.19
+   Compiling aws-smithy-schema v0.2.1
+   Compiling aws-smithy-http v0.64.1
+   Compiling aws-credential-types v1.3.0
+   Compiling aws-smithy-observability v0.3.0
+   Compiling aws-sigv4 v1.6.0
+   Compiling aws-types v1.6.0
+   Compiling aws-smithy-json v0.63.1
+   Compiling aws-smithy-xml v0.62.1
+   Compiling aws-smithy-query v0.62.1
+   Compiling fastembed v6.0.0
+   Compiling hyper v1.11.1
+   Compiling tokio-rustls v0.26.5
+   Compiling hyper-util v0.1.20
+   Compiling hyper-rustls v0.27.10
+   Compiling aws-smithy-http-client v1.4.2
+   Compiling aws-smithy-runtime v1.15.0
+   Compiling aws-runtime v1.10.0
+   Compiling aws-sdk-sts v1.118.0
+   Compiling aws-sdk-sso v1.113.0
+   Compiling aws-sdk-ssooidc v1.115.0
+   Compiling aws-config v1.12.0
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.50s
+     Running tests/protocol_vectors.rs (target/debug/deps/protocol_vectors-3f95c6f4d8c18bed)
+
+running 22 tests
+test canonical_route_open_body_is_167_bytes ... ok
+test committed_auth_proof_vectors_pin_the_construction ... ok
+test committed_header_vectors_decode_to_their_documented_fields ... ok
+test production_proof_matches_the_oracle_across_perturbed_tuples ... ok
+test doc_committed_auth_vectors_match_the_pinned_arrays ... ok
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+test auth_message_at_the_cap_is_valid_and_over_it_closes ... ok
+test malformed_and_wrong_proof_handshakes_close_without_envelope_traffic ... ok
+test host_authenticates_against_the_independent_oracle ... ok
+test host_shutdown_response_bytes_are_pinned ... ok
+test three_component_catalog_order_is_pinned ... ok
+test clean_eof_before_a_header_is_orderly ... ok
+test control_body_at_the_profile_cap_is_read_and_over_it_is_rejected ... ok
+test every_valid_role_claim_gets_identical_admission ... ok
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+test v57_projects_ask_nothing_of_a_handler_without_a_list_or_for_a_peer_without_the_key ... ok
+test v57_a_path_counts_with_its_escapes ... ok
+2026-12-31T09:30:12Z eidnara-host: host.projects ended at its bound: a store, a directory or an earlier read is slow
+2026-12-31T09:30:12Z eidnara-host: host.projects ended at its bound: a store, a directory or an earlier read is slow
+test v57_projects_are_unavailable_once_where_the_handler_gives_no_list ... ok
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+2026-12-31T09:30:12Z eidnara-host: host.projects ended at its bound: a store, a directory or an earlier read is slow
+2026-12-31T09:30:12Z eidnara-host handler callback panicked (details redacted)
+2026-12-31T09:30:12Z eidnara-host: host.projects ended at its bound: a store, a directory or an earlier read is slow
+test v57_projects_are_unavailable_where_a_handler_that_is_no_composite_panics ... ok
+test v57_projects_stop_at_the_channel_0_bound_and_count_the_rest ... ok
+test pure_header_frames_accept_any_valid_priority ... ok
+test v57_a_list_given_in_time_is_available_however_long_its_bytes_wait ... ok
+test a_maximum_size_frame_stays_interoperable ... ok
+test structural_corruption_is_rejected_before_dispatch ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.79s
+
+exit 0

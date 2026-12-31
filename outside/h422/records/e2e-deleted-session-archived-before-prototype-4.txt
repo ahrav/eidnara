@@ -1,0 +1,38 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-deleted-session-opencode.test.ts:
+124 |             // the project: a line of the list says so, by the project's path or by the digest of that path.
+125 |             const digest = createHash("sha256").update(root).digest("hex");
+126 |             const line = behind.find(
+127 |                 (text) => text.startsWith(`${root}  `) || text.startsWith(`project:${digest}  `),
+128 |             );
+129 |             expect(line, behind.join("\n")).toBeDefined();
+                                                  ^
+error: Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/data
+This data root holds memory for no project.
+
+Received: undefined
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-deleted-session-opencode.test.ts:129:45)
+(fail) a project whose one OpenCode session the person deleted > still shows a project whose one note the agent archived, behind the delete of its session [8000.27ms]
+167 |         );
+168 |         const behind = projects("behind the session's delete");
+169 |         const stored = behind.filter((line) => line.includes("memories stored: 1 "));
+170 |         expect(stored, behind.join("\n")).toHaveLength(1);
+171 |         // The memory stays, as the README says of a session's delete, and the operator still finds its project by the path.
+172 |         expect(stored[0], behind.join("\n")).toStartWith(`${root}  `);
+                                                   ^
+error: Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/data
+project:362aa0fa6d1836b0fe60de9511ddc0a9bd0997bb90212234d99e4572b3a124fc  (no path is kept for it)  memories stored: 1  waiting: none
+A line that begins with project: is of a project for which the store holds no session of Pi or OpenCode (none ran there, or each was deleted), or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.
+
+Expected to start with: "/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/work  "
+Received: "project:362aa0fa6d1836b0fe60de9511ddc0a9bd0997bb90212234d99e4572b3a124fc  (no path is kept for it)  memories stored: 1  waiting: none"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/operators-count-deleted-session-opencode.test.ts:172:46)
+(fail) a project whose one OpenCode session the person deleted > keeps the path of the project in the operator's list while the project's memory stands [2795.12ms]
+
+ 0 pass
+ 2 fail
+ 14 expect() calls
+Ran 2 tests across 1 file. [54.38s]

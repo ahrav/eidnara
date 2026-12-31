@@ -1,0 +1,31 @@
+OpenCode, eidnara_memory archive mem_c5e8a3d90bb97ed0021e94d803730e7a
+  answer: {"action":"archive","outcome":"applied","commitSeq":3,"knownAsOf":3,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_c5e8a3d90bb97ed0021e94d803730e7a"]}
+## behind the agent's archive
+$ eidnara projects
+Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/data
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/work/archived  directory: here  memories stored: 0  waiting: none
+[status 0]
+$ opencode session delete ses_d34880491ffenYlvdmnPzIGb84
+[92m[1mSession ses_d34880491ffenYlvdmnPzIGb84 deleted[0m
+[status 0]
+## behind the delete of the archived note's session
+$ eidnara projects
+Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/data
+This data root holds memory for no project.
+[status 0]
+OpenCode, eidnara_memory create
+  answer: {"action":"create","outcome":"applied","commitSeq":6,"knownAsOf":6,"objectId":"mem_7a7120b921b79df649f68722c1b5e1d4","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_7a7120b921b79df649f68722c1b5e1d4"]}
+## behind the agent's create
+$ eidnara projects
+Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/data
+/data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/work  directory: here  memories stored: 1  waiting: none
+[status 0]
+$ opencode session delete ses_d3487ed1cffeUqG1aS8R2ythym
+[92m[1mSession ses_d3487ed1cffeUqG1aS8R2ythym deleted[0m
+[status 0]
+## behind the session's delete
+$ eidnara projects
+Data root: /data/tsw/tmp/h422.yRZDYV/t/opencode-e2e-mybdg2teece1/data
+project:362aa0fa6d1836b0fe60de9511ddc0a9bd0997bb90212234d99e4572b3a124fc  (no path is kept for it)  memories stored: 1  waiting: none
+A line that begins with project: is of a project for which the store holds no session of Pi or OpenCode (none ran there, or each was deleted), or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.
+[status 0]

@@ -1,0 +1,11 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/operators-count-findings.test.ts:
+(pass) what the operator cannot read from eidnara projects > does not read 0 for a project whose archived note still has its text in the store [1434.24ms]
+(pass) what the operator cannot read from eidnara projects > reaches the memories of a nested checkout by the advice that the command prints for a gone directory [1289.84ms]
+(pass) what the operator cannot read from eidnara projects > names by its path a project that a host with tool access alone wrote to by its directory [283.78ms]
+
+ 3 pass
+ 0 fail
+ 20 expect() calls
+Ran 3 tests across 1 file. [3.87s]
