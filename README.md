@@ -197,6 +197,12 @@ sessions, and a long session keeps working inside its context window where the h
   `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
+  To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
+  with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
+  `§12§`, into the request. It still makes its own cuts of old tool output. With a model of provider `anthropic` it
+  then also takes a large image of yours out of the request once the model has answered it, at the next rewrite of
+  the request's front, where with the tool such an image stays far longer. OpenCode has no such switch: turning the
+  tool off there leaves the tags in the requests of your own session.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, counted
   behind the room that is kept for the model's answer. With a window of 200,000 and 50,000 kept for the answer that is
   some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary can start well before a session has
@@ -718,6 +724,10 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 [registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
+The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
+refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
+in the tool mode's launch line.
+
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
 alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
 cases that gives the two sides a data root each gets the answer that isolation requires or that a sentence of the
@@ -1035,7 +1045,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. A gateway built from this
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
-  `outcome`, `duration_us` and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
+  `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
+  Bind, `data_root`, the directory whose memory the gateway serves.
+  `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
   it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
