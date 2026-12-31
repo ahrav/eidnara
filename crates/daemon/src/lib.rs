@@ -426,11 +426,11 @@ impl RouteBindings {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 
-    /// Binds `channel`, returning the binding it replaced. A rebind counts as
-    /// the newest bind on its root.
+    /// Binds `channel`, returning the binding it replaced. A rebind counts as the newest bind on its root. The reviews keep
+    /// it by the user's own word: once a project's no is gone, its keys still count against an older route of the session.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
         if !binding.is_observational() {
-            if binding.config.memory_reviewer.enabled {
+            if binding.config.memory_reviewer.by_user {
                 let seq = self.next_bind_seq;
                 self.reviewed
                     .insert(binding.project_root.clone(), (seq, binding.clone()));
@@ -457,7 +457,7 @@ impl RouteBindings {
         let replaced = self.place(channel, binding, true);
         for root in roots {
             let switched = self.latest_for_root(&root);
-            match switched.filter(|(_, caller)| caller.config.memory_reviewer.enabled) {
+            match switched.filter(|(_, caller)| caller.config.memory_reviewer.by_user) {
                 Some((seq, caller)) => {
                     let caller = (seq, caller.clone());
                     self.reviewed.insert(root, caller);
@@ -2922,7 +2922,7 @@ const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// The passes' lists of deliverable rows hold registry fields and ids, no payload (`kernel_routes::kept_lists::RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
-/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`).
+/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`), and holds the time that its harness gave each such message (`memory_store::memory_capture::SAID_TIMES_RETAINED_BYTES_BOUND`).
 /// The Kernel store keeps the digests of the ended artifacts that the maintenance pass asks for again (`kernel::ENDED_ARTIFACTS_BYTES_BOUND`).
 /// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
@@ -2948,6 +2948,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + memory_store::MMAP_BUDGET_BYTES as u64
     + memory_store::ROW_MEMO_RETAINED_BYTES_BOUND as u64
     + memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND as u64
+    + memory_store::memory_capture::SAID_TIMES_RETAINED_BYTES_BOUND as u64
     + kernel::ENDED_ARTIFACTS_BYTES_BOUND as u64
     + search_projection::CACHE_KIB as u64 * 1024 * PEAK_SEARCH_CONNECTIONS
     + kernel_routes::ingest::MAX_STAGED_BYTES
@@ -4745,9 +4746,11 @@ impl HandlerCore {
         let review_usage = Arc::clone(&self.model_usage);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
-        // The worker asks each half minute, so its looks write no warning.
+        // The worker asks each half minute, so its looks write no warning, and they keep a cache of their own: over many projects they would push out the versions that the routes hold.
+        let mut held = ConfigCache::default();
+        held.routes = Some(Arc::clone(&self.config));
         let memory_by_root = memory_reviewer::worker::memory_by_root(
-            self.loader_by(|cache, read, root| ConfigCache::load_for_project(cache, read, root).0),
+            self.loader_by(Arc::new(Mutex::new(held)), ConfigCache::look),
         );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
@@ -6216,17 +6219,18 @@ impl HandlerCore {
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
     fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
-        self.loader_by(ConfigCache::effective_for_project)
+        self.loader_by(Arc::clone(&self.config), ConfigCache::effective_for_project)
     }
 
-    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings.
+    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings, over `config` in the place of the routes' cache.
     fn loader_by(
         &self,
+        config: Arc<Mutex<ConfigCache>>,
         load: fn(&Mutex<ConfigCache>, &config::TierReader, &Path) -> Arc<DaemonConfig>,
     ) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
         #[cfg(test)]
         let fixed = self.fixed_config.clone();
-        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        let tier_reader = Arc::clone(&self.tier_reader);
         move |project_root| {
             #[cfg(test)]
             if let Some(config) = &fixed {
@@ -6236,7 +6240,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -10772,7 +10776,10 @@ impl HandlerCore {
         } else {
             prompt_surface::GuidanceVariant::NoReduce
         };
-        let asset = prompt_surface::guidance_asset(selection.preset, variant);
+        let mut asset = prompt_surface::guidance_asset(selection.preset, variant);
+        if !binding.config.memory_enabled {
+            asset.bytes = prompt_surface::memory_off_guidance(selection.preset, variant);
+        }
         let cut = has_no_summaries.then(|| prompt_surface::without_summaries(asset.bytes));
         let base_text = selection
             .guidance_override
@@ -32992,6 +32999,7 @@ mod tests {
         let mut binding = capture_binding(&link, "pi");
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -37985,6 +37993,51 @@ mod tests {
         }
     }
 
+    /// A session goes on where a call with a very large result is the first message behind its stored end: one summary
+    /// covers both, and the model reads the result as its digest.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_call_with_a_large_result_goes_into_a_summary() {
+        for is_behind_a_system_line in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            store
+                .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "what came before")])
+                .unwrap();
+            // The cap of one run is 16,250 tokens of a 50,000-token window; the result is about twice that.
+            let rows = format!("first row\n{}\nlast row", "word ".repeat(32_500));
+            let mut messages = vec![ck("m1", 1, "look at the rows")];
+            if is_behind_a_system_line {
+                messages.push(wire_with_role("m2", 2, "system", "a line of the host"));
+            }
+            let call = messages.len() as u64 + 1;
+            messages.extend([
+                assistant_tool_call("call-1", call),
+                tool_result("result-1", call + 1, &rows),
+                ck("last", call + 2, &"word ".repeat(4_000)),
+            ]);
+
+            let response = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+
+            assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            let digest = format!(
+                "TC: bash(printf output); completed; bytes={}; head=\"first row\"; tail=\"last row\"",
+                rows.len()
+            );
+            assert!(prompt.contains(&digest), "{prompt}");
+            assert!(!prompt.contains("word word"), "{prompt}");
+            join_transform_firing(&handler).await;
+            let segments = store.load_history_segments("ses").unwrap();
+            let ranges: Vec<_> = segments
+                .iter()
+                .map(|segment| (segment.start_message, segment.end_message))
+                .collect();
+            assert_eq!(ranges, [(1, 1), (2, call as i64 + 1)]);
+        }
+    }
+
     /// The pass-state load carries its own pass-trace bucket; the
     /// phase timings otherwise shrink by the read's cost while `handler_total` does not.
     #[tokio::test(flavor = "current_thread")]
@@ -38493,6 +38546,184 @@ mod tests {
             assert_eq!(light["served_preset"], "light");
             assert_eq!(light["fallback_notice"], Value::Null);
         }
+    }
+
+    /// What the guidance `on` keeps where the route's memory is off: every line that does not name `eidnara_memory`, and of these five lines the part from the first text through the second. No other line that names the tool stays.
+    fn guidance_less_memory(on: &str) -> String {
+        let kept = [
+            (
+                "- **Your context is continuously managed.**",
+                "- **",
+                "compacted into `<session-history>`.",
+            ),
+            (
+                "**Check durable knowledge before asking the user**",
+                "These examples apply",
+                "includes memory:",
+            ),
+            (
+                "`eidnara_search` returns ranked results.",
+                "`eidnara_search`",
+                "ranked results.",
+            ),
+            (
+                "Keep your user's instructions and intent.",
+                "Keep your",
+                "gave to a question tool either.",
+            ),
+            (
+                "Check durable knowledge before asking.",
+                "Search only named sources:",
+                "may expose notes or summaries.",
+            ),
+        ];
+        on.lines()
+            .filter_map(|line| {
+                if !line.contains("eidnara_memory") {
+                    return Some(line);
+                }
+                let (_, from, through) = kept.iter().find(|(open, ..)| line.starts_with(open))?;
+                let line = &line[line.find(from).unwrap()..];
+                Some(&line[..line.find(through).unwrap() + through.len()])
+            })
+            .map(|line| format!("{line}\n"))
+            .collect()
+    }
+
+    // Rejects one asset for both variants, a twin that lacks the sentences on the user's own messages, a changed byte with memory on, a guidance that goes by the switch on capture, and one that goes by the route opened last.
+    #[tokio::test(flavor = "current_thread")]
+    async fn guidance_of_a_route_whose_memory_is_off_names_no_memory_tool() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) = handler_with_store(producer, default_test_config());
+        let files = tempfile::tempdir().unwrap();
+        // A checkout of its own, so that no settings of a directory above it count.
+        std::fs::create_dir_all(files.path().join(".git")).unwrap();
+        let user = files.path().join("eidnara.jsonc");
+        let own = "## Eidnara\n\nMy own words on eidnara_memory.";
+        std::fs::write(files.path().join("own.md"), own).unwrap();
+        let mut routes = 0;
+        // One session for a preset: each request is of a route that it opened anew, under the file as it then stood.
+        let mut ask =
+            |session: &str, text: &str, preset: &str, tool_present: bool, profile: &str| {
+                std::fs::write(&user, text).unwrap();
+                routes += 1;
+                let mut route = binding(project.to_str().unwrap(), session);
+                route.config = ConfigCache::default().effective_for_paths(&user, files.path());
+                handler.bind_route(test_route(100 + routes), route);
+                handler.guidance_dates.lock().unwrap().insert(
+                    session.to_string(),
+                    "Today's date: Fri Jan 01 2016".to_string(),
+                );
+                let request = json!({
+                    "kind": "guidance.get",
+                    "session_id": session,
+                    "serializer_profile": profile,
+                    "tool_present": tool_present,
+                    "preset": preset,
+                });
+                call_dispatch_request_on_channel(&handler, 100 + routes, request)
+            };
+        let off = r#"{ "memory": { "enabled": false } }"#;
+        let dated = |text: &str| format!("{text}\nToday's date: Fri Jan 01 2016");
+        let hashes = |given: &Value, text: &str, preset: PromptSurfacePreset| {
+            assert_eq!(given["hash"], sha256_hex(dated(text).as_bytes()));
+            let undated = prompt_surface::guidance_content_hash(text, preset);
+            assert_eq!(given["content_hash"], undated);
+        };
+        let full = [
+            ("claude-code-anthropic", true),
+            ("opencode-aisdk", true),
+            ("pi", true),
+        ];
+        // The last profile has no tags, so it goes without the lines on them, whatever tool it has.
+        let no_reduce = [
+            ("claude-code-anthropic", false),
+            ("opencode-aisdk", false),
+            ("pi", false),
+            ("owned-llmrunner", true),
+        ];
+        for (preset, requests, standing) in [
+            (
+                PromptSurfacePreset::Full,
+                &full[..],
+                prompt_surface::GUIDANCE_FULL_PRIMARY,
+            ),
+            (
+                PromptSurfacePreset::Full,
+                &no_reduce[..],
+                prompt_surface::GUIDANCE_FULL_NO_REDUCE,
+            ),
+            (
+                PromptSurfacePreset::Light,
+                &full[..],
+                prompt_surface::GUIDANCE_LIGHT_PRIMARY_TEXT,
+            ),
+            (
+                PromptSurfacePreset::Light,
+                &no_reduce[..],
+                prompt_surface::GUIDANCE_LIGHT_NO_REDUCE_TEXT,
+            ),
+        ] {
+            for &(profile, tool_present) in requests {
+                let (id, preset) = (preset, preset.as_str());
+                let case = format!("{preset} {tool_present} {profile}");
+                for on in ["{}", r#"{ "memory": { "auto_capture": false } }"#] {
+                    let given = ask(preset, on, preset, tool_present, profile).await;
+                    assert_eq!(given["bytes"], dated(standing), "{case} {on}");
+                    hashes(&given, standing, id);
+                }
+                let given = ask(preset, off, preset, tool_present, profile).await;
+                let bytes = given["bytes"].as_str().unwrap();
+                assert_eq!(bytes.find("eidnara_memory"), None, "{case}: {bytes}");
+                assert_eq!(
+                    bytes.lines().filter(|line| *line == "## Eidnara").count(),
+                    1
+                );
+                assert_eq!(bytes, dated(&guidance_less_memory(standing)), "{case}");
+                hashes(&given, &guidance_less_memory(standing), id);
+                assert_eq!(given["served_preset"], preset);
+                assert_eq!(given["preset_fallback"], false);
+            }
+        }
+        let own_file = r#"{
+            "memory": { "enabled": false },
+            "prompt_surface": { "guidance_override_path": "own.md" }
+        }"#;
+        let given = ask("own", own_file, "full", true, "opencode-aisdk").await;
+        assert_eq!(given["bytes"], dated(own));
+        hashes(&given, own, PromptSurfacePreset::Full);
+        // For a session without summaries the twin loses what the standing text loses.
+        let edits = r#"{
+            "memory": { "enabled": false },
+            "compaction": { "enabled": false, "edits": true }
+        }"#;
+        let given = ask("edits", edits, "full", true, "opencode-aisdk").await;
+        let bytes = given["bytes"].as_str().unwrap();
+        for gone in [
+            "eidnara_memory",
+            "automatically compacted",
+            "nothing is lost",
+        ] {
+            assert_eq!(bytes.find(gone), None, "{gone}: {bytes}");
+        }
+        assert!(bytes.contains("Keep your user's instructions and intent."));
+        // A project's no is the route's as well.
+        std::fs::create_dir_all(files.path().join(".eidnara")).unwrap();
+        std::fs::write(files.path().join(".eidnara/eidnara.jsonc"), off).unwrap();
+        let given = ask("project", "{}", "full", true, "opencode-aisdk").await;
+        let twin = guidance_less_memory(prompt_surface::GUIDANCE_FULL_PRIMARY);
+        assert_eq!(given["bytes"], dated(&twin));
+        // The first route is still open, with memory on, and each that was opened last has it off.
+        let request = json!({
+            "kind": "guidance.get",
+            "session_id": "full",
+            "serializer_profile": "pi",
+            "tool_present": true,
+            "preset": "full",
+        });
+        let given = call_dispatch_request_on_channel(&handler, 101, request).await;
+        let standing = prompt_surface::GUIDANCE_FULL_PRIMARY;
+        assert_eq!(given["bytes"], dated(standing));
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -42018,6 +42249,7 @@ mod tests {
         let mut binding = capture_binding(&link, OPENCODE_HARNESS);
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -50055,6 +50287,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         config.memory_classifier_review_user_memories_schedule = Some("*/15 * * * *".to_string());
         harness.handler.bind_session(
             test_route(8),
@@ -50105,6 +50338,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         let bind = |channel: u16, session: &str, differs: bool| {
             let found = differs
                 .then(|| keys_found([("anthropic", host_runtime::CredentialDifference::Differs)]));
@@ -50181,6 +50415,7 @@ mod tests {
         let mut switched = binding_with_harness(worktree.to_str().unwrap(), "pi", "ses-switched");
         switched.config.memory_reviewer = config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_string()),
             ..Default::default()
         };
@@ -54094,6 +54329,7 @@ mod tests {
             let config = DaemonConfig {
                 memory_reviewer: config::MemoryReviewerConfig {
                     enabled,
+                    by_user: enabled,
                     review,
                     ..Default::default()
                 },
