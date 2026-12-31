@@ -448,7 +448,7 @@ async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prom
     for (name, text, serves) in [
         ("reads", b"{}".to_vec(), true),
         ("Latin-1", [off, b"// d\xe9sactiv\xe9"].concat(), false),
-        ("cut short", off[..off.len() - 2].to_vec(), false),
+        ("cut short", off[..12].to_vec(), false),
     ] {
         let data = tempfile::tempdir().unwrap();
         let tier = data.path().join("project/.eidnara");

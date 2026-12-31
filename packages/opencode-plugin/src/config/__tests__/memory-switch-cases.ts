@@ -107,7 +107,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         rows: ["project: enabled false at the top"],
     },
     {
-        why: "An unknown key beside keys that are read. The daemon reads the switches as they are written, and where the key stands under `compaction` it withdraws the admission; a plugin refuses the file (D22).",
+        why: "An unknown key beside keys that are read. The daemon reads the switches as they are written, and where the key stands under `compaction` it withdraws the admission, so that behind an earlier version that one stands in and the file's own noes hold; a plugin refuses the file (D22).",
         reads: "refused",
         rows: [
             "user: a false beside an unknown key",
@@ -131,12 +131,12 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         ],
     },
     {
-        why: "A user's file with a byte that is no UTF-8. The daemon uses nothing of it (D38); a plugin decodes it with a replacement character and keeps its settings.",
+        why: "A user's file with a byte that is no UTF-8. The daemon takes from it a no to memory.enabled alone (D38); a plugin decodes it with a replacement character and keeps its settings.",
         reads: { auto_promote: "on", auto_search: "on", auto_capture: "on", user_keys: true },
         rows: ["user: a false beside a byte that is no UTF-8"],
     },
     {
-        why: "A project's file with such a byte, or a link in its place. The daemon uses nothing of either (D38); a plugin reads both.",
+        why: "A project's file with such a byte, or a link in its place. The daemon takes such a no alone from the first and does not open the second (D38); a plugin reads both.",
         reads: { auto_promote: "on", auto_search: "on", auto_capture: "on", project_keys: true },
         rows: ["project: a false beside a byte that is no UTF-8", "project: a link to a false"],
     },
@@ -183,7 +183,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         ],
     },
     {
-        why: "A user's document that names no switch, and then a file that gives no object. In the daemon the held document stands in, with its keys, and leaves memory on; a plugin that loads then holds none, so each switch is off.",
+        why: "A user's document that names no switch, and then an empty file. In the daemon the held document stands in, with its keys, and leaves memory on; a plugin that loads then holds none, so each switch is off.",
         reads: {
             memory: "off",
             auto_promote: "off",

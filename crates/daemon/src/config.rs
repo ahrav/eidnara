@@ -689,7 +689,7 @@ impl TierConfig {
         if self.is_absent() {
             return Ok(TransientTools::default());
         }
-        // A file that could not be looked up can have a value that a file beside it gave.
+        // A file that could not be looked up can have a value that a file beside it gave, and a refused one a no that its bytes gave.
         TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
     }
 
@@ -2020,7 +2020,7 @@ impl CaptureConsent {
     /// [`home_fault`]. A key that Eidnara does not know can be a no by another name here as it can for capture.
     pub fn summaries(&self) -> SummaryWord {
         match &self.held.value {
-            // What stands as the value then is the opt-out of the file beside it alone.
+            // What stands as the value then is an opt-out alone, of the file beside it or of its own bytes.
             _ if self.held.warning.is_some() => SummaryWord::Unread,
             Some(tier) if !tier.is_object() => SummaryWord::Unread,
             // The product's own switch, ahead of the ones for a part of it. Anything but a literal true is a no.
@@ -2477,12 +2477,12 @@ fn memory_off() -> Value {
 fn says_memory_off(bytes: &[u8]) -> bool {
     let text = strip_jsonc(&String::from_utf8_lossy(bytes));
     // `open` says of each open object or array whether it is the object of a `memory`.
-    let (mut rest, mut open, mut opens_memory) = (text.as_str(), Vec::new(), false);
+    let (mut rest, mut open) = (text.as_str(), Vec::new());
     while let Some(at) = rest.find(['"', '{', '}', '[', ']']) {
         let mark = rest.as_bytes()[at];
         rest = &rest[at + 1..];
         match mark {
-            b'{' | b'[' => open.push(std::mem::take(&mut opens_memory)),
+            b'{' | b'[' => open.push(false),
             b'}' | b']' => drop(open.pop()),
             _ => {
                 let mut escaped = false;
@@ -2499,11 +2499,12 @@ fn says_memory_off(bytes: &[u8]) -> bool {
                 };
                 let value = value.trim_start();
                 let is_switch =
-                    is_memory_enabled(key) || is_enabled(key) && open.last() == Some(&true);
+                    names_memory_enabled(key) || names_enabled(key) && open.last() == Some(&true);
                 let ends = |next: char| next.is_whitespace() || ",}]".contains(next);
-                opens_memory = is_memory(key);
-                if opens_memory && !value.starts_with('{')
-                    || is_switch && value.split(ends).next() != Some("true")
+                if names_memory(key) && value.starts_with('{') {
+                    open.push(true);
+                    rest = &value[1..];
+                } else if names_memory(key) || is_switch && value.split(ends).next() != Some("true")
                 {
                     return true;
                 }
@@ -3036,15 +3037,16 @@ fn memory_enabled_at(tier: &Value) -> Option<bool> {
 fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value, Option<bool>)> {
     let entries = tier.as_object().into_iter().flatten();
     entries.flat_map(|(key, value)| {
-        let off = if is_memory(key) {
+        let off = if names_memory(key) {
             (key != "memory").then_some(!value.is_object())
         } else {
-            let switch = is_enabled(key) || is_memory_enabled(key);
+            let switch = names_enabled(key) || names_memory_enabled(key);
             switch.then_some(value != true)
         };
-        let block = value.as_object().filter(|_| is_memory(key));
+        let block = value.as_object().filter(|_| names_memory(key));
         let inside = block.into_iter().flatten().map(move |(name, value)| {
-            let switch = is_enabled(name) && (key.as_str(), name.as_str()) != ("memory", "enabled");
+            let switch =
+                names_enabled(name) && (key.as_str(), name.as_str()) != ("memory", "enabled");
             let off = switch.then_some(value != true);
             (Some(key.as_str()), name.as_str(), value, off)
         });
@@ -3053,18 +3055,18 @@ fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value
 }
 
 /// Whether `name` is `memory` in any letter case.
-fn is_memory(name: &str) -> bool {
+fn names_memory(name: &str) -> bool {
     name.eq_ignore_ascii_case("memory")
 }
 
 /// Whether `name` is `enabled` in any letter case, with or without its last letter.
-fn is_enabled(name: &str) -> bool {
+fn names_enabled(name: &str) -> bool {
     name.eq_ignore_ascii_case("enabled") || name.eq_ignore_ascii_case("enable")
 }
 
 /// Whether `key` is `memory.enabled` written as one key, in the same spellings.
-fn is_memory_enabled(key: &str) -> bool {
-    let one_key = |(block, name)| is_memory(block) && is_enabled(name);
+fn names_memory_enabled(key: &str) -> bool {
+    let one_key = |(block, name)| names_memory(block) && names_enabled(name);
     key.split_once('.').is_some_and(one_key)
 }
 
@@ -9798,12 +9800,14 @@ mod memory_switch {
         }
     }
 
-    /// What the bytes of a refused file say of `memory.enabled`, row by row, each worked by hand from docs/host-wire-protocol.md. Each is read behind an accepted `true`, for either tier. The last member says whether memory stays on by that version. The earlier version's other switches stay in each row, and the refusal names that version as the one that decides only where it does. A search for the text of the opt-out, a scan of one depth alone, one that holds the depth of one `memory`, one by which the last of two keys wins, and one that takes a quotation mark behind any backslash for part of its string fail here.
+    /// What the bytes of a refused file say of `memory.enabled`, row by row, each worked by hand from docs/host-wire-protocol.md. Each is read behind an accepted `true`, for either tier. The last member says whether memory stays on by that version. The earlier version's other switches stay in each row, and the refusal names that version as the one that decides only where it does. A search for the text of the opt-out, a scan of one depth alone, one that holds the depth of the first `memory` or of the last alone, one that ends at a byte that is no UTF-8, one that a closing brace too many stops, one by which the last of two keys wins, and one that takes a quotation mark behind any backslash for part of its string fail here. So does a daemon that takes a `true` in the bytes for a yes: with nothing held, and behind an accepted `false`, each row reads off.
     #[test]
     fn a_refused_file_turns_memory_off_where_its_bytes_say_so() {
         let limit = usize::try_from(MAX_CONFIG_TIER_BYTES).unwrap();
-        let latin_1 = [OFF.as_bytes(), b" // d\xe9sactiv\xe9"].concat();
-        let inside_the_limit = [OFF_CUT.as_bytes(), &vec![b' '; limit]].concat();
+        let latin_1 = [b"// d\xe9sactiv\xe9\n", OFF.as_bytes()].concat();
+        // The object with the `false` ends at the last byte that is scanned.
+        let before = vec![b' '; limit - OFF_CUT.len()];
+        let up_to_the_limit = [b"{", &*before, &OFF_CUT.as_bytes()[1..], b"  "].concat();
         let behind_the_limit = [b"{", &*vec![b' '; limit], &OFF_CUT.as_bytes()[1..]].concat();
         let text = |text: &'static str, on| (text, text.as_bytes().to_vec(), on);
         let rows = [
@@ -9833,7 +9837,7 @@ mod memory_switch {
             text(r#"{"memory":{"enabled":true"#, true),
             text(r#"{"memory":{"enabled":"false"}"#, false),
             ("a byte that is no UTF-8", latin_1, false),
-            ("over the limit", inside_the_limit, false),
+            ("up to the limit", up_to_the_limit, false),
             ("behind the limit", behind_the_limit, true),
             text(r#"{"enabled": false"#, true),
             text(r#"{"memory": false"#, false),
@@ -9843,6 +9847,10 @@ mod memory_switch {
                 false,
             ),
             text(r#"{"memory":{"x":{"memory":{}},"enabled":false}"#, false),
+            text(r#"{"memory":{"x":true,"memory":{"enabled":false}}"#, false),
+            text(r#"{"memory":{"x":["enabled":false],"enabled":true}"#, true),
+            text(r#"{"memory":{"x":[1],"enabled":false}"#, false),
+            text(r#"{"x":1}},"memory" : { "enabled" : false}"#, false),
             text(r#"{"memory":{"memory":{},"enabled":false}"#, false),
             text(
                 r#"{"memory":{"x":[{"enabled":false}],"enabled":true}"#,
@@ -9907,6 +9915,18 @@ mod memory_switch {
                 } else {
                     assert!(name.starts_with('['), "{row}: {warnings:?}");
                 }
+
+                for held in [None, Some(OFF)] {
+                    let mut cache = ConfigCache::default();
+                    let mut load =
+                        || cache.effective_for_env(home.path().to_str(), None, project.path());
+                    if held.is_some() {
+                        write_tier(dir.clone(), held, 2_000);
+                        assert!(!load().0.memory_enabled, "{row}");
+                        std::fs::write(dir.join("eidnara.jsonc"), bytes).unwrap();
+                    }
+                    assert!(!load().0.memory_enabled, "{row}, held: {held:?}");
+                }
             }
         }
     }
@@ -9931,7 +9951,7 @@ mod memory_switch {
                 "was read whole and turns memory off",
             ),
             (
-                &[("jsonc", CUT)],
+                &[("jsonc", CUT_ELSEWHERE)],
                 "jsonc",
                 "was not read whole and turns memory off",
             ),
@@ -9953,7 +9973,7 @@ mod memory_switch {
             ),
             // An object of the other filename gives its settings and does not stand in for memory.
             (
-                &[("json", ON), ("jsonc", CUT)],
+                &[("json", ON), ("jsonc", CUT_ELSEWHERE)],
                 "jsonc",
                 "was not read whole and turns memory off",
             ),
@@ -10385,10 +10405,10 @@ mod memory_switch {
         assert_eq!(changed.stamped_ms, i64::MIN, "behind a link");
     }
 
-    /// The `eidnara.json` beside an `eidnara.jsonc` that cannot be looked up gives its opt-out alone, and nobody can know what the first says of summaries. Rejects a word that takes the opt-out for a file that was read.
+    /// The `eidnara.json` beside an `eidnara.jsonc` that cannot be looked up gives its opt-out alone, and nobody can know what the first says of summaries. Rejects a word that takes the opt-out for a file that was read. For capture a whole `eidnara.json` that says `false` is the user's own no, and one that is cut short behind it an unread one, as where it stands alone.
     #[test]
     fn an_opt_out_beside_an_unread_file_is_no_yes_to_summaries() {
-        for json in [None, Some(OFF), Some(ON)] {
+        for json in [None, Some(OFF), Some(OFF_CUT), Some(ON)] {
             let home = tempfile::tempdir().unwrap();
             let dir = home.path().join("eidnara");
             std::fs::create_dir(&dir).unwrap();
@@ -10399,7 +10419,11 @@ mod memory_switch {
             }
             let mut consent = CaptureConsent::default();
             let word = consent.says(home.path().to_str(), None).unwrap();
-            assert!(matches!(word, CaptureSetting::No { .. }), "{json:?}");
+            let no = CaptureSetting::No {
+                in_jsonc: true,
+                unread: json != Some(OFF),
+            };
+            assert_eq!(word, no, "{json:?}");
             assert_eq!(consent.summaries(), SummaryWord::Unread, "{json:?}");
         }
     }
