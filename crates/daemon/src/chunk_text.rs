@@ -315,7 +315,12 @@ pub(crate) fn compact_role(role: &str) -> String {
 /// Where the reminders of `text` stand, in order: from an opening tag to the tag that closes it, with the reminders inside.
 /// One without a closing tag of its own ends at the next closing tag there is, and without any it is none.
 fn reminder_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
-    let tags: Vec<regex::Match<'_>> = system_reminder_tag_regex().find_iter(text).collect();
+    paired_reminders(text, system_reminder_tag_regex())
+}
+
+/// [`reminder_ranges`] by the tags that `tag` finds.
+fn paired_reminders(text: &str, tag: &Regex) -> Vec<std::ops::Range<usize>> {
+    let tags: Vec<regex::Match<'_>> = tag.find_iter(text).collect();
     let closes = |at: usize| tags[at].as_str().starts_with("</");
     let mut own_close = vec![None; tags.len()];
     let mut open = Vec::new();
@@ -344,7 +349,15 @@ fn reminder_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
 
 /// `text` with `fill` in the place of each byte of its reminders ([`reminder_ranges`]).
 fn replaced_reminders<'a>(text: &'a str, fill: &str) -> std::borrow::Cow<'a, str> {
-    let ranges = reminder_ranges(text);
+    replaced(text, reminder_ranges(text), fill)
+}
+
+/// `text` with `fill` in the place of each byte of `ranges`, which stand in order and apart.
+fn replaced<'a>(
+    text: &'a str,
+    ranges: Vec<std::ops::Range<usize>>,
+    fill: &str,
+) -> std::borrow::Cow<'a, str> {
     if ranges.is_empty() {
         return text.into();
     }
@@ -475,14 +488,27 @@ pub(crate) fn holds_injected_block(text: &str) -> bool {
     // An unclosed reminder ends the search for reminders, so the first one decides.
     let mut first_reminder_closes = None;
     let mut line_start = 0;
-    text.split('\n').any(|line| {
+    let opens_a_line = text.split('\n').any(|line| {
         let opening = line.trim_start_matches([' ', '\t']);
         let start = line_start + line.len() - opening.len();
         line_start += line.len() + 1;
         crate::transform::opens_with_injection_marker(opening)
             || (opens_reminder(opening)
                 && *first_reminder_closes.get_or_insert_with(|| reminder_closes(&text[start..])))
-    })
+    });
+    opens_a_line || a_directive_opens_a_line_behind_reminders(text)
+}
+
+/// Whether a directive opens a line of `text` once blanks stand for its reminders, which is where the plugin reads one:
+/// the tags in ASCII case, paired as [`reminder_ranges`] pairs them, so that a reminder with an opening tag too many
+/// ends at the first closing one and a directive behind it on its line opens that line.
+fn a_directive_opens_a_line_behind_reminders(text: &str) -> bool {
+    let reminders = paired_reminders(text, injected_reminder_tag_regex());
+    !reminders.is_empty()
+        && replaced(text, reminders, " ").split('\n').any(|line| {
+            line.trim_start_matches([' ', '\t'])
+                .starts_with(DIRECTIVE_MARKER)
+        })
 }
 
 /// Whether `text` opens with a reminder's tag, in any ASCII case.
