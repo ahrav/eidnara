@@ -192,7 +192,8 @@ sessions, and a long session keeps working inside its context window where the h
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
   capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
   instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
-  capture is on; while it is off, mark the old rule stale.
+  capture is on (not a rule from before you set a name: see [Configuration](#configuration)); while it is off, mark the
+  old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The words of your latest message stay in each request until your next
   one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
@@ -1865,10 +1866,12 @@ space behind it, is another person. A name read with `{file:}` loses the white s
 file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it still belongs to the
-project. What the agent creates with `eidnara_memory` in a session that names you is kept for you alone, unless its call
-says that it is for the project; one that it revises or merges stays with whom it was kept for; the tool's answer says
-which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking
-the name out of the file changes nothing by itself. A session goes by the name read last once its route is opened anew:
+project. A message that still waits when you set, change or take out the name is read only by a session under the name,
+or none, that it was typed under: look at the count in `/eidnara-status` first. What the agent creates with
+`eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the project; one
+that it revises or merges stays with whom it was kept for; the tool's answer says which. A project's
+`.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking the name out of the
+file changes nothing by itself. A session goes by the name that the harness read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With
 no name set then, new captures of a new session belong to the project as before. In the memory block the line of a
@@ -1881,9 +1884,11 @@ A memory that belongs to the project is open to every session of the project, wh
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
 mark on one of the project's says before you confirm that it holds for all of them. Where it cannot be read whose a
 memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
-state it in a new session with the name taken out, or have the agent write it with `eidnara_memory` for the project,
-which keeps it for search alone; a correction of another person's rule, of what you said before you set the name, or of a
-note that the agent wrote for the project, is kept for you alone and leaves the old memory as it is:
+state it in a new session with the name taken out, and keep that session open until `/eidnara-memory-mark list` shows
+the rule: every line that you type there is the project's, and no name is kept with it. Or have the agent write it with
+`eidnara_memory` for the project, which keeps your name with it and keeps it for search alone; a correction of another
+person's rule, of what you said before you set the name, or of a note that the agent wrote for the project, is kept for
+you alone and leaves the old memory as it is:
 `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out of everybody's block. `explicit_reject`
 hides a note of the agent's from everybody's list and search. A receipt number and `knownAsOf` count the commits of the
 whole store, everybody's among them.
@@ -1891,9 +1896,11 @@ whole store, everybody's among them.
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the
 name when it starts, and again whenever it opens another session (`/new`, `/resume`) and at `/reload`: until then an
-open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
-name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
-correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
+open session keeps the name it has, for what it is given and for what it captures. Where you change the name while a
+harness runs, the open session goes on under the name it was opened with, and `/eidnara-status` and one notice say so.
+Statements captured before keep the name, or none, that they were captured under. A name that cannot be read turns
+Eidnara off in that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session
+that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;
 `/eidnara-status` says so. A session that Eidnara served under
 one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
