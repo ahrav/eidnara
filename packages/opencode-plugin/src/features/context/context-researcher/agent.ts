@@ -23,10 +23,22 @@ export { CONTEXT_RESEARCHER_SYSTEM_PROMPT };
 /**
  * `nothing`: it ran, and found nothing that helps. `failed`: there is no answer, for a cause that the log has, or since
  * `signal` aborted. A signal that aborts late comes with any of the three, so its owner asks it first.
+ * `cancelled` (seat h403's prototype): OpenCode ended the researcher's session by its own cancel, which a client of the
+ * server sends to it.
  */
 export type ResearcherAnswer =
     | { readonly kind: "found"; readonly text: string }
-    | { readonly kind: "nothing" | "failed" };
+    | { readonly kind: "nothing" | "failed" | "cancelled" };
+
+/** Seat h403's prototype. Whether a message of the child's holds the error that OpenCode records for its own cancel. */
+function endedByOpenCodeCancel(messages: unknown): boolean {
+    if (!Array.isArray(messages)) return false;
+    return messages.some((message) => {
+        const info = (message as { info?: { role?: unknown; error?: { name?: unknown } } } | null)
+            ?.info;
+        return info?.role === "assistant" && info.error?.name === "MessageAbortedError";
+    });
+}
 
 export async function runContextResearcher(deps: {
     client: PluginContext["client"];
@@ -41,6 +53,8 @@ export async function runContextResearcher(deps: {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
     let failure: unknown;
+    // Seat h403's prototype: set where the child's messages say that OpenCode cancelled it.
+    let wasCancelled = false;
     const logFailure = (message: string, error: unknown): void => {
         if (deps.sessionId) sessionLog(deps.sessionId, message, error);
         else log(`[eidnara] ${message}`, error);
@@ -97,6 +111,7 @@ export async function runContextResearcher(deps: {
                     deps.signal,
                 ),
                 validateOutput: (messages) => {
+                    wasCancelled = endedByOpenCodeCancel(messages);
                     const taskResult = extractLatestAssistantText(messages);
                     if (!taskResult) {
                         throw new Error("ContextResearcher returned no assistant output.");
@@ -118,7 +133,8 @@ export async function runContextResearcher(deps: {
         return { kind: "found", text: context_researcherRun.validated };
     } catch (error) {
         failure = error;
-        return { kind: "failed" };
+        // The command's own signal has its own word, which its owner asks first.
+        return { kind: wasCancelled && !deps.signal?.aborted ? "cancelled" : "failed" };
     } finally {
         if (agentSessionId && !shouldKeepSubagents()) {
             await deleteChildSession(deps.client, agentSessionId).catch((error: unknown) => {

@@ -447,7 +447,8 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
         signal: wait.signal,
     }).finally(() => wait.end());
-    if (wait.signal.aborted) {
+    // Seat h403's prototype: OpenCode's own cancel of the researcher's session keeps the prompt back as Escape does.
+    if (wait.signal.aborted || context_researcherResult.kind === "cancelled") {
         sessionLog(sessionId, "/eidnara-aug: cancelled, prompt not sent");
         const text = `## /eidnara-aug: Cancelled\n\nYour prompt was not sent. This is what you typed:\n\n${prompt}`;
         reply(deps, target, text, "text", { text: prompt, notice: undefined });
