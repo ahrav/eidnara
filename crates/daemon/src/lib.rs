@@ -31049,7 +31049,12 @@ mod tests {
                 }
                 rig.native().run_out_for_test(Duration::ZERO);
                 if end == 2 {
-                    rig.next(20).await;
+                    // The user's file says no to this claim.
+                    rig.handler.capture_yeses.store(0, Ordering::SeqCst);
+                    assert_eq!(rig.next(20).await["state"], "disabled");
+                    rig.handler
+                        .capture_yeses
+                        .store(usize::MAX, Ordering::SeqCst);
                     assert_ne!(rig.row().0, 0, "the claim of another queue stores the wait");
                 }
                 let claimed = rig.next(route + 1).await;
@@ -31204,12 +31209,19 @@ mod tests {
     }
 
     /// A claim that gets the work of another source replaces the lease of a harness that left. The reading of that one is
-    /// taken back, its source waits, and the other source's work goes out. A store that fails to hold the wait takes no
-    /// work back.
+    /// taken back, and its source waits: the next claim stores that ahead of its look at the queue. A claim whose store
+    /// fails to hold it says so.
     #[tokio::test]
     async fn a_reading_replaced_by_the_work_of_another_source_is_taken_back() {
-        for (changes, is_stored) in [(false, true), (true, true), (false, false)] {
-            let case = format!("changes: {changes}, stored: {is_stored}");
+        // The kind of the reading that is left, the work that the claim gets, and what the next claim gets.
+        for (left, gets, then, is_stored) in [
+            ("reading", "reading", "extraction", true),
+            ("changes", "reading", "changes", true),
+            ("reading", "extraction", "pending", true),
+            ("reading", "reading", "store_failed", false),
+        ] {
+            let case = format!("{left}, {gets}, {then}");
+            let changes = left == "changes";
             let rig = ReadingRig::start(changes).await;
             let left = rig.next(7).await;
             rig.offer("u3", "we keep quokka notes in the ledger").await;
@@ -31222,19 +31234,48 @@ mod tests {
             }
             rig.store.execute_tag_sql_for_test(&sql).unwrap();
             rig.handler.unbind_route(test_route(7));
-            rig.dial(8, true, changes);
+            rig.dial(8, gets == "reading", changes);
             let since_ms = now_ms();
             let work = rig.next(8).await;
-            assert_eq!(ReadingRig::kind(&work), "reading", "{case}");
+            assert_eq!(ReadingRig::kind(&work), gets, "{case}");
             assert!(work["prompt"].as_str().unwrap().contains("ledger"));
             assert_eq!(rig.answer(8, &left).await, "stale", "{case}");
+            assert_eq!(rig.answer(8, &work).await, "processed", "{case}");
+            let next = rig.next(8).await;
+            assert_eq!(ReadingRig::kind(&next), then, "{case}");
             if is_stored {
                 rig.waited(since_ms, 1_000);
             } else {
                 assert_eq!(rig.row().0, holds_ms, "{case}");
             }
-            assert_eq!(rig.answer(8, &work).await, "processed", "{case}");
         }
+    }
+
+    /// A lease that a claim displaced and gave back is as before: the issue that it holds counts where its end says
+    /// nothing of a model, here at a submit that the user's file refuses. It is the second one, so the reading is given up.
+    #[tokio::test]
+    async fn a_reading_whose_lease_stands_again_counts_as_before() {
+        let rig = ReadingRig::start(false).await;
+        rig.next(7).await;
+        rig.native().run_out_for_test(Duration::ZERO);
+        let left = rig.next(7).await;
+        assert_eq!(ReadingRig::kind(&left), "reading");
+        rig.handler.unbind_route(test_route(7));
+        rig.dial(8, true, false);
+        let holds = format!(
+            "UPDATE memory_capture_jobs SET retry_at_ms={}",
+            now_ms() + 60_000
+        );
+        rig.store.execute_tag_sql_for_test(&holds).unwrap();
+        assert_eq!(rig.next(8).await["state"], "pending");
+        end_waits(&rig.store);
+        rig.handler.capture_yeses.store(0, Ordering::SeqCst);
+        assert_eq!(rig.answer(8, &left).await, "disabled");
+        rig.handler
+            .capture_yeses
+            .store(usize::MAX, Ordering::SeqCst);
+        let work = rig.next(8).await;
+        assert_eq!(ReadingRig::kind(&work), "extraction");
     }
 
     /// A claim on a route with the reading off takes the source of a harness that left for its extraction. The reading's

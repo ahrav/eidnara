@@ -42,6 +42,9 @@ pub(crate) struct NativeCaptureState {
     readings: super::reading::Readings,
     /// The sources whose last extractions got no answer.
     unanswered: unanswered::Unanswered,
+    /// The sources whose reading a claim took back as it handed out other work, and until when each waits. The next claim
+    /// stores that ahead of its look at the queue: a write behind the last look at the user's file would outlast its word.
+    taken_back: Vec<(CaptureJob, i64)>,
     /// The memories a session is to be told of, oldest first, until the
     /// session where one was named ends a drain.
     held: std::collections::VecDeque<HeldId>,
@@ -806,7 +809,8 @@ impl HandlerCore {
                 return state.end_of_drain(caller, None, json!({"state":"pending"}));
             }
             let over = over.into_iter().map(|(_, lease)| lease);
-            let taken_back: Vec<_> = over.filter_map(|lease| state.take_back(lease)).collect();
+            let mut taken_back = std::mem::take(&mut state.taken_back);
+            taken_back.extend(over.filter_map(|lease| state.take_back(lease)));
             if let Some(displaced) = &displaced {
                 state.mark_displaced(&displaced.lease, true);
             }
@@ -970,7 +974,6 @@ impl HandlerCore {
             let is_permitted =
                 (word.models()).is_some_and(|named| plan.is_permitted(named, &work.reading));
             let is_open;
-            let mut taken_back = None;
             let unissued = {
                 // None of them takes a source out while this lock is held, from the question to the queue until
                 // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
@@ -999,10 +1002,11 @@ impl HandlerCore {
                             (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
                             (PlanKind::Extraction, _) | (_, None) => {}
                         }
-                        taken_back = displaced.and_then(|left| state.take_back(*left.lease));
+                        let left = displaced.and_then(|left| state.take_back(*left.lease));
                         // An extraction of the same source has stored a deadline of its own.
                         let is_dispatch = kind == PlanKind::Extraction;
-                        taken_back.take_if(|(job, _)| is_dispatch && rows.contains(&job.rowid));
+                        let waits = left.filter(|(job, _)| !is_dispatch || !rows.contains(&job.rowid));
+                        state.taken_back.extend(waits);
                         None
                     }
                     lease => Some((plan, lease.is_none())),
@@ -1032,9 +1036,6 @@ impl HandlerCore {
                 };
             }
             guard.retained = true;
-            if work.store_waits(taken_back).is_err() {
-                reportln!("daemon: a source whose reading was taken back waits for nothing");
-            }
             respond(response)
         })
         .await
