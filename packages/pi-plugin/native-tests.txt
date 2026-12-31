@@ -3,6 +3,7 @@
 ./src/dialogs/status-dialog.test.ts
 ./src/index-project-root.test.ts
 ./src/index-session-release.test.ts
+./src/index-withheld-results.test.ts
 ./src/system-prompt.test.ts
 ./src/tools/eidnara-memory.test.ts
 ./src/tools/eidnara-search-connection-turnover.test.ts

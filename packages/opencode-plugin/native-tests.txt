@@ -9,6 +9,7 @@
 ./src/hooks/context/shared-connection-turnover.test.ts
 ./src/hooks/context/system-prompt-hash.test.ts
 ./src/index-two-directories.test.ts
+./src/index-withheld-results.test.ts
 ./src/plugin/tool-registry.test.ts
 ./src/shared/host-client/real-host.test.ts
 ./src/shared/host-client/shm-frame-channel.test.ts
