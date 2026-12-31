@@ -1,0 +1,4 @@
+{"form":"eidnara-workspace-memory","version":1}
+{"object_id":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","decision_id":"dec_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"lineage":"eidnara_memory","source_kind":"user","category":"RULE","sensitivity":"normal","summary":"the alpha lighthouse deploy runs on fridays","rationale":"","state":"live"}
+{"object_id":"mem_120e570100198ce47b32cd5c897fa437","decision_id":"dec_120e570100198ce47b32cd5c897fa437","revision":1,"lineage":"eidnara_memory","source_kind":"user","category":"PREFERENCE","sensitivity":"normal","summary":"alice keeps the alpha lighthouse logs in utc","rationale":"","state":"live","own":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+{"lines":2,"sha256":"e20b9bc39e8799483752f4d9c68e66fa1bfbd6c968bd5b3f24f479d1aad54c2f"}

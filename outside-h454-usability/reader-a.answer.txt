@@ -1,0 +1,74 @@
+**1.**
+- answer: The documents give no instruction for a restart. Inferred: send the old value. Find and Read reach the same memory either way. A new value goes wrong in `capture` (version 2): parts sent again count as new parts, `work` makes nothing from the old session's parts, and a `result` for an old lease answers `expired`. `write` is unaffected.
+- where: contract, Bind's request 246-250; Capture 1120-1146; A write sent again 1041-1044; Client rules 1331-1336.
+- places read: 5
+- confidence: medium
+- trouble: no sentence covers a restarted host; the effect of `host_session` on Find and Read is stated nowhere.
+
+**2.**
+- answer: No answer names it. The bound `scope` repeats `workspace` and `principal` only. The log line of a bound Bind (source build) holds `data_root`, which is the data root. `eidnara-host workspace show --workspace <any> --directory <dir>` prints the resolved project's `root`. `eidnara projects` lists stored project paths.
+- where: contract, Bind's answer 365; Deployment 2122-2125; README 1122-1127, 1524-1527, 881-885.
+- places read: 6
+- confidence: medium
+- trouble: "`data_root`, the directory whose memory the gateway serves" read at first as the project root. Whether the pinned build has `workspace show` is not said.
+
+**3.**
+- answer: (1) memory off at Bind: look for `false` under `enabled` in the daemon's user file or the project's file; (2) config file not read whole: `config warning` in the daemon's log; (3) archive: `workspace show`; (4) other workspace, root or data root: `scope.workspace`, log `data_root`, `workspace show --directory`; (5) other principal, or version 1; (6) no matching term: search a word of the summary; (7) hidden, retired or expired records. No check is given for 5 and 7. `workspace show` counts live memories, so zero or not separates the two.
+- where: README 1213-1230, 1517-1527; contract 264-304, What Find promises, 1715-1760, 2122-2132.
+- places read: 9
+- confidence: medium
+- trouble: causes are spread over seven sections.
+
+**4.**
+- answer: The new path is a project of its own with empty memory: Find `complete` with nothing, saved keys read `missing`. "No command moves them." Offered: state each memory again in the new folder (harness, `/eidnara-memory-mark list`); a seeding `put` per memory; or reach the old memory at its old path once a directory stands there. `workspace export` writes keys and revisions to a file, but no import exists yet. Restating or seeding loses keys, revisions, earlier texts and the session block.
+- where: README 161-166, 447-449, 1675-1677, Deleting one project's memory, 1824-1828; contract 2133-2135.
+- places read: 8
+- confidence: medium
+- trouble: the seeding route is described for a deleted workspace and called test support.
+
+**5.**
+- answer: Names are compared byte for byte, so `Alice` is another principal. A record of scope `principal` for `alice` is left out of Find, whose report can still read `complete`, and Read answers `missing`, as for a key never written. No answer tells. `workspace show` prints how many memories are kept for one principal and names none; the store keeps only a digest of the name.
+- where: contract 249-250, 1573-1578, 1505-1514, 2060-2063, 2122-2125; README 1467.
+- places read: 6
+- confidence: high
+- trouble: none
+
+**6.**
+- answer: `eidnara projects`: up to 256 projects of the data root, with memory counts and what waits, and each path "where the store keeps one". What it shows for an unmapped workspace: not found. The contract calls that identity a function of the workspace id alone and opaque. No way back from the listing to the id is documented. Forward only: `eidnara-host workspace show --workspace <id>`.
+- where: README 881-888; contract 343-345, 2122-2125. Also looked in README 866-875, 1517-1527 and `docs/host-wire-protocol.md` (two searches).
+- places read: 5
+- confidence: low
+- trouble: the listing stands under a harness command's bullet, far from the host sections.
+
+**7.**
+- answer: Nothing is promised: pairs hold "within one store", and "A store restored from a backup is outside version 1." The README says that what was marked, retired or deleted after the copy is back, and the later build's writes are gone. No answer carries a store identity or position, so the host has no documented means. It can only Read each saved pair before use and act on `changed` or `missing`.
+- where: contract 1164-1170, Client rules (last bullet), 1554-1555; README 1060-1071.
+- places read: 5
+- confidence: medium
+- trouble: version 2 adds nothing on a restored store.
+
+**8.**
+- answer: No sentence says so outright. Three imply it is allowed: "Another gateway that reaches the same workspace serves it until its own `end`"; a part takes no further effect "from any binding of those three in that store"; a resend goes on "this one or another of the same store, workspace, principal and host session". What the shared daemon session does while both are bound is not stated. The connection bound still holds.
+- where: contract 575-577, 1120-1121, 1335-1336, 246-248, 1820, 1876.
+- places read: 6
+- confidence: low
+- trouble: searched "same time", "concurrent", "two gateways"; nothing direct.
+
+**9.**
+- answer: Version 2, on a build from the default branch's source; the pinned build binds version 1 alone. Steps: README Install (Rust 1.98, Bun 1.3.14, Node 24.24; cargo and bun builds, `inputs:fetch`, `payload:release`, five tarballs, `npm install`), then `eidnara daemon start`, then `payload/bin/eidnara-host gateway` with `XDG_DATA_HOME` and `"versions":[1,2]`. Weight: about 600 MB of fetched inputs plus the toolchains.
+- where: contract 714, 957-961, What the default branch's build serves; README 531-592, 1341-1356, 1395-1397, 1467.
+- places read: 7
+- confidence: medium
+- trouble: Install says to build the newest release tag and that `main` is unreleased. Its manifest lists the Pi and OpenCode plugins. The host-only unpack block is for release 1.
+
+**10.**
+- answer: Bind takes "the nearest directory at or above it that holds a `.git` entry, or the directory's real path itself where none does", so the root is now the folder above, another project. README: "A repository that is put into another one without a `.git` of its own goes by the memory of that one." The cure is given for operator commands "as in a Bind": put an empty `.git` of its own into the folder.
+- where: contract 256-262, 310-313; README 161-165, 1675-1677.
+- places read: 4
+- confidence: medium
+- trouble: the cure stands in the erase section, far from Bind, and is not stated for a host's Bind.
+
+hardest: 3 and 8
+total passages read: 35
+
+Note: one `grep` over `docs/*.md` also scanned `DECISIONS.md` and `ROADMAP.md`; its output was filtered and showed no line of either. No call was refused.

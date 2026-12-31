@@ -1,0 +1,1311 @@
+=== U0 baseline ws-1 alice s-1 v[1,2] [15:31:01]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P0 baseline alpha mapped alice s-1 v[1,2] [15:31:01]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U1 new gateway, same three ids [15:31:23]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"PREFERENCE","summary":"alice wants the tide table in metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}}
+gateway exit=0
+=== U4a versions [1] alone [15:31:23]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+=== U4b versions [2] alone [15:31:23]
+> {"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U5 new host_session s-2 [15:31:23]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-2","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U3 after restart, then stop and start, same ids [15:31:49]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P1 after restart, then stop and start, alpha mapped [15:31:49]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U6 principal written as [Alice], ws-1 [15:32:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"Alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"Alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+=== U6 principal written as [alice ], ws-1 [15:32:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice ","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice "}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+=== U6 principal written as [alice@example.com], ws-1 [15:32:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice@example.com","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice@example.com"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+=== U6 principal written as [ALICE], ws-1 [15:32:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"ALICE","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"ALICE"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+=== workspace show [15:32:39]
+{"memories":2,"kept_for_one_person":1,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+exit=0
+eidnara-host: unknown workspace argument: --principal
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit=2
+{"memories":2,"kept_for_one_person":1,"state":"open","root":"$S/p/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+exit=0
+eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit=2
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit=0
+=== A two gateways at once, same three ids (the first is held open while the second binds) [15:33:47]
+{"request_id":"hold","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"wor=== A second gateway, same ids, while the first is bound [15:33:49]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"request_id":"hold-f","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"hold","outcome":"bound","duration_us":3145,"wait_us":321,"data_root":"$S/d"}
+{"event":"answered","request_id":"hold-f","outcome":"complete","duration_us":1239,"wait_us":42}
+=== P2 mapped by a subdirectory, log kept [15:34:01]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"anything","principal":"alice","host_session":"s-9","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha/src","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"anything","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3272,"wait_us":301,"data_root":"$S/d"}
+{"event":"answered","request_id":"f-1","outcome":"complete","duration_us":1440,"wait_us":43}
+{"event":"input_ended"}
+=== P3 mapped, directory spelled [$S/p/alpha/] [15:34:19]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha/","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/p/alpha/.] [15:34:19]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha/.","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/p/alpha/src/..] [15:34:19]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha/src/..","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/links/alpha-link] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/links/alpha-link","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/links/alpha-link/src] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/links/alpha-link/src","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/links/p-link/alpha] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/links/p-link/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/links/alpha-link/..] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/links/alpha-link/..","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P3 mapped, directory spelled [p/alpha] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"p/alpha","existing_project":true}}
+< {"request_id":"b-1","refusal":"malformed_request"}
+> {"find":{"request_id":"f-1","handle":"","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/p/alpha/src/a.txt] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha/src/a.txt","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/p/alpha/nothing] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha/nothing","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+=== P3 mapped, directory spelled [$S/p//alpha] [15:34:20]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p//alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== P0 again, condensed [15:35:01]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the alpha lighthouse deploy runs on fridays","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== U0 again, condensed [15:35:01]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U7a workspace id written [WS-1] [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"WS-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"WS-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U7b workspace id written [ws-1 ] (a trailing space) [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1 ","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1 ","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U8 the statement added to ws-1: directory alpha, existing_project true [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U8b ws-1 with directory alone, no statement [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha"}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U8c ws-1 with existing_project false [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":false}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U9 the statement dropped from alpha: workspace alpha, no directory [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== U9b existing_project true with no directory [15:35:11]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"existing_project":true}}
+< {"request_id":"b-1","refusal":"malformed_request"}
+> {"find":{"request_id":"f-1","handle":"","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+=== reference client as the README gives it, tip build [15:37:09]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3241,"wait_us":333,"data_root":"$S/d"}
+{"request_id":"c1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"reference-client"}}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1349,"wait_us":10}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":478,"wait_us":14}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"event":"input_ended"}
+exit=0
+=== resumed_task --principal alice $S/t1.state $S/p/alpha lighthouse logs $S/tip/build/payload/bin/eidnara-host gateway [15:37:17]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3131,"wait_us":355,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1736,"wait_us":23}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":525,"wait_us":16}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `$S/t1.state`
+exit=0
+=== resumed_task --principal alice $S/t1.state $S/p/alpha lighthouse logs $S/tip/build/payload/bin/eidnara-host gateway [15:37:17]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2882,"wait_us":338,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":678,"wait_us":21}
+{"event":"input_ended"}
+{"content":{"category":"PREFERENCE","rationale":"","summary":"alice keeps the alpha lighthouse logs in utc"},"key":"mem_120e570100198ce47b32cd5c897fa437","label":"inferred","revision":1,"source":"memory","told":"content"}
+exit=0
+=== R1 the pinned build of release 1 on a root of its own ($S/r1) [15:37:50]
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"
+eidnara-host 0.1.0 (eidnara-host/0.1.0)
+{"object_id":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1}
+{"object_id":"mem_148e1827ef90ee14337110ad6fd9a924","revision":1}
+=== R1a pinned build, ws-1 p-1 s-1 v[1,2] [15:38:04]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== R1b pinned build, alpha mapped [15:38:04]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"alpha","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_148e1827ef90ee14337110ad6fd9a924","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_148e1827ef90ee14337110ad6fd9a924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the alpha lighthouse deploy runs on fridays","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== R2 stop the pinned build, start the tip's build on the same root [15:38:04]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running","remediat
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"ver
+=== R2a tip on release 1's root, ws-1 p-1 s-1 v[1] [15:38:14]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== R2b tip on release 1's root, ws-1 p-1 s-1 v[1,2] [15:38:14]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== R2c tip on release 1's root, alpha mapped v[1,2] [15:38:14]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_148e1827ef90ee14337110ad6fd9a924","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_148e1827ef90ee14337110ad6fd9a924","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the alpha lighthouse deploy runs on fridays","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"state":"running","reason":"healthy","checks":[]}
+=== resumed_task $S/t1.state $S/p/alpha lighthouse logs $S/tip/build/payload/bin/eidnara-host gateway [15:41:09]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3115,"wait_us":344,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":401,"wait_us":21}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":1090,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: only a record marked `inferred` is left; no result
+exit=1
+=== resumed_task --principal Alice $S/t1.state $S/p/alpha lighthouse logs $S/tip/build/payload/bin/eidnara-host gateway [15:41:09]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2871,"wait_us":319,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":262,"wait_us":16}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":825,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: only a record marked `inferred` is left; no result
+exit=1
+=== resumed_task --principal alice $S/t1.state $S/p/alpha/src lighthouse logs $S/tip/build/payload/bin/eidnara-host gateway [15:41:09]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2687,"wait_us":373,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":573,"wait_us":17}
+{"event":"input_ended"}
+{"content":{"category":"PREFERENCE","rationale":"","summary":"alice keeps the alpha lighthouse logs in utc"},"key":"mem_120e570100198ce47b32cd5c897fa437","label":"inferred","revision":1,"source":"memory","told":"content"}
+exit=0
+=== resumed_task --principal alice $S/t1.state $S/links/alpha-link/.. lighthouse logs $S/tip/build/payload/bin/eidnara-host gateway [15:41:09]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2860,"wait_us":325,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":354,"wait_us":20}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":195,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: the Find named no result
+exit=1
+=== L mapped Bind, directory of 240 bytes below a checkout root $S/long240 [15:41:56]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/long240/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/ddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== L mapped Bind, directory of 600 bytes below a checkout root $S/long600 [15:41:57]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/long600/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== L mapped Bind, directory of 1100 bytes below a checkout root $S/long1100 [15:41:57]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/long1100/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== L mapped Bind, directory of 2100 bytes below a checkout root $S/long2100 [15:41:57]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/long2100/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/ddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== L mapped Bind, directory of 4000 bytes below a checkout root $S/long4000 [15:41:57]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/long4000/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== L2 mapped Bind, project root of 240 bytes [15:42:07]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/lp240/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/ddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/lp240/ddddddd
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show exit=0
+=== L2 mapped Bind, project root of 520 bytes [15:42:08]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/lp520/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/lp520/ddddddd
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show exit=0
+=== L2 mapped Bind, project root of 1030 bytes [15:42:08]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/lp1030/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/lp1030/dddddd
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show exit=0
+=== L2 mapped Bind, project root of 2100 bytes [15:42:08]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/lp2100/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/ddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/lp2100/dddddd
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show exit=0
+=== L2 mapped Bind, project root of 4000 bytes [15:42:08]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/lp4000/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/lp4000/dddddd
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show exit=0
+{"object_id":"mem_ceaf78ef5585719d6c2ba410dcb466d7","revision":1}
+=== L3 mapped Bind at the 4,000-byte root after a seed [15:42:17]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"deep","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/lp4000/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"deep","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"keeper","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ceaf78ef5585719d6c2ba410dcb466d7","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== H0 seeds while HOME holds no .git [15:42:30]
+{"object_id":"mem_c28877a638260f6dc650abcdaf4fbc0f","revision":1}
+{"object_id":"mem_a364bbd320ec4f390fe8e099e18d6992","revision":1}
+eidnara-host gateway: seeding refused with directory_unresolved; nothing was written
+=== H1 mapped: HOME itself [15:42:30]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/home","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+=== H2 mapped: a plain folder under HOME, HOME without .git [15:42:30]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/home/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"h","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_c28877a638260f6dc650abcdaf4fbc0f","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== H3 mapped: a checkout under HOME [15:42:30]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/home/proj/sub","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"h","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_a364bbd320ec4f390fe8e099e18d6992","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== H4 git init in HOME (a person who keeps the home directory under Git) [15:42:30]
+=== H5 mapped: the same plain folder under HOME, HOME now a checkout [15:42:30]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/home/notes","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+=== H6 mapped: the checkout under HOME, HOME now a checkout [15:42:30]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"h","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/home/proj","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"h","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lamp","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_a364bbd320ec4f390fe8e099e18d6992","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+eidnara-host workspace: show refused with directory_unresolved; nothing was written; data root: $S/d
+show exit=1
+=== G0 a plain folder $S/w/notes, no .git at or above it [15:42:57]
+{"object_id":"mem_3da17f3272f3da5f0273c335bd416755","revision":1}
+=== G1 mapped: the plain folder [15:42:57]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"n","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/w/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"n","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"ferry","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_3da17f3272f3da5f0273c335bd416755","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/w/notes"}
+=== G2 git init in the folder above it ($S/w) [15:42:57]
+=== G3 mapped: the same folder, same ids [15:42:57]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"n","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/w/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"n","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"ferry","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_3da17f3272f3da5f0273c335bd416755","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/w"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+exit=0
+eidnara-host workspace: archive refused: $S/w/notes is inside $S/w, and the archive would take all memory of $S/w out of use; give that folder if you mean it; nothing was written; data root: $S/d
+archive exit=1
+eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>; data root: $S/d
+erase exit=1
+=== T0 tool mode launch, mapped alpha, v[1,2], principal alice [15:43:54]
+exit=0
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3205,"wait_us":0,"mapped":true,"data_root":"$S/d","capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":1459,"wait_us":3593}
+{"event":"input_ended"}
+{"id":1,"r":"{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}"}
+{"id":2,"sc":{"request_id":"call-1","results":[{"key":"mem_120e570100198ce47b32cd5c897fa437","label":"inferred","provenance":{"applies_to":"alice","author":"alice","scope":"principal"},"revision":1,"source":"memory"},{"key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","label":"inferred","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_120e570100198ce47b32cd5c897fa437\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"principal\",\"author\":\"alice\",\"applies_to\":\"alice\"}},{\"source\":\"memory\",\"key\":\"mem_e5c2eb","Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."]}
+=== C1 the user file turns memory off: $S/cfg/eidnara/eidnara.jsonc = { "memory": { "enabled": false } } [15:44:14]
+=== C1a mapped alpha, memory off in the user file [15:44:14]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+=== C1b unmapped ws-1, memory off in the user file [15:44:14]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":2,"kept_for_one_person":1,"state":"open","root":"$S/p/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show exit=0
+2026-12-31T15:31:35Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T15:31:35Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T15:44:14Z daemon: the user's configuration file $S/cfg/eidnara/eidnara.jsonc was read whole and turns memory off
+=== C1c the user file removed again [15:44:14]
+=== C1d mapped alpha, file removed [15:44:14]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+2026-12-31T15:44:14Z daemon: the user's configuration file $S/cfg/eidnara/eidnara.jsonc was read whole and turns memory off
+2026-12-31T15:44:14Z daemon: the user's configuration file $S/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+=== C3 a user file cut short ('{ "memory": { "enabled": tr'), then the daemon restarted [15:44:28]
+{"schema":"eidnara.daemon/v1","command":"restart","ok":true,"state":"running","reason":"st
+=== C3a mapped alpha, user file cut short, daemon holds no whole version [15:44:28]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+2026-12-31T15:44:28Z daemon: config warning: config file $S/cfg/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 27); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+2026-12-31T15:44:28Z daemon: config warning: configuration unresolved (config file $S/cfg/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 27); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+=== C3b the file repaired ({ }), a new gateway [15:44:28]
+=== C3c mapped alpha, user file whole again [15:44:28]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== C2 the project's own file turns memory off: $S/p/alpha/.eidnara/eidnara.jsonc [15:44:28]
+=== C2a mapped alpha, project file says off [15:44:28]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+2026-12-31T15:44:28Z daemon: the user's configuration file $S/cfg/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-31T15:44:29Z daemon: the user's configuration file $S/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+=== C2b mapped alpha, project file removed [15:44:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== X1 archive alpha, export, restore [15:44:41]
+{"state":"archived","at":"2026-12-31T15:44:41Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/d
+archive exit=0
+{"records":2,"revisions":2,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/d
+export exit=0
+=== X1a mapped alpha while archived [15:44:41]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":2,"kept_for_one_person":1,"state":"archived","operator":"op1","at":"2026-12-31T15:44:41Z","root":"$S/p/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/d
+restore exit=0
+=== X1b mapped alpha after restore [15:44:41]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== N1 the newest release tag's build (eidnara-2026.12.29, 64398ec5ba) on a root of its own ($S/r2) [15:45:20]
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"
+{"object_id":"mem_0f636002085af83afb14462a82143fda","revision":1}
+{"object_id":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1}
+{"object_id":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1}
+{"object_id":"mem_120e570100198ce47b32cd5c897fa437","revision":1}
+=== N1a release tag build: ws-1 alice s-1 v[1,2] [15:45:39]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== N1b release tag build: alpha mapped alice s-1 v[1,2] [15:45:39]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== N2 stop the release tag's build, start the tip on the same root [15:45:39]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remed
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running"
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"
+=== N2a tip on the release tag's root: ws-1 alice s-1 v[1,2] [15:45:40]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== N2b tip on the release tag's root: alpha mapped alice s-1 v[1,2] [15:45:40]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"state":"running","reason":"healthy","checks":[]}
+=== K1 one name, two stores, two texts: is the key a function of the name alone? [15:48:40]
+{"object_id":"mem_af0e391632a544f25aa4b8cd581dd88a","revision":1}
+{"object_id":"mem_af0e391632a544f25aa4b8cd581dd88a","revision":1}
+=== B0 a fourth root ($S/k), tip build [15:49:34]
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","reme
+{"object_id":"mem_d686d9561b79347606080f9fc89b1a84","revision":1}
+=== B1 the README's copy for the way back: stop, cp -a context, start [15:49:35]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+{"object_id":"mem_1a452d64dd5b3ea567dc54c1363f2e75","revision":2}
+=== B2 after the correction [15:49:35]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"crane","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":2,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"changed","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":2}
+gateway exit=0
+=== resumed_task $S/tk.state $S/p/alpha quay crane $S/tip/build/payload/bin/eidnara-host gateway [15:49:46]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3038,"wait_us":331,"data_root":"$S/k"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":2899,"wait_us":25}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":632,"wait_us":11}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `$S/tk.state`
+exit=0
+=== B3 the way back as the README gives it: stop, move context away, put the copy in its place, start (the same build) [15:49:46]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+=== resumed_task $S/tk.state $S/p/alpha quay crane $S/tip/build/payload/bin/eidnara-host gateway [15:49:47]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3936,"wait_us":299,"data_root":"$S/k"}
+{"event":"answered","request_id":"c2","outcome":"changed","duration_us":1969,"wait_us":26}
+resumed_task: the record changed; reading its current revision
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":754,"wait_us":7}
+{"event":"input_ended"}
+{"content":{"category":"RULE","rationale":"","summary":"the quay crane lifts forty tonnes"},"key":"mem_d686d9561b79347606080f9fc89b1a84","label":"inferred","revision":1,"source":"memory","told":"changed"}
+exit=0
+=== B3a the saved pair by hand on the store that was put back [15:49:47]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"read":{"request_id":"r-1","handle":"H","source":"memory","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-1","outcome":"changed","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":1}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the quay crane lifts forty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"find":{"request_id":"f-3","handle":"H","query":"crane","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-3","results":[{"source":"memory","key":"mem_d686d9561b79347606080f9fc89b1a84","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+0|ccc30673d781206cf9dae2b17c92612a|1798732174968
+=== resumed_task $S/tk2.state $S/p/alpha quay crane $S/tip/build/payload/bin/eidnara-host gateway [15:50:18]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3238,"wait_us":343,"data_root":"$S/k"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":2437,"wait_us":20}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":498,"wait_us":11}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `$S/tk2.state`
+exit=0
+=== B4 the root removed as the README says to be rid of a build's memories (stop, status stopped, remove), then started anew at the same path and the same name seeded with another text [15:50:18]
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"not_running"
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+{"object_id":"mem_d686d9561b79347606080f9fc89b1a84","revision":1}
+0|f7656b75d1943099f8982d4aca9a459a|1798732219555
+=== resumed_task $S/tk2.state $S/p/alpha quay crane $S/tip/build/payload/bin/eidnara-host gateway [15:50:19]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2858,"wait_us":351,"data_root":"$S/k"}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":1913,"wait_us":25}
+{"event":"input_ended"}
+{"content":{"category":"RULE","rationale":"","summary":"the quay crane lifts sixty tonnes"},"key":"mem_d686d9561b79347606080f9fc89b1a84","label":"inferred","revision":1,"source":"memory","told":"content"}
+exit=0
+=== D differential: the integrations' resolver (resolveProjectRootDirectory, packages/opencode-plugin/src/features/context/project-identity.ts:565, by bun 1.3.14) beside the gateway's (eidnara-host workspace show --directory) [15:52:44]
+same | dir=t/c1plain | ts=t/c1plain | gw=t/c1plain
+same | dir=t/c2 | ts=t/c2 | gw=t/c2
+same | dir=t/c2/sub/deep | ts=t/c2 | gw=t/c2
+same | dir=t/c2/ | ts=t/c2 | gw=t/c2
+same | dir=t/c2/sub/. | ts=t/c2 | gw=t/c2
+same | dir=t/c2/sub/deep/.. | ts=t/c2 | gw=t/c2
+same | dir=t/l7 | ts=t/c2 | gw=t/c2
+same | dir=t/l8 | ts=t/c2 | gw=t/c2
+same | dir=t/l8/deep | ts=t/c2 | gw=t/c2
+same | dir=t/l7/.. | ts=t | gw=t
+same | dir=t/l8/.. | ts=t | gw=t
+same | dir=t/c10wt | ts=t/c10wt | gw=t/c10wt
+same | dir=t/c11/sub | ts=t/c11 | gw=t/c11
+same | dir=t/c12/sub | ts=t/c12/sub | gw=t/c12/sub
+same | dir=t/c13/vendor/lib | ts=t/c13/vendor/lib | gw=t/c13/vendor/lib
+same | dir=t/c13/vendor | ts=t/c13 | gw=t/c13
+DIFFER | dir=t/missing/dir | ts=t/missing/dir | gw=refused: directory_unresolved
+DIFFER | dir=t/c15file | ts=t/c15file | gw=refused: directory_unresolved
+same | dir=t/c16 | ts=t/c16 | gw=t/c16
+same | dir=t/c16/sub | ts=t/c16 | gw=t/c16
+same | dir=t/c18 trail /sub | ts=t/c18 trail /sub | gw=t/c18 trail /sub
+same | dir=t/c26/sub | ts=t/c26 | gw=t/c26
+DIFFER | dir=t/loopa | ts=t/loopa | gw=refused: directory_unresolved
+same | dir=t//c2//sub | ts=t/c2 | gw=t/c2
+same | dir=/ | ts=/ | gw=/
+same | dir=/proc | ts=/proc | gw=/proc
+DIFFER | dir=home | ts=home | gw=refused: directory_unresolved
+same | dir=home/notes | ts=home/notes | gw=home/notes
+=== E1 eidnara projects, run from the checkout's source by bun (packages/cli/src/index.ts), data root $S/d [15:54:35]
+eidnara needs Node.js 24.15 or newer. This is Node.js 24.3.0, /usr/bin/bun.
+exit=1
+error: Cannot find module '@clack/core' from '/data/tsw/checkout/packages/cli/src/lib/prompts.ts'
+
+Bun v1.3.14 (Linux x64)
+exit=1
+=== E1 eidnara projects, the product's command line run from the checkout's source by bun (packages/cli/src/dispatch.ts), data root $S/d [15:55:21]
+project:11d09e48fdb396d6ed3ec2be8ae27a440bbbf8066add31d6ceb891b43cee616d  (no path is kept for it)  memories stored: 2  waiting: none
+project:5f4f41633020436e2ec6014ff8303f7c212ae1492001268755fe010606d09241  (no path is kept for it)  memories stored: 1  waiting: none
+project:78f961951eb03f1f089c955d7f401621f12a988c88b08908b48d19e3fba23770  (no path is kept for it)  memories stored: 2  waiting: none
+project:b7707a0bf72b9bdb34077bcb5a6de5a5dac1033f78fd561279dd446acd29c5f6  (no path is kept for it)  memories stored: 1  waiting: none
+project:dd24971e7fb5f29add84f09bfeddd6a41ab93626d6c13bfc78cf38ff1f9ea3d3  (no path is kept for it)  memories stored: 1  waiting: none
+project:e0bfcac14bf570e11776a6e174d58b7ad0ac4e71e3a95e708624ec983f4928a8  (no path is kept for it)  memories stored: 1  waiting: none
+project:fc1fdcd8c4ecfc2bdae9d601295ee5a18d79c51a570aac528ddf6638f0e0a6ce  (no path is kept for it)  memories stored: 1  waiting: none
+exit=0
+{"object_id":"mem_13d9cccdc1158b721018470859447e46","revision":1}
+=== M0 beta at $S/mv/beta, mapped [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== M1 the checkout renamed: mv $S/mv/beta $S/mv/beta-renamed [15:56:29]
+=== M1a same ids, the new directory [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta-renamed","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+=== M1b same ids, the old directory (gone) [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","refusal":"directory_unresolved"}
+> {"find":{"request_id":"f-1","handle":"","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/mv/beta-renamed"}
+=== M2 a link left at the old path to the renamed checkout [15:56:29]
+=== M2a same ids, the old path, now a link [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== M3 an empty directory made at the old path [15:56:29]
+=== M3a same ids, the old path, an empty directory [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the beta buoy is repainted in march","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== M4 another repository at the old path (git init in it) [15:56:29]
+=== M4a another repository at the old path [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"other","principal":"bob","host_session":"s-7","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"other","principal":"bob"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== M5 the renamed checkout moved back: mv $S/mv/beta-renamed $S/mv/beta [15:56:29]
+=== M5a same ids, back at the first path [15:56:29]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the beta buoy is repainted in march","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"object_id":"mem_52bbf278cc0e7a1b3f4497ddba7d8f94","revision":1}
+{"object_id":"mem_05038eb88f39542a91a7c932a3bd8b06","revision":2}
+=== W0 beta before the move [15:56:53]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":2,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_52bbf278cc0e7a1b3f4497ddba7d8f94","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":2,"content":{"category":"RULE","summary":"the beta buoy is repainted in april","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+=== W1 the checkout moved: mv $S/mv/beta $S/mv2/beta [15:56:53]
+=== W2 the documents' way to bring the memory along: step 1 an empty folder at the old path; step 2 archive; step 3 export; step 4 restore [15:56:53]
+{"state":"archived","at":"2026-12-31T15:56:53Z"}
+exit=0
+{"records":2,"revisions":3,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+exit=0
+{"state":"open"}
+exit=0
+{"form":"eidnara-workspace-memory","version":1}
+{"object_id":"mem_13d9cccdc1158b721018470859447e46","decision_id":"dec_13d9cccdc1158b721018470859447e46","revision":1,"lineage":"eidnara_memory","source_kind":"user","category":"RULE","sensitivity":"normal","summary":"the beta buoy is repainted in march","rationale":"","state":"corrected"}
+{"object_id":"mem_52bbf278cc0e7a1b3f4497ddba7d8f94","decision_id":"dec_52bbf278cc0e7a1b3f4497ddba7d8f94","revision":1,"lineage":"eidnara_memory","source_kind":"user","category":"PREFERENCE","sensitivity":"normal","summary":"alice reads the beta buoy log at dawn","rationale":"","state":"live","own":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+{"object_id":"mem_05038eb88f39542a91a7c932a3bd8b06","decision_id":"dec_05038eb88f39542a91a7c932a3bd8b06","replaces":"mem_13d9cccdc1158b721018470859447e46","revision":2,"lineage":"eidnara_memory","source_kind":"user","category":"RULE","sensitivity":"normal","summary":"the beta buoy is repainted in april","rationale":"","state":"live"}
+{"lines":3,"sha256":"cf449072c7ac20f2c4158f0f7c0c170bab2406f31b44cfe188cc9d070308bc56"}
+=== W3 step 5: a seeding put for each live line of the file, under the new directory, with the author and the own that it had (the name alice typed from memory: the file holds its digest) [15:57:09]
+{"object_id":"mem_54f24280786366b4355e72c9706f16ef","revision":1}
+{"object_id":"mem_2c662fb240852f4f0f557ecddc11ed50","revision":1}
+=== W4 beta at the new path, same ids [15:57:09]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv2/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_2c662fb240852f4f0f557ecddc11ed50","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_54f24280786366b4355e72c9706f16ef","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_13d9cccdc1158b721018470859447e46","revision":2,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_52bbf278cc0e7a1b3f4497ddba7d8f94","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+gateway exit=0
+{"object_id":"mem_d17507670b84233a7674c8f5d5eb06e4","revision":1}
+=== Q1 the user file names a principal: { "principal": "bob" } [15:58:03]
+=== Q1a ws-1, Bind principal alice, v[1,2] [15:58:03]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== Q1b ws-1, Bind principal alice, v[1] [15:58:03]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== Q1c ws-1, Bind principal bob, v[1] [15:58:03]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"bob","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"bob"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== Q1d ws-1, Bind principal bob, v[1,2] [15:58:03]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"bob","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"bob"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_d17507670b84233a7674c8f5d5eb06e4","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"bob","applies_to":"bob"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== Q1e alpha mapped, Bind principal carol, v[1,2] [15:58:03]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"carol","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"carol"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== RE1 reach: team = ws-1 (unmapped), shop = beta by its new path [15:58:27]
+> {"bind":{"request_id":"b-1","versions":[2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory","team","shop"],"operations":["find","read","reach"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"reach":{"request_id":"h-1","handle":"H","sources":[{"source":"team","workspace":"ws-1"},{"source":"shop","workspace":"zzz","directory":"$S/mv2/beta","existing_project":true}]}}
+< {"request_id":"h-1","outcome":"reached"}
+> {"find":{"request_id":"fa","handle":"H","query":"tide lighthouse harbor buoy","sources":["memory","team","shop"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"fa","results":[{"source":"shop","key":"mem_2c662fb240852f4f0f557ecddc11ed50","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"shop","key":"mem_54f24280786366b4355e72c9706f16ef","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"team","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"team","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"},{"source":"shop","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== RE2 reach: team = the Bind's own project by a link and a subdirectory [15:58:27]
+> {"bind":{"request_id":"b-1","versions":[2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory","team","shop"],"operations":["find","read","reach"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"reach":{"request_id":"h-1","handle":"H","sources":[{"source":"team","workspace":"other-id","directory":"$S/links/alpha-link/src","existing_project":true}]}}
+< {"request_id":"h-1","refusal":"malformed_request"}
+gateway exit=0
+=== RE3 reach: two aliases, two ids, one project by two spellings [15:58:27]
+> {"bind":{"request_id":"b-1","versions":[2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory","team","shop"],"operations":["find","read","reach"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"reach":{"request_id":"h-1","handle":"H","sources":[{"source":"team","workspace":"a","directory":"$S/mv2/beta","existing_project":true},{"source":"shop","workspace":"b","directory":"$S/mv2/beta/.","existing_project":true}]}}
+< {"request_id":"h-1","refusal":"malformed_request"}
+gateway exit=0
+=== A2 two gateways at once, one triple (ws-1, me, tools-1) as the README's launch line gives it, mapped to two projects (alpha held open, then beta) [15:59:16]
+{"version":2,"scope":{"workspace":"ws-1","principal":"me"}}
+=== A2 second gateway, same triple, mapped to beta [15:59:18]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv2/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"me"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_54f24280786366b4355e72c9706f16ef","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"request_id":"hold-f","keys":["e5c2eb"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+=== SE 40 Binds, each with a host_session never used before (20 on ws-1, 20 mapped to alpha), each followed by one Find and one Read [16:00:38]
+tables of store.db and kernel.sqlite: 97; rows that differ behind the 40 Binds: 0
+files under the data root (logs and write-ahead files left out): 24 before, 24 after; differing names: 0
+0
+=== V1 a second worktree of alpha (git worktree add), same three ids [16:01:21]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha-wt","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== V2 a second clone of alpha, same three ids [16:01:21]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha-clone","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== V3 alpha itself behind its first commit, same three ids [16:01:21]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha-wt"}
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha-clone"}
+=== TM empty-1 principal written Alice, mapped alpha, v[1,2], query of alice's own record [16:03:00]
+{"outcome":"bound","mapped":true,"version":2}
+{"results":0,"report":[{"freshness":"current","outcome":"complete","source":"memory"}],"advice":["Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."]}
+=== TM empty-2 versions [1], mapped alpha, principal alice, query of alice's own record [16:03:01]
+{"outcome":"bound","mapped":true,"version":1}
+{"results":0,"report":[{"freshness":"current","outcome":"complete","source":"memory"}],"advice":["Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."]}
+=== C9 the gateway's environment names another data root, where a daemon runs too (XDG_DATA_HOME=$S/r2 in the place of $S/d); the daemon of $S/d holds the records [16:03:17]
+=== C9a mapped beta (its records stand under $S/d alone) [16:03:17]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/mv2/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"buoy","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3029,"wait_us":323,"data_root":"$S/r2"}
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/mv2/beta"}
+eidnara-host workspace: read; nothing was written; data root: $S/r2
+=== C9b a data root under which no daemon runs [16:03:17]
+{"request_id":"b-1","refusal":"daemon_unreachable"}
+{"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":360,"wait_us":22}
+{"event":"input_ended"}
+=== SH workspace show for each cause of an empty answer, under $S/d [16:03:17]
+show --workspace ws-1
+{"memories":3,"kept_for_one_person":2,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show --workspace WS-1
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show --workspace alpha
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show --workspace x --directory $S/p/alpha
+{"memories":2,"kept_for_one_person":1,"state":"open","root":"$S/p/alpha"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+show --workspace x --directory $S/mv/beta
+eidnara-host workspace: show refused with directory_unresolved; nothing was written; data root: $S/d
+show --workspace x --directory $S/mv2/beta
+{"memories":2,"kept_for_one_person":1,"state":"open","root":"$S/mv2/beta"}
+eidnara-host workspace: read; nothing was written; data root: $S/d
+{"object_id":"mem_8c362978f91fbbce1e418d58bc9900e4","revision":1}
+=== resumed_task $S/tg.state $S/mv3/gamma pilot boards $S/tip/build/payload/bin/eidnara-host gateway [16:04:46]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2803,"wait_us":296,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1477,"wait_us":26}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":349,"wait_us":11}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `$S/tg.state`
+exit=0
+=== M6 the checkout renamed between the two halves of a task: mv $S/mv3/gamma $S/mv3/gamma-2 [16:04:46]
+=== resumed_task $S/tg.state $S/mv3/gamma pilot boards $S/tip/build/payload/bin/eidnara-host gateway [16:04:46]
+{"event":"answered","request_id":"c1","outcome":"directory_unresolved","duration_us":101,"wait_us":318}
+{"event":"input_ended"}
+resumed_task: the Bind was refused; see the gateway's log
+exit=1
+=== resumed_task $S/tg.state $S/mv3/gamma-2 pilot boards $S/tip/build/payload/bin/eidnara-host gateway [16:04:46]
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2922,"wait_us":327,"data_root":"$S/d"}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":281,"wait_us":18}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":215,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: the Find named no result
+exit=1
+eidnara projects: lines that read "(no path is kept for it)": 10
+other lines: 0
+{"object_id":"mem_e80c0fb5df3cb6b444033023cf0c6b8a","revision":1}
+=== UN1 a project whose path holds non-ASCII letters and a space, bound by a subdirectory, principal [José 张伟] (NFC) [16:08:13]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"u","principal":"José 张伟","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/größe 🚢 проект/sub","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"u","principal":"José 张伟"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lantern","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_e80c0fb5df3cb6b444033023cf0c6b8a","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"José 张伟","applies_to":"José 张伟"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== UN2 the same, the principal's é written as e and a combining accent (NFD) [16:08:13]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"u","principal":"José 张伟","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/größe 🚢 проект/sub","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"u","principal":"José 张伟"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lantern","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== S12 the README's sentence on a put that another build sent first: the same two seeding statements sent again under the tip on the root that release 1's pinned build wrote ($S/r1) [16:08:55]
+{"object_id":"mem_0f636002085af83afb14462a82143fda","revision":1}
+{"object_id":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1}
+=== S12a tip on release 1's root after the resend: ws-1 [16:08:55]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== S12b tip on release 1's root after the resend: alpha [16:08:55]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_148e1827ef90ee14337110ad6fd9a924","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== S12c the same resend under the tip on the root that the tip wrote ($S/d) [16:08:55]
+{"object_id":"mem_0f636002085af83afb14462a82143fda","revision":1}
+=== S12d the same resend under the tip on the root that the newest release tag's build wrote ($S/r2) [16:08:55]
+{"object_id":"mem_0f636002085af83afb14462a82143fda","revision":1}
+=== S12e tip on the release tag's root after the resend: ws-1 [16:08:55]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== S4 the home directory rule with HOME empty and with HOME naming nothing [16:09:28]
+=== S4a HOME empty, mapped: the directory that the other rows used as HOME ($S/home) [16:09:28]
+{"version":2,"scope":{"workspace":"h","principal":"alice"}}
+=== S4b HOME empty, mapped: the account's own home directory (the path that getent gives for this user) [16:09:28]
+{"refusal":"directory_unresolved"}
+=== S4c HOME=/nonexistent-h454, mapped: $S/home [16:09:28]
+{"version":2,"scope":{"workspace":"h","principal":"alice"}}
+=== S4d HOME unset, mapped: the account's own home directory [16:09:29]
+{"refusal":"directory_unresolved"}
+=== S7 tool mode launches that cannot bind [16:09:29]
+status=3 {"event":"answered","outcome":"directory_unresolved","duration_us":89,"wait_us":0,"mapped":true,"data_root":"$S/d"}
+status=0 {"event":"answered","request_id":"launch","outcome":"bound","duration_us":3184,"wait_us":0,"mapped":false,"data_root":"$S/d","capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"}],"version":2}
+status=3 {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"existing_project"},"duration_us":39,"wait_us":0,"data_root":"$S/d"}
+=== I1 a source build's eidnara-host started as the README's Install block leaves it (cargo build --release -p daemon --bin eidnara-host --locked), on an empty root, with no payload named [16:09:55]
+{"schema":"eidnara.daemon/v1","command":"start","ok":false,"state":"stopped","reason":"native_payload_missing","remediation":"install_native_payload","effects":null,"checks":[{"id":"artifact.current_generation","status":"fail","reason":"native_payload_missing","remediation":"install_native_payload"},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=1
+eidnara-host: native_payload_invalid: --payload-dir requires --payload-manifest-digest in a release build: /data/tsw/checkout/target/release
+{"schema":"eidnara.daemon/v1","command":"start","ok":false,"state":"stopped","reason":"native_payload_invalid","remediation":"reinstall_eidnara","effects":null,"checks":[{"id":"artifact.current_generation","status":"fail","reason":"native_payload_invalid","remediation":"reinstall_eidnara"},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+{"state":"stopped","reason":"not_running","remediation":"run_daemon_start"}
+=== PD the principal's digest by hand, as docs/host-wire-protocol.md line 370 gives it, for the names alice, Alice and 'alice ' [16:12:29]
+[alice] principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5
+[Alice] principal:af5cf5147b86d403a83eb17cee29b9d8e2273c85e4cb1c40ab18d752e5affc42
+[alice ] principal:00384ad46f0266eae1a8b28d270d0c833e1a7546949adf567f92281538df7436
+principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5
+=== B5 what a host can read of the store, before and behind a second replacement of the root at $S/k [16:13:17]
+bind: equal
+line: equal
+status: equal
+id: differs
+f7656b75d1943099f8982d4aca9a459a
+64fdecf26bd1990a5cf74a17744bbdc7
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"$S/k"}
+=== PN under which names does ws-1 keep records? the documents' way: archive, export, restore, then the digest of each guess by hand [16:13:49]
+{"memories":3,"kept_for_one_person":2,"state":"open"}
+{"state":"archived","at":"2026-12-31T16:13:49Z"}
+{"records":3,"revisions":3,"retired":0,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+{"state":"open"}
+      1 "own":"principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b"
+      1 "own":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"
+=== PN after the restore [16:13:49]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== Y1 the pinned build's gateway (release 1) at the tip's daemon on $S/r1 [16:15:16]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"},{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2131,"wait_us":420}
+{"event":"answered","request_id":"f-1","outcome":"complete","duration_us":1829,"wait_us":25}
+{"event":"answered","request_id":"r-2","outcome":"content","duration_us":609,"wait_us":26}
+=== Y2 the newest release tag's gateway at the tip's daemon on $S/r2 [16:15:17]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","refusal":"daemon_unreachable"}
+> {"find":{"request_id":"f-1","handle":"","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+{"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"another_build","duration_us":2775,"wait_us":296}
+{"event":"another_build","message":"the daemon under this data root is of another build: stop it and start this build's"}
+{"event":"answered","request_id":"f-1","outcome":"malformed_request","fault":{"what":"out_of_range","member":"handle"},"duration_us":16,"wait_us":23}
+=== Z1 back from the tip to release 1's pinned build on $S/r1 with no copy put back: stop the tip, start the pinned build with its payload [16:15:55]
+{"state":"stopped","reason":"stopped"}
+{"state":"running","reason":"started","remediation":null}
+=== Z1a release 1 on the root that the tip has since written to [16:15:58]
+> {"bind":{"request_id":"b-1","versions":[1],"workspace":"ws-1","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-1","principal":"p-1"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"},{"source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_d811162c9a5405c613b8bfdc92466aaf","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"state":"running","reason":"healthy","checks":[]}
+=== G4 the cure that the README gives under 'Erasing one memory', tried for a host's Bind: an empty .git made in the plain folder ($S/w/notes/.git) below the new repository [16:21:08]
+=== G4a mapped: the same folder, same ids, behind the empty .git [16:21:08]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"n","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/w/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"n","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"ferry","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_3da17f3272f3da5f0273c335bd416755","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_3da17f3272f3da5f0273c335bd416755","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"the notes ferry leaves at nine","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/w/notes"}
+=== G4b the empty .git removed again [16:21:08]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"n","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/w/notes","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"n","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"ferry","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== F identity mistakes in a Bind and what the gateway's log names for each [16:23:39]
+relative directory | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"out_of_range","member":"directory"}}
+statement without directory | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"out_of_range","member":"existing_project"}}
+existing_project as a string | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"wrong_type","member":"existing_project"}}
+workspace empty | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"out_of_range","member":"workspace"}}
+workspace of 257 bytes | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"out_of_range","member":"workspace"}}
+principal missing | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"missing_member","member":"principal"}}
+host_session missing | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"missing_member","member":"host_session"}}
+host_session null | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"wrong_type","member":"host_session"}}
+principal with NUL, versions [1,2] | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"}}
+a member the contract does not define (session) | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"unknown_member"}}
+workspace given as a number | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"wrong_type","member":"workspace"}}
+directory with a NUL | {"refusal":"malformed_request"} | {"outcome":"malformed_request","fault":{"what":"out_of_range","member":"directory"}}
+=== RB the machine goes down under a host: the daemon of $S/d ended with SIGKILL (found as the README says: ps, /proc/<pid>/fd/1, host-lifecycle.json; both name 19458) [16:26:58]
+=== RB1 the same Bind, no daemon [16:26:59]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","refusal":"daemon_unreachable"}
+> {"find":{"request_id":"f-1","handle":"","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","refusal":"malformed_request"}
+gateway exit=0
+{"outcome":"daemon_unreachable","cause":"dial_failed"}
+{"state":"stopped","reason":"not_running","remediation":"run_daemon_start"}
+=== RB2 host start (no argument), then the same Bind [16:26:59]
+{"state":"running","reason":"started","remediation":null}
+try 1: 
+=== RB3 the same Bind behind the start [16:26:59]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-1","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-1","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"harbor","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f-2","handle":"H","query":"tide","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-2","results":[{"source":"memory","key":"mem_ddc9054878fc0e9c9b261641919a50f3","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== RB4 alpha mapped behind the start [16:26:59]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"$S/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"lighthouse","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_120e570100198ce47b32cd5c897fa437","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"alice","applies_to":"alice"}},{"source":"memory","key":"mem_e5c2ebe1903ca21ac3b22ef638a90fa2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway exit=0
+=== END stopping every daemon of the seat [16:31:11]
+eidnara-host processes left: 3
+=== END correction: the count of 3 above matched the counting shell's own command line; by command name (ps -o comm) 0 processes named eidnara-host are left [16:31:32]

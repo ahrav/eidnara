@@ -1,0 +1,35 @@
+OUTSIDE use: ten questions of a host's developer put to two fresh readers of the documents: 5 answered from a sentence, 2 by inference alone, 2 not found, 1 answered wrongly, and both readers took `data_root` for the project's root
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h454 (use, usability; O2.1). A measurement of the documents alone, beside my own walk, since I had read the code by then and a person in the seat has not.
+
+**Method.** Two helper agents of this session, started at the same minute with one brief each and no sight of each other, of this conversation or of the code. Each was told to be a developer whose host is to speak the portable contract, and to read only `docs/portable-contract.md` and `README.md` of the checkout at `0c8b9e4804b92669dc511758c4ad47831fb3e77d`, and another Markdown file directly in `docs/` only where those two send it there. Read-only tools (`grep`, `sed -n`, file reads); no build, no program of the product, no web. Reader B took the questions in reverse order. Each answered ten questions with the place found, the count of passages read, a confidence word and what troubled it. I graded each answer against the runs of my walk (labels of `~/research/outside/walk.log`). The readers are models and not people; two readers, one pass each; reader A took 466 s and 47 tool calls, reader B 542 s and 61.
+
+| # | Question (short) | Passages read, A / B | What both readers answered | Against my run |
+| --- | --- | --- | --- | --- |
+| 1 | After a restart, the same `host_session` or a new one? | 5 / 5 | "The documents give no instruction for a restart. Inferred: send the old value" (A); "No sentence says so outright; I infer it" (B); both name `capture` as the one operation that depends on it | right, by inference alone; `OUTSIDE-use-host-session-unexplained` |
+| 2 | Which answer or command tells which project root my mapped Bind selected? | 6 / 8 | no answer names it; `eidnara-host workspace show --directory` prints `root` | right. Both first took the bound line's `data_root` for the project's root: "read at first as the project root" (A), "first read like the project root" (B). The sentence is README line 1126-1127: "`data_root`, the directory whose memory the gateway serves" |
+| 3 | Find is `complete` with no result and the project has memory: every cause and its check | 9 / 8 | A named all nine states of `OUTSIDE-use-empty-answer-nine-causes` in seven groups, B eight of nine (not the other data root); both named `workspace show` as the nearest single command | right. "causes are spread over seven sections" (A); "no one list holds all causes" (B) |
+| 4 | The checkout was renamed: what do I get, how do I bring the memory along, what is lost? | 8 / 7 | an empty project; no command moves it; state again, seed, or a directory at the old path; keys, revisions and earlier texts are lost | right (M1a, M3a, W2 to W4) |
+| 5 | A record is kept for `alice`; I bind as `Alice` with versions 1 and 2 | 6 / 6 | byte for byte another principal; no result, `missing`; nothing tells; `workspace show` counts and names none | right, both with confidence "high" (U6) |
+| 6 | Which command lists what a data root holds, and what does it show for a workspace of my host? | 5 / 4 | `eidnara projects`; what it shows for an unmapped workspace: "not found" (A), "not found" (B); no way back to the id | the documents do not say. Run E1: `project:<64 hex>  (no path is kept for it)  memories stored: N  waiting: none` |
+| 7 | An older copy of the store was put back; what of my saved pairs, and how do I notice? | 5 / 6 | nothing is promised ("outside version 1"); "No answer carries a store identity or position" (both, in these words) | right; `OUTSIDE-use-store-unnamed` |
+| 8 | May two gateways be bound at once under one workspace, principal and session? | 6 / 5 | "No sentence says so outright" (A, confidence low); "Not found. No sentence allows or forbids it" (B, low) | the documents do not say. Run A: both bound and both serve; run A2 the same under the README's own triple mapped to two projects |
+| 9 | Which version and build say who wrote a memory, and how do I get that build's daemon running for a host? | 7 / 9 | version 2; a build of the source by the whole Install section (three toolchains, about 600 MB of inputs), then `eidnara daemon start`; both concluded that it has to be `main`: "Install says to build the newest release tag, but version 2 needs `main`" (B) | the steps are right; the conclusion is wrong: the tag `eidnara-2026.12.29` (`64398ec5ba`) binds `"versions":[1,2]` at version 2 and answers `provenance` (N1a, N1b). The tip's documents name no release that serves version 2 |
+| 10 | `git init` in the folder above a plain-folder project: why is it empty now, and what is the cure? | 4 / 6 | the sentence on the nearest `.git`; the cure "stands in the erase section, far from Bind, and is not stated for a host's Bind" (A); "the cure is an inference from the erase section" (B) | right by inference. Run G4a: with an empty `.git` made in the folder the same Bind finds and reads the record again |
+
+**Counts.** 20 answers. Of the 10 questions, 5 were answered by both readers from sentences of the documents (2, 3, 4, 5, 7), 2 by inference alone (1, and the cure of 10), 2 were not found (8, and the second half of 6), and 1 was answered wrongly by both (9, that version 2 needs `main`). 2 of 2 readers misread one sentence at first (`data_root`). A read 35 passages and B 43 for the ten; the question of the empty answer cost most (9 and 8 passages, seven sections).
+
+**What it adds to the three findings.** It confirms from outside my own reading that the rule for `host_session` is found by inference alone (question 1), that the causes of the empty answer are reachable only across sections (3), and that the documents give a host no means to notice another store (7). It adds four small places that I had not written down:
+
+1. README line 1126-1127 calls `data_root` "the directory whose memory the gateway serves"; for a mapped Bind both readers took that for the project. "The data root that the gateway reads" would not be misread.
+2. No sentence says that two gateways may be bound at once under one workspace, principal and host session; the run says they may.
+3. No sentence says what `eidnara projects` shows for a project that only a gateway wrote or for a host's own workspace; the run says a digest with "(no path is kept for it)".
+4. The cure for a folder that came to lie below a new repository (an empty `.git` of its own) stands under "Erasing one memory" and works for a Bind as well (G4a); the contract's Bind section and "Moved and copied checkouts" do not name it.
+
+**Limits.** Two model readers, one pass, the tip's documents alone; a person may read otherwise. I wrote the questions after my walk, so they lean to the places I had met. The two briefs and the two raw answers stand in `~/research/outside/walk/` as `reader-a.brief.txt`, `reader-a.answer.txt`, `reader-b.brief.txt` and `reader-b.answer.txt`, and, cut to their tables, here.
