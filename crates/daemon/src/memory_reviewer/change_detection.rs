@@ -12,7 +12,7 @@
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
 //! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
-//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request left the daemon for a run, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request left the daemon for a run, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered without completing their review; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -59,7 +59,7 @@ pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
 pub const MAX_REQUESTS_PER_PASS: usize = 4;
 /// The answer's output cap. An answer lists only the statements that changed.
 pub const MAX_TOKENS: u32 = 4096;
-/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered with no answer, and its log line says so.
+/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered without completing their review, and its log line says so.
 pub const MAX_ATTEMPTS: u32 = 3;
 /// The wait after a failed attempt before the next, doubled at each further failure.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -795,11 +795,11 @@ pub struct PassOutcome {
     pub covered: bool,
     /// A provider's rejection, which closes review for the rest of the process.
     pub rejection: Option<Rejection>,
-    /// Whether the receipt records a frontier whose attempts were spent with no complete answer; the receipt's payload carries it.
+    /// Whether the attempts at the frontier were spent before the review of its messages was complete, also behind complete answers whose changes were not written; the receipt's payload carries it.
     pub exhausted: bool,
 }
 
-/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written with no complete answer from one written on every answer.
+/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written at the end of the attempts from one written on every answer.
 fn receipt_payload(outcome: &PassOutcome) -> String {
     format!(
         "{:?}",
@@ -1753,7 +1753,7 @@ pub struct PassSettings<'a> {
     pub writes: Writes,
 }
 
-/// One pass for one project: reads one ended session's user messages and the delivered statements, asks `host` per chunk of statements, writes each grounded change, and records the pass's receipt once every request answered and every change settled. Returns the outcome; zero requests when nothing was left to read.
+/// One pass for one project: reads one ended session's user messages and the delivered statements, asks `host` per chunk of statements, writes each grounded change, and records the pass's receipt once every request answered and every change settled, or once the attempts at its messages are spent. Returns the outcome; zero requests when nothing was left to read.
 pub async fn pass(
     store: &KernelStore,
     ledger: &memory_store::MemoryStore,
@@ -2173,7 +2173,7 @@ pub async fn pass(
         gave_up = counted >= MAX_ATTEMPTS;
     }
     outcome.exhausted = gave_up || exhausted;
-    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered with no answer.
+    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered without completing their review.
     if settled && (complete || gave_up || exhausted || answered_before) {
         let covered = tokio::task::block_in_place(|| {
             store.commit(
@@ -3489,7 +3489,7 @@ mod tests {
         assert_eq!(
             memory.note_failure(&frontier("n"), false, now + 5 * first),
             1,
-            "an attempt that never reached the model waits without counting"
+            "a request that did not leave the daemon waits without counting"
         );
         assert!(
             memory.backing_off(&frontier("n"), now + 7 * first - 1),

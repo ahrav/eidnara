@@ -2829,6 +2829,11 @@ exception and no precedent.
   in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
   `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.
+- Changed by the pull request that adds this line: the ids of statements that had a line and have since been replaced,
+  marked stale, disputed or taken out stay beside m0 too, up to the bound of the block's section that tells of them, and
+  a pass asks what became of those. Two sentences of this entry change with it: a later pass reads the kept ids and asks
+  for the head of each changed one, and a pass of a session with none in its block asks nothing only where it keeps no
+  changed id either.
 
 ### D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone
 
@@ -2924,3 +2929,42 @@ exception and no precedent.
   `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
+
+### D135. What the portable memory interface campaign decided behind its first release, as of its cycle 83
+
+- State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
+  48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own.
+- Choice, beyond D24:
+  - **Version 2 grows beside version 1.** A build of `main` serves both. The pinned build and each case file that
+    release 1 published keep their bytes; the release's file has gained its `install` member and entries for cases
+    that the pinned build does not serve.
+    Most of what only a build of `main` serves stands in a section of its own in the contract; Bind and Deployment hold
+    further differences from the pinned build.
+  - **What was captured under a person's name is found and read under that name alone,** and through the gateway by a
+    version 2 binding of that name: a version 1 binding is served none of it. What was captured with no name set
+    belongs to the project, and any of its sessions, named or not, can be given it. A message that capture refuses,
+    because its session is captured under another name or under none, can still be captured under that one later
+    (#2560, open at this close). An operator's export of the workspace can hold both; what an export leaves out stands
+    in the README.
+  - **A host's own records stay the host's.** On `main`, outside the gateway's tool mode, Eidnara ranks what the host
+    sends with a question and keeps none of it.
+    For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
+    has the host show a reader no result of it before the host's own fetch of the record has passed for that reader.
+  - **What a user lists as not to be kept is taken out ahead of a store and of a summarizer's request,** and is not
+    cleaned up behind. The README names what this version still keeps of it.
+  - **Whether a feature earns its place as a default is to be decided by a comparison** with the harness alone and with
+    a plain lookup, whose thresholds are set ahead of the first run that counts. No such run stands at this close: the
+    defaults of today were set without one.
+- Reason: each is a choice between two forms that the code would both allow. Of the second, for what was captured under
+  a name, and of the third and fourth, the one that is taken would rather leave out a memory that somebody could have
+  used than show one to a reader that it is not for. The first is taken so that a client written against release 1
+  goes on unchanged. The fifth is taken so that a default rests on a measured benefit and not on a belief.
+- What was tried and dropped: a run of the comparison that was started on 2026-12-31 was ended and is no run of record,
+  since its arm for Pi could take a failed attempt for a turn's answer. The cure is a change of that program, and the
+  run is made anew behind it.
+- Evidence: `docs/portable-contract.md`; the parent specifications #1324 and #2032, and beside them #1622 (identity and
+  isolation), #2021 (retention classes), #2433 (a source that keeps a pointer) and #2027 (the comparison), each
+  open at this close; the isolation target `crates/daemon/tests/portable_isolation/`; the tests
+  `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
+  `a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool` of the daemon; `docs/evaluator.md`; #2568 for a first change
+  of that arm, behind which it still took the first end of a turn.
