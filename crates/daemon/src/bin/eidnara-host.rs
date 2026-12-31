@@ -8,10 +8,9 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or its Find, Read and `write` as tools there, or
-//! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
-//! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
-//! write output, or if the launch of its tool mode does not bind.
+//! `gateway` serves the portable contract on standard input and output, or its Find, Read and `write` as tools there.
+//! Its exit status is 1 after a lost daemon, and 3 if `gateway_serve` cannot start its runtime, its log's writer thread
+//! or the thread that reads its input, read input, or write output, or if the launch of its tool mode does not bind.
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
@@ -427,8 +426,15 @@ enum Command {
     },
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
-    /// Serves the portable contract on standard input and output, or writes one seeding statement.
-    Gateway(GatewayMode),
+    /// Serves the portable contract on standard input and output until the input ends, with a Find's scan bound in rows;
+    /// with `tools`, which the documents call the tool mode, the calls of a client that can only call tools, under the
+    /// one binding it states. On Linux `gateway_pages`, which reads the command line ahead of `main`, asks the kernel for
+    /// its flag for this command's process unless the host set `MIMALLOC_ALLOW_THP`: each spelling of the command is
+    /// named in `gateway_pages::names_serving_gateway`, and it starts no program, which would inherit the flag.
+    Gateway {
+        scan_bound: usize,
+        tools: Option<portable_gateway::ToolLaunch>,
+    },
     /// Erases one memory of a workspace or an existing project through the running daemon.
     EraseRecord(portable_gateway::RecordErase),
     /// Deletes the memory of a workspace or an existing project through the running daemon, archives it, or ends its
@@ -438,21 +444,6 @@ enum Command {
     ShowWorkspace(portable_gateway::WorkspaceShow),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
-}
-
-/// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
-enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows; with `tools`, the calls of a client that
-    /// can only call tools, under the one binding it states. On Linux `gateway_pages`, which reads the command line
-    /// ahead of `main`, asks the kernel for its flag for this mode's process unless the host set `MIMALLOC_ALLOW_THP`:
-    /// each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the mode starts no program,
-    /// which would inherit the flag.
-    Serve {
-        scan_bound: usize,
-        tools: Option<portable_gateway::ToolLaunch>,
-    },
-    /// Writes the one statement of the process arguments; never reads standard input.
-    Seed(portable_gateway::SeedLine),
 }
 
 /// The operator's search lifecycle operations and the fields each carries.
@@ -1078,21 +1069,20 @@ impl Write for QueuedLog {
     }
 }
 
-/// The managed directory under the default data root and the connection file in it, or why a command that goes through
-/// its daemon takes none: no data root is named or its spelling is refused, which both read `no data directory`, its path is
-/// too long, or the rule of owner, mode and link refuses it. The reason is one line, whatever the path holds.
-fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
+/// The connection file under the default data root, or why a command that goes through its daemon takes none: no data
+/// root is named or its spelling is refused, which both read `no data directory`, its path is too long, or the rule of
+/// owner, mode and link refuses it. The reason is one line, whatever the path holds.
+fn admitted_publication() -> Result<PathBuf, String> {
     let unnamed = |error| match error {
         InstanceError::DataDirTooLong(_) => error.to_string(),
         _ => "no data directory".to_owned(),
     };
-    let managed = host_runtime::managed_dir_path(None).map_err(unnamed)?;
     let connection_file = publication_path().map_err(unnamed)?;
     let look = || NamespaceAnchor::capture(None).err();
     let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
     match refused.filter(refuses_data_root) {
         Some(error) => Err(error.to_string().replace(char::is_control, "?")),
-        None => Ok((managed, connection_file)),
+        None => Ok(connection_file),
     }
 }
 
@@ -1126,7 +1116,7 @@ fn workspace_line(said: &str) {
 fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
-        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let connection_file = admitted_publication().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let answer = runtime.inner.block_on(erase.send(&config));
@@ -1173,7 +1163,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
-        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let connection_file = admitted_publication().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let settled = runtime.inner.block_on(order.send(&config));
@@ -1216,7 +1206,7 @@ const DELETE_PENDING: &str = "the memories that the delete took have their text 
 /// error alone and the status 1.
 fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     let read = (|| {
-        let (_, connection_file) = admitted_paths()?;
+        let connection_file = admitted_publication()?;
         let runtime = Runtime::for_gateway()?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let shown = runtime.inner.block_on(show.send(&config));
@@ -1241,7 +1231,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
-        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let connection_file = admitted_publication().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let sent = export.send(&config, print_line);
@@ -1258,74 +1248,6 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
 }
 
 const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
-
-/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
-/// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
-/// writes nothing, and stderr also names that file. Behind a refused publication, where the
-/// root holds no connection file and reads as stopped, stderr also says that no daemon runs.
-fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
-    let (managed, connection_file) = match admitted_paths() {
-        Ok(paths) => paths,
-        Err(reason) => {
-            gateway_error(&reason);
-            return 1;
-        }
-    };
-    let runtime = match Runtime::for_gateway() {
-        Ok(Runtime { inner }) => inner,
-        Err(reason) => {
-            gateway_error(reason);
-            return 1;
-        }
-    };
-    let config = portable_gateway::GatewayConfig::new(connection_file);
-    let written = runtime.block_on(statement.seed(&config, &managed));
-    runtime.shutdown_background();
-    let written = match written {
-        Ok(written) => written,
-        Err(error) => {
-            gateway_error(&format!("seeding {error}"));
-            // `managed` and the connection file come from one data root, so here the word speaks of the marker alone.
-            if let portable_gateway::SeedError::Rejected(word) = &error
-                && word == portable_gateway::NO_MARKER
-            {
-                let marker = managed.join(portable_gateway::SEEDING_MARKER);
-                gateway_error(&format!(
-                    "the marker file {} is absent or is not a regular file",
-                    marker.display()
-                ));
-            }
-            // The word also stands for a publication that the client refused, beside which a daemon can run, and a daemon
-            // that runs can have lost its file or have none yet. A file system that stalls costs the second line alone.
-            let publication = config.connection_file().to_path_buf();
-            let none_runs = move || {
-                #[cfg(feature = "test-support")]
-                test_gate("EIDNARA_LOOK_GATE");
-                let looked = std::fs::symlink_metadata(&publication).err()?;
-                let none = looked.kind() == std::io::ErrorKind::NotFound
-                    && probe().ok()?.state == LifecycleState::Stopped;
-                none.then(|| one_line(&publication))
-            };
-            if let portable_gateway::SeedError::Rejected(word) = &error
-                && word == portable_gateway::FOREIGN_PUBLICATION
-                && let Some(absent) = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, none_runs)
-            {
-                gateway_error(&format!("no daemon runs: this data root holds no {absent}"));
-            }
-            return 1;
-        }
-    };
-    match print_line(&serde_json::json!(written)) {
-        Ok(()) => 0,
-        Err(error) => {
-            let kind = error.kind();
-            gateway_error(&format!(
-                "the statement was written, and its line was not printed: {kind}"
-            ));
-            1
-        }
-    }
-}
 
 fn gateway_error(reason: &str) {
     errln!("eidnara-host gateway: {reason}");
@@ -1372,19 +1294,16 @@ usage: eidnara-host <command>
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
-  gateway --seed <statement-json> [--seed <rest of it>]...
-      (the parts joined as given, with nothing between them)
   --version
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 16] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
     "--tools",
     "--deadline-ms",
-    "--seed",
     "--authorization",
     "--operator",
     "--reason",
@@ -1411,7 +1330,7 @@ fn refusal(reason: &'static str, arg: &str) -> String {
 /// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
 const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
 
-const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order";
 
 /// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
 /// that `gateway` takes, so a word that `gateway` does not know is refused here.
@@ -1426,9 +1345,9 @@ fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     }
 }
 
-/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
-/// tool mode's launch the workspace and the principal.
-fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+/// Parses the arguments of `gateway`. A refusal names no argument, since a tool mode's launch holds the workspace and
+/// the principal.
+fn parse_gateway(args: &[&str]) -> Result<Command, String> {
     match args {
         ["--tools", bind, rest @ ..] if !asks_help(bind) => {
             let (deadline_ms, rest) = match rest {
@@ -1438,20 +1357,12 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
             let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
             let (least, most) = portable_contract::DEADLINE_MS;
             let refused = format!("--deadline-ms requires a number from {least} to {most}");
-            Ok(GatewayMode::Serve {
+            Ok(Command::Gateway {
                 tools: Some(launch.ok_or(refused)?),
                 scan_bound: parse_scan_bound(rest)?,
             })
         }
-        ["--seed", ..]
-            if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
-        {
-            let statement: String = args.chunks(2).map(|pair| pair[1]).collect();
-            portable_gateway::SeedLine::parse(&statement)
-                .map(GatewayMode::Seed)
-                .map_err(|reason| format!("--seed: {reason}"))
-        }
-        _ => Ok(GatewayMode::Serve {
+        _ => Ok(Command::Gateway {
             scan_bound: parse_scan_bound(args)?,
             tools: None,
         }),
@@ -1478,7 +1389,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             ("search", rest) => parse_search(rest).map(Command::Search),
             ("workspace", rest) => parse_workspace(rest),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
-            (_, rest) => parse_gateway(rest).map(Command::Gateway),
+            (_, rest) => parse_gateway(rest),
         };
     }
     if first == "install-search-admission" {
@@ -1859,7 +1770,7 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes, of the acts of `workspace` and of `status`'s query:
+    /// The runtime of the `gateway` subcommand, of the acts of `workspace` and of `status`'s query:
     /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
@@ -3949,10 +3860,7 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
-            gateway_serve(scan_bound, tools.as_ref())
-        }
-        Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
+        Command::Gateway { scan_bound, tools } => gateway_serve(scan_bound, tools.as_ref()),
         Command::EraseRecord(erase) => erase_record(&erase),
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
@@ -4895,10 +4803,10 @@ mod tests {
     }
 
     /// The flag's reading of the arguments is the one of `parse_args`: each line that `real_main` serves as a gateway
-    /// passes `names_serving_gateway`, and no line of another command does, the seeding mode's and the credential
-    /// helper's among them. Behind the listed lines stand those of `gateway` with up to three words of `OPTIONS` and
-    /// of a few values, so an option that the usage gains is compared with no line added; a spelling of two valued
-    /// options, or one that is no word of `OPTIONS`, needs a line of its own.
+    /// passes `names_serving_gateway`, and no line of another command does, the credential helper's among them. Behind
+    /// the listed lines stand those of `gateway` with up to three words of `OPTIONS` and of a few values, so an option
+    /// that the usage gains is compared with no line added; a spelling of two valued options, or one that is no word of
+    /// `OPTIONS`, needs a line of its own.
     /// A line that is no command may pass only where it begins with `gateway`; it ends as a usage error. The program's
     /// name is longer than one read's buffer, and the reads are of one to three bytes and of a whole buffer, so each
     /// argument is cut at each of its bytes by some read. A line that ends inside an argument, and one behind which a
@@ -4906,7 +4814,6 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_flag_reads_a_serving_gateway_as_the_commands_parse_does() {
-        let statement = r#"{"workspace":"ws","write":{"put":{"name":"n","memory":{"category":"FACT","summary":"s","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}"#;
         let lines: &[&[&str]] = &[
             &["gateway"],
             &["gateway", "--scan-bound", "7"],
@@ -4922,13 +4829,11 @@ mod tests {
                 "--scan-bound",
                 "7",
             ],
-            &["gateway", "--seed", statement],
             &["gateway", "--help"],
             &["gateway", "-h"],
             &["gateway", "--scan-bound"],
             &["gateway", "--scan-bound", "0"],
             &["gateway", "--scan-bound", "7", "extra"],
-            &["gateway", "--seed"],
             &["gateway", "extra"],
             &["gateway-"],
             &["gatewa"],
@@ -4960,7 +4865,7 @@ mod tests {
             &["--version"],
             &["--help"],
         ];
-        let words = OPTIONS.into_iter().chain(["7", "0", statement, "extra"]);
+        let words = OPTIONS.into_iter().chain(["7", "0", "extra"]);
         let words: Vec<&str> = words.collect();
         let (mut generated, mut last) = (Vec::new(), vec![vec!["gateway"]]);
         for _ in 0..3 {
@@ -4978,17 +4883,7 @@ mod tests {
         for (number, line) in listed.chain(generated).enumerate() {
             let args: Vec<_> = line.iter().map(std::ffi::OsString::from).collect();
             let parsed = parse_args(&args);
-            // A mode that `gateway` gains later does not compile here until it is given its reading.
-            let serving = match &parsed {
-                Ok(Command::Gateway(mode)) => match mode {
-                    GatewayMode::Serve {
-                        scan_bound: _,
-                        tools: _,
-                    } => true,
-                    GatewayMode::Seed(_) => false,
-                },
-                _ => false,
-            };
+            let serving = matches!(&parsed, Ok(Command::Gateway { .. }));
             let mut kernel_line = vec![b'x'; gateway_pages::READ + 1];
             kernel_line.push(0);
             for argument in line.iter() {
@@ -5013,8 +4908,8 @@ mod tests {
                 others += usize::from(parsed.is_ok() && !serving);
             }
         }
-        // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (6, 18));
+        // Each other command parsed, so the listed lines held both readings.
+        assert_eq!((served, others), (6, 17));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();
@@ -5040,7 +4935,7 @@ mod tests {
             (&["--scan-bound", "7"], 5000, 7),
         ] {
             let args = [&["--tools", "b"], options].concat();
-            let Ok(GatewayMode::Serve { scan_bound, tools }) = parse_gateway(&args) else {
+            let Ok(Command::Gateway { scan_bound, tools }) = parse_gateway(&args) else {
                 panic!("no launch: {options:?}");
             };
             assert_eq!(scan_bound, bound, "{options:?}");
@@ -5163,8 +5058,6 @@ mod tests {
             for tail in [
                 "zebrine",
                 "--zebrine",
-                "--seed zebrine",
-                "--seed=zebrine",
                 "--payload-dir zebrine zebrine",
                 "--payload-manifest-digest zebrine",
                 "--scan-bound zebrine",

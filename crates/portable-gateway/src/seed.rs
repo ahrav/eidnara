@@ -1,22 +1,31 @@
 //! The seeding function: test memory written through the daemon's existing `kernel.commit` with the memory tool's
 //! producer and domain and the memory each statement names. It is no operation of the contract, whose `write` is
-//! another request.
+//! another request, and no command of the host's binary calls it. The encoded statement and the marker file that lets
+//! it act, `SeedLine` and `SEEDING_MARKER`, stand behind `test-support`, for the daemon crate's test seeder.
 
+#[cfg(feature = "test-support")]
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
+#[cfg(feature = "test-support")]
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(feature = "test-support")]
 use host_runtime::{Client, ConnectionInfo};
-use portable_contract::{BindRequest, CONTRACT_VERSION, MAX_REVISION, Refusal};
+#[cfg(feature = "test-support")]
+use portable_contract::CONTRACT_VERSION;
+use portable_contract::{BindRequest, MAX_REVISION, Refusal};
 use serde::Deserialize;
+#[cfg(feature = "test-support")]
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[cfg(feature = "test-support")]
+use crate::MEMORY_SOURCE;
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Route, Unreachable, Wire};
-use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
+use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, word};
 
 /// The producer of every seeded commit and of a `write`'s, as the plugins' kernel client writes.
 pub(crate) const PRODUCER: &str = "plugin";
@@ -568,13 +577,14 @@ pub(crate) fn worded(text: &str) -> String {
 /// What stands in the place of a reason that is not printed.
 pub(crate) const WITHHELD: &str = "reason_withheld";
 
-// The module stays here, between the seeding function it tests and the seeding mode, so neither block moves.
+// The module stays here, between the seeding function it tests and the encoded statement, so neither block moves.
 #[allow(clippy::items_after_test_module)]
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every value below `value`, by its JSON pointer.
+    #[cfg(feature = "test-support")]
     fn pointers(value: &Value, at: &str, found: &mut Vec<String>) {
         for (name, inner) in value.as_object().into_iter().flatten() {
             let pointer = format!("{at}/{name}");
@@ -590,6 +600,7 @@ mod tests {
     /// unlisted member beside its own is refused and named without it. The decoder takes an object's members as an
     /// array too, each value as the member of its place, and the form reads the array as that object: a fault is the
     /// member the decoder refused, never the array it took, and the form's members stand in the order of the type's.
+    #[cfg(feature = "test-support")]
     #[test]
     fn the_form_of_a_statement_names_what_the_decoder_refuses() {
         let memory = json!({"category": "c", "summary": "s", "rationale": "r", "source_kind": "k",
@@ -741,6 +752,7 @@ mod tests {
     /// it, and a listed member is named ahead of an unlisted one; white space changes no reading. An object under
     /// `serde_json`'s private key is an object to the form, which reads no text inside it: a [`Value`] would read the
     /// string there as JSON again, and enough of them nested end the process.
+    #[cfg(feature = "test-support")]
     #[test]
     fn a_refusal_the_form_cannot_name_keeps_its_place_and_no_nested_text_is_read() {
         let write = r#""write":{"retire":{"memory":{"object_id":"o","revision":1}}}"#;
@@ -1115,28 +1127,34 @@ mod tests {
     }
 }
 
-/// The file whose presence, as a regular file, in the data root's managed directory lets the seeding mode act.
+/// The file whose presence, as a regular file, in the data root's managed directory lets an encoded statement act.
+#[cfg(feature = "test-support")]
 pub const SEEDING_MARKER: &str = "portable-seeding.marker";
 
-/// The principal and the writer of every statement of the seeding mode that names no author. Every principal of a
-/// workspace reads what the mode writes for it.
+/// The principal and the writer of every encoded statement that names no author. Every principal of a workspace reads
+/// what such a statement writes for it.
+#[cfg(feature = "test-support")]
 const SEED_PRINCIPAL: &str = "portable-seeder";
 
-/// The host session of every statement of the seeding mode, and its Bind's request id.
+/// The host session of every encoded statement, and its Bind's request id.
+#[cfg(feature = "test-support")]
 const SEED_SESSION: &str = "portable-seed";
 
 /// The word [`SeedError::Rejected`] holds for a statement refused for want of the marker file [`SEEDING_MARKER`], or
 /// for a connection file of another managed directory than the marker's.
+#[cfg(feature = "test-support")]
 pub const NO_MARKER: &str = "seeding_marker_absent";
 
 /// The word of a statement refused for the publication of the marked root: one that names another directory's setup
 /// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
+#[cfg(feature = "test-support")]
 pub const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
 
 /// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
 /// is the one of that managed directory's runtime directory, so the marker and the daemon belong to one data root.
 /// A link of that name does not count; a link among the directories above it reaches no daemon either, since the
 /// internal client opens each directory on the way to the connection file without following a link.
+#[cfg(feature = "test-support")]
 fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
     let connection_file = managed_dir
         .join(host_runtime::RUNTIME_DIR_NAME)
@@ -1146,8 +1164,7 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
             .is_ok_and(|metadata| metadata.is_file())
 }
 
-/// The one statement of the seeding mode: a workspace as a Bind names it, and one write, given as a JSON object
-/// such as
+/// One encoded statement: a workspace as a Bind names it, and one write, given as a JSON object such as
 ///
 /// ```json
 /// {"workspace":"ws-1","write":{"put":{"name":"first","memory":{"category":"FACT","summary":"text",
@@ -1159,6 +1176,7 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
 /// are an object id and a revision, as [`Written`] encodes. Behind `write`, `author` names the principal whose Bind
 /// writes the statement, in whose name it stands as [`SeedStanding::Authored`] says, and `own` beside it, where it is
 /// `true`, makes it that principal's own. It holds memory text, so it has no `Debug`.
+#[cfg(feature = "test-support")]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeedLine {
@@ -1183,6 +1201,7 @@ pub(crate) fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
+#[cfg(feature = "test-support")]
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum SeedWrite {
@@ -1200,6 +1219,7 @@ enum SeedWrite {
 }
 
 /// A memory's text and the names its writer gives it, as [`SeedMemory`] holds them.
+#[cfg(feature = "test-support")]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SeedText {
@@ -1210,6 +1230,7 @@ struct SeedText {
     lineage: String,
 }
 
+#[cfg(feature = "test-support")]
 impl SeedText {
     fn memory(&self) -> SeedMemory<'_> {
         SeedMemory {
@@ -1226,6 +1247,7 @@ impl SeedText {
 /// and decides nothing: the decoder's own message can hold the statement's words, and names no member for a wrong
 /// type. The decoder also takes an object's members as an array in the order of its type, which is this form's order,
 /// and the form reads such an array as the object it stands for; a write is an object alone.
+#[cfg(feature = "test-support")]
 enum Form {
     Text,
     Flag,
@@ -1236,9 +1258,12 @@ enum Form {
     Write(&'static [(&'static str, bool, Form)]),
 }
 
+#[cfg(feature = "test-support")]
 const REQUIRED: bool = true;
+#[cfg(feature = "test-support")]
 const OPTIONAL: bool = false;
 
+#[cfg(feature = "test-support")]
 const MEMORY: Form = Form::Object(&[
     ("category", REQUIRED, Form::Text),
     ("summary", REQUIRED, Form::Text),
@@ -1247,11 +1272,13 @@ const MEMORY: Form = Form::Object(&[
     ("lineage", REQUIRED, Form::Text),
 ]);
 
+#[cfg(feature = "test-support")]
 const WRITTEN: Form = Form::Object(&[
     ("object_id", REQUIRED, Form::Text),
     ("revision", REQUIRED, Form::Whole),
 ]);
 
+#[cfg(feature = "test-support")]
 const WRITE: Form = Form::Write(&[
     (
         "put",
@@ -1276,6 +1303,7 @@ const WRITE: Form = Form::Write(&[
 /// The form of [`SeedLine`]. A member added to a decoder's type is added to its table here too, at the place the
 /// type holds it, since an array is read by place: the unit test holds the members its statements carry, so it does
 /// not see an optional one that the decoder alone has.
+#[cfg(feature = "test-support")]
 const STATEMENT: Form = Form::Object(&[
     ("workspace", REQUIRED, Form::Text),
     ("directory", OPTIONAL, Form::Text),
@@ -1285,6 +1313,7 @@ const STATEMENT: Form = Form::Object(&[
     ("own", OPTIONAL, Form::Flag),
 ]);
 
+#[cfg(feature = "test-support")]
 impl Form {
     /// The first fault of `value`, which stands at `path`: the member by its path and the rule it broke. An object's
     /// listed members are read in the form's order, ahead of the unlisted ones, which are never named. The text is
@@ -1347,8 +1376,10 @@ impl Form {
 }
 
 /// The refusal of an `own` statement that names no `author`.
+#[cfg(feature = "test-support")]
 const OWN_WITHOUT_AUTHOR: &str = "the statement is its author's own and names no author";
 
+#[cfg(feature = "test-support")]
 impl SeedLine {
     /// The statement `text` encodes, or the reason it encodes none: the first member at fault by its path in the
     /// statement's form and the rule it broke, or, where the form finds no fault, as in text that is no JSON or
@@ -1374,14 +1405,14 @@ impl SeedLine {
         Ok(line)
     }
 
-    /// Writes the statement as [`seed_as`] does for its workspace, as the principal and host session the mode binds
-    /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
-    /// data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
+    /// Writes the statement as [`seed_as`] does for its workspace, in the name of its author or of the principal
+    /// `portable-seeder`, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory
+    /// under the data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
     /// the statement is rejected with `seeding_marker_absent`. Behind the marker, the client's one bounded discovery
     /// of the connection, inside its handshake deadline, is the latch's read: where it fails, or the publication it
     /// read names another setup socket than the one of that runtime directory, nothing is dialed and the statement
     /// is rejected with `seeding_publication_foreign`; otherwise the client dials what that same read names, and a
-    /// dial that fails is refused with `daemon_unreachable`. The mode connects once: a connect that a running daemon
+    /// dial that fails is refused with `daemon_unreachable`. It connects once: a connect that a running daemon
     /// answers with no connection is refused with `daemon_unreachable` at once, with none of [`seed`]'s retry.
     pub async fn seed(
         &self,
@@ -1400,7 +1431,6 @@ impl SeedLine {
         if std::path::absolute(managed_dir).is_err() {
             return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
         }
-        config.behind_the_latch();
         let accepted = AtomicBool::new(false);
         let writer = self.author.as_deref().unwrap_or(SEED_PRINCIPAL);
         let standing = match (&self.author, self.own) {
@@ -1438,12 +1468,11 @@ impl SeedLine {
         let accept = |info: &ConnectionInfo| {
             let own = own_publication(info);
             accepted.store(own, Ordering::Relaxed);
-            config.behind_the_latch();
             own
         };
         let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
             let connected = Client::connect_accepting(config.connection_file(), accept).await;
-            // The mode connects once, also where the daemon is busy, and reports no cause.
+            // One connect, also where the daemon is busy, with no cause reported.
             let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
             Route::opened(client, root, session, principal).await
         };

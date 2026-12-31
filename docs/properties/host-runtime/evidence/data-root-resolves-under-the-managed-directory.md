@@ -128,8 +128,8 @@ Two tests in `crates/daemon/tests/lifecycle_cli.rs` run the built host with a
 daemon under a home directory's default root:
 
 - `a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory`
-  asserts the Bind answer `daemon_unreachable`, the value in the log's first
-  line, and that the seeding mode finds no data directory.
+  asserts the Bind answer `daemon_unreachable` and the value in the log's first
+  line.
 - `a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running`
   asserts, for a relative value, the empty one and one that is not UTF-8, that
   `status`, `probe`, `start`, `restart` and `stop` answer `unavailable` and
@@ -157,7 +157,7 @@ Three more run the built host under a root spelled with `..`:
   that is not absolute, and escapes a line break in a value that it refuses.
 - `a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable`
   asserts, for both such lengths, the first line of a gateway's log and the
-  refusals of a seeding and of `workspace erase-record`.
+  refusal of `workspace erase-record`.
 
 ## Failure scenario
 

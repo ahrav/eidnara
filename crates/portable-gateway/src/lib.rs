@@ -139,9 +139,7 @@
 //! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise, one
 //! that runs past the internal client's time limit for a connect among them, at whatever step of the connect; an
 //! attempt that started inside the window and is given a connection goes on to the route's open, also where it
-//! ends behind the window. [`SeedLine::seed`] connects once: a connect that fails before the publication it read
-//! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
-//! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
+//! ends behind the window. The encoded statement of the test support, `SeedLine`, connects once.
 //!
 //! # Identity
 //!
@@ -234,9 +232,10 @@ pub use route::{
     BUSY_WINDOW, Best, CallFailed, Cause, Commit, Daemon, Matching, NextPage, Route, Rows,
     Unreachable, Wire,
 };
+#[cfg(feature = "test-support")]
+pub use seed::{FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedLine};
 pub use seed::{
-    FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,
-    SeedStanding, SeedStatement, Written, seed, seed_as,
+    Intent, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed, seed_as,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use show::{Shown, WorkspaceShow};
@@ -271,8 +270,6 @@ pub struct GatewayConfig {
     data_root: Option<String>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
-    #[cfg(feature = "test-support")]
-    behind_the_latch: Option<Hook>,
 }
 
 /// A test's step between the gateway's two resolutions of a workspace's identity.
@@ -298,8 +295,6 @@ impl GatewayConfig {
             data_root: None,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
-            #[cfg(feature = "test-support")]
-            behind_the_latch: None,
         }
     }
 
@@ -324,25 +319,6 @@ impl GatewayConfig {
     fn between_resolutions(&self) {
         #[cfg(feature = "test-support")]
         if let Some(Hook(hook)) = &self.between_resolutions {
-            hook();
-        }
-    }
-
-    /// The same configuration running `hook` once the seeding mode has found its marker, before it connects, and
-    /// once more behind the judgment of the publication its connect read, before the dial, so a test can change the
-    /// marked root's publication ahead of that one read and behind it.
-    #[cfg(feature = "test-support")]
-    pub fn with_behind_the_latch(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
-        Self {
-            behind_the_latch: Some(Hook(std::sync::Arc::new(hook))),
-            ..self
-        }
-    }
-
-    /// Runs the test's step of the seeding mode's latch, where one is set.
-    fn behind_the_latch(&self) {
-        #[cfg(feature = "test-support")]
-        if let Some(Hook(hook)) = &self.behind_the_latch {
             hook();
         }
     }

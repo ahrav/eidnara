@@ -1154,14 +1154,16 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   its arguments again.
 
 To see Bind, Find and Read answer, write one test memory and run the reference client. The seeding mode is test support
-and is to be removed. It acts only where its marker file stands, which the first start makes the directory for:
+of the pinned build, and a build from this checkout's source has none. It acts only where its marker file stands, which
+the first start makes the directory for:
 
 ```bash
 touch "$contract/data/eidnara/portable-seeding.marker" &&
   host gateway --seed '{"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
 ```
 
-It prints the memory's `object_id`, which is its key in Find and Read, and its `revision`.
+It prints the memory's `object_id`, which is its key in Find and Read, and its `revision`. The statement checks no
+`category` but for a blank one: `FACT` is none of the names that the plugins' memory tool takes.
 Right after a start the store may not be ready yet: the statement then answers
 `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it answers
 with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
@@ -1170,19 +1172,20 @@ send the statement as before. Where it then answers the same reason, the restart
 open, the daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, holds a line with `store open failed`,
 unless the daemon lost it. It gives the kind of failure. Where it holds `kernel store open failed` it also names the
 store's file, and for a foreign or damaged store the way on. Sent while no daemon runs and no `connection.json` stands
-under the data root, the statement answers `seeding rejected (seeding_publication_foreign); nothing was written`, under
-which a build of this checkout's source says in a second line that no daemon runs and the pinned build of release 1 says
-nothing more: run `host status`, and where it reads `stopped`, run `host start` with its arguments again and send the
-statement again; where it reads `wedged`, see "Stopping" above. Once the statement has printed the `object_id` and the
-`revision`, run the client:
+under the data root, the statement answers `seeding rejected (seeding_publication_foreign); nothing was written`, and
+the pinned build says nothing more: run `host status`, and where it reads `stopped`, run `host start` with its arguments
+again and send the statement again; where it reads `wedged`, see "Stopping" above. Once the statement has printed the
+`object_id` and the `revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
 ```
 
 Where your user configuration turns memory off, by the member `enabled` of its object `memory` set to `false`, written
-`{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
-the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
+`{ "memory": { "enabled": false } }`, or, for a statement that names an existing project, that project's own file does,
+the statement still writes the memory, and only a binding made while memory is on finds or reads what it wrote. Under
+your user configuration's switch the client's Find answers no result: the client says
+`reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
 reaches it. Where your configuration names a `principal`, the rules kept under it are read only with that name and with
 version 2 among the Bind's `versions`. For
@@ -1498,7 +1501,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode and the contract's `write`, which `memory_write` sends, add a memory to it, and where neither put one a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: only the contract's `write`, which `memory_write` sends, adds a memory to it, and where it put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -1837,7 +1840,8 @@ command again; every other cause is one of an erase, and that section says what 
 until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
 an earlier release erased holds for a delete too.
 
-To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+To put a deleted workspace's memory back from your own records, send each memory's text in a `put` of the contract's `write`, each under a new `write_id`, as the section [Write](docs/portable-contract.md#write) states it, on a binding of version 2 that names the workspace, with its `directory`, and `existing_project` as `true`, where the memory stood in a project.
+Every principal of the workspace reads a memory that is put back so, so put none back that was kept for one principal alone. The principal of the binding is its author.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.

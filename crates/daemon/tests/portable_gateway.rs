@@ -101,7 +101,7 @@ use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1124,9 +1124,9 @@ fn gateways_at_the_bound() -> usize {
 
 /// The daemon admits a fixed number of connections for all of its clients, and the fixture's own client holds one: a
 /// gateway binds for each of the others, taking one connection. While they hold them, a further Bind tries its
-/// connect again until the gateway's window has passed and answers `daemon_busy`, and so does a seed, while the
-/// seeding mode, which connects once, is refused `daemon_unreachable`; none writes. Each bound gateway still answers a
-/// Find for its own workspace, and the refused gateway binds once a bound one has closed.
+/// connect again until the gateway's window has passed and answers `daemon_busy`, and so does a seed; neither writes.
+/// Each bound gateway still answers a Find for its own workspace, and the refused gateway binds once a bound one has
+/// closed.
 #[tokio::test]
 async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_serve() {
     let daemon = Daemon::start().await;
@@ -1173,29 +1173,10 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
         started.elapsed() >= BUSY_WINDOW,
         "the seed tried its connect through the window"
     );
-    let managed = process::place_marker(&daemon);
-    let steps = Arc::new(AtomicUsize::new(0));
-    let counted = config.clone().with_behind_the_latch({
-        let steps = Arc::clone(&steps);
-        move || {
-            steps.fetch_add(1, Ordering::Relaxed);
-        }
-    });
-    let line = support::gateway_process::put("ws-further", "m", "never written");
-    let statement = portable_gateway::SeedLine::parse(&line).expect("the statement decodes");
-    assert_eq!(
-        statement.seed(&counted, &managed).await,
-        Err(SeedError::Refused(Refusal::DaemonUnreachable))
-    );
-    assert_eq!(
-        steps.load(Ordering::Relaxed),
-        2,
-        "the marker's step and one connect's"
-    );
     assert_eq!(
         daemon.tip().await,
         tip,
-        "a refused Bind, seed and seeding run write nothing"
+        "a refused Bind and seed write nothing"
     );
     // At the daemon's bound, bound gateways still serve Find requests even as a further Bind receives `daemon_busy`.
     let finds = async {

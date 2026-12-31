@@ -1947,6 +1947,8 @@ says so.
   place. The pinned build
   refuses a `write` line with `malformed_request` and echoes the request id when
   the line yields one.
+- No seeding mode: `gateway --seed` is refused as an argument the gateway does not take. The pinned build keeps the mode,
+  and what this document says of a seeding run is said of that build alone.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
   answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This build does not define the
   member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it. It knows no part again,

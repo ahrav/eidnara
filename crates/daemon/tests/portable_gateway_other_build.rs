@@ -12,7 +12,7 @@
 //!     cargo test --locked -p daemon --test portable_gateway_other_build
 //! ```
 //!
-//! `EIDNARA_OTHER_HOST` names a debug build.
+//! `EIDNARA_OTHER_HOST` names a debug build of a source whose binary has the seeding mode.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]

@@ -80,7 +80,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const HOST_REVISION: &str = "daemon-crate-conformance-test";
 
 /// A data root behind a symbolic link, a development payload and the launch of this crate's binary over it, with the
-/// test seeder in the place of its seeding mode.
+/// test seeder for the seeds, which the binary itself refuses.
 struct Build {
     scratch: tempfile::TempDir,
     /// The launcher that hands `gateway --seed` to the test seeder, made at its first use.
@@ -1952,8 +1952,8 @@ fn seed_said() -> Vec<(String, String)> {
 /// two sends of one word; the same unknown word on two sends in a row fails with that word, so does a ninth unknown
 /// send past the cap of eight, and a rejection fails at once. The test seeder's own standard error carries the prefix
 /// and the `SeedError` display the provider reads, which a run of [`Build::launcher`] with no daemon, and so no
-/// publication of the marked root's own, shows. It is one line there, where the binary's own mode says two, so the
-/// launcher hands the seed to the seeder.
+/// publication of the marked root's own, shows, where the binary itself answers its usage, so the launcher hands the
+/// seed to the seeder.
 /// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {

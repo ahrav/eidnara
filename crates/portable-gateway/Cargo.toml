@@ -6,12 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "The gateway of the portable contract over the internal client: the daemon connection, Bind and the workspace's identity, Find, Read, the seeding of test memory, and an operator's erase of one memory."
+description = "The gateway of the portable contract over the internal client: the daemon connection, Bind and the workspace's identity, Find, Read, an operator's erase of one memory, and the function by which tests seed a memory."
 
 [features]
 # Lets a test move the reserved-path probe and the home directory, put a double of the daemon and a clock of its own
-# in place, run a step between the two resolutions of an identity, and read the routes' harness; enabled only through
-# dev-dependencies.
+# in place, run a step between the two resolutions of an identity, read the routes' harness, and write the memory of an
+# encoded statement under a data root that holds the seeding marker; enabled only through dev-dependencies.
 test-support = []
 
 [dependencies]

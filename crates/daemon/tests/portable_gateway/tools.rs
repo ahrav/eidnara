@@ -592,7 +592,6 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         &["--tools", bind, "zebrine"],
         &["--tools", bind, "--zebrine", "1"],
         &["--tools", bind, "--tools", bind],
-        &["--tools", bind, "--seed", bind],
         &["--tools", bind, "--deadline-ms"],
         &["--tools", bind, "--deadline-ms", "0"],
         &["--tools", bind, "--deadline-ms", "5001"],

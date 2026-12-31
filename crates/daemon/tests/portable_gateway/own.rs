@@ -732,7 +732,7 @@ async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
     bob.gateway.close().await;
 }
 
-/// A line of the seeding mode writes in its author's name, and with `own` for that principal alone. One that is `own` and
+/// An encoded statement writes in its author's name, and with `own` for that principal alone. One that is `own` and
 /// names nobody, decoded past the line's own check, writes nothing.
 #[tokio::test]
 async fn a_seeding_line_names_its_author_and_its_reader() {

@@ -3660,13 +3660,9 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
 
     let root = tempfile::tempdir().expect("root");
     let (home, _janitor) = daemon_under_home(root.path());
-    let launch = |args: &[&str]| {
-        let mut command = gateway_command(Path::new("pinned-data"), args);
-        command.env("HOME", &home).current_dir(root.path());
-        command
-    };
-
-    let mut gateway = GatewayProcess::spawn(launch(&[]));
+    let mut command = gateway_command(Path::new("pinned-data"), &[]);
+    command.env("HOME", &home).current_dir(root.path());
+    let mut gateway = GatewayProcess::spawn(command);
     assert_eq!(
         gateway.exchange(&bind("b-1", "ws-relative")),
         serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
@@ -3679,14 +3675,6 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
         Some(
             r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable"#
         )
-    );
-
-    let statement = support::gateway_process::put("ws-relative", "name", "summary");
-    let seeded = launch(&["--seed", &statement]).output().expect("seeding");
-    assert_eq!(seeded.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&seeded.stderr),
-        "eidnara-host gateway: no data directory\n"
     );
 }
 
@@ -3868,15 +3856,13 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
 {
     use std::os::unix::ffi::OsStrExt as _;
     use support::gateway_process::{
-        GatewayProcess, bind, ended, erase_command, gateway_command, handle_of, put,
+        GatewayProcess, bind, ended, erase_command, gateway_command, handle_of,
     };
 
     let root = tempfile::tempdir().expect("root");
     let (home, janitor) = daemon_under_home(root.path());
     let incumbent = daemon_id(&janitor.root);
     let managed = janitor.root.join("eidnara");
-    // Behind this marker the daemon takes a seeding, so one that is refused in words alone would reach it.
-    std::fs::write(managed.join("portable-seeding.marker"), b"").expect("marker");
     // The observer's connect follows no link, so it takes the file by the root with its links followed.
     let publication = host_runtime::runtime_dir_path(Some(&janitor.root))
         .expect("runtime dir")
@@ -3923,7 +3909,6 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
         gateway.finish();
         answer
     };
-    let seed = put("ws-climbing", "name", "summary");
     let erase = [
         "--workspace",
         "ws-climbing",
@@ -3935,23 +3920,11 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
     for (variable, value, line) in climbing_roots(&home) {
         let refused = serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
         assert_eq!(bound(variable, &value), refused, "{line}");
-        for (mut command, said) in [
-            (
-                gateway_command(&value, &["--seed", &seed]),
-                "eidnara-host gateway: no data directory\n",
-            ),
-            (
-                erase_command(&value, &erase),
-                "eidnara-host workspace: no data directory; nothing was written\n",
-            ),
-        ] {
-            command.env_remove("XDG_DATA_HOME").env(variable, &value);
-            assert_eq!(
-                ended(command),
-                (1, String::new(), said.to_owned()),
-                "{line}"
-            );
-        }
+        let mut command = erase_command(&value, &erase);
+        command.env_remove("XDG_DATA_HOME").env(variable, &value);
+        let said = "eidnara-host workspace: no data directory; nothing was written\n";
+        let refused = (1, String::new(), said.to_owned());
+        assert_eq!(ended(command), refused, "{line}");
     }
     // No command above reached the daemon: it has activated no connection since the count was read. The control: a Bind
     // by the plain spelling reaches it and is counted.
@@ -4050,14 +4023,12 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
 }
 
 /// Under a data root spelled with `..` the first line of a gateway's log says why its Bind answers `daemon_unreachable`,
-/// and a seeding and a `workspace` command end with 1 and a line of their own. A build whose log says of such a Bind
+/// and a `workspace` command ends with 1 and a line of its own. A build whose log says of such a Bind
 /// only that discovery failed fails here, and so does one that names the bound where the root is longer too.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable() {
-    use support::gateway_process::{
-        GatewayProcess, bind, ended, erase_command, gateway_command, put,
-    };
+    use support::gateway_process::{GatewayProcess, bind, ended, erase_command, gateway_command};
 
     let root = tempfile::tempdir().expect("root");
     let homes = homes_within_and_past_the_bound(root.path());
@@ -4078,7 +4049,6 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
         );
         assert_eq!(log.lines().next(), Some(notice.as_str()));
 
-        let seed = put("ws-climbing", "name", "summary");
         let erase = [
             "--workspace",
             "ws-climbing",
@@ -4087,18 +4057,9 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
             "--operator",
             "op-1",
         ];
-        for (command, said) in [
-            (
-                gateway_command(&value, &["--seed", &seed]),
-                "eidnara-host gateway: no data directory\n",
-            ),
-            (
-                erase_command(&value, &erase),
-                "eidnara-host workspace: no data directory; nothing was written\n",
-            ),
-        ] {
-            assert_eq!(ended(under(command)), (1, String::new(), said.to_owned()));
-        }
+        let said = "eidnara-host workspace: no data directory; nothing was written\n";
+        let refused = (1, String::new(), said.to_owned());
+        assert_eq!(ended(under(erase_command(&value, &erase))), refused);
     }
     assert_still_empty(&homes);
 }
@@ -4297,7 +4258,7 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
 }
 
 /// A file system that stalls under a look that only explains a refusal costs the line its words and not the command its
-/// answer: the refused directory is named without what stands there, and a statement with no daemon gets no second line.
+/// answer: the refused directory is named without what stands there.
 /// The gate that each look waits at opens for nobody.
 #[cfg(target_os = "linux")]
 #[test]
@@ -4325,16 +4286,6 @@ fn a_look_that_stalls_withholds_no_refusal() {
         let named = format!(": {}\n", shared.display());
         assert!(held.starts_with("eidnara-host: data_dir_insecure: ") && held.ends_with(&named));
     }
-    let marked = root.path().join("marked");
-    std::fs::create_dir_all(marked.join("eidnara")).expect("managed directory");
-    std::fs::write(marked.join("eidnara/portable-seeding.marker"), b"").expect("marker");
-    let statement = support::gateway_process::put("ws-stalled", "name", "summary");
-    let before = tree_snapshot(&marked);
-    let (read, held) = ends(&marked, &["gateway", "--seed", &statement]);
-    assert_eq!((read.lines().count(), held.lines().count()), (2, 1));
-    assert_eq!(read.lines().next(), held.lines().next());
-    // The look behind the second line makes nothing and changes no mode under the root.
-    assert_eq!(tree_snapshot(&marked), before);
 }
 
 /// A pipe that holds as much as it takes, whose writer waits for room again.
@@ -4630,24 +4581,24 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
         support::log_time::texts_of(&served.stderr),
         format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
     );
-    let statement = support::gateway_process::put("ws-long", "name", "summary");
+    let unwritten = cause.replace('\n', "; nothing was written\n");
     for (args, told) in [
         (
-            &["gateway", "--seed", &statement][..],
-            "eidnara-host gateway",
+            &["workspace", "show", "--workspace", "ws-long"][..],
+            format!("eidnara-host workspace: {unwritten}"),
         ),
         (
             &["search", "status"],
-            "eidnara-host: search search.lifecycle.status",
+            format!("eidnara-host: search search.lifecycle.status: {cause}"),
         ),
         (
             &["install-search-admission", "m", "c"],
-            "eidnara-host: search admission not installed",
+            format!("eidnara-host: search admission not installed: {cause}"),
         ),
     ] {
         let refused = run(&too_long, args);
         assert_eq!(refused.code, 1, "{args:?}");
-        assert_eq!(refused.stderr, format!("{told}: {cause}"));
+        assert_eq!(refused.stderr, told);
     }
 
     // The default root is 13 bytes past the home directory, so a home directory of 71 bytes is the longest that serves.
@@ -5169,89 +5120,6 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
         assert_cause_line(&refused, "data_dir_insecure", &closed);
         at_once(command, took);
     }
-}
-
-/// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
-/// root that everybody may write, with and without the seeding marker in its managed directory, and a link to a
-/// marked root in such a directory. A seeding mode that takes no look at the root says of the first that the marker is
-/// absent and of the other two that the publication is foreign. Nothing is written under any of them. It names a
-/// directory above the root that does not open as well, where one that takes the rule's refusals alone says in two
-/// lines that the marker is absent.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-#[test]
-fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
-    let root = tempfile::tempdir().expect("root");
-    let mark = |data: &Path| {
-        std::fs::create_dir_all(data.join("eidnara")).expect("managed directory");
-        std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
-    };
-    let widen = |data: &Path| {
-        std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o777)).expect("its mode");
-    };
-    let unmarked = root.path().join("unmarked");
-    std::fs::create_dir(&unmarked).expect("directory");
-    widen(&unmarked);
-    let marked = root.path().join("marked");
-    mark(&marked);
-    widen(&marked);
-    let target = root.path().join("target");
-    mark(&target);
-    let shared = root.path().join("shared");
-    std::fs::create_dir(&shared).expect("directory");
-    let link = shared.join("link");
-    std::os::unix::fs::symlink(&target, &link).expect("link");
-    widen(&shared);
-
-    let statement = support::gateway_process::put("ws-insecure", "name", "summary");
-    for (data, insecure) in [(&unmarked, &unmarked), (&marked, &marked), (&link, &shared)] {
-        let refused = run(data, &["gateway", "--seed", &statement]);
-        assert_eq!(refused.code, 1, "{}", data.display());
-        assert_eq!(refused.stdout, "", "{}", data.display());
-        let named = format!(" at {}: ", insecure.display());
-        assert!(
-            refused
-                .stderr
-                .starts_with("eidnara-host gateway: refusing insecure ")
-                && refused.stderr.contains(&named)
-                && refused.stderr.lines().count() == 1,
-            "{}: {:?}",
-            data.display(),
-            refused.stderr
-        );
-    }
-    let entries = |path: &Path| std::fs::read_dir(path).expect("a directory").count();
-    assert_eq!(
-        [
-            &unmarked,
-            &marked,
-            &marked.join("eidnara"),
-            &target.join("eidnara")
-        ]
-        .map(|path| entries(path)),
-        [0, 1, 1, 1]
-    );
-
-    // The superuser opens a directory of mode 0000 all the same.
-    if rustix::process::geteuid().is_root() {
-        return;
-    }
-    let closed = root.path().join("closed");
-    let below = closed.join("data");
-    std::fs::create_dir_all(&below).expect("directories");
-    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
-    let refused = run(&below, &["gateway", "--seed", &statement]);
-    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
-    assert_eq!((refused.code, &*refused.stdout), (1, ""));
-    // The error's words end in the directory, where the marker's path goes on behind it.
-    let named = format!(" {}: ", closed.display());
-    assert!(
-        refused.stderr.starts_with("eidnara-host gateway: ")
-            && refused.stderr.contains(&named)
-            && refused.stderr.lines().count() == 1,
-        "{:?}",
-        refused.stderr
-    );
-    assert_eq!(entries(&below), 0);
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

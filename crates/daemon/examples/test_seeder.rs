@@ -1,11 +1,12 @@
 //! The test seeder: writes one test memory through the gateway crate's own seeding functions, which hold the rule of the
-//! marker file, under the data root that the environment names. The daemon crate's tests start it as they would start
-//! `eidnara-host gateway --seed`, whose arguments it takes, so that no Rust test but that mode's own needs the mode.
+//! marker file, under the data root that the environment names. It takes the arguments of the pinned build's
+//! `eidnara-host gateway --seed`, so that one client of the conformance crate seeds both builds; this source's binary has
+//! no such mode.
 //!
 //! `test_seeder gateway --seed <part> [--seed <part>]...` joins the parts as given and writes the statement they make.
 //! It prints the written pair as one JSON line and ends with 0. On a failure it prints one line on standard error and ends
-//! with 1. For a statement that is refused, or whose outcome is unknown, the line is the mode's first, which the
-//! conformance crate's build provider reads. No failure's line holds text of the statement. Where standard output refuses
+//! with 1. For a statement that is refused, or whose outcome is unknown, the line is the one that the pinned build prints,
+//! which the conformance crate's build provider reads. No failure's line holds text of the statement. Where standard output refuses
 //! the pair's line, the failure says that the statement was written.
 
 use std::io::Write as _;
@@ -45,7 +46,7 @@ fn written() -> Result<String, String> {
         .build();
     let runtime = runtime.map_err(|error| error.to_string())?;
     let written = runtime.block_on(statement.seed(&config, &managed));
-    // As in the mode, a look at a file system that stalls does not hold the exit.
+    // A look at a file system that stalls does not hold the exit.
     runtime.shutdown_background();
     let written = written.map_err(|error| error.to_string())?;
     Ok(serde_json::json!(written).to_string())

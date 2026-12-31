@@ -4,8 +4,8 @@
 //! client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
-//! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
-//! seeding mode one of a client whose single discovery the mode's latch checks.
+//! request of the contract reaches, each send their request through a [`Route`] of their own, one of [`Wire`]. The encoded
+//! statement of the test support takes one of a client whose single discovery it checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -104,7 +104,7 @@ const PAUSE: Duration = Duration::from_millis(5);
 /// The file name of the setup socket a daemon binds in its runtime directory.
 const SETUP_SOCKET: &str = "setup.sock";
 
-/// The rule by which both modes of the gateway take the publication read at `connection_file`: it names the setup
+/// The rule by which the gateway takes the publication read at `connection_file`: it names the setup
 /// socket of that file's own directory, compared as paths. A copy of a data root made while its daemon runs holds a
 /// publication that leads to that daemon, and this rule refuses it. A publication names its socket by an absolute
 /// path, so `connection_file` is made absolute here, ahead of the connect that reads it: a working directory that

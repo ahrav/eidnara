@@ -79,7 +79,8 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 ///   case names, at the first behind that gateway's close, and at a Bind that is resent or finds its gateway ended. It
 ///   serves the contract's lines on its standard input and output, and its standard error is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
-///   the build's seeding mode.
+///   the build's seeding mode, which the pinned build of release 1 has. This source's build has none, so a launcher for
+///   it hands this call to the daemon crate's example `test_seeder`.
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
 ///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
