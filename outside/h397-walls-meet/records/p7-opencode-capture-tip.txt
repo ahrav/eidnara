@@ -1,0 +1,26 @@
+acme: session ses_d35bbd111ffefmazL9ESWeaDqX; the scripted provider answered 3 requests; the extractor was offered 2 texts
+globex: session ses_d35bbc09cffePLbbKkbN2ikdll; the scripted provider answered 3 requests; the extractor was offered 2 texts
+files that hold the rule typed by acme: in its own directories=3 elsewhere in the temporary directory, the home and the project=0 in the directories of globex=0
+  own > <its directories>/data/eidnara/context/store.db-wal
+  own > <its directories>/data/eidnara/context/kernel/kernel.sqlite-wal
+  own > <its directories>/data/opencode/opencode.db-wal
+files that hold the rule typed by globex: in its own directories=3 elsewhere in the temporary directory, the home and the project=0 in the directories of acme=0
+  own > <its directories>/data/eidnara/context/store.db-wal
+  own > <its directories>/data/eidnara/context/kernel/kernel.sqlite-wal
+  own > <its directories>/data/opencode/opencode.db-wal
+entries of the temporary directory beside the two organizations' own: .bun-1001-71b650bef1b3e52c.node, .bun-1001-89812e6e6a68aaeb.so, eidnara-1001, eidnara-capture-NL6YRb, eidnara-capture-cQq9iT, eidnara-plugin-test-xdg-3zWGc3, opencode
+entries of the home directory that are newer than the project, to depth 4: 69
+  home > <home>
+  home > <home>/.local
+  home > <home>/.local/state
+  home > <home>/.local/state/opencode
+  home > <home>/.local/state/opencode/locks
+  home > <home>/.npm
+  home > <home>/.npm/_cacache
+  home > <home>/.npm/_cacache/tmp
+  home > <home>/.npm/_cacache/content-v2
+  home > <home>/.npm/_cacache/content-v2/sha512
+  home > <home>/.npm/_cacache/index-v5
+  home > <home>/.npm/_cacache/index-v5/37
+log <tmp>/eidnara-1001/opencode/eidnara.log: lines=58 bytes=9378 that name the directories of acme=1 of globex=1 with a marker=0
+logs below <tmp>/eidnara-1001/opencode: 1, of which with lines of both: 1

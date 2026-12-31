@@ -10,7 +10,15 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createIsolatedEnv, type IsolatedEnv, MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
@@ -141,7 +149,6 @@ describe.skipIf(!rustPrereqs.ok || PROJECT === "")(
             say(
                 `entries of the temporary directory beside the two organizations' own: ${left.join(", ")}`,
             );
-            const state = join(home, ".local", "state", "opencode");
             const homeEntries = spawnSync("find", [home, "-maxdepth", "4", "-newer", PROJECT], {
                 encoding: "utf8",
             })
@@ -151,13 +158,34 @@ describe.skipIf(!rustPrereqs.ok || PROJECT === "")(
             say(
                 `entries of the home directory that are newer than the project, to depth 4: ${homeEntries.length}`,
             );
-            for (const entry of homeEntries.slice(0, 30)) say(`  home > ${entry}`);
-            void state;
+            for (const entry of homeEntries.slice(0, 12)) say(`  home > ${entry}`);
+
+            // The plugin's log, where the launch names no path for it: the repository's harness names one, and a
+            // launch that leaves `EIDNARA_LOG_PATH` out writes below the temporary directory.
+            const harnessDir = join(temp, `eidnara-${process.getuid?.() ?? 0}`, "opencode");
+            const logs = existsSync(harnessDir)
+                ? readdirSync(harnessDir, { recursive: true, encoding: "utf8" })
+                      .filter((entry) => entry.endsWith("eidnara.log"))
+                      .map((entry) => join(harnessDir, entry))
+                : [];
+            let mixed = 0;
+            for (const log of logs) {
+                const logged = readFileSync(log, "utf8").split("\n").filter(Boolean);
+                const of = (org: Org) => logged.filter((line) => line.includes(org.base)).length;
+                if (of(first) > 0 && of(second) > 0) mixed += 1;
+                say(
+                    `log ${log.replace(temp, "<tmp>")}: lines=${logged.length} bytes=${statSync(log).size} that name the directories of ${first.name}=${of(first)} of ${second.name}=${of(second)} with a marker=${logged.filter((l) => l.includes(first.marker) || l.includes(second.marker)).length}`,
+                );
+            }
+            say(
+                `logs below ${harnessDir.replace(temp, "<tmp>")}: ${logs.length}, of which with lines of both: ${mixed}`,
+            );
 
             expect(
                 strayed,
                 "files outside an organization's own directories that hold its typed rule",
             ).toBe(0);
+            expect(mixed, "logs that hold lines of both organizations").toBe(0);
         }, 900_000);
     },
 );
