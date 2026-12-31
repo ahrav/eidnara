@@ -609,34 +609,42 @@ async fn h432_probe_the_opening_of_each_prompt() {
 
 const COLUMNS: &str = "order|seeded|stay|turns|text_scale|calls|system_bytes|prompt_bytes|existing_bytes|rows|shared_bytes|carried_bytes|carried_rows|read_one_mark|read_three_marks|read_at_marks|pieces|system_tokens|prompt_tokens|shared_tokens|corrections|rule_offered|stored|stored_as_ranked";
 
+/// The counts of one run, as the columns of a table behind its text scale.
+fn counts(run: &Run, same: bool) -> String {
+    let reads = &run.reads;
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        reads.calls,
+        reads.system_bytes,
+        reads.prompt_bytes,
+        reads.existing_bytes,
+        reads.rows,
+        reads.shared_bytes,
+        reads.carried_bytes,
+        reads.carried_rows,
+        reads.read_one_mark,
+        reads.read_three_marks,
+        reads.read_at_marks,
+        reads.pieces,
+        reads.system_tokens,
+        reads.prompt_tokens,
+        reads.shared_tokens,
+        run.corrections,
+        run.offered,
+        run.stored.len(),
+        if same { "same" } else { "other" },
+    )
+}
+
 /// The rows of one table for each order: one session each, and whether its store ends as the tip's order leaves it.
 async fn rows(table: &str, seeded: usize, stay: usize, (turns, scale): (usize, usize)) {
     let mut ranked: Option<Vec<String>> = None;
     for order in ORDERS {
         let run = session(order, seeded, stay, (turns, scale)).await;
         let same = ranked.as_ref().is_none_or(|ranked| *ranked == run.stored);
-        let reads = &run.reads;
         println!(
-            "H432|{table}|{order:?}|{seeded}|{stay}|{turns}|{scale}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-            reads.calls,
-            reads.system_bytes,
-            reads.prompt_bytes,
-            reads.existing_bytes,
-            reads.rows,
-            reads.shared_bytes,
-            reads.carried_bytes,
-            reads.carried_rows,
-            reads.read_one_mark,
-            reads.read_three_marks,
-            reads.read_at_marks,
-            reads.pieces,
-            reads.system_tokens,
-            reads.prompt_tokens,
-            reads.shared_tokens,
-            run.corrections,
-            run.offered,
-            run.stored.len(),
-            if same { "same" } else { "other" },
+            "H432|{table}|{order:?}|{seeded}|{stay}|{turns}|{scale}|{}",
+            counts(&run, same)
         );
         if order == ReferenceOrder::Ranked {
             ranked = Some(run.stored);
@@ -876,4 +884,96 @@ async fn h432_held_rows_stay_for_five_minutes_behind_the_last_work_and_no_longer
     println!(
         "H432|T|rows of the first work's first 32 that the ranking alone leaves out of the second|{left_out}"
     );
+}
+
+/// The project memories and the questions of the repository's search fixture
+/// (`packages/e2e-tests/tests/fixture-production-search.test.ts`): each question with the place of the memory that
+/// answers it.
+#[derive(serde::Deserialize)]
+struct Texts {
+    memories: Vec<String>,
+    questions: Vec<(String, usize)>,
+}
+
+/// One session over the fixture's texts with the rows of each work in `order`. The memories are stored before it as
+/// rules that a user stated. Each turn types a question, and the assistant's text holds the memory that answers it.
+/// Every fourth turn the user also states a new rule and every third leaves a report of the assistant's, so the
+/// project's rows pass 64 in the session's course.
+async fn fixture_session(order: ReferenceOrder, texts: &Texts, turns: usize) -> Run {
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+    let mut script = Script::default();
+    for (start, memories) in texts.memories.chunks(16).enumerate() {
+        let messages: Vec<Message> = (memories.iter().enumerate())
+            .map(|(at, memory)| {
+                script.stated.insert(memory.clone(), (memory.clone(), None));
+                (format!("seed-{start}-{at}"), "user", memory.clone())
+            })
+            .collect();
+        host.offer(&messages).await;
+        let last = drain(&host, &mut script, None).await;
+        assert_eq!(last["state"], "ready", "{last}");
+    }
+    assert_eq!(summaries(&handler, &project).len(), texts.memories.len());
+    handler
+        .native_capture
+        .lock()
+        .unwrap()
+        .reference_order_for_test = Some(order);
+    let mut reads = Reads::default();
+    for i in 0..turns {
+        let (question, answer) = &texts.questions[i % texts.questions.len()];
+        let mut typed = format!("{question}?");
+        if i % 4 == 3 {
+            let rule = new_rule(i, i);
+            typed = format!("{typed} One thing to keep in mind from now on: {rule}");
+            script.stated.insert(typed.clone(), (rule, None));
+        }
+        let sentence = format!("In turn {i} I looked the answer up in the project's notes.");
+        let said = format!("{sentence} They say: {}", texts.memories[*answer]);
+        if i % 3 == 1 {
+            script.reported.insert(said.clone(), sentence);
+        }
+        let messages = [
+            (format!("ses-u{i}"), "user", typed),
+            (format!("ses-a{i}"), "assistant", said),
+        ];
+        host.offer(&messages).await;
+        let last = drain(&host, &mut script, Some(&mut reads)).await;
+        assert_eq!(last["state"], "ready", "{last}");
+    }
+    let mut stored = summaries(&handler, &project);
+    stored.sort();
+    Run {
+        reads,
+        corrections: script.corrections,
+        offered: script.offered,
+        stored,
+    }
+}
+
+/// Table D: the count of table A over texts that are not this file's: the 60 memories and the 24 questions of the
+/// repository's search fixture, which `H432_TEXTS` names as a file of JSON. Its `seeded` column holds the memories
+/// stored before the session.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h432, run by hand"]
+async fn h432_table_d_the_texts_of_the_search_fixture() {
+    let path = std::env::var("H432_TEXTS").expect("H432_TEXTS names the fixture's texts as JSON");
+    let texts: Texts = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    println!("H432|D|{COLUMNS}");
+    let turns = 48;
+    let mut ranked: Option<Vec<String>> = None;
+    for order in ORDERS {
+        let run = fixture_session(order, &texts, turns).await;
+        let same = ranked.as_ref().is_none_or(|ranked| *ranked == run.stored);
+        println!(
+            "H432|D|{order:?}|{}|1|{turns}|1|{}",
+            texts.memories.len(),
+            counts(&run, same)
+        );
+        if order == ReferenceOrder::Ranked {
+            ranked = Some(run.stored);
+        }
+    }
 }

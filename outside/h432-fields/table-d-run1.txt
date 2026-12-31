@@ -1,0 +1,5 @@
+H432|D|order|seeded|stay|turns|text_scale|calls|system_bytes|prompt_bytes|existing_bytes|rows|shared_bytes|carried_bytes|carried_rows|read_one_mark|read_three_marks|read_at_marks|pieces|system_tokens|prompt_tokens|shared_tokens|corrections|rule_offered|stored|stored_as_ranked
+H432|D|Ranked|60|1|48|1|48|530064|572596|557043|3053|3952|0|0|0|0|0|0|109824|141756|1081|0|0|88|same
+H432|D|Created|60|1|48|1|48|530064|572596|557043|3053|114247|111177|596|90369|90369|67694|109|109824|141756|28098|0|0|88|same
+H432|D|Carried|60|1|48|1|48|530064|572596|557043|3053|276047|273471|1482|90369|202000|67694|109|109824|141756|68263|0|0|88|same
+H432|D|Held|60|1|48|1|48|530064|575448|559895|3053|439645|437191|2364|102081|392038|310454|156|109824|142154|108271|0|0|88|same

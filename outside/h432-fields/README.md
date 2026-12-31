@@ -36,12 +36,15 @@ cargo test --locked -p daemon --lib h432_table_a -- --ignored --nocapture --test
 cargo test --locked -p daemon --lib h432_table_c -- --ignored --nocapture --test-threads=1
 H432_WORKS=<file> cargo test --locked -p daemon --lib h432_works_of_one_session -- --ignored --nocapture
 H432_WORKS=<file> PATH=/opt/node/line-24/bin:$PATH bun test src/outside-h432-prompt-pieces.test.ts   (in packages/pi-plugin)
+sh outside/h432-fields/fixture-texts.sh > <texts>
+H432_TEXTS=<texts> cargo test --locked -p daemon --lib h432_table_d -- --ignored --nocapture --test-threads=1
+cargo test --locked -p daemon --lib h432_                                  (the two tests that are not ignored)
 sh outside/h432-fields/derive.sh outside/h432-fields/table-a-run1.txt
 ```
 
 A row of a table is a line that begins `H432|`. Host x86_64, 96 cores, no model, debug build. Nothing is timed, and
-the two runs of each table are equal byte for byte (`table-a-run1.txt` and `table-a-run2.txt`, `table-c-run1.txt`
-and `table-c-run2.txt`).
+the runs of each table are equal byte for byte (`table-a-run1.txt` and `table-a-run2.txt`, `table-c-run1.txt`
+and `table-c-run2.txt`, `table-d-run1.txt` and `table-d-run2.txt`).
 
 ## The columns
 
@@ -56,6 +59,11 @@ repository's own token estimate of the system prompts, the prompts and the share
 stored rule and those whose rule the work offered, the memories the project serves at the end, and whether they are
 the ones the tip's order leaves.
 
+Table D has the columns of table A over texts that are not this seat's: the 60 project memories of the
+repository's search fixture stored before the session, and 48 turns that type its 24 questions twice, the
+assistant's text holding the memory that answers. Every fourth turn states a new rule and every third leaves a
+report, so the rows pass 64 in the session's course.
+
 Table B (`table-b-replay.txt`), the 60 works of one session (200 rules seeded, four turns a subject) sent by Pi's
 executor: how long the user has Pi ask a cache to keep a prompt (`short`, five minutes; `long`, an hour), the seconds
 that the test lets the listener's clock run between two works, the order, the requests, their bytes, what the
@@ -65,14 +73,18 @@ the submit, and the most blocks of a request. The works were written with no tim
 rows carry marks at every pace; a daemon names a mark only where its queue's last work lies at most five minutes
 back.
 
-`derive.sh` prints the shares that the findings quote. `lib-tests-*.txt`: the tests of the daemon's library that
+`derive.sh` prints the shares that the findings quote. `displaced.sh` reads the replay's file and prints, for each
+work, how many rows `Held` offers in the place of rows that the tip's order offers for the same batch, and the
+highest place such a row had in the tip's ranking (`held-displaced.txt`). `probe.txt`: the opening of three
+prompts in the tip's order and with the rows carried. `lib-tests-*.txt`: the tests of the daemon's library that
 failed in one whole run of the final build under the tip's order (5,103 passed, 11 failed) and under `held` (5,091
 passed, 23 failed), with nothing else of the seat's running, and each of them run again by itself under the same
 order: all pass alone but three under `held`, which hold the tip's order or its crowding-out as their expectation.
 
 ## Limits
 
-The texts are made up and short (a typed message, one assistant text of 400 to 3,200 bytes a turn, one drain a
+The texts of tables A to C are this seat's, made up and short (a typed message, one assistant text of 400 to 3,200
+bytes a turn; table D's are the repository's search fixture's), with one drain a
 turn), and the scripted extractor stores what the script says. No model read a prompt in either order, so nothing
 here says what the order or a held row does to an extraction's answer. No provider was called: the listener's cache
 follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. The

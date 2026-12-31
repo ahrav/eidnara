@@ -1,0 +1,5 @@
+order|seeded|stay|text_scale|calls|input_bytes|read_system|read_without_marks|read_at_marks|share_without_marks|share_at_marks
+Ranked|60|1|1|48|1102660|519021|522973|519021|47.4|47.1
+Created|60|1|1|48|1102660|519021|633268|586715|57.4|53.2
+Carried|60|1|1|48|1102660|519021|795068|586715|72.1|53.2
+Held|60|1|1|48|1105512|519021|958666|829475|86.7|75.0
