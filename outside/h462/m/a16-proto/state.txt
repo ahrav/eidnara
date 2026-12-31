@@ -1,0 +1,2 @@
+cwd=proj
+env OPENCODE_DISABLE_AUTOCOMPACT=1

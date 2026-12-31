@@ -1,0 +1,5 @@
+ 7825 pass
+ 2 skip
+ 0 fail
+Ran 7827 tests across 238 files. [220.64s]
+exit=0

@@ -1,0 +1,6 @@
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 16.
+Checked 560 files in 463ms. No fixes applied.
+Found 35 warnings.
+Found 1 info.
+exit=0

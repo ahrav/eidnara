@@ -1,0 +1,4 @@
+git status --porcelain:
+?? opencode.json
+?? opencode.jsonc
+git diff:

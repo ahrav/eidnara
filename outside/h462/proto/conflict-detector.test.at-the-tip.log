@@ -1,0 +1,200 @@
+bun test v1.3.14 (0d9b296a)
+
+src/shared/conflict-detector.test.ts:
+(pass) projectOpenCodeConfigPaths > lists .opencode/ before the project root and .jsonc before .json [0.20ms]
+(pass) detectConflicts > plugin entries across sibling config files > reads a plugin entry from opencode.json when an opencode.jsonc sibling exists [5.59ms]
+(pass) detectConflicts > plugin entries across sibling config files > exposes the raw project plugin entries from both project locations [2.76ms]
+(pass) detectConflicts > plugin entries across sibling config files > reads a layer of OpenCode's nested past the bound of Eidnara's own tiers [2.02ms]
+(pass) detectConflicts > plugin entries across sibling config files > exposes no project plugin entries when OPENCODE_DISABLE_PROJECT_CONFIG is set [1.38ms]
+(pass) detectConflicts > plugin entry matching > an empty plugin list [1.63ms]
+(pass) detectConflicts > plugin entry matching > unrelated plugins [1.61ms]
+(pass) detectConflicts > plugin entry matching > the canonical @tarquinen/opencode-dcp package [1.56ms]
+(pass) detectConflicts > plugin entry matching > canonical DCP with a version suffix [1.47ms]
+(pass) detectConflicts > plugin entry matching > canonical DCP with a semver range suffix [1.51ms]
+(pass) detectConflicts > plugin entry matching > a DCP fork under a different package name [1.39ms]
+(pass) detectConflicts > plugin entry matching > a file:// path that contains 'opencode-dcp' [1.52ms]
+(pass) detectConflicts > plugin entry matching > the canonical oh-my-opencode package [1.62ms]
+(pass) detectConflicts > plugin entry matching > the canonical oh-my-openagent package alias [1.52ms]
+(pass) detectConflicts > plugin entry matching > canonical OMO with a version suffix [1.63ms]
+(pass) detectConflicts > plugin entry matching > oh-my-opencode-slim (issue #43) [1.48ms]
+(pass) detectConflicts > plugin entry matching > oh-my-opencode-slim with a version suffix (issue #43) [1.47ms]
+(pass) detectConflicts > plugin entry matching > a file:// path containing 'oh-my-opencode' (issue #43) [1.91ms]
+(pass) detectConflicts > plugin entry matching > other OMO forks under different package names [1.95ms]
+(pass) detectConflicts > plugin entry matching > canonical OMO installed beside slim [1.94ms]
+(pass) detectConflicts > plugin entry matching > DCP expressed as a tuple (issue #49) [1.89ms]
+(pass) detectConflicts > plugin entry matching > OMO expressed as a tuple (issue #49) [1.39ms]
+(pass) detectConflicts > plugin entry matching > mixed string and tuple entries with unrelated packages (issue #49) [1.49ms]
+(pass) detectConflicts > OMO detection > respects disabled_hooks in project-level .opencode/oh-my-opencode.json (old format) [2.58ms]
+(pass) detectConflicts > OMO detection > respects disabled_hooks in user-level oh-my-openagent.jsonc (old format) [2.69ms]
+(pass) detectConflicts > OMO detection > detects disabled_hooks in new ~/.omo/omo.jsonc (user-level) [2.32ms]
+(pass) detectConflicts > OMO detection > detects disabled_hooks in new .omo/omo.jsonc (project-level) [2.32ms]
+(pass) detectConflicts > OMO detection > reads omo.json (fallback) when omo.jsonc does not exist [2.46ms]
+(pass) detectConflicts > OMO detection > ignores a legacy oh-my-opencode.json at the project root, which OMO never reads [2.70ms]
+(pass) detectConflicts > OMO detection > reads only omo.jsonc when omo.json sits beside it, like OMO does [3.41ms]
+(pass) detectConflicts > OMO detection > reads disabled_hooks from both old and new config paths [3.53ms]
+(pass) detectConflicts > OMO detection > ignores disabled_hooks in a shadowed omo.json when omo.jsonc exists [3.46ms]
+(pass) detectConflicts > OMO detection > ignores new omo.jsonc when OMO is not installed [2.70ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `plugin` value 5 in project config does not throw [2.78ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `plugin` value true in project config does not throw [2.47ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `plugin` value {} in project config does not throw [2.44ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `plugin` value {"0":"@tarquinen/opencode-dcp"} in project config does not throw [2.81ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `plugin` value "oh-my-opencode" in project config does not throw [2.42ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `disabled_hooks` in project legacy OMO config does not throw and leaves hooks active [2.68ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `disabled_hooks` in home unified OMO config does not throw and leaves hooks active [2.49ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-array `disabled_hooks` in project unified OMO config does not throw and leaves hooks active [2.80ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > refuses a FIFO at a config path instead of blocking on it [5.95ms]
+(pass) detectConflicts > malformed config shapes are ignored, not thrown > non-string entries inside `disabled_hooks` are skipped [2.65ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > Eidnara folds + auto=true → disable, patch auto=false [1.71ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > Eidnara folds + auto=false → none [1.41ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > Eidnara folds + auto=false, prune=true → disable, patch prune=false [1.44ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > native folds + auto=true → none (native compaction folds) [1.70ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > native folds + auto=false → warn, patch auto=true [1.44ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > native folds + auto=false, prune=true → warn (prune is not a fold) [1.45ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > native folds + auto=true, prune=true → none [1.37ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > a refused configuration leaves auto=%s, prune=%s alone, and another plugin stays a conflict [2.94ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > a refused configuration leaves auto=%s, prune=%s alone, and another plugin stays a conflict [3.08ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > a refused configuration leaves auto=%s, prune=%s alone, and another plugin stays a conflict [2.85ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > a refused configuration leaves auto=%s, prune=%s alone, and another plugin stays a conflict [2.77ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > native folds + auto=false + DCP → disable, keeping the auto=true patch [1.51ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > native folds + auto=false + OMO → disable, keeping the auto=true patch [1.42ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > reports an environment-forced auto=false under native folds as unresolved by its source [1.51ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > reports an inline OPENCODE_CONFIG_CONTENT auto=false under native folds as unresolved by its source [1.76ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > reports a host-resolved auto=false the config files do not set as unresolved [1.48ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > formats a warning without claiming Eidnara is disabled [1.45ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > points an unresolved source at the host's resolved config instead of file-based doctor [1.50ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > Eidnara OFF + DCP plugin → DCP conflict still fires (compaction-off does not broaden compatibility) [1.42ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > Eidnara OFF + OMO hooks → OMO conflicts still fire in both modes [1.42ms]
+(pass) detectConflicts > compaction-off mode matrix (issue #266) > default (no options) treats compaction.auto=true as a conflict (fail toward mode-on) [1.71ms]
+(pass) detectConflicts > resolved-config arm (issue #309) > resolved auto=false + file layer that would default true → NO conflict (#309) [0.41ms]
+(pass) detectConflicts > resolved-config arm (issue #309) > resolved auto=true → conflict, message carries '(resolved config)' [0.39ms]
+(pass) detectConflicts > resolved-config arm (issue #309) > resolved prune=true → conflict, message carries '(resolved config)' [0.44ms]
+(pass) detectConflicts > resolved-config arm (issue #309) > resolved arm is skipped when resolvedCompaction is absent (file-based fallback unchanged) [0.41ms]
+(pass) detectConflicts > resolved-config arm (issue #309) > OPENCODE_DISABLE_AUTOCOMPACT does not override the resolved arm (host already applied it) [0.38ms]
+(pass) detectConflicts > resolved-config arm (issue #309) > compaction-off mode: resolved auto=true is NOT a conflict (native compaction active) [0.57ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > a layer that sets only prune leaves auto at the host default (true) [1.57ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > a layer that sets only auto leaves prune at the host default (false) [1.45ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > merges keys across layers: project auto=false + user prune=true → prune conflict only [2.41ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > reads opencode.json even when a sibling opencode.jsonc exists [2.35ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > higher layer wins: user auto=true is overridden by .opencode auto=false [2.65ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > within one directory opencode.jsonc overrides opencode.json [2.44ms]
+(pass) detectConflicts > file-based compaction resolution mirrors host layer merging > ignores non-boolean compaction values instead of coercing them [1.53ms]
+939 |         };
+940 | 
+941 |         it("finds compaction.auto=true in the project file of the checkout's root", () => {
+942 |             layer(projectDir, { compaction: { auto: true } });
+943 |             expect(detect(projectDir).conflicts.compactionAuto).toBe(true);
+944 |             expect(detect(sessionDir).conflicts.compactionAuto).toBe(true);
+                                                                      ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin/src/shared/conflict-detector.test.ts:944:65)
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds compaction.auto=true in the project file of the checkout's root [6.93ms]
+944 |             expect(detect(sessionDir).conflicts.compactionAuto).toBe(true);
+945 |         });
+946 | 
+947 |         it("finds compaction.prune=true in .opencode/ of the checkout's root", () => {
+948 |             layer(join(projectDir, ".opencode"), { compaction: { prune: true } });
+949 |             expect(detect(sessionDir).conflicts.compactionPrune).toBe(true);
+                                                                       ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin/src/shared/conflict-detector.test.ts:949:66)
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds compaction.prune=true in .opencode/ of the checkout's root [6.90ms]
+949 |             expect(detect(sessionDir).conflicts.compactionPrune).toBe(true);
+950 |         });
+951 | 
+952 |         it("finds DCP where `opencode plugin`, run below the root, wrote it", () => {
+953 |             layer(join(projectDir, ".opencode"), { plugin: ["@tarquinen/opencode-dcp@latest"] });
+954 |             expect(detect(sessionDir).conflicts.dcpPlugin).toBe(true);
+                                                                 ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin/src/shared/conflict-detector.test.ts:954:60)
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds DCP where `opencode plugin`, run below the root, wrote it [6.87ms]
+(pass) detectConflicts > a layer above the session's directory, and ~/.opencode > lets the nearer project file win over the root's [10.26ms]
+961 |         });
+962 | 
+963 |         it("finds compaction.auto=true in ~/.opencode/opencode.json, over the project's files", () => {
+964 |             layer(join(homeDir, ".opencode"), { compaction: { auto: true } });
+965 |             layer(join(projectDir, ".opencode"), { compaction: { auto: false } });
+966 |             expect(detect(projectDir).conflicts.compactionAuto).toBe(true);
+                                                                      ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin/src/shared/conflict-detector.test.ts:966:65)
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds compaction.auto=true in ~/.opencode/opencode.json, over the project's files [7.41ms]
+966 |             expect(detect(projectDir).conflicts.compactionAuto).toBe(true);
+967 |         });
+968 | 
+969 |         it("finds DCP in ~/.opencode/opencode.json", () => {
+970 |             layer(join(homeDir, ".opencode"), { plugin: ["@tarquinen/opencode-dcp@latest"] });
+971 |             expect(detect(projectDir).conflicts.dcpPlugin).toBe(true);
+                                                                 ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin/src/shared/conflict-detector.test.ts:971:60)
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds DCP in ~/.opencode/opencode.json [7.11ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PROJECT_CONFIG removes the project layers, like the host > lists only the user layers [0.38ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PROJECT_CONFIG removes the project layers, like the host > ignores a DCP entry in a project file the host does not load [2.43ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PROJECT_CONFIG removes the project layers, like the host > still reads the user layer [1.38ms]
+(pass) detectConflicts > OPENCODE_CONFIG adds a file layer between the user and project layers > places the custom file after the user layers and before the project layers [0.34ms]
+(pass) detectConflicts > OPENCODE_CONFIG adds a file layer between the user and project layers > detects a DCP plugin supplied only through the custom file [2.54ms]
+(pass) detectConflicts > OPENCODE_CONFIG adds a file layer between the user and project layers > lets the custom file override the user layer and the project layer override it [3.75ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > detects a DCP plugin supplied only through the inline config [1.57ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > detects OMO supplied only through the inline config [1.51ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > inline compaction overrides every file layer, like the host merge order [1.56ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > malformed or non-object inline content "{ not json" contributes nothing [1.75ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > malformed or non-object inline content "[]" contributes nothing [1.78ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > malformed or non-object inline content "42" contributes nothing [1.46ms]
+(pass) detectConflicts > OPENCODE_CONFIG_CONTENT is the highest file-arm layer > malformed or non-object inline content "" contributes nothing [1.41ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "0" is NOT a disable signal, so auto=true still conflicts [1.52ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "false" is NOT a disable signal, so auto=true still conflicts [1.39ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "no" is NOT a disable signal, so auto=true still conflicts [1.35ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "off" is NOT a disable signal, so auto=true still conflicts [1.69ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "yes" is NOT a disable signal, so auto=true still conflicts [1.40ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "1" disables auto exactly like the host [1.48ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "true" disables auto exactly like the host [1.31ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "TRUE" disables auto exactly like the host [1.37ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > value "True" disables auto exactly like the host [1.60ms]
+(pass) detectConflicts > OPENCODE_DISABLE_AUTOCOMPACT host semantics (file-based arm) > leaves prune untouched: OPENCODE_DISABLE_AUTOCOMPACT=1 + prune=true still conflicts on prune [1.51ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PRUNE host semantics (file-based arm) > value "0" leaves prune conflicting = true, like the host [1.40ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PRUNE host semantics (file-based arm) > value "1" leaves prune conflicting = false, like the host [1.43ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PRUNE host semantics (file-based arm) > leaves auto untouched: OPENCODE_DISABLE_PRUNE=1 + auto=true still conflicts on auto [1.42ms]
+(pass) detectConflicts > OPENCODE_DISABLE_PRUNE host semantics (file-based arm) > does not override the resolved arm (host already applied it) [0.39ms]
+(pass) detectConflicts > omoConfigCandidatePaths > returns nothing when no OMO config file exists [0.59ms]
+(pass) detectConflicts > omoConfigCandidatePaths > selects one existing file per location and marks unified entries by location [8.30ms]
+(pass) detectConflicts > resolveCompactionForBoot > returns the resolved compaction block from the client [0.72ms]
+(pass) detectConflicts > resolveCompactionForBoot > returns null when the compaction block is absent (file-based fallback, not host defaults) [0.48ms]
+(pass) detectConflicts > resolveCompactionForBoot > returns null when compaction values are not explicit booleans (file-based fallback, not host defaults) [0.61ms]
+(pass) detectConflicts > resolveCompactionForBoot > returns null when the response data is missing entirely (file-based fallback, not host defaults) [0.27ms]
+(pass) detectConflicts > resolveCompactionForBoot > returns null when the client throws (file-based fallback, not host defaults) [0.32ms]
+(pass) detectConflicts > resolveCompactionForBoot > returns null when the client times out (boot never hangs) [21.11ms]
+(pass) pluginEntriesOutside > collects entries from every loaded layer except the target file [4.49ms]
+
+5 tests failed:
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds compaction.auto=true in the project file of the checkout's root [6.93ms]
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds compaction.prune=true in .opencode/ of the checkout's root [6.90ms]
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds DCP where `opencode plugin`, run below the root, wrote it [6.87ms]
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds compaction.auto=true in ~/.opencode/opencode.json, over the project's files [7.41ms]
+(fail) detectConflicts > a layer above the session's directory, and ~/.opencode > finds DCP in ~/.opencode/opencode.json [7.11ms]
+
+ 114 pass
+ 5 fail
+ 504 expect() calls
+Ran 119 tests across 1 file. [727.00ms]
+exit=1

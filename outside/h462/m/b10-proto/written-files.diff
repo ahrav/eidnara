@@ -1,0 +1,7 @@
+diff -ru before.files/proj/opencode.json after.files/proj/opencode.json
+--- before.files/proj/opencode.json	2026-12-31 19:01:49.515736212 +0000
++++ after.files/proj/opencode.json	2026-12-31 19:01:50.535738586 +0000
+@@ -1,2 +1,2 @@
+ {
+-  "$schema": "https://opencode.ai/config.json","plugin": ["@tarquinen/opencode-dcp@latest"]}
++  "$schema": "https://opencode.ai/config.json","plugin": []}

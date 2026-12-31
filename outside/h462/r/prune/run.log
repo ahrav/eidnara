@@ -1,0 +1,39 @@
+[h462] control: plugin said ["[eidnara] no conflicts detected, plugin enabled"]; notes []; tool calls 8; passes 17
+[h462] control run step 1         counted=2069   toolResults=0 cleared=0 whole=0 eidnaraTools=4 bytes=273
+[h462] control run step 1         counted=14245  toolResults=1 cleared=0 whole=1 eidnaraTools=4 bytes=48980
+[h462] control run step 2         counted=14279  toolResults=1 cleared=0 whole=1 eidnaraTools=4 bytes=49113
+[h462] control run step 2         counted=26455  toolResults=2 cleared=0 whole=2 eidnaraTools=4 bytes=97820
+[h462] control run step 3         counted=26489  toolResults=2 cleared=0 whole=2 eidnaraTools=4 bytes=97953
+[h462] control run step 3         counted=38665  toolResults=3 cleared=0 whole=3 eidnaraTools=4 bytes=146660
+[h462] control run step 4         counted=38699  toolResults=3 cleared=0 whole=3 eidnaraTools=4 bytes=146794
+[h462] control run step 4         counted=50876  toolResults=4 cleared=0 whole=4 eidnaraTools=4 bytes=195502
+[h462] control run step 5         counted=50910  toolResults=4 cleared=0 whole=4 eidnaraTools=4 bytes=195637
+[h462] control run step 5         counted=63087  toolResults=5 cleared=0 whole=5 eidnaraTools=4 bytes=244345
+[h462] control run step 6         counted=63120  toolResults=5 cleared=0 whole=5 eidnaraTools=4 bytes=244480
+[h462] control run step 6         counted=75297  toolResults=6 cleared=0 whole=6 eidnaraTools=4 bytes=293188
+[h462] control run step 7         counted=75331  toolResults=6 cleared=0 whole=6 eidnaraTools=4 bytes=293323
+[h462] control run step 7         counted=87508  toolResults=7 cleared=0 whole=7 eidnaraTools=4 bytes=342031
+[h462] control run step 8         counted=87542  toolResults=7 cleared=0 whole=7 eidnaraTools=4 bytes=342166
+[h462] control run step 8         counted=99719  toolResults=8 cleared=0 whole=8 eidnaraTools=4 bytes=390874
+[h462] control a short turn       counted=99753  toolResults=8 cleared=0 whole=8 eidnaraTools=4 bytes=391011
+[h462] control another short turn counted=99789  toolResults=8 cleared=0 whole=8 eidnaraTools=4 bytes=391154
+[h462] above-prune: plugin said ["[eidnara] no conflicts detected, plugin enabled"]; notes []; tool calls 8; passes 17
+[h462] above-prune run step 1         counted=2069   toolResults=0 cleared=0 whole=0 eidnaraTools=4 bytes=273
+[h462] above-prune run step 1         counted=14245  toolResults=1 cleared=0 whole=1 eidnaraTools=4 bytes=48980
+[h462] above-prune run step 2         counted=14279  toolResults=1 cleared=0 whole=1 eidnaraTools=4 bytes=49113
+[h462] above-prune run step 2         counted=26455  toolResults=2 cleared=0 whole=2 eidnaraTools=4 bytes=97820
+[h462] above-prune run step 3         counted=26489  toolResults=2 cleared=0 whole=2 eidnaraTools=4 bytes=97953
+[h462] above-prune run step 3         counted=38665  toolResults=3 cleared=0 whole=3 eidnaraTools=4 bytes=146660
+[h462] above-prune run step 4         counted=38699  toolResults=3 cleared=0 whole=3 eidnaraTools=4 bytes=146794
+[h462] above-prune run step 4         counted=50876  toolResults=4 cleared=0 whole=4 eidnaraTools=4 bytes=195502
+[h462] above-prune run step 5         counted=50910  toolResults=4 cleared=0 whole=4 eidnaraTools=4 bytes=195637
+[h462] above-prune run step 5         counted=63087  toolResults=5 cleared=0 whole=5 eidnaraTools=4 bytes=244345
+[h462] above-prune run step 6         counted=63120  toolResults=5 cleared=0 whole=5 eidnaraTools=4 bytes=244480
+[h462] above-prune run step 6         counted=75297  toolResults=6 cleared=0 whole=6 eidnaraTools=4 bytes=293188
+[h462] above-prune run step 7         counted=75331  toolResults=6 cleared=0 whole=6 eidnaraTools=4 bytes=293323
+[h462] above-prune run step 7         counted=87508  toolResults=7 cleared=0 whole=7 eidnaraTools=4 bytes=342031
+[h462] above-prune run step 8         counted=63436  toolResults=7 cleared=2 whole=5 eidnaraTools=4 bytes=245744
+[h462] above-prune run step 8         counted=75613  toolResults=8 cleared=2 whole=6 eidnaraTools=4 bytes=294452
+[h462] above-prune a short turn       counted=75648  toolResults=8 cleared=2 whole=6 eidnaraTools=4 bytes=294589
+[h462] above-prune another short turn counted=51578  toolResults=8 cleared=4 whole=4 eidnaraTools=4 bytes=198309
+exit=0

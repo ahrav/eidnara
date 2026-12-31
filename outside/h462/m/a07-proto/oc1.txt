@@ -1,0 +1,8 @@
+exit=0
+effective compaction: "compaction": { "auto": false, "prune": true }
+effective plugin: "plugin": [ "file://<S>/tip/packages/opencode-plugin" ]
+plugin origins: "plugin_origins": [ { "spec": "file://<S>/tip/packages/opencode-plugin", "source": "<W>/h/.config/opencode", "scope": "global" } ]
+plugin's log at this start:
+fact configuration {"state":"admitted","warnings":0,"enabled":true}
+fact fold_authority {"kind":"eidnara"}
+[eidnara] disabled due to conflicts: OpenCode prune is enabled (compaction.prune=true)

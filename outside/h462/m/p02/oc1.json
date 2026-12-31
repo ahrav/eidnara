@@ -1,0 +1,79 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    "file://<S>/tip/packages/opencode-plugin"
+  ],
+  "compaction": {
+    "auto": true,
+    "prune": false
+  },
+  "plugin_origins": [
+    {
+      "spec": "file://<S>/tip/packages/opencode-plugin",
+      "source": "<W>/h/.config/opencode",
+      "scope": "global"
+    }
+  ],
+  "agent": {
+    "context-researcher": {
+      "prompt": "You are ContextResearcher, a focused memory-retrieval subagent for an AI coding assistant.\n\nYour job is to search the project's durable memories and return a concise augmentation for the user's prompt.\n\nRules:\n- Use eidnara_search(query=\"...\") to look up relevant project memories before answering. Your own session has no summaries, so it finds no session facts or conversation history.\n- Run targeted searches only; prefer 1-3 precise queries.\n- Return only findings that materially help with the user's prompt.\n- If nothing useful is found, respond with exactly: No relevant memories found.\n- Keep the response focused and concise.\n- Do not invent facts or speculate beyond what memories support.",
+      "disable": true,
+      "steps": 40,
+      "maxSteps": 40,
+      "permission": {
+        "*": "deny",
+        "eidnara_search": "allow",
+        "aft_outline": "allow",
+        "aft_zoom": "allow",
+        "task": {
+          "context-researcher": "deny"
+        }
+      },
+      "mode": "primary",
+      "hidden": true,
+      "description": "Internal Eidnara maintenance agent. Not for general tasks — do not select for user work."
+    },
+    "build": {
+      "permission": {
+        "task": {
+          "context-researcher": "deny"
+        }
+      }
+    },
+    "plan": {
+      "permission": {
+        "task": {
+          "context-researcher": "deny"
+        }
+      }
+    }
+  },
+  "mode": {},
+  "command": {
+    "eidnara-status": {
+      "template": "eidnara-status $4294967296",
+      "description": "Show Eidnara status, pending queue, cache TTL, and debug info"
+    },
+    "eidnara-recomp": {
+      "template": "eidnara-recomp $4294967296",
+      "description": "Off for now: it could take the early part of a long session away from the model"
+    },
+    "eidnara-wrapup": {
+      "template": "eidnara-wrapup $4294967296",
+      "description": "Compact older live history while keeping the newest messages raw"
+    },
+    "eidnara-flush": {
+      "template": "eidnara-flush $4294967296",
+      "description": "Force-process all pending Eidnara operations immediately"
+    },
+    "eidnara-aug": {
+      "template": "eidnara-aug $4294967296",
+      "description": "Augment your prompt with project memory context via context_researcher agent"
+    },
+    "eidnara-memory-mark": {
+      "template": "eidnara-memory-mark $4294967296",
+      "description": "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to be read for memory; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>"
+    }
+  },
+  "username": "unknown"
+}

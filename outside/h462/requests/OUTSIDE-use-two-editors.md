@@ -48,3 +48,17 @@ From there on the daemon starts the session over (`HARD/first_render` at row 29,
 **Where it stands, and what I would change.** As in `OUTSIDE-use-layer-above`: the file list of `openCodeConfigLayerPaths` and the start of the plugin. Beside the wider list, the plugin could say what it sees at run time: OpenCode sends `session.compacted` (the plugin handles it in `packages/opencode-plugin/src/hooks/context/event-handler.ts`, lines 207 and 472, to clean up) and calls `experimental.session.compacting`; a compaction that Eidnara did not ask for, in a session that Eidnara folds, is the moment to log a fact of its own and to tell the person once that OpenCode's own compaction is on and where `opencode debug config` shows it.
 
 **Limits.** One shape of session, a scripted provider whose count is a rule of mine, a scripted summarizer, a window of 30,000; two runs of each arm. With the counts that the repository's own folding test scripts (3,000 more each turn whatever the request holds) the same state compacted 420 times in one turn; that loop is my provider's doing, since its count did not fall behind a compaction, and I count it as no finding (`r/scripted-counts/`). `compaction.prune` (state a07) and a window of 200,000 were not run in a session.
+
+**The same for `compaction.prune`, run later in the seat (state a07 as a session).** `cd packages/e2e-tests && H462_OUT=<out> TMPDIR=<scratch> bun outside-h462/prune.ts control above-prune`, records `r/prune/`, one run of each arm, on the tip's plugin. A model of 200,000 tokens so that Eidnara has no cause to fold; eight turns in which the scripted model runs one `bash` command with about 48,000 bytes of output, then two short turns. `above-prune` differs by `<project>/opencode.json` holding `{"compaction": {"prune": true}}` with the session started in `<project>/packages/app`.
+
+| | control | above-prune |
+|---|---|---|
+| the plugin's log at the session's start | no conflicts detected, plugin enabled | no conflicts detected, plugin enabled |
+| main requests, each with Eidnara's four tools | 18 | 18 |
+| requests in which a tool's output reads "[Old tool result content cleared]" | 0 | 4 |
+| tool outputs cleared in the last request, of 8 | 0 | 4 |
+| bytes of the last request's messages | 391,154 | 198,309 |
+| pass lines with `applied=true` | 17 of 17 | 17 of 17 |
+| lines of the plugin's log that name a pruning, a clearing or a compaction | 0 | 0 |
+
+From the eighth tool call on OpenCode cleared the oldest outputs by itself, two and then four of them, in a session that Eidnara serves and whose outputs carry Eidnara's tags for the agent's own `eidnara_reduce`. The daemon's passes read the same in both arms, line for line (`SOFT+/none/applied=true`), so by Eidnara's records the two sessions are one; at the provider the second is half the size and four outputs short. This is the plainest of the three cases: nothing has to grow past a limit for it, only the tool output of an ordinary working hour.

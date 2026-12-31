@@ -32,3 +32,15 @@ Counts: in 4 of 4 runs of these states (c01, c02, b09, a09) `doctor --force` wro
 **What I would change.** (1) Let the detector fill `unresolved` for a DCP or OMO entry that stands in `OPENCODE_CONFIG_CONTENT` ("opencode-dcp is listed in OPENCODE_CONFIG_CONTENT; a config file edit cannot remove it"), as it does for `compaction`. (2) For oh-my-opencode without a file, give doctor the sentence that setup has, with the path that the fixer would read first (`~/.config/opencode/oh-my-opencode.json`), or let `--force` write that file with the three hooks. (3) Print "Run 'doctor --force' to repair these conflicts" only where the repair has something it can write.
 
 **Limits.** One run of each state and a second run with the same lines; the notice's text is what the plugin's own two functions return for the state's files, run by `bun` under the state's environment (`m/<state>/notice.txt`), not a screen of OpenCode's.
+
+**Beside it: setup in the same state leaves no editor at all, under the heading "Eidnara folds".** State s07 is c01 in a fresh home, with the question on conflict fixes answered yes (`~/research/outside/h462/s-run.sh s07`, record `s/s07/setup.txt`). Setup cannot turn the hooks off, since there is no file, and it turns OpenCode's compaction off all the same. Its screen, in this order:
+
+```
+●  OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)
+▲  Conflicts remain after the automatic fixes; Eidnara stays disabled until they are resolved:
+│  For oh-my-opencode without a config file, add `disabled_hooks` (...) to its config, then rerun setup.
+│  Fold authority: Eidnara folds (summarizer chain: anthropic/claude-haiku-4-5)
+│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)
+```
+
+Behind it `opencode debug config` shows `"compaction": { "auto": false, "prune": false }` and the plugin's log at OpenCode's start "disabled due to conflicts: oh-my-opencode preemptive-compaction hook is active ...". So OpenCode's own compaction is off, Eidnara is off, and the summary of the run says twice that Eidnara folds. The README warns of exactly this end at line 225 ("or nothing compacts the session by itself"); here setup makes it, and `eidnara doctor` behind it lists the three hooks and has no line for it (its warning "No compaction manager is active" comes only where Eidnara's compaction is off by its own configuration). With Enter at the question (s02) setup leaves OpenCode's compaction as it was, which is what `packages/cli/README.md` says of a declined fix. What I would change: where conflicts remain that keep Eidnara off, leave `compaction.auto` as found, as for a declined fix, and let the summary say "Eidnara is off until ..." in the place of "Eidnara folds".

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    "file://<S>/tip/packages/opencode-plugin"
+  ],
+  "compaction": {
+    "auto": true,
+    "prune": false
+  },
+  "plugin_origins": [
+    {
+      "spec": "file://<S>/tip/packages/opencode-plugin",
+      "source": "<W>/h/.config/opencode",
+      "scope": "global"
+    }
+  ],
+  "agent": {},
+  "mode": {},
+  "command": {},
+  "username": "unknown"
+}

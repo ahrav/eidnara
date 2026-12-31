@@ -1,0 +1,7 @@
+{
+  "packages": [
+    "/data/tsw/tmp/h462.zUcEEk/tip/packages/pi-plugin",
+    "/data/tsw/tmp/h462.zUcEEk/pi1/pruner"
+  ],
+  "compaction": { "enabled": true }
+}

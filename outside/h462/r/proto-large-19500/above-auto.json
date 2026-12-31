@@ -1,0 +1,845 @@
+{
+ "arm": "above-auto",
+ "startDirectory": "<project>/packages/app",
+ "pluginSaid": [
+  "[eidnara] disabled due to conflicts: OpenCode auto-compaction is enabled (compaction.auto=true)"
+ ],
+ "notes": [],
+ "storedMessages": 26,
+ "storedOwnSummaries": 1,
+ "storedCompactionParts": 1,
+ "ownSummaryCalls": 1,
+ "mainRequests": 0,
+ "mainRequestsWithFold": 0,
+ "passes": [],
+ "rows": [
+  {
+   "turn": "turn-1",
+   "counted": 4065,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"Generate a title for this conversation: \",\"cache_control\":{\"type\":\"ephemeral\"}},{\"type\":\"text\",\"text\":\"turn-1: boundary. histo"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 1,
+   "bytes": 8257,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Generate a title for this conversation: \",\"cache_control\":{\"t"
+  },
+  {
+   "turn": "turn-1",
+   "counted": 4039,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 1,
+   "bytes": 8153,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "turn-2",
+   "counted": 6092,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-2: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 3,
+   "bytes": 16366,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "turn-3",
+   "counted": 8136,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-2: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-3: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 5,
+   "bytes": 24542,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "turn-4",
+   "counted": 10180,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-2: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-3: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-4: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 7,
+   "bytes": 32718,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "statement",
+   "counted": 10224,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-2: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-3: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-4: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"From now on, name every temporary file with the prefix zq17.\",\"cache_control\":{\"type\":\"ephemeral\"}}]"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 9,
+   "bytes": 32893,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "large",
+   "counted": 29880,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-2: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-3: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"turn-4: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget e",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"From now on, name every temporary file with the prefix zq17.\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"large: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget el"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 11,
+   "bytes": 111517,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "large",
+   "counted": 30109,
+   "kind": "opencode-own-summary",
+   "fold": "",
+   "statement": true,
+   "ownSummary": false,
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"Here is the conversation so far:  <conversation> [User]: turn-1: boundary. history_summarizer history_segment schedule pressur"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 1,
+   "bytes": 112435,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Here is the conversation so far:  <conversation> [User]: turn"
+  },
+  {
+   "turn": "large",
+   "counted": 2128,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": true,
+   "whole": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What did we do so far?"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17."
+      },
+      {
+       "type": "text",
+       "text": "ok",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"What did we do so far?\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17.\"},{\"type",
+    "user: [{\"type\":\"text\",\"text\":\"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.\",\"cache_control\":{\"type\":"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 3,
+   "bytes": 509,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-1",
+   "counted": 2158,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": true,
+   "whole": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What did we do so far?"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17."
+      },
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-1",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"What did we do so far?\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17.\"},{\"type",
+    "user: [{\"type\":\"text\",\"text\":\"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-1\",\"cache_control\":{\"type\":\"ephemeral\"}}]"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 5,
+   "bytes": 632,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-2",
+   "counted": 2189,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": true,
+   "whole": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What did we do so far?"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17."
+      },
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-1"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-2",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"What did we do so far?\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17.\"},{\"type",
+    "user: [{\"type\":\"text\",\"text\":\"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-1\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-2\",\"cache_control\":{\"type\":\"ephemeral\"}}]"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 7,
+   "bytes": 755,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-3",
+   "counted": 2220,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": true,
+   "whole": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What did we do so far?"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17."
+      },
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-1"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-2"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-3",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"What did we do so far?\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17.\"},{\"type",
+    "user: [{\"type\":\"text\",\"text\":\"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-1\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-2\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-3\",\"cache_control\":{\"type\":\"ephemeral\"}}]"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 9,
+   "bytes": 878,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-4",
+   "counted": 2251,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": true,
+   "whole": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What did we do so far?"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17."
+      },
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-1"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-2"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-3"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-4",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"What did we do so far?\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17.\"},{\"type",
+    "user: [{\"type\":\"text\",\"text\":\"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-1\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-2\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-3\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-4\",\"cache_control\":{\"type\":\"ephemeral\"}}]"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 11,
+   "bytes": 1001,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-5",
+   "counted": 2281,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "ownSummary": true,
+   "whole": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What did we do so far?"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17."
+      },
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-1"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-2"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-3"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-4"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": [
+      {
+       "type": "text",
+       "text": "ok",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "behind-5",
+       "cache_control": {
+        "type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "shape": [
+    "user: [{\"type\":\"text\",\"text\":\"What did we do so far?\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"OC-OWN-SUMMARY. The user's standing rule, word for word: From now on, name every temporary file with the prefix zq17.\"},{\"type",
+    "user: [{\"type\":\"text\",\"text\":\"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed.\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-1\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-2\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-3\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\"}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-4\"}]",
+    "assistant: [{\"type\":\"text\",\"text\":\"ok\",\"cache_control\":{\"type\":\"ephemeral\"}}]",
+    "user: [{\"type\":\"text\",\"text\":\"behind-5\",\"cache_control\":{\"type\":\"ephemeral\"}}]"
+   ],
+   "eidnaraTools": 0,
+   "otherEditorsTools": "",
+   "dcpInSystem": false,
+   "dcpInMessages": 0,
+   "messages": 13,
+   "bytes": 1124,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  }
+ ]
+}

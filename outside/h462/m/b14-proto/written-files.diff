@@ -1,0 +1,11 @@
+diff -ru before.files/proj/.opencode/opencode.json after.files/proj/.opencode/opencode.json
+--- before.files/proj/.opencode/opencode.json	2026-12-31 19:01:47.405731302 +0000
++++ after.files/proj/.opencode/opencode.json	2026-12-31 19:01:48.425733675 +0000
+@@ -1,6 +1,5 @@
+ {
+   "$schema": "https://opencode.ai/config.json",
+   "plugin": [
+-    "@tarquinen/opencode-dcp@latest"
+   ]
+ }
+\ No newline at end of file

@@ -1,0 +1,5 @@
+ 1082 pass
+ 3 skip
+ 0 fail
+Ran 1085 tests across 49 files. [97.33s]
+exit=0

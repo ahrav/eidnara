@@ -1,0 +1,3 @@
+git status --porcelain:
+?? opencode.json
+git diff:

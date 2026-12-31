@@ -45,6 +45,17 @@ case "$id" in
   a10) mkdir -p "$W/h/.opencode"; printf '%s\n' '{"compaction": {"auto": true}}' > "$W/h/.opencode/opencode.json" ;;
   a11) mkdir -p "$W/cfgdir"; printf '%s\n' '{"compaction": {"auto": true}}' > "$W/cfgdir/opencode.json"; EXTRA+=("OPENCODE_CONFIG_DIR=$W/cfgdir") ;;
   a12) mkdir -p "$W/proj/.opencode"; printf '%s\n' '{"compaction": {"auto": true}}' > "$W/proj/.opencode/opencode.json"; sub ;;
+  p01) mkdir -p "$W/h/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/h/.opencode/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/proj/opencode.json" ;;
+  p02) mkdir -p "$W/h/.opencode" "$W/proj/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/h/.opencode/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/proj/.opencode/opencode.json" ;;
+  p03) printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/opencode.json"; sub; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/proj/packages/app/opencode.json" ;;
+  p04) rm -rf "$W/proj/.git"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/opencode.json"; sub ;;
+  p05) mkdir -p "$W/proj/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/.opencode/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/proj/opencode.json" ;;
+  p06) user_file "{\"plugin\": [\"$PLUG\"],\"compaction\": {\"auto\":true,\"prune\":false}}"; mkdir -p "$W/h/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/h/.opencode/opencode.json" ;;
+  p07) printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/proj/opencode.jsonc" ;;
+  p08) mkdir -p "$W/h/.opencode" "$W/cfgdir"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/h/.opencode/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/cfgdir/opencode.json"; EXTRA+=("OPENCODE_CONFIG_DIR=$W/cfgdir") ;;
+  p09) mkdir -p "$W/h/.opencode" "$W/cfgdir"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/h/.opencode/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/cfgdir/opencode.json"; EXTRA+=("OPENCODE_CONFIG_DIR=$W/cfgdir") ;;
+  p10) mkdir -p "$W/h/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/h/.opencode/opencode.json"; EXTRA+=("OPENCODE_DISABLE_PROJECT_CONFIG=1") ;;
+  p11) printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/opencode.json"; sub; EXTRA+=("OPENCODE_DISABLE_PROJECT_CONFIG=1") ;;
   a16) user_file "{\"plugin\": [\"$PLUG\"],\"compaction\": {\"auto\":true,\"prune\":false}}"; EXTRA+=('OPENCODE_DISABLE_AUTOCOMPACT=1') ;;
   b01) base_user ", \"$DCP\"" ;;
   b02) base_user ", \"$DCP@latest\"" ;;
