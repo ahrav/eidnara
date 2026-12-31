@@ -271,43 +271,43 @@ v1	hide.json	pass	read	h	{"outcome":"missing"}
 v1	hide.json	pass	read	h	{"outcome":"missing"}
 v1	host-records-behind-a-restart.json	pass	seed	-	workspace none
 v1	host-records-behind-a-restart.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-22-a"},"version":1}
-v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"K1","revision":"r2","source":"host_records"},{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"a","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"a","revision":4,"source":"host_records"},{"key":"b","revision":1,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v1	host-records-behind-a-restart.json	pass	store	-	state restarted
 v1	host-records-behind-a-restart.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-22-a"},"version":1}
-v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"a","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v1	host-records-beside-hidden.json	pass	seed	-	workspace none
 v1	host-records-beside-hidden.json	pass	seed	-	put K1 r1
 v1	host-records-beside-hidden.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-23-a"},"version":1}
-v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-hidden.json	pass	seed	-	put K3 r1
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	seed	-	put K2 r1
 v1	host-records-beside-hidden.json	pass	seed	-	hide none
-v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v1	host-records-beside-memory.json	pass	seed	-	workspace none
 v1	host-records-beside-memory.json	pass	seed	-	workspace none
 v1	host-records-beside-memory.json	pass	seed	-	put K1 r1
 v1	host-records-beside-memory.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-24-a"},"version":1}
-v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v1	host-records-beside-memory.json	pass	seed	-	put K3 r1
-v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	seed	-	put K2 r1
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"first","revision":4,"source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v1	host-records-withheld.json	pass	seed	-	workspace none
 v1	host-records-withheld.json	pass	seed	-	put K1 r1
 v1	host-records-withheld.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-25-a"},"version":1}
-v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K3","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K3","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"a","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"0","revision":2,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"a","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"a","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"0","revision":2,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v1	host-records-withheld.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v1	host-records-withheld.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v1	host-records-withheld.json	pass	read	g	{"outcome":"denied"}
 v1	host-records-withheld.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-25-a"},"version":1}
-v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r2","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"a","revision":5,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v1	identity-project.json	pass	seed	-	workspace none
 v1	identity-project.json	pass	seed	-	workspace none
 v1	identity-project.json	pass	seed	-	workspace none

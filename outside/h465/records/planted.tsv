@@ -1,0 +1,1197 @@
+v1	FindLabelDropped	authority.json	pass	1
+v1	FindLabelDropped	bind-accepted.json	pass	1
+v1	FindLabelDropped	bind-second.json	pass	2
+v1	FindLabelDropped	denied.json	pass	1
+v1	FindLabelDropped	find-expiry.json	pass	4
+v1	FindLabelDropped	find-limit.json	pass	7
+v1	FindLabelDropped	find-matched-text.json	pass	5
+v1	FindLabelDropped	find-prefix.json	pass	5
+v1	FindLabelDropped	find-scan-bound-lifted.json	pass	1
+v1	FindLabelDropped	find-scan-bound-visible.json	pass	1
+v1	FindLabelDropped	find-scan-bound.json	pass	2
+v1	FindLabelDropped	find-stale-corrected.json	pass	5
+v1	FindLabelDropped	find-stale-retired.json	pass	7
+v1	FindLabelDropped	find-stale-scan-bound.json	pass	6
+v1	FindLabelDropped	find-stale.json	pass	9
+v1	FindLabelDropped	find-term-ranks-ahead.json	pass	1
+v1	FindLabelDropped	hide.json	pass	5
+v1	FindLabelDropped	host-records-beside-hidden.json	pass	3
+v1	FindLabelDropped	host-records-beside-memory.json	pass	2
+v1	FindLabelDropped	identity-project.json	pass	4
+v1	FindLabelDropped	label-cautioned.json	fail at Some(7)	1
+v1	FindLabelDropped	label-inferred.json	fail at Some(3)	1
+v1	FindLabelDropped	out-of-range.json	pass	1
+v1	FindLabelDropped	pair-equal-directories.json	pass	15
+v1	FindLabelDropped	pair-no-directory.json	pass	15
+v1	FindLabelDropped	pair-one-mapped.json	pass	15
+v1	FindLabelDropped	read-changed.json	pass	2
+v1	FindLabelDropped	read-missing.json	pass	3
+v1	FindLabelDropped	read-out-of-bounds.json	pass	2
+v1	FindLabelDropped	read-restart.json	pass	2
+v1	FindLabelDropped	rebind-to-another-workspace.json	pass	2
+v1	FindLabelDropped	restart-under-a-binding.json	pass	2
+v1	FindLabelDropped	retired-behind-a-restart.json	pass	4
+v1	FindLabelDropped	return-behind-a-loss.json	pass	2
+v1	FindLabelDropped	round-trip.json	pass	1
+v1	FindLabelDropped	shared-case-2-delayed-search.json	pass	4
+v1	FindLabelDropped	shared-case-2-in-a-repository-shared-record.json	pass	2
+v1	FindLabelDropped	shared-case-2-outside-a-repository.json	pass	2
+v1	FindLabelDropped	shared-case-3-fresh-run-behind-a-hide.json	pass	3
+v1	FindLabelDropped	shared-case-3-replay-and-fresh-work.json	pass	2
+v1	FindLabelDropped	workspaces-that-read-alike.json	pass	8
+v1	FindLabelDropped	writers.json	pass	1
+v1	FindResultsReversed	find-expiry.json	pass	1
+v1	FindResultsReversed	find-limit.json	fail at Some(12)	4
+v1	FindResultsReversed	find-matched-text.json	pass	5
+v1	FindResultsReversed	find-prefix.json	fail at Some(9)	1
+v1	FindResultsReversed	find-scan-bound-lifted.json	pass	1
+v1	FindResultsReversed	find-scan-bound.json	pass	2
+v1	FindResultsReversed	find-stale-retired.json	pass	1
+v1	FindResultsReversed	find-stale-scan-bound.json	pass	3
+v1	FindResultsReversed	find-stale.json	pass	2
+v1	FindResultsReversed	hide.json	pass	1
+v1	FindResultsReversed	host-records-behind-a-restart.json	pass	1
+v1	FindResultsReversed	host-records-beside-hidden.json	fail at Some(9)	3
+v1	FindResultsReversed	host-records-beside-memory.json	fail at Some(6)	1
+v1	FindResultsReversed	label-cautioned.json	pass	3
+v1	FindResultsReversed	pair-equal-directories.json	fail at Some(25)	4
+v1	FindResultsReversed	pair-no-directory.json	fail at Some(25)	4
+v1	FindResultsReversed	pair-one-mapped.json	fail at Some(25)	4
+v1	FindResultsReversed	read-missing.json	pass	1
+v1	FindResultsReversed	read-out-of-bounds.json	pass	2
+v1	FindResultsReversed	retired-behind-a-restart.json	pass	4
+v1	FindResultsReversed	writers.json	pass	1
+v1	FindLastResultDropped	authority.json	fail at Some(17)	1
+v1	FindLastResultDropped	bind-accepted.json	fail at Some(3)	1
+v1	FindLastResultDropped	bind-second.json	fail at Some(7)	1
+v1	FindLastResultDropped	denied.json	fail at Some(7)	1
+v1	FindLastResultDropped	find-expiry.json	fail at Some(7)	1
+v1	FindLastResultDropped	find-limit.json	fail at Some(8)	1
+v1	FindLastResultDropped	find-matched-text.json	fail at Some(9)	2
+v1	FindLastResultDropped	find-prefix.json	fail at Some(8)	1
+v1	FindLastResultDropped	find-scan-bound-lifted.json	fail at Some(8)	1
+v1	FindLastResultDropped	find-scan-bound-visible.json	fail at Some(10)	1
+v1	FindLastResultDropped	find-scan-bound.json	fail at Some(8)	1
+v1	FindLastResultDropped	find-stale-corrected.json	fail at Some(3)	1
+v1	FindLastResultDropped	find-stale-retired.json	fail at Some(4)	1
+v1	FindLastResultDropped	find-stale-scan-bound.json	fail at Some(5)	1
+v1	FindLastResultDropped	find-stale.json	fail at Some(6)	1
+v1	FindLastResultDropped	find-term-ranks-ahead.json	fail at Some(5)	1
+v1	FindLastResultDropped	hide.json	fail at Some(6)	1
+v1	FindLastResultDropped	host-records-behind-a-restart.json	fail at Some(2)	1
+v1	FindLastResultDropped	host-records-beside-hidden.json	fail at Some(7)	3
+v1	FindLastResultDropped	host-records-beside-memory.json	fail at Some(4)	1
+v1	FindLastResultDropped	host-records-withheld.json	fail at Some(3)	1
+v1	FindLastResultDropped	identity-project.json	fail at Some(5)	1
+v1	FindLastResultDropped	label-cautioned.json	fail at Some(7)	1
+v1	FindLastResultDropped	label-inferred.json	fail at Some(3)	1
+v1	FindLastResultDropped	out-of-range.json	fail at Some(9)	1
+v1	FindLastResultDropped	pair-equal-directories.json	fail at Some(6)	1
+v1	FindLastResultDropped	pair-no-directory.json	fail at Some(6)	1
+v1	FindLastResultDropped	pair-one-mapped.json	fail at Some(6)	1
+v1	FindLastResultDropped	read-changed.json	fail at Some(9)	1
+v1	FindLastResultDropped	read-missing.json	fail at Some(6)	1
+v1	FindLastResultDropped	read-out-of-bounds.json	fail at Some(5)	1
+v1	FindLastResultDropped	read-restart.json	fail at Some(3)	1
+v1	FindLastResultDropped	rebind-to-another-workspace.json	fail at Some(5)	1
+v1	FindLastResultDropped	restart-under-a-binding.json	fail at Some(4)	1
+v1	FindLastResultDropped	retired-behind-a-restart.json	fail at Some(5)	1
+v1	FindLastResultDropped	return-behind-a-loss.json	fail at Some(4)	1
+v1	FindLastResultDropped	round-trip.json	fail at Some(3)	1
+v1	FindLastResultDropped	shared-case-2-delayed-search.json	fail at Some(3)	1
+v1	FindLastResultDropped	shared-case-2-in-a-repository-shared-record.json	fail at Some(5)	1
+v1	FindLastResultDropped	shared-case-2-outside-a-repository.json	fail at Some(8)	1
+v1	FindLastResultDropped	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(8)	1
+v1	FindLastResultDropped	shared-case-3-replay-and-fresh-work.json	fail at Some(3)	1
+v1	FindLastResultDropped	workspaces-that-read-alike.json	fail at Some(6)	1
+v1	FindLastResultDropped	writers.json	fail at Some(4)	1
+v1	FindCurrentSaidStale	authority.json	fail at Some(17)	1
+v1	FindCurrentSaidStale	bind-accepted.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	bind-second.json	fail at Some(7)	1
+v1	FindCurrentSaidStale	denied.json	fail at Some(7)	1
+v1	FindCurrentSaidStale	find-expiry.json	fail at Some(7)	1
+v1	FindCurrentSaidStale	find-limit.json	fail at Some(8)	1
+v1	FindCurrentSaidStale	find-matched-text.json	fail at Some(7)	1
+v1	FindCurrentSaidStale	find-no-match.json	fail at Some(4)	1
+v1	FindCurrentSaidStale	find-no-term.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	find-prefix.json	fail at Some(8)	1
+v1	FindCurrentSaidStale	find-scan-bound-lifted.json	fail at Some(8)	1
+v1	FindCurrentSaidStale	find-scan-bound-visible.json	fail at Some(10)	1
+v1	FindCurrentSaidStale	find-stale-corrected.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	find-stale-retired.json	fail at Some(4)	1
+v1	FindCurrentSaidStale	find-stale.json	fail at Some(6)	1
+v1	FindCurrentSaidStale	find-term-ranks-ahead.json	fail at Some(5)	1
+v1	FindCurrentSaidStale	hide.json	fail at Some(9)	1
+v1	FindCurrentSaidStale	host-records-behind-a-restart.json	fail at Some(2)	1
+v1	FindCurrentSaidStale	host-records-beside-hidden.json	fail at Some(7)	3
+v1	FindCurrentSaidStale	host-records-beside-memory.json	fail at Some(4)	1
+v1	FindCurrentSaidStale	host-records-withheld.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	identity-project.json	fail at Some(5)	1
+v1	FindCurrentSaidStale	label-cautioned.json	fail at Some(7)	1
+v1	FindCurrentSaidStale	label-inferred.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	out-of-range.json	pass	1
+v1	FindCurrentSaidStale	pair-equal-directories.json	fail at Some(6)	1
+v1	FindCurrentSaidStale	pair-no-directory.json	fail at Some(6)	1
+v1	FindCurrentSaidStale	pair-one-mapped.json	fail at Some(6)	1
+v1	FindCurrentSaidStale	read-changed.json	fail at Some(10)	2
+v1	FindCurrentSaidStale	read-missing.json	fail at Some(12)	2
+v1	FindCurrentSaidStale	read-out-of-bounds.json	fail at Some(5)	1
+v1	FindCurrentSaidStale	read-restart.json	pass	2
+v1	FindCurrentSaidStale	rebind-to-another-workspace.json	fail at Some(5)	1
+v1	FindCurrentSaidStale	restart-under-a-binding.json	fail at Some(4)	1
+v1	FindCurrentSaidStale	retired-behind-a-restart.json	fail at Some(10)	2
+v1	FindCurrentSaidStale	return-behind-a-loss.json	fail at Some(4)	1
+v1	FindCurrentSaidStale	round-trip.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	shared-case-2-delayed-search.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	shared-case-2-in-a-repository-shared-record.json	fail at Some(5)	1
+v1	FindCurrentSaidStale	shared-case-2-outside-a-repository.json	fail at Some(6)	1
+v1	FindCurrentSaidStale	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(8)	1
+v1	FindCurrentSaidStale	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(10)	1
+v1	FindCurrentSaidStale	shared-case-3-replay-and-fresh-work.json	fail at Some(3)	1
+v1	FindCurrentSaidStale	unavailable.json	fail at Some(13)	1
+v1	FindCurrentSaidStale	workspaces-that-read-alike.json	fail at Some(6)	1
+v1	FindCurrentSaidStale	writers.json	fail at Some(4)	1
+v1	FindCompleteSaidPartial	authority.json	fail at Some(17)	1
+v1	FindCompleteSaidPartial	bind-accepted.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	bind-second.json	fail at Some(7)	1
+v1	FindCompleteSaidPartial	denied.json	fail at Some(7)	1
+v1	FindCompleteSaidPartial	find-expiry.json	fail at Some(7)	1
+v1	FindCompleteSaidPartial	find-limit.json	fail at Some(8)	1
+v1	FindCompleteSaidPartial	find-matched-text.json	fail at Some(7)	1
+v1	FindCompleteSaidPartial	find-no-match.json	fail at Some(4)	1
+v1	FindCompleteSaidPartial	find-no-term.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	find-prefix.json	fail at Some(8)	1
+v1	FindCompleteSaidPartial	find-scan-bound-lifted.json	fail at Some(8)	1
+v1	FindCompleteSaidPartial	find-scan-bound-visible.json	fail at Some(10)	1
+v1	FindCompleteSaidPartial	find-stale-corrected.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	find-stale-retired.json	fail at Some(4)	1
+v1	FindCompleteSaidPartial	find-stale-scan-bound.json	fail at Some(12)	1
+v1	FindCompleteSaidPartial	find-stale.json	fail at Some(6)	1
+v1	FindCompleteSaidPartial	find-term-ranks-ahead.json	fail at Some(5)	1
+v1	FindCompleteSaidPartial	hide.json	fail at Some(9)	1
+v1	FindCompleteSaidPartial	host-records-behind-a-restart.json	fail at Some(2)	1
+v1	FindCompleteSaidPartial	host-records-beside-hidden.json	fail at Some(7)	3
+v1	FindCompleteSaidPartial	host-records-beside-memory.json	fail at Some(4)	1
+v1	FindCompleteSaidPartial	host-records-withheld.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	identity-project.json	fail at Some(5)	1
+v1	FindCompleteSaidPartial	label-cautioned.json	fail at Some(7)	1
+v1	FindCompleteSaidPartial	label-inferred.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	out-of-range.json	pass	1
+v1	FindCompleteSaidPartial	pair-equal-directories.json	fail at Some(6)	1
+v1	FindCompleteSaidPartial	pair-no-directory.json	fail at Some(6)	1
+v1	FindCompleteSaidPartial	pair-one-mapped.json	fail at Some(6)	1
+v1	FindCompleteSaidPartial	read-changed.json	fail at Some(10)	2
+v1	FindCompleteSaidPartial	read-missing.json	fail at Some(12)	2
+v1	FindCompleteSaidPartial	read-out-of-bounds.json	fail at Some(5)	1
+v1	FindCompleteSaidPartial	read-restart.json	pass	2
+v1	FindCompleteSaidPartial	rebind-to-another-workspace.json	fail at Some(5)	1
+v1	FindCompleteSaidPartial	restart-under-a-binding.json	fail at Some(4)	1
+v1	FindCompleteSaidPartial	retired-behind-a-restart.json	fail at Some(10)	2
+v1	FindCompleteSaidPartial	return-behind-a-loss.json	fail at Some(4)	1
+v1	FindCompleteSaidPartial	round-trip.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	shared-case-2-delayed-search.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	shared-case-2-in-a-repository-shared-record.json	fail at Some(5)	1
+v1	FindCompleteSaidPartial	shared-case-2-outside-a-repository.json	fail at Some(6)	1
+v1	FindCompleteSaidPartial	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(8)	1
+v1	FindCompleteSaidPartial	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(10)	1
+v1	FindCompleteSaidPartial	shared-case-3-replay-and-fresh-work.json	fail at Some(3)	1
+v1	FindCompleteSaidPartial	unavailable.json	fail at Some(13)	1
+v1	FindCompleteSaidPartial	workspaces-that-read-alike.json	fail at Some(6)	1
+v1	FindCompleteSaidPartial	writers.json	fail at Some(4)	1
+v1	FindUnavailableSaidDenied	behind-the-end.json	fail at Some(5)	1
+v1	FindUnavailableSaidDenied	restart-under-a-binding.json	fail at Some(9)	1
+v1	FindUnavailableSaidDenied	return-behind-a-loss.json	fail at Some(7)	1
+v1	FindUnavailableSaidDenied	shared-case-3-replay-and-fresh-work.json	fail at Some(12)	1
+v1	FindUnavailableSaidDenied	unavailable.json	fail at Some(11)	1
+v1	ReadSourceKindAnother	authority.json	fail at Some(18)	1
+v1	ReadSourceKindAnother	behind-the-end.json	fail at Some(3)	1
+v1	ReadSourceKindAnother	bind-second.json	fail at Some(8)	1
+v1	ReadSourceKindAnother	changed-after-two-corrections.json	fail at Some(6)	1
+v1	ReadSourceKindAnother	denied.json	fail at Some(12)	1
+v1	ReadSourceKindAnother	find-expiry.json	fail at Some(11)	1
+v1	ReadSourceKindAnother	hide.json	fail at Some(7)	1
+v1	ReadSourceKindAnother	identity-project.json	fail at Some(6)	1
+v1	ReadSourceKindAnother	label-cautioned.json	fail at Some(8)	1
+v1	ReadSourceKindAnother	label-inferred.json	fail at Some(4)	1
+v1	ReadSourceKindAnother	out-of-range.json	fail at Some(10)	1
+v1	ReadSourceKindAnother	pair-equal-directories.json	fail at Some(35)	1
+v1	ReadSourceKindAnother	pair-no-directory.json	fail at Some(35)	1
+v1	ReadSourceKindAnother	pair-one-mapped.json	fail at Some(35)	1
+v1	ReadSourceKindAnother	read-changed.json	fail at Some(3)	1
+v1	ReadSourceKindAnother	read-missing.json	fail at Some(5)	1
+v1	ReadSourceKindAnother	read-out-of-bounds.json	fail at Some(7)	1
+v1	ReadSourceKindAnother	read-restart.json	fail at Some(4)	1
+v1	ReadSourceKindAnother	restart-under-a-binding.json	fail at Some(5)	1
+v1	ReadSourceKindAnother	retired-behind-a-restart.json	fail at Some(6)	1
+v1	ReadSourceKindAnother	return-behind-a-loss.json	fail at Some(5)	1
+v1	ReadSourceKindAnother	round-trip.json	fail at Some(4)	1
+v1	ReadSourceKindAnother	shared-case-2-delayed-search.json	fail at Some(4)	1
+v1	ReadSourceKindAnother	shared-case-2-in-a-repository-shared-record.json	fail at Some(6)	1
+v1	ReadSourceKindAnother	shared-case-2-outside-a-repository.json	fail at Some(9)	1
+v1	ReadSourceKindAnother	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(4)	1
+v1	ReadSourceKindAnother	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(3)	1
+v1	ReadSourceKindAnother	shared-case-3-replay-and-fresh-work.json	fail at Some(4)	1
+v1	ReadSourceKindAnother	unavailable.json	fail at Some(3)	1
+v1	ReadSourceKindAnother	writers.json	fail at Some(5)	1
+v1	ReadLineageAnother	authority.json	fail at Some(18)	1
+v1	ReadLineageAnother	behind-the-end.json	fail at Some(3)	1
+v1	ReadLineageAnother	bind-second.json	fail at Some(8)	1
+v1	ReadLineageAnother	changed-after-two-corrections.json	fail at Some(6)	1
+v1	ReadLineageAnother	denied.json	fail at Some(12)	1
+v1	ReadLineageAnother	find-expiry.json	fail at Some(11)	1
+v1	ReadLineageAnother	hide.json	fail at Some(7)	1
+v1	ReadLineageAnother	identity-project.json	fail at Some(6)	1
+v1	ReadLineageAnother	label-cautioned.json	fail at Some(8)	1
+v1	ReadLineageAnother	label-inferred.json	fail at Some(4)	1
+v1	ReadLineageAnother	out-of-range.json	fail at Some(10)	1
+v1	ReadLineageAnother	pair-equal-directories.json	fail at Some(35)	1
+v1	ReadLineageAnother	pair-no-directory.json	fail at Some(35)	1
+v1	ReadLineageAnother	pair-one-mapped.json	fail at Some(35)	1
+v1	ReadLineageAnother	read-changed.json	fail at Some(3)	1
+v1	ReadLineageAnother	read-missing.json	fail at Some(5)	1
+v1	ReadLineageAnother	read-out-of-bounds.json	fail at Some(7)	1
+v1	ReadLineageAnother	read-restart.json	fail at Some(4)	1
+v1	ReadLineageAnother	restart-under-a-binding.json	fail at Some(5)	1
+v1	ReadLineageAnother	retired-behind-a-restart.json	fail at Some(6)	1
+v1	ReadLineageAnother	return-behind-a-loss.json	fail at Some(5)	1
+v1	ReadLineageAnother	round-trip.json	fail at Some(4)	1
+v1	ReadLineageAnother	shared-case-2-delayed-search.json	fail at Some(4)	1
+v1	ReadLineageAnother	shared-case-2-in-a-repository-shared-record.json	fail at Some(6)	1
+v1	ReadLineageAnother	shared-case-2-outside-a-repository.json	fail at Some(9)	1
+v1	ReadLineageAnother	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(4)	1
+v1	ReadLineageAnother	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(3)	1
+v1	ReadLineageAnother	shared-case-3-replay-and-fresh-work.json	fail at Some(4)	1
+v1	ReadLineageAnother	unavailable.json	fail at Some(3)	1
+v1	ReadLineageAnother	writers.json	fail at Some(5)	1
+v1	ReadLabelDropped	authority.json	pass	1
+v1	ReadLabelDropped	behind-the-end.json	pass	1
+v1	ReadLabelDropped	bind-second.json	pass	1
+v1	ReadLabelDropped	changed-after-two-corrections.json	pass	1
+v1	ReadLabelDropped	denied.json	pass	2
+v1	ReadLabelDropped	find-expiry.json	pass	1
+v1	ReadLabelDropped	hide.json	pass	2
+v1	ReadLabelDropped	identity-project.json	pass	3
+v1	ReadLabelDropped	label-cautioned.json	fail at Some(8)	1
+v1	ReadLabelDropped	label-inferred.json	fail at Some(4)	1
+v1	ReadLabelDropped	out-of-range.json	pass	1
+v1	ReadLabelDropped	pair-equal-directories.json	pass	2
+v1	ReadLabelDropped	pair-no-directory.json	pass	2
+v1	ReadLabelDropped	pair-one-mapped.json	pass	2
+v1	ReadLabelDropped	read-changed.json	pass	2
+v1	ReadLabelDropped	read-missing.json	pass	2
+v1	ReadLabelDropped	read-out-of-bounds.json	pass	1
+v1	ReadLabelDropped	read-restart.json	pass	2
+v1	ReadLabelDropped	restart-under-a-binding.json	pass	2
+v1	ReadLabelDropped	retired-behind-a-restart.json	pass	4
+v1	ReadLabelDropped	return-behind-a-loss.json	pass	2
+v1	ReadLabelDropped	round-trip.json	pass	1
+v1	ReadLabelDropped	shared-case-2-delayed-search.json	pass	2
+v1	ReadLabelDropped	shared-case-2-in-a-repository-shared-record.json	pass	3
+v1	ReadLabelDropped	shared-case-2-outside-a-repository.json	pass	2
+v1	ReadLabelDropped	shared-case-3-fresh-run-behind-a-hide.json	pass	1
+v1	ReadLabelDropped	shared-case-3-fresh-run-behind-a-retirement.json	pass	1
+v1	ReadLabelDropped	shared-case-3-replay-and-fresh-work.json	pass	2
+v1	ReadLabelDropped	unavailable.json	pass	1
+v1	ReadLabelDropped	writers.json	pass	2
+v1	ReadCategoryAnother	authority.json	fail at Some(18)	1
+v1	ReadCategoryAnother	behind-the-end.json	fail at Some(3)	1
+v1	ReadCategoryAnother	bind-second.json	fail at Some(8)	1
+v1	ReadCategoryAnother	changed-after-two-corrections.json	fail at Some(6)	1
+v1	ReadCategoryAnother	denied.json	fail at Some(12)	1
+v1	ReadCategoryAnother	find-expiry.json	fail at Some(11)	1
+v1	ReadCategoryAnother	hide.json	fail at Some(7)	1
+v1	ReadCategoryAnother	identity-project.json	fail at Some(6)	1
+v1	ReadCategoryAnother	label-cautioned.json	fail at Some(8)	1
+v1	ReadCategoryAnother	label-inferred.json	fail at Some(4)	1
+v1	ReadCategoryAnother	out-of-range.json	fail at Some(10)	1
+v1	ReadCategoryAnother	pair-equal-directories.json	fail at Some(35)	1
+v1	ReadCategoryAnother	pair-no-directory.json	fail at Some(35)	1
+v1	ReadCategoryAnother	pair-one-mapped.json	fail at Some(35)	1
+v1	ReadCategoryAnother	read-changed.json	fail at Some(3)	1
+v1	ReadCategoryAnother	read-missing.json	fail at Some(5)	1
+v1	ReadCategoryAnother	read-out-of-bounds.json	fail at Some(7)	1
+v1	ReadCategoryAnother	read-restart.json	fail at Some(4)	1
+v1	ReadCategoryAnother	restart-under-a-binding.json	fail at Some(5)	1
+v1	ReadCategoryAnother	retired-behind-a-restart.json	fail at Some(6)	1
+v1	ReadCategoryAnother	return-behind-a-loss.json	fail at Some(5)	1
+v1	ReadCategoryAnother	round-trip.json	fail at Some(4)	1
+v1	ReadCategoryAnother	shared-case-2-delayed-search.json	fail at Some(4)	1
+v1	ReadCategoryAnother	shared-case-2-in-a-repository-shared-record.json	fail at Some(6)	1
+v1	ReadCategoryAnother	shared-case-2-outside-a-repository.json	fail at Some(9)	1
+v1	ReadCategoryAnother	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(4)	1
+v1	ReadCategoryAnother	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(3)	1
+v1	ReadCategoryAnother	shared-case-3-replay-and-fresh-work.json	fail at Some(4)	1
+v1	ReadCategoryAnother	unavailable.json	fail at Some(3)	1
+v1	ReadCategoryAnother	writers.json	fail at Some(5)	1
+v1	ReadRationaleLonger	authority.json	fail at Some(18)	1
+v1	ReadRationaleLonger	behind-the-end.json	fail at Some(3)	1
+v1	ReadRationaleLonger	bind-second.json	fail at Some(8)	1
+v1	ReadRationaleLonger	changed-after-two-corrections.json	fail at Some(6)	1
+v1	ReadRationaleLonger	denied.json	fail at Some(12)	1
+v1	ReadRationaleLonger	find-expiry.json	fail at Some(11)	1
+v1	ReadRationaleLonger	hide.json	fail at Some(7)	1
+v1	ReadRationaleLonger	identity-project.json	fail at Some(6)	1
+v1	ReadRationaleLonger	label-cautioned.json	fail at Some(8)	1
+v1	ReadRationaleLonger	label-inferred.json	fail at Some(4)	1
+v1	ReadRationaleLonger	out-of-range.json	fail at Some(10)	1
+v1	ReadRationaleLonger	pair-equal-directories.json	fail at Some(35)	1
+v1	ReadRationaleLonger	pair-no-directory.json	fail at Some(35)	1
+v1	ReadRationaleLonger	pair-one-mapped.json	fail at Some(35)	1
+v1	ReadRationaleLonger	read-changed.json	fail at Some(3)	1
+v1	ReadRationaleLonger	read-missing.json	fail at Some(5)	1
+v1	ReadRationaleLonger	read-out-of-bounds.json	fail at Some(7)	1
+v1	ReadRationaleLonger	read-restart.json	fail at Some(4)	1
+v1	ReadRationaleLonger	restart-under-a-binding.json	fail at Some(5)	1
+v1	ReadRationaleLonger	retired-behind-a-restart.json	fail at Some(6)	1
+v1	ReadRationaleLonger	return-behind-a-loss.json	fail at Some(5)	1
+v1	ReadRationaleLonger	round-trip.json	fail at Some(4)	1
+v1	ReadRationaleLonger	shared-case-2-delayed-search.json	fail at Some(4)	1
+v1	ReadRationaleLonger	shared-case-2-in-a-repository-shared-record.json	fail at Some(6)	1
+v1	ReadRationaleLonger	shared-case-2-outside-a-repository.json	fail at Some(9)	1
+v1	ReadRationaleLonger	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(4)	1
+v1	ReadRationaleLonger	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(3)	1
+v1	ReadRationaleLonger	shared-case-3-replay-and-fresh-work.json	fail at Some(4)	1
+v1	ReadRationaleLonger	unavailable.json	fail at Some(3)	1
+v1	ReadRationaleLonger	writers.json	fail at Some(5)	1
+v1	ReadMissingSaidDenied	hide.json	fail at Some(12)	1
+v1	ReadMissingSaidDenied	identity-project.json	fail at Some(20)	1
+v1	ReadMissingSaidDenied	pair-equal-directories.json	fail at Some(7)	1
+v1	ReadMissingSaidDenied	pair-no-directory.json	fail at Some(7)	1
+v1	ReadMissingSaidDenied	pair-one-mapped.json	fail at Some(7)	1
+v1	ReadMissingSaidDenied	read-missing.json	fail at Some(4)	1
+v1	ReadMissingSaidDenied	read-out-of-bounds.json	fail at Some(8)	1
+v1	ReadMissingSaidDenied	retired-behind-a-restart.json	fail at Some(8)	1
+v1	ReadMissingSaidDenied	shared-case-2-outside-a-repository.json	fail at Some(5)	1
+v1	ReadMissingSaidDenied	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(5)	1
+v1	ReadMissingSaidDenied	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(4)	1
+v1	ReadMissingSaidDenied	workspaces-that-read-alike.json	fail at Some(7)	1
+v1	ReadUnavailableSaidMissing	behind-the-end.json	fail at Some(7)	1
+v1	ReadUnavailableSaidMissing	restart-under-a-binding.json	fail at Some(11)	1
+v1	ReadUnavailableSaidMissing	shared-case-3-replay-and-fresh-work.json	fail at Some(13)	1
+v1	ReadUnavailableSaidMissing	unavailable.json	fail at Some(20)	1
+v1	ReadChangedNamesTheNextRevision	changed-after-two-corrections.json	fail at Some(5)	1
+v1	ReadChangedNamesTheNextRevision	read-changed.json	fail at Some(4)	1
+v1	ReadChangedNamesTheNextRevision	shared-case-2-delayed-search.json	fail at Some(13)	1
+v1	ReadChangedNamesTheNextRevision	shared-case-2-in-a-repository-shared-record.json	fail at Some(9)	1
+v1	ReadChangedNamesTheNextRevision	shared-case-2-outside-a-repository.json	fail at Some(15)	1
+v1	ReadChangedNamesTheNextRevision	shared-case-3-replay-and-fresh-work.json	fail at Some(6)	1
+v1	BindListsAFurtherVersion	bind-unknown-version.json	fail at Some(2)	1
+v1	BindListsAFurtherVersion	unavailable.json	fail at Some(25)	1
+v1	BindNamesAnotherPrincipal	authority.json	fail at Some(7)	1
+v1	BindNamesAnotherPrincipal	behind-the-end.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	bind-accepted.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	bind-second.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	changed-after-two-corrections.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	denied.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	find-expiry.json	fail at Some(6)	1
+v1	BindNamesAnotherPrincipal	find-limit.json	fail at Some(7)	1
+v1	BindNamesAnotherPrincipal	find-matched-text.json	fail at Some(6)	1
+v1	BindNamesAnotherPrincipal	find-no-match.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	find-no-term.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	find-prefix.json	fail at Some(7)	1
+v1	BindNamesAnotherPrincipal	find-scan-bound-lifted.json	fail at Some(7)	1
+v1	BindNamesAnotherPrincipal	find-scan-bound-visible.json	fail at Some(9)	1
+v1	BindNamesAnotherPrincipal	find-scan-bound.json	fail at Some(7)	1
+v1	BindNamesAnotherPrincipal	find-stale-corrected.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	find-stale-retired.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	find-stale-scan-bound.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	find-stale.json	fail at Some(5)	1
+v1	BindNamesAnotherPrincipal	find-term-ranks-ahead.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	hide.json	fail at Some(5)	1
+v1	BindNamesAnotherPrincipal	host-records-behind-a-restart.json	fail at Some(1)	1
+v1	BindNamesAnotherPrincipal	host-records-beside-hidden.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	host-records-beside-memory.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	host-records-withheld.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	identity-project.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	label-cautioned.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	label-inferred.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	out-of-range.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	pair-equal-directories.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	pair-no-directory.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	pair-one-mapped.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	read-changed.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	read-missing.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	read-out-of-bounds.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	read-restart.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	rebind-to-another-workspace.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	restart-under-a-binding.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	retired-behind-a-restart.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	return-behind-a-loss.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	round-trip.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	shared-case-2-delayed-search.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	shared-case-2-in-a-repository-shared-record.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	shared-case-2-outside-a-repository.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	shared-case-3-fresh-run-behind-a-hide.json	fail at Some(3)	1
+v1	BindNamesAnotherPrincipal	shared-case-3-fresh-run-behind-a-retirement.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	shared-case-3-replay-and-fresh-work.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	unavailable.json	fail at Some(2)	1
+v1	BindNamesAnotherPrincipal	workspaces-that-read-alike.json	fail at Some(4)	1
+v1	BindNamesAnotherPrincipal	writers.json	fail at Some(3)	1
+v2	FindLabelDropped	author-of-a-note.json	pass	2
+v2	FindLabelDropped	capture-alone.json	pass	3
+v2	FindLabelDropped	capture-answered.json	fail at Some(10)	1
+v2	FindLabelDropped	capture-before-bind.json	pass	4
+v2	FindLabelDropped	capture-by-no-author.json	pass	2
+v2	FindLabelDropped	capture-by-tool-and-assistant.json	fail at Some(5)	1
+v2	FindLabelDropped	capture-by-user.json	fail at Some(5)	1
+v2	FindLabelDropped	capture-not-listed.json	pass	4
+v2	FindLabelDropped	capture-of-an-alias-binding.json	fail at Some(9)	2
+v2	FindLabelDropped	capture-offer-twice.json	pass	3
+v2	FindLabelDropped	capture-on-version-1.json	pass	3
+v2	FindLabelDropped	capture-result-twice.json	fail at Some(14)	1
+v2	FindLabelDropped	capture-with-a-member-that-turns-a-word-on.json	pass	3
+v2	FindLabelDropped	capture-without-infer.json	pass	3
+v2	FindLabelDropped	coverage-of-each-source.json	pass	1
+v2	FindLabelDropped	deleted-beside-a-workspace.json	pass	4
+v2	FindLabelDropped	edit-alone.json	pass	3
+v2	FindLabelDropped	end-ahead-of-a-reach.json	pass	1
+v2	FindLabelDropped	end-of-a-binding.json	pass	2
+v2	FindLabelDropped	end-of-an-alias.json	pass	4
+v2	FindLabelDropped	erased-behind-a-restart.json	pass	9
+v2	FindLabelDropped	existing-project.json	pass	1
+v2	FindLabelDropped	four-workspaces.json	pass	3
+v2	FindLabelDropped	host-records-change-between-finds.json	pass	6
+v2	FindLabelDropped	members-name-no-workspace.json	pass	2
+v2	FindLabelDropped	own-note.json	pass	3
+v2	FindLabelDropped	principals-that-read-alike.json	pass	8
+v2	FindLabelDropped	reach-denied.json	pass	1
+v2	FindLabelDropped	reach-of-a-host-name.json	pass	2
+v2	FindLabelDropped	reach-once.json	pass	1
+v2	FindLabelDropped	reach-refused-sets-nothing.json	pass	1
+v2	FindLabelDropped	records-of-an-alias.json	pass	1
+v2	FindLabelDropped	reference-beside-a-memory.json	pass	1
+v2	FindLabelDropped	reference-stale.json	pass	1
+v2	FindLabelDropped	select-alone.json	pass	3
+v2	FindLabelDropped	select-and-edit-without-infer.json	pass	2
+v2	FindLabelDropped	shared-case-2-in-a-repository-under-a-scan-bound.json	pass	4
+v2	FindLabelDropped	shared-case-2-in-a-repository.json	pass	5
+v2	FindLabelDropped	shared-case-3-fresh-run-behind-an-end.json	pass	1
+v2	FindLabelDropped	shared-case-3-transient-input.json	pass	1
+v2	FindLabelDropped	sources-not-reached.json	pass	1
+v2	FindLabelDropped	summarize-alone.json	pass	3
+v2	FindLabelDropped	summarize-without-infer.json	pass	2
+v2	FindLabelDropped	version-1-binding.json	pass	1
+v2	FindLabelDropped	words-on-version-1.json	pass	3
+v2	FindLabelDropped	write-acceptance-in-a-repository.json	pass	1
+v2	FindLabelDropped	write-acceptance-of-an-unmapped-workspace.json	pass	1
+v2	FindLabelDropped	write-acceptance-reversed.json	pass	1
+v2	FindLabelDropped	write-acceptance-without-a-repository.json	pass	2
+v2	FindLabelDropped	write-again-behind-a-later-correct.json	pass	1
+v2	FindLabelDropped	write-again-by-two-principals.json	pass	2
+v2	FindLabelDropped	write-again-correct.json	pass	1
+v2	FindLabelDropped	write-again-put.json	pass	1
+v2	FindLabelDropped	write-again-retire.json	pass	1
+v2	FindLabelDropped	write-again-with-other-members.json	pass	2
+v2	FindLabelDropped	write-at-a-later-revision.json	pass	2
+v2	FindLabelDropped	write-at-an-older-revision.json	pass	3
+v2	FindLabelDropped	write-before-bind.json	pass	1
+v2	FindLabelDropped	write-behind-an-end.json	pass	2
+v2	FindLabelDropped	write-correct.json	pass	3
+v2	FindLabelDropped	write-not-listed.json	pass	2
+v2	FindLabelDropped	write-of-a-key-out-of-reach.json	pass	2
+v2	FindLabelDropped	write-of-an-alias.json	pass	1
+v2	FindLabelDropped	write-of-host-records.json	pass	2
+v2	FindLabelDropped	write-of-memory-not-listed.json	pass	2
+v2	FindLabelDropped	write-on-version-1.json	pass	2
+v2	FindLabelDropped	write-put.json	pass	2
+v2	FindLabelDropped	write-retire.json	pass	4
+v2	FindLabelDropped	write-under-another-handle.json	pass	2
+v2	FindResultsReversed	author-of-a-note.json	pass	2
+v2	FindResultsReversed	capture-by-tool-and-assistant.json	pass	1
+v2	FindResultsReversed	coverage-of-each-source.json	pass	1
+v2	FindResultsReversed	deleted-beside-a-workspace.json	pass	4
+v2	FindResultsReversed	end-of-a-binding.json	pass	2
+v2	FindResultsReversed	end-of-an-alias.json	pass	2
+v2	FindResultsReversed	erased-behind-a-restart.json	pass	1
+v2	FindResultsReversed	four-workspaces.json	fail at Some(13)	1
+v2	FindResultsReversed	host-records-change-between-finds.json	fail at Some(6)	1
+v2	FindResultsReversed	host-records-key-and-revision.json	pass	2
+v2	FindResultsReversed	own-note.json	pass	1
+v2	FindResultsReversed	reach-of-a-host-name.json	pass	1
+v2	FindResultsReversed	reference-beside-a-memory.json	pass	1
+v2	FindResultsReversed	reference-handed-in-again.json	pass	2
+v2	FindResultsReversed	reference-stale.json	pass	1
+v2	FindResultsReversed	reference-under-a-scan-bound.json	pass	4
+v2	FindResultsReversed	shared-case-2-in-a-repository.json	pass	2
+v2	FindResultsReversed	shared-case-3-transient-input.json	pass	1
+v2	FindResultsReversed	sources-not-reached.json	pass	1
+v2	FindResultsReversed	write-again-by-two-principals.json	pass	2
+v2	FindResultsReversed	write-put.json	pass	2
+v2	FindResultsReversed	write-retire.json	pass	1
+v2	FindLastResultDropped	author-of-a-note.json	fail at Some(4)	1
+v2	FindLastResultDropped	candidates-under-both-versions.json	fail at Some(5)	1
+v2	FindLastResultDropped	capture-alone.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-answered.json	fail at Some(10)	1
+v2	FindLastResultDropped	capture-before-bind.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-by-no-author.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-by-tool-and-assistant.json	pass	1
+v2	FindLastResultDropped	capture-by-user.json	fail at Some(5)	1
+v2	FindLastResultDropped	capture-not-listed.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-of-an-alias-binding.json	fail at Some(5)	1
+v2	FindLastResultDropped	capture-offer-twice.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-on-version-1.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-result-twice.json	fail at Some(14)	1
+v2	FindLastResultDropped	capture-with-a-member-that-turns-a-word-on.json	fail at Some(3)	1
+v2	FindLastResultDropped	capture-without-infer.json	fail at Some(3)	1
+v2	FindLastResultDropped	coverage-of-each-source.json	fail at Some(8)	1
+v2	FindLastResultDropped	deleted-beside-a-workspace.json	fail at Some(9)	1
+v2	FindLastResultDropped	edit-alone.json	fail at Some(3)	1
+v2	FindLastResultDropped	end-ahead-of-a-reach.json	fail at Some(10)	1
+v2	FindLastResultDropped	end-of-a-binding.json	fail at Some(8)	1
+v2	FindLastResultDropped	end-of-an-alias.json	fail at Some(13)	1
+v2	FindLastResultDropped	erased-behind-a-restart.json	fail at Some(8)	1
+v2	FindLastResultDropped	existing-project.json	fail at Some(11)	1
+v2	FindLastResultDropped	four-workspaces.json	fail at Some(13)	1
+v2	FindLastResultDropped	host-records-change-between-finds.json	fail at Some(6)	1
+v2	FindLastResultDropped	host-records-key-and-revision.json	fail at Some(2)	1
+v2	FindLastResultDropped	members-name-no-workspace.json	fail at Some(10)	1
+v2	FindLastResultDropped	own-note.json	fail at Some(7)	1
+v2	FindLastResultDropped	principals-that-read-alike.json	fail at Some(5)	1
+v2	FindLastResultDropped	reach-denied.json	fail at Some(18)	1
+v2	FindLastResultDropped	reach-of-a-host-name.json	fail at Some(17)	1
+v2	FindLastResultDropped	reach-once.json	fail at Some(8)	1
+v2	FindLastResultDropped	reach-refused-sets-nothing.json	fail at Some(19)	1
+v2	FindLastResultDropped	records-of-an-alias.json	fail at Some(9)	1
+v2	FindLastResultDropped	reference-beside-a-memory.json	fail at Some(6)	1
+v2	FindLastResultDropped	reference-capability.json	fail at Some(3)	1
+v2	FindLastResultDropped	reference-fields-bound.json	fail at Some(6)	1
+v2	FindLastResultDropped	reference-forms-of-each-source.json	fail at Some(11)	1
+v2	FindLastResultDropped	reference-handed-in-again.json	fail at Some(4)	1
+v2	FindLastResultDropped	reference-of-its-principal.json	fail at Some(14)	1
+v2	FindLastResultDropped	reference-order.json	fail at Some(8)	1
+v2	FindLastResultDropped	reference-read.json	fail at Some(4)	1
+v2	FindLastResultDropped	reference-stale.json	fail at Some(5)	1
+v2	FindLastResultDropped	reference-under-a-scan-bound.json	fail at Some(6)	1
+v2	FindLastResultDropped	select-alone.json	fail at Some(3)	1
+v2	FindLastResultDropped	select-and-edit-without-infer.json	fail at Some(3)	1
+v2	FindLastResultDropped	shared-case-2-in-a-repository-under-a-scan-bound.json	fail at Some(6)	1
+v2	FindLastResultDropped	shared-case-2-in-a-repository.json	fail at Some(5)	1
+v2	FindLastResultDropped	shared-case-3-fresh-run-behind-an-end.json	fail at Some(5)	1
+v2	FindLastResultDropped	shared-case-3-transient-input.json	fail at Some(3)	1
+v2	FindLastResultDropped	sources-not-reached.json	fail at Some(13)	1
+v2	FindLastResultDropped	summarize-alone.json	fail at Some(3)	1
+v2	FindLastResultDropped	summarize-without-infer.json	fail at Some(3)	1
+v2	FindLastResultDropped	version-1-binding.json	fail at Some(6)	1
+v2	FindLastResultDropped	words-on-version-1.json	fail at Some(3)	1
+v2	FindLastResultDropped	write-acceptance-in-a-repository.json	fail at Some(7)	1
+v2	FindLastResultDropped	write-acceptance-of-an-unmapped-workspace.json	fail at Some(7)	1
+v2	FindLastResultDropped	write-acceptance-reversed.json	fail at Some(7)	1
+v2	FindLastResultDropped	write-acceptance-without-a-repository.json	fail at Some(8)	1
+v2	FindLastResultDropped	write-again-behind-a-later-correct.json	fail at Some(8)	1
+v2	FindLastResultDropped	write-again-by-two-principals.json	fail at Some(20)	1
+v2	FindLastResultDropped	write-again-correct.json	fail at Some(11)	1
+v2	FindLastResultDropped	write-again-put.json	fail at Some(14)	1
+v2	FindLastResultDropped	write-again-retire.json	fail at Some(12)	1
+v2	FindLastResultDropped	write-again-with-other-members.json	fail at Some(8)	1
+v2	FindLastResultDropped	write-at-a-later-revision.json	fail at Some(4)	1
+v2	FindLastResultDropped	write-at-an-older-revision.json	fail at Some(4)	1
+v2	FindLastResultDropped	write-before-bind.json	fail at Some(13)	1
+v2	FindLastResultDropped	write-behind-an-end.json	fail at Some(6)	1
+v2	FindLastResultDropped	write-correct.json	fail at Some(7)	1
+v2	FindLastResultDropped	write-not-listed.json	fail at Some(5)	1
+v2	FindLastResultDropped	write-of-a-key-out-of-reach.json	fail at Some(22)	1
+v2	FindLastResultDropped	write-of-an-alias.json	fail at Some(16)	1
+v2	FindLastResultDropped	write-of-host-records.json	fail at Some(5)	1
+v2	FindLastResultDropped	write-of-memory-not-listed.json	fail at Some(6)	1
+v2	FindLastResultDropped	write-on-version-1.json	fail at Some(5)	1
+v2	FindLastResultDropped	write-put.json	fail at Some(5)	1
+v2	FindLastResultDropped	write-retire.json	fail at Some(7)	1
+v2	FindLastResultDropped	write-under-another-handle.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	author-of-a-note.json	fail at Some(4)	1
+v2	FindCurrentSaidStale	candidates-under-both-versions.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	capture-alone.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-answered.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	capture-before-bind.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-by-no-author.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-by-tool-and-assistant.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	capture-by-user.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	capture-not-listed.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-of-an-alias-binding.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	capture-offer-twice.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-on-version-1.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-result-twice.json	fail at Some(12)	1
+v2	FindCurrentSaidStale	capture-with-a-member-that-turns-a-word-on.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	capture-without-infer.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	coverage-of-each-source.json	fail at Some(8)	1
+v2	FindCurrentSaidStale	deleted-beside-a-workspace.json	fail at Some(9)	1
+v2	FindCurrentSaidStale	edit-alone.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	end-ahead-of-a-reach.json	fail at Some(10)	1
+v2	FindCurrentSaidStale	end-of-a-binding.json	pass	2
+v2	FindCurrentSaidStale	end-of-an-alias.json	fail at Some(13)	1
+v2	FindCurrentSaidStale	erased-behind-a-restart.json	fail at Some(8)	1
+v2	FindCurrentSaidStale	existing-project.json	fail at Some(11)	1
+v2	FindCurrentSaidStale	four-workspaces.json	fail at Some(13)	1
+v2	FindCurrentSaidStale	host-records-change-between-finds.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	host-records-key-and-revision.json	fail at Some(2)	1
+v2	FindCurrentSaidStale	members-name-no-workspace.json	fail at Some(10)	1
+v2	FindCurrentSaidStale	own-note.json	fail at Some(7)	1
+v2	FindCurrentSaidStale	principals-that-read-alike.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	reach-denied.json	fail at Some(18)	1
+v2	FindCurrentSaidStale	reach-of-a-host-name.json	fail at Some(17)	1
+v2	FindCurrentSaidStale	reach-once.json	fail at Some(8)	1
+v2	FindCurrentSaidStale	reach-refused-sets-nothing.json	fail at Some(19)	1
+v2	FindCurrentSaidStale	records-of-an-alias.json	fail at Some(9)	1
+v2	FindCurrentSaidStale	reference-beside-a-memory.json	pass	1
+v2	FindCurrentSaidStale	reference-forms-of-each-source.json	pass	1
+v2	FindCurrentSaidStale	reference-read.json	pass	1
+v2	FindCurrentSaidStale	reference-stale.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	reference-under-a-scan-bound.json	fail at Some(17)	1
+v2	FindCurrentSaidStale	select-alone.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	select-and-edit-without-infer.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	shared-case-2-in-a-repository-under-a-scan-bound.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	shared-case-2-in-a-repository.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	shared-case-3-fresh-run-behind-an-end.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	shared-case-3-transient-input.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	sources-not-reached.json	fail at Some(13)	1
+v2	FindCurrentSaidStale	summarize-alone.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	summarize-without-infer.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	version-1-binding.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	words-on-version-1.json	fail at Some(3)	1
+v2	FindCurrentSaidStale	write-acceptance-in-a-repository.json	fail at Some(7)	1
+v2	FindCurrentSaidStale	write-acceptance-of-an-unmapped-workspace.json	fail at Some(7)	1
+v2	FindCurrentSaidStale	write-acceptance-reversed.json	fail at Some(7)	1
+v2	FindCurrentSaidStale	write-acceptance-without-a-repository.json	fail at Some(8)	1
+v2	FindCurrentSaidStale	write-again-behind-a-later-correct.json	fail at Some(8)	1
+v2	FindCurrentSaidStale	write-again-by-two-principals.json	fail at Some(20)	1
+v2	FindCurrentSaidStale	write-again-correct.json	fail at Some(11)	1
+v2	FindCurrentSaidStale	write-again-put.json	fail at Some(14)	1
+v2	FindCurrentSaidStale	write-again-retire.json	fail at Some(12)	1
+v2	FindCurrentSaidStale	write-again-with-other-members.json	fail at Some(8)	1
+v2	FindCurrentSaidStale	write-at-a-later-revision.json	fail at Some(4)	1
+v2	FindCurrentSaidStale	write-at-an-older-revision.json	fail at Some(4)	1
+v2	FindCurrentSaidStale	write-before-bind.json	fail at Some(13)	1
+v2	FindCurrentSaidStale	write-behind-an-end.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	write-correct.json	fail at Some(7)	1
+v2	FindCurrentSaidStale	write-not-listed.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	write-of-a-key-out-of-reach.json	fail at Some(19)	1
+v2	FindCurrentSaidStale	write-of-an-alias.json	fail at Some(16)	1
+v2	FindCurrentSaidStale	write-of-host-records.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	write-of-memory-not-listed.json	fail at Some(6)	1
+v2	FindCurrentSaidStale	write-on-version-1.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	write-put.json	fail at Some(5)	1
+v2	FindCurrentSaidStale	write-retire.json	fail at Some(7)	1
+v2	FindCurrentSaidStale	write-under-another-handle.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	author-of-a-note.json	fail at Some(4)	1
+v2	FindCompleteSaidPartial	candidates-under-both-versions.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	capture-alone.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-answered.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	capture-before-bind.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-by-no-author.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-by-tool-and-assistant.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	capture-by-user.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	capture-not-listed.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-of-an-alias-binding.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	capture-offer-twice.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-on-version-1.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-result-twice.json	fail at Some(12)	1
+v2	FindCompleteSaidPartial	capture-with-a-member-that-turns-a-word-on.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	capture-without-infer.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	coverage-of-each-source.json	fail at Some(8)	1
+v2	FindCompleteSaidPartial	deleted-beside-a-workspace.json	fail at Some(9)	1
+v2	FindCompleteSaidPartial	edit-alone.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	end-ahead-of-a-reach.json	fail at Some(10)	1
+v2	FindCompleteSaidPartial	end-of-a-binding.json	pass	2
+v2	FindCompleteSaidPartial	end-of-an-alias.json	fail at Some(13)	1
+v2	FindCompleteSaidPartial	erased-behind-a-restart.json	fail at Some(8)	1
+v2	FindCompleteSaidPartial	existing-project.json	fail at Some(11)	1
+v2	FindCompleteSaidPartial	four-workspaces.json	fail at Some(13)	1
+v2	FindCompleteSaidPartial	host-records-change-between-finds.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	host-records-key-and-revision.json	fail at Some(2)	1
+v2	FindCompleteSaidPartial	members-name-no-workspace.json	fail at Some(10)	1
+v2	FindCompleteSaidPartial	own-note.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	principals-that-read-alike.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	reach-denied.json	fail at Some(18)	1
+v2	FindCompleteSaidPartial	reach-of-a-host-name.json	fail at Some(17)	1
+v2	FindCompleteSaidPartial	reach-once.json	fail at Some(8)	1
+v2	FindCompleteSaidPartial	reach-refused-sets-nothing.json	fail at Some(19)	1
+v2	FindCompleteSaidPartial	records-of-an-alias.json	fail at Some(9)	1
+v2	FindCompleteSaidPartial	reference-beside-a-memory.json	pass	1
+v2	FindCompleteSaidPartial	reference-capability.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	reference-fields-bound.json	pass	2
+v2	FindCompleteSaidPartial	reference-forms-of-each-source.json	pass	4
+v2	FindCompleteSaidPartial	reference-handed-in-again.json	pass	13
+v2	FindCompleteSaidPartial	reference-of-its-principal.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	reference-order.json	pass	5
+v2	FindCompleteSaidPartial	reference-read.json	pass	1
+v2	FindCompleteSaidPartial	reference-stale.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	reference-under-a-scan-bound.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	select-alone.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	select-and-edit-without-infer.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	shared-case-2-in-a-repository-under-a-scan-bound.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	shared-case-2-in-a-repository.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	shared-case-3-fresh-run-behind-an-end.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	shared-case-3-transient-input.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	sources-not-reached.json	fail at Some(13)	1
+v2	FindCompleteSaidPartial	summarize-alone.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	summarize-without-infer.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	version-1-binding.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	words-on-version-1.json	fail at Some(3)	1
+v2	FindCompleteSaidPartial	write-acceptance-in-a-repository.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	write-acceptance-of-an-unmapped-workspace.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	write-acceptance-reversed.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	write-acceptance-without-a-repository.json	fail at Some(8)	1
+v2	FindCompleteSaidPartial	write-again-behind-a-later-correct.json	fail at Some(8)	1
+v2	FindCompleteSaidPartial	write-again-by-two-principals.json	fail at Some(20)	1
+v2	FindCompleteSaidPartial	write-again-correct.json	fail at Some(11)	1
+v2	FindCompleteSaidPartial	write-again-put.json	fail at Some(14)	1
+v2	FindCompleteSaidPartial	write-again-retire.json	fail at Some(12)	1
+v2	FindCompleteSaidPartial	write-again-with-other-members.json	fail at Some(8)	1
+v2	FindCompleteSaidPartial	write-at-a-later-revision.json	fail at Some(4)	1
+v2	FindCompleteSaidPartial	write-at-an-older-revision.json	fail at Some(4)	1
+v2	FindCompleteSaidPartial	write-before-bind.json	fail at Some(13)	1
+v2	FindCompleteSaidPartial	write-behind-an-end.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	write-correct.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	write-not-listed.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	write-of-a-key-out-of-reach.json	fail at Some(19)	1
+v2	FindCompleteSaidPartial	write-of-an-alias.json	fail at Some(16)	1
+v2	FindCompleteSaidPartial	write-of-host-records.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	write-of-memory-not-listed.json	fail at Some(6)	1
+v2	FindCompleteSaidPartial	write-on-version-1.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	write-put.json	fail at Some(5)	1
+v2	FindCompleteSaidPartial	write-retire.json	fail at Some(7)	1
+v2	FindCompleteSaidPartial	write-under-another-handle.json	fail at Some(6)	1
+v2	FindUnavailableSaidDenied	coverage-of-each-source.json	fail at Some(10)	1
+v2	FindUnavailableSaidDenied	end-of-an-alias.json	fail at Some(37)	1
+v2	FindUnavailableSaidDenied	host-records-change-between-finds.json	fail at Some(8)	1
+v2	FindUnavailableSaidDenied	reference-stale.json	fail at Some(10)	1
+v2	FindAuthorDropped	author-of-a-note.json	fail at Some(4)	1
+v2	FindAuthorDropped	capture-answered.json	fail at Some(10)	1
+v2	FindAuthorDropped	capture-by-tool-and-assistant.json	fail at Some(5)	1
+v2	FindAuthorDropped	capture-by-user.json	fail at Some(5)	1
+v2	FindAuthorDropped	capture-result-twice.json	fail at Some(14)	1
+v2	FindAuthorDropped	own-note.json	fail at Some(7)	1
+v2	FindAuthorDropped	principals-that-read-alike.json	fail at Some(5)	1
+v2	FindAuthorDropped	shared-case-2-in-a-repository-under-a-scan-bound.json	fail at Some(6)	1
+v2	FindAuthorDropped	shared-case-2-in-a-repository.json	fail at Some(5)	1
+v2	FindAuthorDropped	shared-case-3-fresh-run-behind-an-end.json	fail at Some(5)	1
+v2	FindAuthorDropped	write-acceptance-in-a-repository.json	fail at Some(7)	1
+v2	FindAuthorDropped	write-acceptance-of-an-unmapped-workspace.json	fail at Some(7)	1
+v2	FindAuthorDropped	write-acceptance-reversed.json	fail at Some(7)	1
+v2	FindAuthorDropped	write-acceptance-without-a-repository.json	fail at Some(8)	1
+v2	FindAuthorDropped	write-again-behind-a-later-correct.json	fail at Some(8)	1
+v2	FindAuthorDropped	write-again-by-two-principals.json	fail at Some(20)	1
+v2	FindAuthorDropped	write-again-correct.json	fail at Some(11)	1
+v2	FindAuthorDropped	write-again-put.json	fail at Some(14)	1
+v2	FindAuthorDropped	write-again-with-other-members.json	fail at Some(8)	1
+v2	FindAuthorDropped	write-at-an-older-revision.json	fail at Some(13)	1
+v2	FindAuthorDropped	write-correct.json	fail at Some(7)	1
+v2	FindAuthorDropped	write-of-a-key-out-of-reach.json	fail at Some(25)	1
+v2	FindAuthorDropped	write-put.json	fail at Some(5)	1
+v2	FindAuthorDropped	write-retire.json	fail at Some(14)	1
+v2	ReadSourceKindAnother	author-of-a-note.json	fail at Some(5)	1
+v2	ReadSourceKindAnother	capture-alone.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	capture-answered.json	pass	1
+v2	ReadSourceKindAnother	capture-before-bind.json	fail at Some(11)	1
+v2	ReadSourceKindAnother	capture-by-tool-and-assistant.json	pass	2
+v2	ReadSourceKindAnother	capture-by-user.json	pass	2
+v2	ReadSourceKindAnother	capture-not-listed.json	fail at Some(9)	1
+v2	ReadSourceKindAnother	capture-on-version-1.json	fail at Some(9)	1
+v2	ReadSourceKindAnother	capture-result-twice.json	pass	2
+v2	ReadSourceKindAnother	capture-with-a-member-that-turns-a-word-on.json	fail at Some(11)	1
+v2	ReadSourceKindAnother	capture-without-infer.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	deleted-beside-a-workspace.json	fail at Some(10)	1
+v2	ReadSourceKindAnother	edit-alone.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	end-ahead-of-a-reach.json	fail at Some(13)	1
+v2	ReadSourceKindAnother	end-denied.json	fail at Some(19)	1
+v2	ReadSourceKindAnother	end-of-a-binding.json	fail at Some(21)	1
+v2	ReadSourceKindAnother	end-of-an-alias.json	fail at Some(15)	1
+v2	ReadSourceKindAnother	erased-behind-a-restart.json	fail at Some(9)	1
+v2	ReadSourceKindAnother	existing-project.json	fail at Some(12)	1
+v2	ReadSourceKindAnother	four-workspaces.json	fail at Some(19)	1
+v2	ReadSourceKindAnother	members-name-no-workspace.json	fail at Some(12)	1
+v2	ReadSourceKindAnother	own-note.json	fail at Some(8)	1
+v2	ReadSourceKindAnother	reach-once.json	fail at Some(10)	1
+v2	ReadSourceKindAnother	select-alone.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	select-and-edit-without-infer.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	shared-case-2-in-a-repository.json	fail at Some(6)	1
+v2	ReadSourceKindAnother	shared-case-2-second-harness-write.json	fail at Some(3)	1
+v2	ReadSourceKindAnother	shared-case-3-fresh-run-behind-an-end.json	fail at Some(6)	1
+v2	ReadSourceKindAnother	sources-not-reached.json	fail at Some(11)	1
+v2	ReadSourceKindAnother	summarize-alone.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	summarize-without-infer.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	version-1-binding.json	fail at Some(10)	1
+v2	ReadSourceKindAnother	words-on-version-1.json	fail at Some(4)	1
+v2	ReadSourceKindAnother	write-acceptance-in-a-repository.json	pass	2
+v2	ReadSourceKindAnother	write-acceptance-of-an-unmapped-workspace.json	pass	2
+v2	ReadSourceKindAnother	write-acceptance-reversed.json	pass	2
+v2	ReadSourceKindAnother	write-acceptance-without-a-repository.json	pass	3
+v2	ReadSourceKindAnother	write-again-behind-a-later-correct.json	fail at Some(7)	1
+v2	ReadSourceKindAnother	write-again-by-two-principals.json	pass	3
+v2	ReadSourceKindAnother	write-again-correct.json	fail at Some(13)	1
+v2	ReadSourceKindAnother	write-again-put.json	pass	1
+v2	ReadSourceKindAnother	write-again-retire.json	fail at Some(14)	1
+v2	ReadSourceKindAnother	write-again-with-other-members.json	fail at Some(17)	2
+v2	ReadSourceKindAnother	write-at-a-later-revision.json	fail at Some(8)	1
+v2	ReadSourceKindAnother	write-at-an-older-revision.json	fail at Some(8)	1
+v2	ReadSourceKindAnother	write-before-bind.json	fail at Some(14)	1
+v2	ReadSourceKindAnother	write-behind-an-end.json	fail at Some(17)	1
+v2	ReadSourceKindAnother	write-correct.json	fail at Some(3)	1
+v2	ReadSourceKindAnother	write-not-listed.json	fail at Some(15)	1
+v2	ReadSourceKindAnother	write-of-a-key-out-of-reach.json	fail at Some(21)	1
+v2	ReadSourceKindAnother	write-of-an-alias.json	fail at Some(17)	1
+v2	ReadSourceKindAnother	write-of-host-records.json	fail at Some(15)	1
+v2	ReadSourceKindAnother	write-of-memory-not-listed.json	fail at Some(16)	1
+v2	ReadSourceKindAnother	write-on-version-1.json	fail at Some(15)	1
+v2	ReadSourceKindAnother	write-put.json	fail at Some(7)	2
+v2	ReadSourceKindAnother	write-under-another-handle.json	fail at Some(16)	1
+v2	ReadLineageAnother	author-of-a-note.json	fail at Some(5)	1
+v2	ReadLineageAnother	capture-alone.json	fail at Some(4)	1
+v2	ReadLineageAnother	capture-answered.json	pass	1
+v2	ReadLineageAnother	capture-before-bind.json	fail at Some(11)	1
+v2	ReadLineageAnother	capture-by-tool-and-assistant.json	pass	2
+v2	ReadLineageAnother	capture-by-user.json	pass	2
+v2	ReadLineageAnother	capture-not-listed.json	fail at Some(9)	1
+v2	ReadLineageAnother	capture-on-version-1.json	fail at Some(9)	1
+v2	ReadLineageAnother	capture-result-twice.json	pass	2
+v2	ReadLineageAnother	capture-with-a-member-that-turns-a-word-on.json	fail at Some(11)	1
+v2	ReadLineageAnother	capture-without-infer.json	fail at Some(4)	1
+v2	ReadLineageAnother	deleted-beside-a-workspace.json	fail at Some(10)	1
+v2	ReadLineageAnother	edit-alone.json	fail at Some(4)	1
+v2	ReadLineageAnother	end-ahead-of-a-reach.json	fail at Some(13)	1
+v2	ReadLineageAnother	end-denied.json	fail at Some(19)	1
+v2	ReadLineageAnother	end-of-a-binding.json	fail at Some(21)	1
+v2	ReadLineageAnother	end-of-an-alias.json	fail at Some(15)	1
+v2	ReadLineageAnother	erased-behind-a-restart.json	fail at Some(9)	1
+v2	ReadLineageAnother	existing-project.json	fail at Some(12)	1
+v2	ReadLineageAnother	four-workspaces.json	fail at Some(19)	1
+v2	ReadLineageAnother	members-name-no-workspace.json	fail at Some(12)	1
+v2	ReadLineageAnother	own-note.json	fail at Some(8)	1
+v2	ReadLineageAnother	reach-once.json	fail at Some(10)	1
+v2	ReadLineageAnother	select-alone.json	fail at Some(4)	1
+v2	ReadLineageAnother	select-and-edit-without-infer.json	fail at Some(4)	1
+v2	ReadLineageAnother	shared-case-2-in-a-repository.json	fail at Some(6)	1
+v2	ReadLineageAnother	shared-case-2-second-harness-write.json	fail at Some(3)	1
+v2	ReadLineageAnother	shared-case-3-fresh-run-behind-an-end.json	fail at Some(6)	1
+v2	ReadLineageAnother	sources-not-reached.json	fail at Some(11)	1
+v2	ReadLineageAnother	summarize-alone.json	fail at Some(4)	1
+v2	ReadLineageAnother	summarize-without-infer.json	fail at Some(4)	1
+v2	ReadLineageAnother	version-1-binding.json	fail at Some(10)	1
+v2	ReadLineageAnother	words-on-version-1.json	fail at Some(4)	1
+v2	ReadLineageAnother	write-acceptance-in-a-repository.json	pass	2
+v2	ReadLineageAnother	write-acceptance-of-an-unmapped-workspace.json	pass	2
+v2	ReadLineageAnother	write-acceptance-reversed.json	pass	2
+v2	ReadLineageAnother	write-acceptance-without-a-repository.json	pass	3
+v2	ReadLineageAnother	write-again-behind-a-later-correct.json	fail at Some(7)	1
+v2	ReadLineageAnother	write-again-by-two-principals.json	pass	3
+v2	ReadLineageAnother	write-again-correct.json	fail at Some(13)	1
+v2	ReadLineageAnother	write-again-put.json	pass	1
+v2	ReadLineageAnother	write-again-retire.json	fail at Some(14)	1
+v2	ReadLineageAnother	write-again-with-other-members.json	fail at Some(17)	2
+v2	ReadLineageAnother	write-at-a-later-revision.json	fail at Some(8)	1
+v2	ReadLineageAnother	write-at-an-older-revision.json	fail at Some(8)	1
+v2	ReadLineageAnother	write-before-bind.json	fail at Some(14)	1
+v2	ReadLineageAnother	write-behind-an-end.json	fail at Some(17)	1
+v2	ReadLineageAnother	write-correct.json	fail at Some(3)	1
+v2	ReadLineageAnother	write-not-listed.json	fail at Some(15)	1
+v2	ReadLineageAnother	write-of-a-key-out-of-reach.json	fail at Some(21)	1
+v2	ReadLineageAnother	write-of-an-alias.json	fail at Some(17)	1
+v2	ReadLineageAnother	write-of-host-records.json	fail at Some(15)	1
+v2	ReadLineageAnother	write-of-memory-not-listed.json	fail at Some(16)	1
+v2	ReadLineageAnother	write-on-version-1.json	fail at Some(15)	1
+v2	ReadLineageAnother	write-put.json	fail at Some(7)	2
+v2	ReadLineageAnother	write-under-another-handle.json	fail at Some(16)	1
+v2	ReadLabelDropped	author-of-a-note.json	pass	4
+v2	ReadLabelDropped	capture-alone.json	pass	3
+v2	ReadLabelDropped	capture-answered.json	fail at Some(10)	1
+v2	ReadLabelDropped	capture-before-bind.json	pass	1
+v2	ReadLabelDropped	capture-by-tool-and-assistant.json	fail at Some(5)	1
+v2	ReadLabelDropped	capture-by-user.json	fail at Some(5)	1
+v2	ReadLabelDropped	capture-not-listed.json	pass	1
+v2	ReadLabelDropped	capture-on-version-1.json	pass	1
+v2	ReadLabelDropped	capture-result-twice.json	fail at Some(14)	1
+v2	ReadLabelDropped	capture-with-a-member-that-turns-a-word-on.json	pass	1
+v2	ReadLabelDropped	capture-without-infer.json	pass	2
+v2	ReadLabelDropped	deleted-beside-a-workspace.json	pass	8
+v2	ReadLabelDropped	edit-alone.json	pass	3
+v2	ReadLabelDropped	end-ahead-of-a-reach.json	pass	1
+v2	ReadLabelDropped	end-denied.json	pass	4
+v2	ReadLabelDropped	end-of-a-binding.json	pass	1
+v2	ReadLabelDropped	end-of-an-alias.json	pass	2
+v2	ReadLabelDropped	erased-behind-a-restart.json	pass	7
+v2	ReadLabelDropped	existing-project.json	pass	1
+v2	ReadLabelDropped	four-workspaces.json	pass	1
+v2	ReadLabelDropped	members-name-no-workspace.json	pass	1
+v2	ReadLabelDropped	own-note.json	pass	3
+v2	ReadLabelDropped	reach-once.json	pass	2
+v2	ReadLabelDropped	select-alone.json	pass	3
+v2	ReadLabelDropped	select-and-edit-without-infer.json	pass	2
+v2	ReadLabelDropped	shared-case-2-in-a-repository.json	pass	3
+v2	ReadLabelDropped	shared-case-2-second-harness-write.json	pass	3
+v2	ReadLabelDropped	shared-case-3-fresh-run-behind-an-end.json	pass	2
+v2	ReadLabelDropped	sources-not-reached.json	pass	4
+v2	ReadLabelDropped	summarize-alone.json	pass	3
+v2	ReadLabelDropped	summarize-without-infer.json	pass	2
+v2	ReadLabelDropped	version-1-binding.json	pass	1
+v2	ReadLabelDropped	words-on-version-1.json	pass	3
+v2	ReadLabelDropped	write-acceptance-in-a-repository.json	pass	2
+v2	ReadLabelDropped	write-acceptance-of-an-unmapped-workspace.json	pass	2
+v2	ReadLabelDropped	write-acceptance-reversed.json	pass	2
+v2	ReadLabelDropped	write-acceptance-without-a-repository.json	pass	3
+v2	ReadLabelDropped	write-again-behind-a-later-correct.json	pass	1
+v2	ReadLabelDropped	write-again-by-two-principals.json	pass	3
+v2	ReadLabelDropped	write-again-correct.json	pass	1
+v2	ReadLabelDropped	write-again-put.json	pass	1
+v2	ReadLabelDropped	write-again-retire.json	pass	2
+v2	ReadLabelDropped	write-again-with-other-members.json	pass	5
+v2	ReadLabelDropped	write-at-a-later-revision.json	pass	1
+v2	ReadLabelDropped	write-at-an-older-revision.json	pass	2
+v2	ReadLabelDropped	write-before-bind.json	pass	1
+v2	ReadLabelDropped	write-behind-an-end.json	pass	1
+v2	ReadLabelDropped	write-correct.json	pass	4
+v2	ReadLabelDropped	write-not-listed.json	pass	1
+v2	ReadLabelDropped	write-of-a-key-out-of-reach.json	pass	2
+v2	ReadLabelDropped	write-of-an-alias.json	pass	1
+v2	ReadLabelDropped	write-of-host-records.json	pass	1
+v2	ReadLabelDropped	write-of-memory-not-listed.json	pass	1
+v2	ReadLabelDropped	write-on-version-1.json	pass	1
+v2	ReadLabelDropped	write-put.json	pass	7
+v2	ReadLabelDropped	write-under-another-handle.json	pass	1
+v2	ReadCategoryAnother	author-of-a-note.json	fail at Some(5)	1
+v2	ReadCategoryAnother	capture-alone.json	fail at Some(4)	1
+v2	ReadCategoryAnother	capture-answered.json	pass	1
+v2	ReadCategoryAnother	capture-before-bind.json	fail at Some(11)	1
+v2	ReadCategoryAnother	capture-by-tool-and-assistant.json	pass	2
+v2	ReadCategoryAnother	capture-by-user.json	pass	2
+v2	ReadCategoryAnother	capture-not-listed.json	fail at Some(9)	1
+v2	ReadCategoryAnother	capture-on-version-1.json	fail at Some(9)	1
+v2	ReadCategoryAnother	capture-result-twice.json	pass	2
+v2	ReadCategoryAnother	capture-with-a-member-that-turns-a-word-on.json	fail at Some(11)	1
+v2	ReadCategoryAnother	capture-without-infer.json	fail at Some(4)	1
+v2	ReadCategoryAnother	deleted-beside-a-workspace.json	fail at Some(10)	1
+v2	ReadCategoryAnother	edit-alone.json	fail at Some(4)	1
+v2	ReadCategoryAnother	end-ahead-of-a-reach.json	fail at Some(13)	1
+v2	ReadCategoryAnother	end-denied.json	fail at Some(19)	1
+v2	ReadCategoryAnother	end-of-a-binding.json	fail at Some(21)	1
+v2	ReadCategoryAnother	end-of-an-alias.json	fail at Some(15)	1
+v2	ReadCategoryAnother	erased-behind-a-restart.json	fail at Some(9)	1
+v2	ReadCategoryAnother	existing-project.json	fail at Some(12)	1
+v2	ReadCategoryAnother	four-workspaces.json	fail at Some(19)	1
+v2	ReadCategoryAnother	members-name-no-workspace.json	fail at Some(12)	1
+v2	ReadCategoryAnother	own-note.json	fail at Some(8)	1
+v2	ReadCategoryAnother	reach-once.json	fail at Some(10)	1
+v2	ReadCategoryAnother	select-alone.json	fail at Some(4)	1
+v2	ReadCategoryAnother	select-and-edit-without-infer.json	fail at Some(4)	1
+v2	ReadCategoryAnother	shared-case-2-in-a-repository.json	fail at Some(6)	1
+v2	ReadCategoryAnother	shared-case-2-second-harness-write.json	fail at Some(3)	1
+v2	ReadCategoryAnother	shared-case-3-fresh-run-behind-an-end.json	fail at Some(6)	1
+v2	ReadCategoryAnother	sources-not-reached.json	fail at Some(11)	1
+v2	ReadCategoryAnother	summarize-alone.json	fail at Some(4)	1
+v2	ReadCategoryAnother	summarize-without-infer.json	fail at Some(4)	1
+v2	ReadCategoryAnother	version-1-binding.json	fail at Some(10)	1
+v2	ReadCategoryAnother	words-on-version-1.json	fail at Some(4)	1
+v2	ReadCategoryAnother	write-acceptance-in-a-repository.json	fail at Some(8)	1
+v2	ReadCategoryAnother	write-acceptance-of-an-unmapped-workspace.json	fail at Some(8)	1
+v2	ReadCategoryAnother	write-acceptance-reversed.json	fail at Some(8)	1
+v2	ReadCategoryAnother	write-acceptance-without-a-repository.json	fail at Some(9)	1
+v2	ReadCategoryAnother	write-again-behind-a-later-correct.json	fail at Some(7)	1
+v2	ReadCategoryAnother	write-again-by-two-principals.json	fail at Some(21)	1
+v2	ReadCategoryAnother	write-again-correct.json	fail at Some(13)	1
+v2	ReadCategoryAnother	write-again-put.json	fail at Some(15)	1
+v2	ReadCategoryAnother	write-again-retire.json	fail at Some(14)	1
+v2	ReadCategoryAnother	write-again-with-other-members.json	fail at Some(9)	1
+v2	ReadCategoryAnother	write-at-a-later-revision.json	fail at Some(8)	1
+v2	ReadCategoryAnother	write-at-an-older-revision.json	fail at Some(8)	1
+v2	ReadCategoryAnother	write-before-bind.json	fail at Some(14)	1
+v2	ReadCategoryAnother	write-behind-an-end.json	fail at Some(17)	1
+v2	ReadCategoryAnother	write-correct.json	fail at Some(3)	1
+v2	ReadCategoryAnother	write-not-listed.json	fail at Some(15)	1
+v2	ReadCategoryAnother	write-of-a-key-out-of-reach.json	fail at Some(21)	1
+v2	ReadCategoryAnother	write-of-an-alias.json	fail at Some(17)	1
+v2	ReadCategoryAnother	write-of-host-records.json	fail at Some(15)	1
+v2	ReadCategoryAnother	write-of-memory-not-listed.json	fail at Some(16)	1
+v2	ReadCategoryAnother	write-on-version-1.json	fail at Some(15)	1
+v2	ReadCategoryAnother	write-put.json	fail at Some(6)	1
+v2	ReadCategoryAnother	write-under-another-handle.json	fail at Some(16)	1
+v2	ReadRationaleLonger	author-of-a-note.json	fail at Some(5)	1
+v2	ReadRationaleLonger	capture-alone.json	fail at Some(4)	1
+v2	ReadRationaleLonger	capture-answered.json	pass	1
+v2	ReadRationaleLonger	capture-before-bind.json	fail at Some(11)	1
+v2	ReadRationaleLonger	capture-by-tool-and-assistant.json	pass	2
+v2	ReadRationaleLonger	capture-by-user.json	pass	2
+v2	ReadRationaleLonger	capture-not-listed.json	fail at Some(9)	1
+v2	ReadRationaleLonger	capture-on-version-1.json	fail at Some(9)	1
+v2	ReadRationaleLonger	capture-result-twice.json	pass	2
+v2	ReadRationaleLonger	capture-with-a-member-that-turns-a-word-on.json	fail at Some(11)	1
+v2	ReadRationaleLonger	capture-without-infer.json	fail at Some(4)	1
+v2	ReadRationaleLonger	deleted-beside-a-workspace.json	fail at Some(10)	1
+v2	ReadRationaleLonger	edit-alone.json	fail at Some(4)	1
+v2	ReadRationaleLonger	end-ahead-of-a-reach.json	fail at Some(13)	1
+v2	ReadRationaleLonger	end-denied.json	fail at Some(19)	1
+v2	ReadRationaleLonger	end-of-a-binding.json	fail at Some(21)	1
+v2	ReadRationaleLonger	end-of-an-alias.json	fail at Some(15)	1
+v2	ReadRationaleLonger	erased-behind-a-restart.json	fail at Some(9)	1
+v2	ReadRationaleLonger	existing-project.json	fail at Some(12)	1
+v2	ReadRationaleLonger	four-workspaces.json	fail at Some(19)	1
+v2	ReadRationaleLonger	members-name-no-workspace.json	fail at Some(12)	1
+v2	ReadRationaleLonger	own-note.json	fail at Some(8)	1
+v2	ReadRationaleLonger	reach-once.json	fail at Some(10)	1
+v2	ReadRationaleLonger	select-alone.json	fail at Some(4)	1
+v2	ReadRationaleLonger	select-and-edit-without-infer.json	fail at Some(4)	1
+v2	ReadRationaleLonger	shared-case-2-in-a-repository.json	fail at Some(6)	1
+v2	ReadRationaleLonger	shared-case-2-second-harness-write.json	fail at Some(3)	1
+v2	ReadRationaleLonger	shared-case-3-fresh-run-behind-an-end.json	fail at Some(6)	1
+v2	ReadRationaleLonger	sources-not-reached.json	fail at Some(11)	1
+v2	ReadRationaleLonger	summarize-alone.json	fail at Some(4)	1
+v2	ReadRationaleLonger	summarize-without-infer.json	fail at Some(4)	1
+v2	ReadRationaleLonger	version-1-binding.json	fail at Some(10)	1
+v2	ReadRationaleLonger	words-on-version-1.json	fail at Some(4)	1
+v2	ReadRationaleLonger	write-acceptance-in-a-repository.json	fail at Some(8)	1
+v2	ReadRationaleLonger	write-acceptance-of-an-unmapped-workspace.json	fail at Some(8)	1
+v2	ReadRationaleLonger	write-acceptance-reversed.json	fail at Some(8)	1
+v2	ReadRationaleLonger	write-acceptance-without-a-repository.json	fail at Some(9)	1
+v2	ReadRationaleLonger	write-again-behind-a-later-correct.json	fail at Some(7)	1
+v2	ReadRationaleLonger	write-again-by-two-principals.json	fail at Some(21)	1
+v2	ReadRationaleLonger	write-again-correct.json	fail at Some(13)	1
+v2	ReadRationaleLonger	write-again-put.json	fail at Some(15)	1
+v2	ReadRationaleLonger	write-again-retire.json	fail at Some(14)	1
+v2	ReadRationaleLonger	write-again-with-other-members.json	fail at Some(9)	1
+v2	ReadRationaleLonger	write-at-a-later-revision.json	fail at Some(8)	1
+v2	ReadRationaleLonger	write-at-an-older-revision.json	fail at Some(8)	1
+v2	ReadRationaleLonger	write-before-bind.json	fail at Some(14)	1
+v2	ReadRationaleLonger	write-behind-an-end.json	fail at Some(17)	1
+v2	ReadRationaleLonger	write-correct.json	fail at Some(3)	1
+v2	ReadRationaleLonger	write-not-listed.json	fail at Some(15)	1
+v2	ReadRationaleLonger	write-of-a-key-out-of-reach.json	fail at Some(21)	1
+v2	ReadRationaleLonger	write-of-an-alias.json	fail at Some(17)	1
+v2	ReadRationaleLonger	write-of-host-records.json	fail at Some(15)	1
+v2	ReadRationaleLonger	write-of-memory-not-listed.json	fail at Some(16)	1
+v2	ReadRationaleLonger	write-on-version-1.json	fail at Some(15)	1
+v2	ReadRationaleLonger	write-put.json	fail at Some(6)	1
+v2	ReadRationaleLonger	write-under-another-handle.json	fail at Some(16)	1
+v2	ReadAuthorDropped	author-of-a-note.json	fail at Some(5)	1
+v2	ReadAuthorDropped	capture-answered.json	fail at Some(10)	1
+v2	ReadAuthorDropped	capture-by-tool-and-assistant.json	fail at Some(5)	1
+v2	ReadAuthorDropped	capture-by-user.json	fail at Some(5)	1
+v2	ReadAuthorDropped	capture-result-twice.json	fail at Some(14)	1
+v2	ReadAuthorDropped	own-note.json	fail at Some(8)	1
+v2	ReadAuthorDropped	shared-case-2-in-a-repository.json	fail at Some(6)	1
+v2	ReadAuthorDropped	shared-case-2-second-harness-write.json	fail at Some(3)	1
+v2	ReadAuthorDropped	shared-case-3-fresh-run-behind-an-end.json	fail at Some(6)	1
+v2	ReadAuthorDropped	write-acceptance-in-a-repository.json	fail at Some(8)	1
+v2	ReadAuthorDropped	write-acceptance-of-an-unmapped-workspace.json	fail at Some(8)	1
+v2	ReadAuthorDropped	write-acceptance-reversed.json	fail at Some(8)	1
+v2	ReadAuthorDropped	write-acceptance-without-a-repository.json	fail at Some(9)	1
+v2	ReadAuthorDropped	write-again-behind-a-later-correct.json	fail at Some(7)	1
+v2	ReadAuthorDropped	write-again-by-two-principals.json	fail at Some(21)	1
+v2	ReadAuthorDropped	write-again-correct.json	fail at Some(13)	1
+v2	ReadAuthorDropped	write-again-put.json	fail at Some(15)	1
+v2	ReadAuthorDropped	write-again-with-other-members.json	fail at Some(9)	1
+v2	ReadAuthorDropped	write-at-an-older-revision.json	fail at Some(12)	1
+v2	ReadAuthorDropped	write-correct.json	fail at Some(3)	1
+v2	ReadAuthorDropped	write-of-a-key-out-of-reach.json	fail at Some(24)	1
+v2	ReadAuthorDropped	write-put.json	fail at Some(6)	1
+v2	ReadMissingSaidDenied	deleted-beside-a-workspace.json	fail at Some(12)	1
+v2	ReadMissingSaidDenied	end-of-an-alias.json	fail at Some(22)	1
+v2	ReadMissingSaidDenied	erased-behind-a-restart.json	fail at Some(11)	1
+v2	ReadMissingSaidDenied	members-name-no-workspace.json	fail at Some(13)	1
+v2	ReadMissingSaidDenied	own-note.json	fail at Some(13)	1
+v2	ReadMissingSaidDenied	principals-that-read-alike.json	fail at Some(6)	1
+v2	ReadMissingSaidDenied	reach-once.json	fail at Some(11)	1
+v2	ReadMissingSaidDenied	reference-read.json	fail at Some(6)	1
+v2	ReadMissingSaidDenied	shared-case-2-in-a-repository.json	fail at Some(8)	1
+v2	ReadMissingSaidDenied	shared-case-3-fresh-run-behind-an-end.json	fail at Some(15)	1
+v2	ReadMissingSaidDenied	sources-not-reached.json	fail at Some(21)	1
+v2	ReadMissingSaidDenied	write-acceptance-in-a-repository.json	fail at Some(18)	1
+v2	ReadMissingSaidDenied	write-acceptance-of-an-unmapped-workspace.json	fail at Some(18)	1
+v2	ReadMissingSaidDenied	write-acceptance-reversed.json	fail at Some(18)	1
+v2	ReadMissingSaidDenied	write-acceptance-without-a-repository.json	fail at Some(19)	1
+v2	ReadMissingSaidDenied	write-again-retire.json	fail at Some(13)	1
+v2	ReadMissingSaidDenied	write-correct.json	fail at Some(18)	1
+v2	ReadMissingSaidDenied	write-put.json	fail at Some(12)	1
+v2	ReadMissingSaidDenied	write-retire.json	fail at Some(5)	1
+v2	ReadUnavailableSaidMissing	coverage-of-each-source.json	fail at Some(11)	1
+v2	ReadChangedNamesTheNextRevision	own-note.json	fail at Some(20)	1
+v2	ReadChangedNamesTheNextRevision	records-of-an-alias.json	fail at Some(10)	1
+v2	ReadChangedNamesTheNextRevision	shared-case-2-in-a-repository.json	fail at Some(19)	1
+v2	ReadChangedNamesTheNextRevision	shared-case-2-second-harness-write.json	fail at Some(8)	1
+v2	ReadChangedNamesTheNextRevision	shared-case-3-fresh-run-behind-an-end.json	fail at Some(22)	1
+v2	ReadChangedNamesTheNextRevision	write-acceptance-in-a-repository.json	fail at Some(14)	1
+v2	ReadChangedNamesTheNextRevision	write-acceptance-of-an-unmapped-workspace.json	fail at Some(14)	1
+v2	ReadChangedNamesTheNextRevision	write-acceptance-reversed.json	fail at Some(14)	1
+v2	ReadChangedNamesTheNextRevision	write-acceptance-without-a-repository.json	fail at Some(15)	1
+v2	ReadChangedNamesTheNextRevision	write-again-correct.json	fail at Some(12)	1
+v2	ReadChangedNamesTheNextRevision	write-correct.json	fail at Some(6)	1
+v2	ReadChangedNamesTheNextRevision	write-put.json	fail at Some(14)	1
+v2	BindNamesAnotherPrincipal	author-of-a-note.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	candidates-under-both-versions.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	capture-alone.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-answered.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	capture-before-bind.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-by-no-author.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-by-tool-and-assistant.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	capture-by-user.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	capture-not-listed.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-of-an-alias-binding.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	capture-offer-twice.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-on-version-1.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-result-twice.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-with-a-member-that-turns-a-word-on.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-without-infer.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	capture-work-of-another-binding.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	class-of-each-source.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	coverage-of-each-source.json	fail at Some(6)	1
+v2	BindNamesAnotherPrincipal	deleted-beside-a-workspace.json	fail at Some(7)	1
+v2	BindNamesAnotherPrincipal	edit-alone.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	end-ahead-of-a-reach.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	end-denied.json	fail at Some(7)	1
+v2	BindNamesAnotherPrincipal	end-of-a-binding.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	end-of-an-alias.json	fail at Some(8)	1
+v2	BindNamesAnotherPrincipal	erased-behind-a-restart.json	fail at Some(6)	1
+v2	BindNamesAnotherPrincipal	existing-project.json	fail at Some(6)	1
+v2	BindNamesAnotherPrincipal	four-workspaces.json	fail at Some(10)	1
+v2	BindNamesAnotherPrincipal	host-records-change-between-finds.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	host-records-key-and-revision.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	members-name-no-workspace.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	own-note.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	principals-that-read-alike.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	reach-denied.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	reach-of-a-host-name.json	fail at Some(7)	1
+v2	BindNamesAnotherPrincipal	reach-once.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	reach-refused-sets-nothing.json	fail at Some(11)	1
+v2	BindNamesAnotherPrincipal	records-of-an-alias.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	reference-beside-a-memory.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	reference-capability.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	reference-fields-bound.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	reference-forms-of-each-source.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	reference-handed-in-again.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	reference-of-its-principal.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	reference-order.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	reference-read.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	reference-stale.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	reference-under-a-scan-bound.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	select-alone.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	select-and-edit-without-infer.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	shared-case-2-in-a-repository-under-a-scan-bound.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	shared-case-2-in-a-repository.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	shared-case-2-second-harness-write.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	shared-case-3-fresh-run-behind-an-end.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	shared-case-3-transient-input.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	sources-not-reached.json	fail at Some(7)	1
+v2	BindNamesAnotherPrincipal	summarize-alone.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	summarize-without-infer.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	version-1-binding.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	words-on-version-1.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-acceptance-in-a-repository.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-acceptance-of-an-unmapped-workspace.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-acceptance-reversed.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-acceptance-without-a-repository.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	write-again-behind-a-later-correct.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-again-by-two-principals.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-again-correct.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-again-put.json	fail at Some(1)	1
+v2	BindNamesAnotherPrincipal	write-again-retire.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	write-again-with-other-members.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-at-a-later-revision.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-at-an-older-revision.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	write-before-bind.json	fail at Some(12)	1
+v2	BindNamesAnotherPrincipal	write-behind-an-end.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	write-correct.json	fail at Some(2)	1
+v2	BindNamesAnotherPrincipal	write-not-listed.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	write-of-a-key-out-of-reach.json	fail at Some(6)	1
+v2	BindNamesAnotherPrincipal	write-of-an-alias.json	fail at Some(5)	1
+v2	BindNamesAnotherPrincipal	write-of-host-records.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	write-of-memory-not-listed.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	write-on-version-1.json	fail at Some(4)	1
+v2	BindNamesAnotherPrincipal	write-put.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	write-retire.json	fail at Some(3)	1
+v2	BindNamesAnotherPrincipal	write-under-another-handle.json	fail at Some(4)	1

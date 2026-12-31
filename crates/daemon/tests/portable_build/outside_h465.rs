@@ -42,6 +42,11 @@ fn class(source: &str) -> &str {
     }
 }
 
+/// Whether the keys and revisions of a source are the host's own.
+fn hosts_own(source: &str) -> bool {
+    matches!(class(source), "host_records" | "host_references")
+}
+
 /// The scope word of an attribution, with `+author` and `+applies_to` where the answer names one.
 fn attribution(attribution: &Attribution) -> String {
     let mut said = word(&attribution.scope);
@@ -102,52 +107,59 @@ impl<P> Recorder<P> {
     }
 
     /// Puts a name in the place of each handle, key, revision and work id of an answer, and takes out its request id and
-    /// what a Bind lists, which two providers may list differently. `asked` is the key that the request named.
-    fn named(&mut self, value: &mut Value, asked: Option<&str>) {
+    /// what a Bind lists, which two providers may list differently. `asked` is the key that the request named. A key and
+    /// a revision of the host's own, of `host_records` or `host_references`, stand as they are: the host chose them, so two
+    /// providers answer the same ones; `hosts` says so where the answer names no source itself.
+    fn named(&mut self, value: &mut Value, asked: Option<&str>, hosts: bool) {
         match value {
             Value::Array(entries) => {
                 for entry in entries {
-                    self.named(entry, asked);
+                    self.named(entry, asked, hosts);
                 }
             }
             Value::Object(members) => {
                 for dropped in ["request_id", "capabilities", "unsupported"] {
                     members.remove(dropped);
                 }
+                let source = members.get("source").and_then(Value::as_str);
+                let hosts = source.map_or(hosts, hosts_own);
                 let key = members.get("key").and_then(Value::as_str);
                 let of = key.or(asked).map(str::to_owned);
                 let revision = members.get("revision").and_then(Value::as_u64);
-                if let (Some(of), Some(revision)) = (of, revision) {
+                if let (false, Some(of), Some(revision)) = (hosts, of, revision) {
                     let named = self.revision(&of, revision);
                     members.insert("revision".to_owned(), Value::String(named));
                 }
                 for (member, kind) in [("key", 'K'), ("handle", 'H'), ("work_id", 'W')] {
-                    if let Some(Value::String(chosen)) = members.get(member) {
+                    if let (false, Some(Value::String(chosen))) =
+                        (hosts && member == "key", members.get(member))
+                    {
                         let named = self.name(kind, &chosen.clone());
                         members.insert(member.to_owned(), Value::String(named));
                     }
                 }
                 for (_, member) in members.iter_mut() {
-                    self.named(member, asked);
+                    self.named(member, asked, hosts);
                 }
             }
             _ => {}
         }
     }
 
-    /// Keeps an answer of the case, in its order.
+    /// Keeps an answer of the case, in its order. `source` is the source that the request named, where it named one.
     fn keep<T: serde::Serialize>(
         &mut self,
         operation: &str,
         gateway: &str,
-        asked: Option<&str>,
+        asked: Option<(&str, &str)>,
         answer: &Result<T, ProviderError>,
     ) {
         let mut value = match answer {
             Ok(answer) => serde_json::to_value(answer).unwrap_or(Value::Null),
             Err(_) => Value::String("provider_error".to_owned()),
         };
-        self.named(&mut value, asked);
+        let hosts = asked.is_some_and(|(source, _)| hosts_own(source));
+        self.named(&mut value, asked.map(|(_, key)| key), hosts);
         let line = format!("{operation}\t{gateway}\t{value}");
         self.answers.push((self.case, line));
     }
@@ -328,7 +340,12 @@ impl<P: Provider> Provider for Recorder<P> {
         request: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let answer = self.inner.write(gateway, request);
-        self.keep("write", gateway, None, &answer);
+        self.keep(
+            "write",
+            gateway,
+            Some((request.request.source.as_str(), "")),
+            &answer,
+        );
         let form = match &request.request.form {
             WriteForm::Put(_) => "put",
             WriteForm::Correct(_) => "correct",
@@ -448,7 +465,11 @@ impl<P: Provider> Provider for Recorder<P> {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let answer = self.inner.read(gateway, request);
-        self.keep("read", gateway, Some(&request.request.key), &answer);
+        let asked = (
+            request.request.source.as_str(),
+            request.request.key.as_str(),
+        );
+        self.keep("read", gateway, Some(asked), &answer);
         let place = format!("outcome:{}", class(&request.request.source));
         match answer.as_ref().map(|answer| &answer.body) {
             Err(_) => self.hit("read", gateway, "-", "provider_error"),
@@ -692,4 +713,606 @@ fn outside_h465_every_case_file_that_the_lane_takes_answer_by_answer_on_both_run
     std::fs::write(out.join("answer-by-answer.tsv"), text).expect("the lines are written");
     real.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// One planted fault of a provider's answers: a change of one member, made in every answer that holds the member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    FindLabelDropped,
+    FindResultsReversed,
+    FindLastResultDropped,
+    FindCurrentSaidStale,
+    FindCompleteSaidPartial,
+    FindUnavailableSaidDenied,
+    FindAuthorDropped,
+    ReadSourceKindAnother,
+    ReadLineageAnother,
+    ReadLabelDropped,
+    ReadCategoryAnother,
+    ReadRationaleLonger,
+    ReadAuthorDropped,
+    ReadMissingSaidDenied,
+    ReadUnavailableSaidMissing,
+    ReadChangedNamesTheNextRevision,
+    BindListsAFurtherVersion,
+    BindNamesAnotherPrincipal,
+}
+
+const FAULTS: [Fault; 18] = [
+    Fault::FindLabelDropped,
+    Fault::FindResultsReversed,
+    Fault::FindLastResultDropped,
+    Fault::FindCurrentSaidStale,
+    Fault::FindCompleteSaidPartial,
+    Fault::FindUnavailableSaidDenied,
+    Fault::FindAuthorDropped,
+    Fault::ReadSourceKindAnother,
+    Fault::ReadLineageAnother,
+    Fault::ReadLabelDropped,
+    Fault::ReadCategoryAnother,
+    Fault::ReadRationaleLonger,
+    Fault::ReadAuthorDropped,
+    Fault::ReadMissingSaidDenied,
+    Fault::ReadUnavailableSaidMissing,
+    Fault::ReadChangedNamesTheNextRevision,
+    Fault::BindListsAFurtherVersion,
+    Fault::BindNamesAnotherPrincipal,
+];
+
+/// A provider with one planted fault, which counts for each case the answers that the fault changed.
+struct Planted<P> {
+    inner: P,
+    fault: Fault,
+    /// For each case of the run, in its order, the count of answers that the fault changed.
+    changed: Vec<u32>,
+}
+
+impl<P> Planted<P> {
+    fn count(&mut self, changed: bool) {
+        if let (true, Some(count)) = (changed, self.changed.last_mut()) {
+            *count += 1;
+        }
+    }
+}
+impl<P: Provider> Provider for Planted<P> {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.changed.push(0);
+        self.inner.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.inner.seed(statement)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut answer = self.inner.bind(gateway, request)?;
+        let changed = match (&mut answer.body, self.fault) {
+            (
+                BindBody::Refused {
+                    versions: Some(listed),
+                    ..
+                },
+                Fault::BindListsAFurtherVersion,
+            ) => {
+                listed.push(9);
+                true
+            }
+            (BindBody::Bound { scope, .. }, Fault::BindNamesAnotherPrincipal) => {
+                scope.principal = "another".to_owned();
+                true
+            }
+            _ => false,
+        };
+        self.count(changed);
+        Ok(answer)
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        self.inner.reach(gateway, request)
+    }
+
+    fn end(
+        &mut self,
+        gateway: &str,
+        request: &Sent<EndRequest>,
+    ) -> Result<EndAnswer, ProviderError> {
+        self.inner.end(gateway, request)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        self.inner.write(gateway, request)
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        self.inner.capture(gateway, request)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, said: &[Quotation]) -> Result<String, ProviderError> {
+        self.inner.infer(work, said)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        use portable_contract::{Freshness, Gap};
+        let mut answer = self.inner.find(gateway, request)?;
+        let mut changed = false;
+        if let FindBody::Found { results, sources } = &mut answer.body {
+            match self.fault {
+                Fault::FindLabelDropped => {
+                    for result in results.iter_mut() {
+                        changed |= result.label.take().is_some();
+                    }
+                }
+                Fault::FindResultsReversed if results.len() > 1 => {
+                    results.reverse();
+                    changed = true;
+                }
+                Fault::FindLastResultDropped => changed = results.pop().is_some(),
+                Fault::FindAuthorDropped => {
+                    for result in results.iter_mut() {
+                        let named = result.provenance.as_mut();
+                        changed |= named.is_some_and(|named| named.author.take().is_some());
+                    }
+                }
+                _ => {}
+            }
+            for report in sources.iter_mut() {
+                let (said, fault) = (report.coverage, self.fault);
+                report.coverage = match (said, fault) {
+                    (
+                        Coverage::Complete {
+                            freshness: Freshness::Current,
+                        },
+                        Fault::FindCurrentSaidStale,
+                    ) => Coverage::Complete {
+                        freshness: Freshness::Stale,
+                    },
+                    (Coverage::Complete { freshness }, Fault::FindCompleteSaidPartial) => {
+                        Coverage::Partial {
+                            gap: Gap::ScanBound,
+                            freshness,
+                        }
+                    }
+                    (Coverage::Unavailable, Fault::FindUnavailableSaidDenied) => Coverage::Denied,
+                    (said, _) => said,
+                };
+                changed |= report.coverage != said;
+            }
+        }
+        self.count(changed);
+        Ok(answer)
+    }
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        let mut answer = self.inner.read(gateway, request)?;
+        let fault = self.fault;
+        let changed = match &mut answer.body {
+            ReadBody::Answered(ReadOutcome::Content {
+                content,
+                provenance,
+                ..
+            }) => match fault {
+                Fault::ReadSourceKindAnother => {
+                    provenance.source_kind.push_str("-another");
+                    true
+                }
+                Fault::ReadLineageAnother => {
+                    provenance.lineage.push_str("-another");
+                    true
+                }
+                Fault::ReadLabelDropped => provenance.label.take().is_some(),
+                Fault::ReadCategoryAnother => {
+                    content.category.push_str("-ANOTHER");
+                    true
+                }
+                Fault::ReadRationaleLonger => {
+                    content.rationale.push_str(" and more");
+                    true
+                }
+                Fault::ReadAuthorDropped => provenance.author.take().is_some(),
+                _ => false,
+            },
+            ReadBody::Answered(ReadOutcome::Changed { revision, .. })
+                if fault == Fault::ReadChangedNamesTheNextRevision =>
+            {
+                *revision += 1;
+                true
+            }
+            ReadBody::Answered(outcome @ ReadOutcome::Missing)
+                if fault == Fault::ReadMissingSaidDenied =>
+            {
+                *outcome = ReadOutcome::Denied;
+                true
+            }
+            ReadBody::Answered(outcome @ ReadOutcome::Unavailable)
+                if fault == Fault::ReadUnavailableSaidMissing =>
+            {
+                *outcome = ReadOutcome::Missing;
+                true
+            }
+            _ => false,
+        };
+        self.count(changed);
+        Ok(answer)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.inner.close(gateway)
+    }
+
+    fn bind_wait(&self) -> std::time::Duration {
+        self.inner.bind_wait()
+    }
+}
+
+/// Runs every case file on the scripted provider with each planted fault in turn, and writes one line for each set,
+/// fault and file whose answers the fault changed: the case's result under the fault and the count of changed answers.
+/// A file that passes with a changed answer holds that member by no expectation and by no rule of the run.
+#[test]
+fn outside_h465_the_planted_faults_that_a_case_file_passes_on_the_scripted_provider() {
+    let Some(out) = out() else { return };
+    let mut text = String::new();
+    for (set, dir) in [("v1", fixtures_dir()), ("v2", fixtures_version_2_dir())] {
+        let cases = load_cases(&dir).expect("the cases load");
+        let mut files: Vec<String> = std::fs::read_dir(&dir)
+            .expect("the directory lists")
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        for fault in FAULTS {
+            let inner = match set {
+                "v1" => ScriptedProvider::both_versions(),
+                _ => ScriptedProvider::optional_operations().with_write(),
+            };
+            let mut planted = Planted {
+                inner,
+                fault,
+                changed: Vec::new(),
+            };
+            let report = run(&mut planted, &cases, "outside-h465");
+            assert_eq!(
+                planted.changed.len(),
+                cases.len(),
+                "each case opens one store"
+            );
+            for ((file, case), changed) in files.iter().zip(&report.cases).zip(&planted.changed) {
+                let result = match &case.result {
+                    CaseResult::Pass => "pass".to_owned(),
+                    CaseResult::Fail { step, .. } => format!("fail at {step:?}"),
+                    CaseResult::NotServed { .. } => "not_served".to_owned(),
+                };
+                if *changed > 0 {
+                    writeln!(text, "{set}\t{fault:?}\t{file}\t{result}\t{changed}")
+                        .expect("a line");
+                }
+            }
+        }
+    }
+    std::fs::write(out.join("planted.tsv"), text).expect("the lines are written");
+}
+const DEFINED: [[&str; 3]; 64] = [
+    ["bind", "refusal", "unsupported_version"],
+    ["bind", "refusal", "malformed_request"],
+    ["bind", "refusal", "directory_unresolved"],
+    ["bind", "refusal", "reserved_path_present"],
+    ["bind", "refusal", "daemon_unreachable"],
+    ["bind", "refusal", "already_bound"],
+    ["bind", "refusal", "daemon_busy"],
+    ["bind", "outcome", "bound"],
+    ["bind", "retention", "reference"],
+    ["bind", "retention", "transient"],
+    ["bind", "retention", "durable"],
+    ["bind", "unsupported_reason", "needs_inference"],
+    ["find", "refusal", "malformed_request"],
+    ["find", "outcome", "complete"],
+    ["find", "outcome", "partial"],
+    ["find", "outcome", "denied"],
+    ["find", "outcome", "unavailable"],
+    ["find", "gap", "scan_bound"],
+    ["find", "gap", "deadline"],
+    ["find", "gap", "read_interrupted"],
+    ["find", "freshness", "current"],
+    ["find", "freshness", "stale"],
+    ["find", "label", "inferred"],
+    ["find", "label", "outdated"],
+    ["find", "label", "disputed"],
+    ["find", "scope", "workspace"],
+    ["find", "scope", "principal"],
+    ["read", "refusal", "malformed_request"],
+    ["read", "outcome", "content"],
+    ["read", "outcome", "changed"],
+    ["read", "outcome", "missing"],
+    ["read", "outcome", "denied"],
+    ["read", "outcome", "unavailable"],
+    ["read", "label", "inferred"],
+    ["read", "label", "outdated"],
+    ["read", "label", "disputed"],
+    ["read", "scope", "workspace"],
+    ["read", "scope", "principal"],
+    ["reach", "refusal", "malformed_request"],
+    ["reach", "refusal", "directory_unresolved"],
+    ["reach", "refusal", "reserved_path_present"],
+    ["reach", "refusal", "daemon_unreachable"],
+    ["reach", "refusal", "daemon_busy"],
+    ["reach", "outcome", "reached"],
+    ["reach", "outcome", "denied"],
+    ["end", "refusal", "malformed_request"],
+    ["end", "outcome", "ended"],
+    ["end", "outcome", "denied"],
+    ["write", "refusal", "malformed_request"],
+    ["write", "refusal", "write_id_reused"],
+    ["write", "refusal", "record_protected"],
+    ["write", "outcome", "written"],
+    ["write", "outcome", "changed"],
+    ["write", "outcome", "missing"],
+    ["write", "outcome", "denied"],
+    ["write", "outcome", "unavailable"],
+    ["capture", "refusal", "malformed_request"],
+    ["capture", "outcome", "accepted"],
+    ["capture", "outcome", "idle"],
+    ["capture", "outcome", "work"],
+    ["capture", "outcome", "taken"],
+    ["capture", "outcome", "expired"],
+    ["capture", "outcome", "denied"],
+    ["capture", "outcome", "unavailable"],
+];
+
+/// The reasons for which a word of the contract is drawn from no real build by a case file.
+const NO_WRITE: &str = "the build lists no write";
+const NO_CAPTURE: &str = "the build lists no capture";
+const NO_REFERENCES: &str = "the build lists no host_references";
+const NO_CAUTION: &str = "the build's provider states no caution";
+const NO_LAG: &str = "no build reaches stale: it answers from the records themselves";
+const NO_STATEMENT: &str = "no statement of a case brings a provider to it";
+const NO_FILE: &str = "no case file asks for it";
+
+/// The ledger: each word that the case files do not draw from both runners, with its reason. A word leaves the list in the
+/// change that brings a real build to it, and a word that the contract gains enters it or is drawn.
+const NOT_JOINT: [([&str; 3], &str); 26] = [
+    (["bind", "refusal", "reserved_path_present"], NO_STATEMENT),
+    (["bind", "refusal", "daemon_busy"], NO_STATEMENT),
+    (["bind", "retention", "reference"], NO_REFERENCES),
+    (
+        ["bind", "unsupported_reason", "needs_inference"],
+        NO_CAPTURE,
+    ),
+    (["find", "gap", "deadline"], NO_STATEMENT),
+    (["find", "gap", "read_interrupted"], NO_STATEMENT),
+    (["find", "freshness", "stale"], NO_LAG),
+    (["find", "label", "outdated"], NO_CAUTION),
+    (["find", "label", "disputed"], NO_CAUTION),
+    (["read", "label", "outdated"], NO_CAUTION),
+    (["read", "label", "disputed"], NO_CAUTION),
+    (["reach", "refusal", "reserved_path_present"], NO_STATEMENT),
+    (["reach", "refusal", "daemon_busy"], NO_STATEMENT),
+    (["write", "refusal", "malformed_request"], NO_WRITE),
+    (["write", "refusal", "write_id_reused"], NO_WRITE),
+    (["write", "refusal", "record_protected"], NO_FILE),
+    (["write", "outcome", "written"], NO_WRITE),
+    (["write", "outcome", "changed"], NO_WRITE),
+    (["write", "outcome", "missing"], NO_WRITE),
+    (["write", "outcome", "unavailable"], NO_WRITE),
+    (["capture", "outcome", "accepted"], NO_CAPTURE),
+    (["capture", "outcome", "idle"], NO_CAPTURE),
+    (["capture", "outcome", "work"], NO_CAPTURE),
+    (["capture", "outcome", "taken"], NO_CAPTURE),
+    (["capture", "outcome", "expired"], NO_CAPTURE),
+    (["capture", "outcome", "unavailable"], NO_FILE),
+];
+type Word = [String; 3];
+
+/// The words of the contract that a bin holds, each by its operation and its kind.
+fn words(bin: &[String; 4]) -> Vec<Word> {
+    let [operation, _, place, word] = bin;
+    let (head, _) = place.split_once(':').unwrap_or((place, ""));
+    let said = |kind: &str, word: &str| [operation.clone(), kind.to_owned(), word.to_owned()];
+    let scope = |word: &str| word.split('+').next().unwrap_or(word).to_owned();
+    match (operation.as_str(), head) {
+        ("bind", "refusal") if word != "versions_listed" => vec![said("refusal", word)],
+        ("bind", "outcome") => vec![said("outcome", word)],
+        ("bind", "retention") => vec![said("retention", word)],
+        ("bind", "unsupported") => vec![said("unsupported_reason", word)],
+        ("find", "source") => match word.split('/').collect::<Vec<_>>().as_slice() {
+            ["complete", freshness] => {
+                vec![said("outcome", "complete"), said("freshness", freshness)]
+            }
+            ["partial", gap, freshness] => vec![
+                said("outcome", "partial"),
+                said("gap", gap),
+                said("freshness", freshness),
+            ],
+            [outcome] => vec![said("outcome", outcome)],
+            _ => Vec::new(),
+        },
+        ("find", "result-label") | ("read", "content-label") if word != "none" => {
+            vec![said("label", word)]
+        }
+        ("find", "result-provenance") if word != "none" => vec![said("scope", &scope(word))],
+        ("read", "content-provenance") => vec![said("scope", &scope(word))],
+        ("find" | "read" | "reach" | "end" | "write" | "capture", "refusal") => {
+            vec![said("refusal", word)]
+        }
+        ("read" | "reach" | "end" | "write" | "capture", "outcome") => vec![said("outcome", word)],
+        _ => Vec::new(),
+    }
+}
+
+/// What a run behind the recorder showed of each case, in the order of the cases.
+struct Shown {
+    /// Whether the case passed.
+    passed: Vec<bool>,
+    /// The words that the case's answers held.
+    words: Vec<std::collections::BTreeSet<Word>>,
+    /// The case's statements, store states and answers in their order, with names in the place of what a provider chose.
+    answers: Vec<Vec<String>>,
+}
+
+/// Runs the cases on the provider behind a recorder.
+fn shown<P: Provider>(provider: P, cases: &[portable_conformance::Case]) -> (Shown, P) {
+    let mut recorder = Recorder::new(provider);
+    let report = run(&mut recorder, cases, "outside-h465");
+    assert_eq!(recorder.case, cases.len(), "each case opens one store");
+    let passed = report
+        .cases
+        .iter()
+        .map(|case| case.result == CaseResult::Pass);
+    let mut shown = Shown {
+        passed: passed.collect(),
+        words: vec![std::collections::BTreeSet::new(); cases.len()],
+        answers: vec![Vec::new(); cases.len()],
+    };
+    for (case, bin) in recorder.hits.keys() {
+        shown.words[case - 1].extend(words(bin));
+    }
+    for (case, line) in &recorder.answers {
+        shown.answers[case - 1].push(line.clone());
+    }
+    (shown, recorder.inner)
+}
+
+/// The first place at which two runs of a case part, with what each kept there.
+fn parts(one: &[String], other: &[String]) -> Option<String> {
+    let none = String::from("nothing");
+    (0..one.len().max(other.len())).find_map(|at| {
+        let (one, other) = (one.get(at).unwrap_or(&none), other.get(at).unwrap_or(&none));
+        (one != other).then(|| format!("at {at}: {one:?} against {other:?}"))
+    })
+}
+
+/// The two directories of case files, each with the scripted provider that is the model of this commit's build.
+fn directories() -> [(PathBuf, fn() -> ScriptedProvider); 2] {
+    [
+        (fixtures_dir(), ScriptedProvider::both_versions),
+        (fixtures_version_2_dir(), || {
+            ScriptedProvider::optional_operations().with_write()
+        }),
+    ]
+}
+/// The ledger of the words and the scoreboard, as one test over the two runs of each directory. The scripted provider and
+/// a real build of this commit run every case file behind the recorder. Each case file that both pass is answered alike,
+/// statement by statement and answer by answer, once names stand for the handles, keys, revisions and work ids that a
+/// provider chooses: 83 files. And each of the 64 words that an answer can carry is drawn from both runners by a case
+/// file that both pass, or stands in [`NOT_JOINT`] with its reason: 38 and 26.
+///
+/// Rejects a build that passes a file's own expectations and the run's rules while it answers otherwise than the scripted
+/// provider, as the planted faults of this file do; a word of the contract that reaches a real build while the list
+/// still says that none does; and a word that the contract gains with no file that draws it from both.
+#[test]
+fn outside_h465_both_runners_answer_each_shared_file_alike_and_each_word_is_drawn_from_both_or_listed()
+ {
+    use std::collections::BTreeSet;
+    let (mut joint, mut drawn) = (BTreeSet::new(), BTreeSet::new());
+    let (mut alike, mut parted) = (0, Vec::new());
+    for (dir, model) in directories() {
+        let cases = load_cases(&dir).expect("the cases load");
+        let (model, _) = shown(model(), &cases);
+        let build = Build::new();
+        let (real, mut provider) = shown(build.provider(), &cases);
+        provider
+            .stop()
+            .expect("the last case's gateways close and the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        for (at, case) in cases.iter().enumerate() {
+            drawn.extend(model.words[at].iter().cloned());
+            drawn.extend(real.words[at].iter().cloned());
+            if !(model.passed[at] && real.passed[at]) {
+                continue;
+            }
+            joint.extend(model.words[at].intersection(&real.words[at]).cloned());
+            match parts(&model.answers[at], &real.answers[at]) {
+                None => alike += 1,
+                Some(place) => parted.push(format!("{}: {place}", case.name)),
+            }
+        }
+    }
+    assert!(parted.is_empty(), "{parted:#?}");
+    assert_eq!(alike, 83, "the case files that both runners pass");
+    let word = |word: &[&str; 3]| word.map(str::to_owned);
+    let defined: BTreeSet<Word> = DEFINED.iter().map(word).collect();
+    let listed: BTreeSet<Word> = NOT_JOINT.iter().map(|(listed, _)| word(listed)).collect();
+    let unknown: Vec<&Word> = drawn.difference(&defined).collect();
+    assert!(
+        unknown.is_empty(),
+        "words that the list of the contract's words lacks: {unknown:?}"
+    );
+    assert!(
+        listed.is_subset(&defined),
+        "the ledger names a word that is none of the contract's"
+    );
+    let now_joint: Vec<&Word> = joint.intersection(&listed).collect();
+    assert!(
+        now_joint.is_empty(),
+        "drawn from both runners and still listed: {now_joint:?}"
+    );
+    let neither: Vec<&Word> = defined
+        .iter()
+        .filter(|word| !joint.contains(*word) && !listed.contains(*word))
+        .collect();
+    assert!(
+        neither.is_empty(),
+        "drawn from no real build and not listed: {neither:?}"
+    );
+    assert_eq!((defined.len(), joint.len(), listed.len()), (64, 38, 26));
+}
+
+/// The scoreboard's own control, in memory: with each planted fault in turn the scripted provider runs every case file
+/// behind the recorder, and the comparison with the unchanged provider parts in every file whose answers the fault
+/// changed. In 262 pairs of a fault and a file the case still passes, which is what the comparison holds and the file's
+/// expectations and the run's rules do not.
+#[test]
+fn outside_h465_the_comparison_parts_at_every_planted_fault_that_changed_an_answer() {
+    let (mut changed, mut passing) = (0, 0);
+    for (dir, model) in directories() {
+        let cases = load_cases(&dir).expect("the cases load");
+        let (right, _) = shown(model(), &cases);
+        for fault in FAULTS {
+            let planted = Planted {
+                inner: model(),
+                fault,
+                changed: Vec::new(),
+            };
+            let (wrong, planted) = shown(planted, &cases);
+            for (at, case) in cases.iter().enumerate() {
+                if planted.changed[at] == 0 {
+                    continue;
+                }
+                changed += 1;
+                let place = parts(&right.answers[at], &wrong.answers[at]);
+                assert!(place.is_some(), "{fault:?} is not seen in {}", case.name);
+                passing += u32::from(wrong.passed[at]);
+            }
+        }
+    }
+    assert_eq!((changed, passing), (1197, 262));
 }

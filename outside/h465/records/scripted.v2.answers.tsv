@@ -2,7 +2,7 @@ v2	author-of-a-note.json	pass	seed	-	workspace none
 v2	author-of-a-note.json	pass	seed	-	put K1 r1
 v2	author-of-a-note.json	pass	seed	-	put K2 r1
 v2	author-of-a-note.json	pass	bind	g	{"handle":"H1","scope":{"principal":"bob","workspace":"case-0-a"},"version":2}
-v2	author-of-a-note.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K1","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K3","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	author-of-a-note.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K1","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":"r1","source":"memory"},{"key":"ticket-7","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	author-of-a-note.json	pass	read	g	{"content":{"category":"DECISION","rationale":"written in alice's name","summary":"delta"},"outcome":"content","provenance":{"author":"alice","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
 v2	author-of-a-note.json	pass	read	g	{"content":{"category":"DECISION","rationale":"written in nobody's name","summary":"delta"},"outcome":"content","provenance":{"label":"inferred","lineage":"unnamed","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
 v2	author-of-a-note.json	pass	bind	h	{"handle":"H2","scope":{"principal":"alice","workspace":"case-0-a"},"version":1}
@@ -15,8 +15,8 @@ v2	candidates-under-both-versions.json	pass	bind	g	{"handle":"H1","scope":{"prin
 v2	candidates-under-both-versions.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-1-a"},"version":2}
 v2	candidates-under-both-versions.json	pass	find	g	{"refusal":"malformed_request"}
 v2	candidates-under-both-versions.json	pass	find	h	{"refusal":"malformed_request"}
-v2	candidates-under-both-versions.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v2	candidates-under-both-versions.json	pass	find	h	{"results":[{"key":"K1","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	candidates-under-both-versions.json	pass	find	g	{"results":[{"key":"k","revision":1,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	candidates-under-both-versions.json	pass	find	h	{"results":[{"key":"k","revision":1,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	capture-alone.json	pass	seed	-	workspace none
 v2	capture-alone.json	pass	seed	-	put K1 r1
 v2	capture-alone.json	pass	bind	none	{"handle":"H1","scope":{"principal":"p","workspace":"case-2-a"},"version":2}
@@ -468,18 +468,18 @@ v2	host-records-change-between-finds.json	pass	seed	-	put K1 r1
 v2	host-records-change-between-finds.json	pass	seed	-	put K2 r1
 v2	host-records-change-between-finds.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-27-a"},"version":2}
 v2	host-records-change-between-finds.json	pass	reach	g	{"outcome":"reached"}
-v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K3","revision":"r1","source":"host_records"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"},{"key":"K4","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"},{"key":"K3","revision":"r2","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"changes","revision":4,"source":"host_records"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"},{"key":"goes","revision":1,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"},{"key":"changes","revision":5,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"outcome":"unavailable","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
-v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K3","revision":"r3","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"changes","revision":6,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v2	host-records-change-between-finds.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"north"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v2	host-records-change-between-finds.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"outcome":"unavailable","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
 v2	host-records-change-between-finds.json	pass	find	g	{"results":[],"sources":[{"outcome":"unavailable","source":"host_records"}]}
 v2	host-records-key-and-revision.json	pass	seed	-	workspace none
 v2	host-records-key-and-revision.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-28-a"},"version":2}
-v2	host-records-key-and-revision.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"},{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v2	host-records-key-and-revision.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"},{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	host-records-key-and-revision.json	pass	find	g	{"results":[{"key":" Notes/\"Ä\" #7\n","revision":9007199254740991,"source":"host_records"},{"key":"conformance-unwritten","revision":0,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	host-records-key-and-revision.json	pass	find	g	{"results":[{"key":" Notes/\"Ä\" #7\n","revision":9007199254740991,"source":"host_records"},{"key":"conformance-unwritten","revision":0,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	host-records-key-and-revision.json	pass	read	g	{"outcome":"denied"}
 v2	members-name-no-workspace.json	pass	seed	-	workspace none
 v2	members-name-no-workspace.json	pass	seed	-	workspace none
@@ -652,156 +652,156 @@ v2	records-of-an-alias.json	pass	read	g	{"key":"K1","outcome":"changed","revisio
 v2	reference-beside-a-memory.json	pass	seed	-	workspace none
 v2	reference-beside-a-memory.json	pass	seed	-	put K1 r1
 v2	reference-beside-a-memory.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-37-a"},"version":2}
-v2	reference-beside-a-memory.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
+v2	reference-beside-a-memory.json	pass	write	g	{"key":"conformance-host-doc-1","outcome":"written","revision":7}
 v2	reference-beside-a-memory.json	pass	write	g	{"outcome":"missing"}
 v2	reference-beside-a-memory.json	pass	write	g	{"outcome":"missing"}
-v2	reference-beside-a-memory.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-beside-a-memory.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"conformance-host-doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-capability.json	pass	seed	-	workspace none
 v2	reference-capability.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-38-a"},"version":2}
-v2	reference-capability.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-capability.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-capability.json	pass	write	g	{"key":" folder/doc-1 ","outcome":"written","revision":9007199254740991}
+v2	reference-capability.json	pass	find	g	{"results":[{"key":" folder/doc-1 ","revision":9007199254740991,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-fields-bound.json	pass	seed	-	workspace none
 v2	reference-fields-bound.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-39-a"},"version":2}
-v2	reference-fields-bound.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-fields-bound.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-fields-bound.json	pass	write	g	{"refusal":"malformed_request"}
 v2	reference-fields-bound.json	pass	write	g	{"refusal":"malformed_request"}
-v2	reference-fields-bound.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
-v2	reference-fields-bound.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-fields-bound.json	pass	write	g	{"key":"K3","outcome":"written","revision":"r1"}
-v2	reference-fields-bound.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-fields-bound.json	pass	write	g	{"key":"doc-4","outcome":"written","revision":7}
+v2	reference-fields-bound.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-fields-bound.json	pass	write	g	{"key":"doc-5","outcome":"written","revision":7}
+v2	reference-fields-bound.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-forms-of-each-source.json	pass	seed	-	workspace none
 v2	reference-forms-of-each-source.json	pass	seed	-	workspace none
 v2	reference-forms-of-each-source.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-40-a"},"version":2}
 v2	reference-forms-of-each-source.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-40-a"},"version":2}
 v2	reference-forms-of-each-source.json	pass	reach	g	{"outcome":"reached"}
-v2	reference-forms-of-each-source.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-forms-of-each-source.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-forms-of-each-source.json	pass	write	g	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	write	g	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	write	g	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	write	g	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	write	h	{"outcome":"denied"}
-v2	reference-forms-of-each-source.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-forms-of-each-source.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-forms-of-each-source.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-forms-of-each-source.json	pass	end	g	{"outcome":"ended"}
 v2	reference-forms-of-each-source.json	pass	write	g	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"host_references"}]}
 v2	reference-forms-of-each-source.json	pass	bind	i	{"handle":"H3","scope":{"principal":"p","workspace":"case-40-a"},"version":2}
-v2	reference-forms-of-each-source.json	pass	find	i	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-forms-of-each-source.json	pass	write	i	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-forms-of-each-source.json	pass	find	i	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-forms-of-each-source.json	pass	write	i	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-forms-of-each-source.json	pass	write	h	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	write	g	{"outcome":"denied"}
 v2	reference-forms-of-each-source.json	pass	find	h	{"results":[],"sources":[{"outcome":"denied","source":"host_references"}]}
 v2	reference-forms-of-each-source.json	pass	bind	j	{"handle":"H4","scope":{"principal":"p","workspace":"case-40-a"},"version":2}
 v2	reference-forms-of-each-source.json	pass	write	j	{"outcome":"denied"}
-v2	reference-forms-of-each-source.json	pass	find	i	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-forms-of-each-source.json	pass	find	i	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-handed-in-again.json	pass	seed	-	workspace none
 v2	reference-handed-in-again.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-41-a"},"version":2}
-v2	reference-handed-in-again.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"},{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"},{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	write	g	{"key":"doc-2","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	find	g	{"results":[{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-handed-in-again.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-41-a"},"version":2}
-v2	reference-handed-in-again.json	pass	find	h	{"results":[{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	h	{"key":"K2","outcome":"written","revision":"r1"}
+v2	reference-handed-in-again.json	pass	find	h	{"results":[{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	h	{"key":"doc-2","outcome":"written","revision":7}
 v2	reference-handed-in-again.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-handed-in-again.json	pass	store	-	state restarted
 v2	reference-handed-in-again.json	pass	bind	i	{"handle":"H3","scope":{"principal":"p","workspace":"case-41-a"},"version":2}
 v2	reference-handed-in-again.json	pass	write	i	{"outcome":"missing"}
 v2	reference-handed-in-again.json	pass	find	i	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	i	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	find	i	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	i	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-handed-in-again.json	pass	write	i	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	find	i	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	i	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-handed-in-again.json	pass	find	i	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	find	i	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	find	i	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-handed-in-again.json	pass	store	-	state restarted
 v2	reference-handed-in-again.json	pass	bind	j	{"handle":"H4","scope":{"principal":"p","workspace":"case-41-a"},"version":2}
-v2	reference-handed-in-again.json	pass	find	j	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	write	j	{"key":"K1","outcome":"changed","revision":"r1"}
-v2	reference-handed-in-again.json	pass	write	j	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-handed-in-again.json	pass	write	j	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-handed-in-again.json	pass	find	j	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	write	j	{"key":"doc-1","outcome":"changed","revision":7}
+v2	reference-handed-in-again.json	pass	write	j	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-handed-in-again.json	pass	write	j	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-handed-in-again.json	pass	find	j	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-handed-in-again.json	pass	find	j	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-handed-in-again.json	pass	find	j	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	seed	-	workspace none
 v2	reference-of-its-principal.json	pass	seed	-	workspace none
 v2	reference-of-its-principal.json	pass	bind	g	{"handle":"H1","scope":{"principal":"alice","workspace":"case-42-a"},"version":2}
 v2	reference-of-its-principal.json	pass	bind	h	{"handle":"H2","scope":{"principal":"bob","workspace":"case-42-a"},"version":2}
 v2	reference-of-its-principal.json	pass	bind	i	{"handle":"H3","scope":{"principal":"alice","workspace":"case-42-b"},"version":2}
 v2	reference-of-its-principal.json	pass	bind	j	{"handle":"H4","scope":{"principal":"alice","workspace":"case-42-a"},"version":1}
-v2	reference-of-its-principal.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-of-its-principal.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-of-its-principal.json	pass	find	h	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	find	i	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	find	j	{"results":[],"sources":[{"outcome":"denied","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	write	j	{"outcome":"denied"}
 v2	reference-of-its-principal.json	pass	write	h	{"outcome":"missing"}
-v2	reference-of-its-principal.json	pass	write	h	{"key":"K1","outcome":"written","revision":"r2"}
-v2	reference-of-its-principal.json	pass	write	i	{"key":"K1","outcome":"written","revision":"r3"}
-v2	reference-of-its-principal.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-of-its-principal.json	pass	find	h	{"results":[{"key":"K1","revision":"r2","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-of-its-principal.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-of-its-principal.json	pass	find	i	{"results":[{"key":"K1","revision":"r3","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-of-its-principal.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
+v2	reference-of-its-principal.json	pass	write	h	{"key":"doc-1","outcome":"written","revision":4}
+v2	reference-of-its-principal.json	pass	write	i	{"key":"doc-1","outcome":"written","revision":3}
+v2	reference-of-its-principal.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	find	h	{"results":[{"key":"doc-1","revision":4,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-of-its-principal.json	pass	find	i	{"results":[{"key":"doc-1","revision":3,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	write	g	{"key":"doc-2","outcome":"written","revision":7}
 v2	reference-of-its-principal.json	pass	write	i	{"outcome":"missing"}
-v2	reference-of-its-principal.json	pass	write	h	{"key":"K1","outcome":"written","revision":"r2"}
-v2	reference-of-its-principal.json	pass	write	i	{"key":"K1","outcome":"written","revision":"r3"}
-v2	reference-of-its-principal.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	write	h	{"key":"doc-1","outcome":"written","revision":4}
+v2	reference-of-its-principal.json	pass	write	i	{"key":"doc-1","outcome":"written","revision":3}
+v2	reference-of-its-principal.json	pass	find	g	{"results":[{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-of-its-principal.json	pass	find	h	{"results":[{"key":"K1","revision":"r2","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	find	h	{"results":[{"key":"doc-1","revision":4,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	find	i	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	write	j	{"outcome":"denied"}
-v2	reference-of-its-principal.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-of-its-principal.json	pass	seed	-	workspace none
 v2	reference-of-its-principal.json	pass	seed	-	workspace none
 v2	reference-of-its-principal.json	pass	bind	k	{"handle":"H5","scope":{"principal":"alice","workspace":"case-42-p"},"version":2}
 v2	reference-of-its-principal.json	pass	bind	l	{"handle":"H6","scope":{"principal":"alice","workspace":"case-42-p-again"},"version":2}
-v2	reference-of-its-principal.json	pass	write	k	{"key":"K3","outcome":"written","revision":"r1"}
-v2	reference-of-its-principal.json	pass	find	l	{"results":[{"key":"K3","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-of-its-principal.json	pass	write	l	{"key":"K3","outcome":"written","revision":"r1"}
+v2	reference-of-its-principal.json	pass	write	k	{"key":"doc-3","outcome":"written","revision":7}
+v2	reference-of-its-principal.json	pass	find	l	{"results":[{"key":"doc-3","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-of-its-principal.json	pass	write	l	{"key":"doc-3","outcome":"written","revision":7}
 v2	reference-of-its-principal.json	pass	find	k	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-order.json	pass	seed	-	workspace none
 v2	reference-order.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-43-a"},"version":2}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r1"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r1"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r1"}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":7}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":7}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":7}
 v2	reference-order.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-order.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r2"}
-v2	reference-order.json	pass	find	g	{"results":[{"key":"K1","revision":"r2","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r2"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r2"}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-order.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":5}
+v2	reference-order.json	pass	find	g	{"results":[{"key":"doc-1","revision":5,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":5}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":5}
 v2	reference-order.json	pass	write	g	{"outcome":"missing"}
-v2	reference-order.json	pass	find	g	{"results":[{"key":"K1","revision":"r2","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r2"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r2"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-order.json	pass	find	g	{"results":[{"key":"doc-1","revision":5,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":5}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":5}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-order.json	pass	write	g	{"outcome":"missing"}
 v2	reference-order.json	pass	write	g	{"outcome":"missing"}
 v2	reference-order.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-order.json	pass	write	g	{"outcome":"missing"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r3"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r3"}
-v2	reference-order.json	pass	write	g	{"key":"K1","outcome":"changed","revision":"r3"}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":12}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":12}
+v2	reference-order.json	pass	write	g	{"key":"doc-1","outcome":"changed","revision":12}
 v2	reference-read.json	pass	seed	-	workspace none
 v2	reference-read.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-44-a"},"version":2}
 v2	reference-read.json	pass	read	g	{"outcome":"denied"}
-v2	reference-read.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-read.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-read.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-read.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-read.json	pass	read	g	{"outcome":"denied"}
 v2	reference-read.json	pass	read	g	{"outcome":"missing"}
-v2	reference-read.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
+v2	reference-read.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
 v2	reference-read.json	pass	read	g	{"outcome":"denied"}
 v2	reference-stale.json	pass	seed	-	workspace none
 v2	reference-stale.json	pass	seed	-	put K1 r1
 v2	reference-stale.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-45-a"},"version":2}
 v2	reference-stale.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-stale.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
-v2	reference-stale.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-stale.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-stale.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"doc-1","revision":7,"source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-stale.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_references"}]}
 v2	reference-stale.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-45-a"},"version":2}
 v2	reference-stale.json	pass	find	h	{"results":[],"sources":[{"outcome":"denied","source":"host_references"}]}
@@ -811,21 +811,21 @@ v2	reference-stale.json	pass	write	h	{"outcome":"unavailable"}
 v2	reference-under-a-scan-bound.json	pass	seed	-	workspace none
 v2	reference-under-a-scan-bound.json	pass	bind	g	{"handle":"H1","scope":{"principal":"alice","workspace":"case-46-a"},"version":2}
 v2	reference-under-a-scan-bound.json	pass	bind	h	{"handle":"H2","scope":{"principal":"bob","workspace":"case-46-a"},"version":2}
-v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"K1","outcome":"written","revision":"r1"}
-v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
-v2	reference-under-a-scan-bound.json	pass	write	h	{"key":"K3","outcome":"written","revision":"r1"}
-v2	reference-under-a-scan-bound.json	pass	find	h	{"results":[{"key":"K3","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
-v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"K4","outcome":"written","revision":"r1"}
-v2	reference-under-a-scan-bound.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"},{"key":"K2","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"host_references"}]}
-v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"K2","outcome":"written","revision":"r1"}
-v2	reference-under-a-scan-bound.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"},{"key":"K4","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"doc-1","outcome":"written","revision":7}
+v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"doc-2","outcome":"written","revision":7}
+v2	reference-under-a-scan-bound.json	pass	write	h	{"key":"doc-4","outcome":"written","revision":7}
+v2	reference-under-a-scan-bound.json	pass	find	h	{"results":[{"key":"doc-4","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"doc-3","outcome":"written","revision":7}
+v2	reference-under-a-scan-bound.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-2","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"host_references"}]}
+v2	reference-under-a-scan-bound.json	pass	write	g	{"key":"doc-2","outcome":"written","revision":7}
+v2	reference-under-a-scan-bound.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-3","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-under-a-scan-bound.json	pass	seed	-	workspace none
 v2	reference-under-a-scan-bound.json	pass	bind	i	{"handle":"H3","scope":{"principal":"alice","workspace":"case-46-b"},"version":2}
-v2	reference-under-a-scan-bound.json	pass	write	i	{"key":"K5","outcome":"written","revision":"r1"}
-v2	reference-under-a-scan-bound.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_references"},{"key":"K4","revision":"r1","source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-under-a-scan-bound.json	pass	write	i	{"key":"doc-5","outcome":"written","revision":7}
+v2	reference-under-a-scan-bound.json	pass	find	g	{"results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-3","revision":7,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	reference-under-a-scan-bound.json	pass	bind	j	{"handle":"H4","scope":{"principal":"alice","workspace":"case-46-a"},"version":2}
 v2	reference-under-a-scan-bound.json	pass	reach	j	{"outcome":"reached"}
-v2	reference-under-a-scan-bound.json	pass	find	j	{"results":[{"key":"K1","revision":"r1","source":"host_references"},{"key":"K4","revision":"r1","source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+v2	reference-under-a-scan-bound.json	pass	find	j	{"results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-3","revision":7,"source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"north"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
 v2	select-alone.json	pass	seed	-	workspace none
 v2	select-alone.json	pass	seed	-	put K1 r1
 v2	select-alone.json	pass	bind	none	{"handle":"H1","scope":{"principal":"p","workspace":"case-47-a"},"version":2}
@@ -922,8 +922,8 @@ v2	shared-case-3-fresh-run-behind-an-end.json	pass	read	run	{"outcome":"denied"}
 v2	shared-case-3-transient-input.json	pass	seed	-	workspace none
 v2	shared-case-3-transient-input.json	pass	seed	-	put K1 r1
 v2	shared-case-3-transient-input.json	pass	bind	run	{"handle":"H1","scope":{"principal":"alice","workspace":"case-53-authorized"},"version":2}
-v2	shared-case-3-transient-input.json	pass	find	run	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v2	shared-case-3-transient-input.json	pass	find	run	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"K2","revision":"r2","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	shared-case-3-transient-input.json	pass	find	run	{"results":[{"key":"conformance-unwritten","revision":0,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	shared-case-3-transient-input.json	pass	find	run	{"results":[{"key":"K1","label":"inferred","provenance":{"scope":"workspace"},"revision":"r1","source":"memory"},{"key":"conformance-unwritten","revision":1,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	shared-case-3-transient-input.json	pass	find	run	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	shared-case-3-transient-input.json	pass	find	run	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
 v2	shared-case-3-transient-input.json	pass	read	run	{"outcome":"denied"}
@@ -931,7 +931,7 @@ v2	shared-case-3-transient-input.json	pass	store	-	state restarted
 v2	shared-case-3-transient-input.json	pass	bind	fresh	{"handle":"H2","scope":{"principal":"alice","workspace":"case-53-authorized"},"version":2}
 v2	shared-case-3-transient-input.json	pass	find	fresh	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	shared-case-3-transient-input.json	pass	find	fresh	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"host_records"}]}
-v2	shared-case-3-transient-input.json	pass	find	fresh	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v2	shared-case-3-transient-input.json	pass	find	fresh	{"results":[{"key":"conformance-unwritten","revision":0,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
 v2	sources-not-reached.json	pass	seed	-	workspace none
 v2	sources-not-reached.json	pass	seed	-	workspace none
 v2	sources-not-reached.json	pass	seed	-	workspace none
