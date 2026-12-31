@@ -195,6 +195,19 @@ describe("eval:compare", () => {
         expect(manifest.fixed.permissions.value.sandbox).toBe("off");
     });
 
+    // Rejects a manifest that names the program of the isolation cases by the fixture, or not at all where it stands.
+    it("names the real build's program of the isolation cases where it stands ahead of the run", async () => {
+        const host = join(given.repo, "target/debug/eidnara-host");
+        mkdirSync(dirname(host), { recursive: true });
+        writeFileSync(host, "An invented program of the real build.");
+        expect(await command()).toBe(0);
+        const { binaries } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(binaries.at(-1)).toEqual({
+            name: "eidnara_host",
+            digest: { kind: "present", sha256: digestOf(host) },
+        });
+    });
+
     it("runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon", async () => {
         expect(await command()).toBe(0);
         const [build, fixture, score, report, ...more] = started;

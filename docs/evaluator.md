@@ -4701,7 +4701,7 @@ the report read it.
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
 | `build` | The fixture that an arm with Eidnara starts, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. It is stated also where no arm starts it. The fixture daemon's round of the isolation cases runs it too; the real build's round runs another program, which its records name. No reader checks this digest's form. |
-| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
+| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. The command lists the real build's program of the isolation cases as `eidnara_host` where it stands ahead of the run. |
 | `host_revision` | Optional: the revision of the host. |
 | `contract_version` | Optional: the version of the portable contract that the caller states for the run's bindings, a whole number; left out where they named two. The report step holds it to the versions that the isolation records bound. |
 | `checkout` | Optional: the checkout's `commit`, 40 lower-hex digits, and whether it was `clean`. |
@@ -5038,8 +5038,12 @@ manifest whose `contract_version` is not the one version that the records bound.
 prints each program and the versions bound under the cases. The command runs the
 fixture daemon's round on the fixture that the manifest states, which it names to the
 target by `EIDNARA_DIRECT_HOST_FIXTURE_BIN`. The real build's daemon is the
-`eidnara-host` that cargo builds for the target, behind the manifest: no member of
-the manifest names it, and the gate's object states its program.
+`eidnara-host` that cargo builds for the target. Where that program stands ahead of
+the run, the command lists it among the manifest's `binaries` as `eidnara_host`: the
+report step then refuses a record of the real build's daemon that states another
+program, and a build of it under a run of record shows as a changed binary. Where it
+does not stand, no member of the manifest names it. The gate's object states the
+program in both cases.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,

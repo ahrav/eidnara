@@ -770,6 +770,26 @@ fn the_report_holds_the_manifest_to_what_the_isolation_records_say_they_ran() {
         refused(&elsewhere),
         ReportRefused::IsolationPrograms { daemon }
     );
+
+    // Where the manifest names the real build's program among its binaries, a record of that daemon is of it.
+    let listing = |sha256: &str| {
+        let mut run = stating(ONE, OTHER, &[2]);
+        let digest = eval_core::BinaryDigest::Present {
+            sha256: sha256.to_string(),
+        };
+        let binary = eval_core::ComparedBinary {
+            name: "eidnara_host".to_string(),
+            digest,
+        };
+        run.manifest.binaries.get_or_insert_default().push(binary);
+        run
+    };
+    assert!(report_comparison(&listing(ONE)).is_ok());
+    let daemon = IsolationDaemon::Build;
+    assert_eq!(
+        refused(&listing(OTHER)),
+        ReportRefused::IsolationPrograms { daemon }
+    );
 }
 
 /// The record's two added members are read where they stand, and a record of the earlier form reads as it did.

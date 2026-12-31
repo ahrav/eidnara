@@ -29,6 +29,9 @@ const ISOLATION_CASES: [&str; 6] = [
 /// What stands for a member that the run did not write.
 const NOT_STATED: &str = "not stated";
 
+/// The manifest's name of the real build's program that the isolation target starts, among its `binaries`.
+const ISOLATION_HOST: &str = "eidnara_host";
+
 /// What one case test of the isolation target reported on one daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -145,8 +148,9 @@ pub enum ReportRefused {
     Cell(CellDisagreement),
     /// Two records are of this case on one daemon.
     Isolation { case: usize },
-    /// Two records of this daemon state two programs, or a record of the fixture daemon states another program than
-    /// the manifest's `build`: the records are not of one build, or not of the run's.
+    /// Two records of this daemon state two programs, a record of the fixture daemon states another program than the
+    /// manifest's `build`, or a record of the real build's daemon another than the manifest's `eidnara_host`: the
+    /// records are not of one build, or not of the run's.
     IsolationPrograms { daemon: IsolationDaemon },
 }
 
@@ -200,6 +204,21 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
         && program != sha256
     {
         let daemon = IsolationDaemon::Fixture;
+        return Err(ReportRefused::IsolationPrograms { daemon });
+    }
+    // The real build's daemon of a case is the `eidnara_host` among the manifest's binaries, where it names one.
+    let listed = manifest.binaries.iter().flatten();
+    let listed = listed.filter(|binary| binary.name == ISOLATION_HOST);
+    let listed = listed.filter_map(|binary| match &binary.digest {
+        crate::BinaryDigest::Present { sha256 } => Some(sha256.as_str()),
+        crate::BinaryDigest::Absent { .. } => None,
+    });
+    let built = ran.programs.get(&IsolationDaemon::Build);
+    if let Some(program) = built
+        && listed.clone().next().is_some()
+        && !listed.clone().any(|sha256| sha256 == *program)
+    {
+        let daemon = IsolationDaemon::Build;
         return Err(ReportRefused::IsolationPrograms { daemon });
     }
     // The manifest's version is the caller's word. Where the records say what their Binds bound, it has to be that.

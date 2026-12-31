@@ -184,6 +184,8 @@ function programsOf({ name, driver, command }: files.HarnessFile): [string, stri
 
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
 const PAYLOAD_MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
+/** The manifest's name of the real build's program that the isolation target starts. The report's step reads it. */
+const ISOLATION_HOST = "eidnara_host";
 
 /** The scripts of both plugins' bundles in the checkout `repo`, at any depth, each by its path there. Git ignores them. */
 const bundlesOf = (repo: string) =>
@@ -324,6 +326,11 @@ async function run(asked: Asked, given: Given): Promise<number> {
         (given.build ?? buildBundles)();
         for (const file of bundlesOf(repo)) binaries.set(file, join(repo, file));
     }
+    // The isolation step runs its cases on the `eidnara-host` that cargo builds for the target. Where that program
+    // stands ahead of the run, the manifest names it: the report holds the cases' records to it, and a build of it
+    // under the run shows as a changed binary.
+    const host = resolve(repo, process.env.CARGO_TARGET_DIR ?? "target", "debug/eidnara-host");
+    if (existsSync(host) && !binaries.has(ISOLATION_HOST)) binaries.set(ISOLATION_HOST, host);
     const digests = () =>
         [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
     const stated = digests();

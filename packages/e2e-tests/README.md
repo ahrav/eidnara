@@ -615,7 +615,9 @@ for the production search route, on a checkout that is not clean, with a harness
 a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
-Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name, and the
+isolation test set with `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --no-run`,
+so that the manifest names the `eidnara-host` that its cases run on.
 The isolation test set runs the six cases on a real build's daemon, the `eidnara-host` that cargo builds for it, and the
 cases with a probe that this daemon did not run on the fixture daemon, which is the fixture that the manifest states. Each
 record states the program of its daemon and the contract versions that its Binds bound, and the report prints them.
