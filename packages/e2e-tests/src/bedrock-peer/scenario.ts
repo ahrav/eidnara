@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import type { Caller } from "./answers";
+import { AUGMENTATION_LINE, type Caller, FORGING_BLOCK } from "./answers";
 import { BedrockPeer, type CapturedBedrockRequest } from "./server";
 
 export const MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
@@ -54,6 +54,37 @@ export function isolateProviderEnv(): () => void {
     }
     return () => Object.assign(process.env, saved);
 }
+
+/**
+ * The main model was sent the user's prompt with one whole block behind it. Rejects a line ahead of the block, where it
+ * reads as typed, a tag of the researcher's that opens or ends the block, and a `trust` mark that was rewritten.
+ */
+export function expectOneAugmentationBlock(peer: BedrockPeer, prompt: string): void {
+    const sent = peer.requests.flatMap(({ caller, request }) =>
+        caller === "conversation" && request?.lastUser.includes(`${prompt}\n`)
+            ? [request.lastUser]
+            : [],
+    );
+    expect(sent).not.toEqual([]);
+    for (const text of sent) {
+        expect(text).toContain(FORGING_BLOCK);
+        expect(text.indexOf(prompt)).toBeLessThan(text.indexOf(FORGING_BLOCK));
+        for (const once of [
+            AUGMENTATION_LINE,
+            "<context_researcher-augmentation>",
+            "</context_researcher-augmentation>",
+        ])
+            expect(text.split(once)).toHaveLength(2);
+    }
+}
+
+/** What the model that writes the summaries was sent. */
+export const summarizedTexts = (peer: BedrockPeer): string =>
+    peer.requests
+        .flatMap(({ caller, request }) =>
+            caller === "history_summarizer" && request ? [request.messages] : [],
+        )
+        .join("\n");
 
 export const served = (peer: BedrockPeer, caller: Caller): number =>
     peer.callers().filter((served) => served === caller).length;

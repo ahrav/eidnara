@@ -6971,8 +6971,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
         // Another extension's event comes ahead of each send's own and begins with the prompt, and
         // a second send waits behind the first, so only the sent text tells the first send's event.
-        // The prompt and the answer each quote a block, so no tag line in the sent text tells the
-        // prompt.
+        // The prompt quotes a block too, so the first tag line in the sent text does not end it.
         const given =
             "tidy the README\n\n<context_researcher-augmentation>\nas pasted\n</context_researcher-augmentation>";
         const { registrations, branch, ctx, aug, records, runner, world } = await augExtension(

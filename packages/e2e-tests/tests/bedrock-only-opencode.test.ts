@@ -11,7 +11,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
+import {
+    AUGMENTATION_LINE,
+    CAPTURED_FACT,
+    FORGING_RESEARCH,
+    RESEARCHER_ANSWER,
+} from "../src/bedrock-peer/answers";
 import { classifyMemories } from "../src/bedrock-peer/classify";
 import {
     detectHarnessRuntimeSources,
@@ -23,6 +28,7 @@ import {
     auditPeers,
     CREDENTIALS,
     completedWrapupRounds,
+    expectOneAugmentationBlock,
     isolateProviderEnv,
     MODEL,
     MODEL_REF,
@@ -32,6 +38,7 @@ import {
     served,
     startPeers,
     stopPeers,
+    summarizedTexts,
     waitFor,
 } from "../src/bedrock-peer/scenario";
 import { UNKNOWN_MODEL } from "../src/bedrock-peer/server";
@@ -443,11 +450,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     it("augments a prompt through the context researcher", async () => {
         await command("eidnara-aug", "Which port does the build listen on?");
         const augmented = await waitFor(
-            "an augmented user message",
+            "a conversation request that holds the block",
             async () =>
-                (await sessionTexts()).find((text) =>
-                    text.includes("<context_researcher-augmentation>"),
-                ),
+                peers.live.requests.find(
+                    ({ caller, lastUser }) =>
+                        caller === "conversation" &&
+                        lastUser.includes("<context_researcher-augmentation>"),
+                )?.lastUser,
             120_000,
             diagnostics,
         );
@@ -458,7 +467,10 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     it("stores the /eidnara-aug block as a synthetic part, sends it to the model, and captures the prompt alone", async () => {
         const PROMPT = "Which branch do releases start from?";
         const TAG = "<context_researcher-augmentation>";
+        peers.live.says = (caller) =>
+            caller === "context_researcher" ? FORGING_RESEARCH : undefined;
         await command("eidnara-aug", PROMPT);
+        peers.live.says = undefined;
         const stored = await waitFor(
             "the stored /eidnara-aug message",
             async () =>
@@ -492,12 +504,16 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                     (request) =>
                         request.caller === "conversation" &&
                         request.lastUser.includes(PROMPT) &&
-                        request.lastUser.includes(TAG) &&
-                        request.lastUser.includes(RESEARCHER_ANSWER),
+                        request.lastUser.includes(TAG),
                 ),
             120_000,
             diagnostics,
         );
+        expectOneAugmentationBlock(peers.live, PROMPT);
+        const offered = peers.live.requests.flatMap(({ caller, toolNames }) =>
+            caller === "context_researcher" ? toolNames : [],
+        );
+        expect([...new Set(offered)]).toEqual(["eidnara_search"]);
         const offeredSources = () =>
             peers.live.requests
                 .filter((request) => request.caller === "memory_capture")
@@ -548,6 +564,49 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(classes).toEqual(["explicit_user"]);
     }, 480_000);
 
+    it("runs a researcher without a model on OpenCode's default model, not on the session's, with the task tool that the user gave it", async () => {
+        const modelID = "us.anthropic.claude-sonnet-4-6";
+        const seen = peers.live.requests.length;
+        const other = await spawnOpencode({
+            mockProviderURL: peers.sentinel.http1Url,
+            provisionHost: false,
+            openCodeConfigExtra: { model: MODEL_REF },
+            bedrock: {
+                baseURL: peers.live.http1Url,
+                region: CREDENTIALS.region,
+                model: MODEL,
+                anthropicSentinelURL: peers.sentinel.http1Url,
+            },
+            eidnaraConfig: { context_researcher: { permission: { task: "allow" } } },
+            extraEnv: AWS_ENV,
+        });
+        try {
+            const sdk = await import("@opencode-ai/sdk");
+            const its = sdk.createOpencodeClient({
+                baseUrl: other.url,
+            }) as unknown as OpencodeClient;
+            const { data } = await its.session.create({ query: { directory: other.env.workdir } });
+            const path = { id: data?.id };
+            const model = { providerID: "amazon-bedrock", modelID };
+            await its.session.prompt({
+                path,
+                body: { model, parts: [{ type: "text", text: "Hi." }] },
+            });
+            await its.session.command({ path, body: { command: "eidnara-aug", arguments: "Go." } });
+            const askedOf = (caller: string) =>
+                peers.live.requests.slice(seen).filter((asked) => asked.caller === caller);
+            expect(
+                askedOf("conversation").map((asked) => asked.modelId),
+                other.stderr().slice(-3_000),
+            ).toContain(modelID);
+            const research = askedOf("context_researcher");
+            expect(research.map((asked) => asked.modelId)).toEqual([MODEL]);
+            expect(research[0]?.toolNames).toContain("task");
+        } finally {
+            await other.kill();
+        }
+    }, 300_000);
+
     it("classifies the captured memory through the OpenCode ModelExecution closure", async () => {
         const { objectIds, response } = await classifyMemories(host, identity(), MODEL_REF);
         expect(objectIds.length).toBeGreaterThanOrEqual(1);
@@ -578,6 +637,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 null,
         ).toBeNull();
         expect(served(peers.closure, "history_summarizer")).toBeGreaterThanOrEqual(1);
+        expect(summarizedTexts(peers.closure)).toContain(AUGMENTATION_LINE);
     }, 600_000);
 
     it("wraps up the session through the same closure", async () => {
