@@ -2380,7 +2380,8 @@ alone. Since the gateway serves version 2, that section says that the build's se
 
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
-exception and no precedent.
+exception and no precedent. The entry on the product's tags below gives that ruling for them, behind the five tags that
+serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
@@ -3039,3 +3040,15 @@ exception and no precedent.
   The summary's run (#2143): `crates/daemon/src/lib.rs#a_session_delete_cancels_the_run_of_a_start_under_way`,
   `crates/daemon/src/lib.rs#a_withdrawn_pass_ends_no_run_that_it_began` and
   `crates/daemon/src/lib.rs#a_route_that_closes_without_a_delete_ends_no_run`.
+
+### D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases
+
+- State: in force from the day it lands.
+- Choice: a contract release is a tag that publishes a version of the portable contract with its manifest, of which
+  `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
+  is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that
+  build's versions alone.
+- Reason: the text and the cases of a draft can change between two product releases, so a manifest that named them could
+  name another version 2 at each.
+- What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
+- Evidence: the release check.

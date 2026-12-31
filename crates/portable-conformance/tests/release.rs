@@ -1,6 +1,6 @@
-//! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in,
-//! its pinned build against the suite, and what the contract says of that build's connections and of a data root it
-//! refuses against that build. Nothing is rebuilt.
+//! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in, and
+//! its pinned build against the suite, against the versions and the program that the manifest names, and against what the
+//! contract says of its connections and of a data root it refuses. Nothing is rebuilt.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -379,11 +379,27 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     assert_eq!(json!(report.not_served), manifest["not_served"]);
     assert_eq!(report.build, manifest["build"]["sha256"]);
     assert_eq!(report.program.as_deref(), Some(PROGRAM));
+    assert_eq!(json!(report.program), manifest["build"]["program_sha256"]);
+}
+
+/// The members of the manifest's `build` that differ from the build itself, a line for each with its right value:
+/// `versions` is the list that the build answered and `program` the digest of its program.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn build_faults(build: &Value, versions: &[u32], program: &str) -> Vec<String> {
+    [
+        ("contract_versions", json!(versions)),
+        ("program_sha256", json!(program)),
+    ]
+    .into_iter()
+    .filter(|(name, right)| build[*name] != *right)
+    .map(|(name, right)| format!("build {name} is not {right}"))
+    .collect()
 }
 
 /// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts
 /// connections and no more, and refuses the data root whose parent its group may write. The provider is made ahead of
-/// that mode, which it refuses itself where the group is not the user's private one.
+/// that mode, which it refuses itself where the group is not the user's private one. The manifest's `build` holds the
+/// list of versions that the build answers to an offer of none of them, and the digest of the unpacked program.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
@@ -441,15 +457,12 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     let refused = provider.open(None).err();
     // Ahead of the assertions, so that the provider's drop can stop what it started.
     mode(&parent, 0o755);
-    let refused = refused.expect("no daemon under that parent").to_string();
-    let insecure = r#", "unavailable", "data_dir_insecure""#;
-    assert!(refused.ends_with(insecure), "{refused}");
     provider.open(None).expect("the daemon starts");
 
-    let mut bind = |count: usize| {
+    let mut bind = |count: usize, versions: Vec<u32>| {
         let request = BindRequest {
             request_id: format!("b{count}"),
-            versions: vec![CONTRACT_VERSION],
+            versions,
             workspace: format!("unmapped-{count}"),
             principal: "p".into(),
             host_session: "s".into(),
@@ -465,8 +478,53 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         assert_eq!(answer.request_id, Some(sent.request.request_id));
         answer.body
     };
+    // Ahead of the other checks of this build, so that whoever pins another one reads both values here. The refusal of
+    // an offer that no build serves lists every version of this one, where a bound offer shows the highest alone, and it
+    // takes no connection of the daemon from the count below.
+    let unserved = bind(0, vec![99]);
+    let BindBody::Refused {
+        refusal: Refusal::UnsupportedVersion,
+        versions: Some(versions),
+    } = unserved
+    else {
+        panic!("an offer of version 99 alone: {unserved:?}");
+    };
+    let build = &manifest["build"];
+    let launcher = plain(&build["launcher"]).expect("the launcher's path");
+    let program = data.join("portable-conformance/build").join(launcher);
+    let program = sha256(&program).expect("the unpacked program");
+    assert_eq!(
+        build_faults(build, &versions, &program),
+        Vec::<String>::new()
+    );
+    // Each row stands on a made-up build, so that it holds behind another pinned build too.
+    for (versions, member, planted, right) in [
+        (&[1][..], "contract_versions", json!([1, 2]), "[1]"),
+        (&[1], "contract_versions", json!([2]), "[1]"),
+        (&[1], "contract_versions", json!([]), "[1]"),
+        (&[1, 2], "contract_versions", json!([1]), "[1,2]"),
+        (&[1, 2], "contract_versions", json!([2]), "[1,2]"),
+        (&[1], "program_sha256", json!("another"), "\"a digest\""),
+    ] {
+        let mut build = json!({"contract_versions": versions, "program_sha256": "a digest"});
+        build[member] = planted;
+        assert_eq!(
+            build_faults(&build, versions, "a digest"),
+            [format!("build {member} is not {right}")]
+        );
+    }
+    // Both faults of a build that holds neither member stand in one answer.
+    let both = [
+        "build contract_versions is not [1]",
+        "build program_sha256 is not \"a digest\"",
+    ];
+    assert_eq!(build_faults(&json!({}), &[1], "a digest"), both);
+    let refused = refused.expect("no daemon under that parent").to_string();
+    let insecure = r#", "unavailable", "data_dir_insecure""#;
+    assert!(refused.ends_with(insecure), "{refused}");
+
     for count in 1..=bound {
-        let body = bind(count);
+        let body = bind(count, vec![CONTRACT_VERSION]);
         assert!(
             matches!(body, BindBody::Bound { .. }),
             "gateway {count} of the {bound} that the contract states: {body:?}"
@@ -477,11 +535,11 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         versions: None,
     };
     assert_eq!(
-        bind(bound + 1),
+        bind(bound + 1, vec![CONTRACT_VERSION]),
         busy,
         "a gateway past the {bound} that the contract states"
     );
-    for count in 1..=bound + 1 {
+    for count in 0..=bound + 1 {
         let closed = provider.close(&format!("g{count}"));
         closed.expect("the gateway closes");
     }
