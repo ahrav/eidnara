@@ -322,3 +322,60 @@ describe("the capture pump at a close that ends a call behind some of its text",
         });
     });
 });
+
+describe("the report of a cut call's tokens", () => {
+    /** The submit of one drain over `answer`, whose work may take `maxDurationMs`. */
+    async function submitOf(answer: (socket: net.Socket) => void, maxDurationMs: number) {
+        const sent: Array<Record<string, unknown>> = [];
+        let leased = false;
+        await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const request = body as Record<string, unknown>;
+                    sent.push(request);
+                    if (request.method === "memory.capture.submit") return { state: "pending" };
+                    if (leased) return { state: "ready" };
+                    leased = true;
+                    return {
+                        state: "work",
+                        lease: "a".repeat(32),
+                        model: "anthropic/m",
+                        system: "Extract facts.",
+                        prompt: "A fact.",
+                        max_output_tokens: 8192,
+                        max_output_bytes: 131072,
+                        max_duration_ms: maxDurationMs,
+                    };
+                },
+            },
+            { sessionId: "s", projectRoot: "/project", model: "anthropic/m" },
+            executorAt(await peer(answer)),
+        ).catch(() => {});
+        return sent.find((request) => request.method === "memory.capture.submit");
+    }
+
+    it("is absent at the tip where the time limit or a broken stream ends the call", async () => {
+        delete process.env.EIDNARA_CAPTURE_KEEP_CUT;
+        expect((await submitOf(heldOpen, 1_000))?.usage).toBeUndefined();
+        expect((await submitOf(broken, 60_000))?.usage).toBeUndefined();
+        expect((await submitOf(atOutputLimit, 60_000))?.usage).toEqual({
+            input: 5,
+            output: 9,
+            cache_read: 0,
+            cache_write: 0,
+        });
+    });
+
+    it("holds the counts of the call's opening under the switch, and those of its stop where it has one", async () => {
+        process.env.EIDNARA_CAPTURE_KEEP_CUT = "1";
+        const opening = { input: 5, output: 1, cache_read: 0, cache_write: 0 };
+        expect((await submitOf(heldOpen, 1_000))?.usage).toEqual(opening);
+        expect((await submitOf(broken, 60_000))?.usage).toEqual(opening);
+        expect((await submitOf(atOutputLimit, 60_000))?.usage).toEqual({
+            input: 5,
+            output: 9,
+            cache_read: 0,
+            cache_write: 0,
+        });
+    });
+});

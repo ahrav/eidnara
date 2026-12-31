@@ -72,3 +72,8 @@ it stands in them. OpenCode's executor carries an answer with its word at the ou
 Table G: table A's columns on a route that reads each typed message for its standing statements ahead of its
 extraction (`memory.statement_reading.enabled`), with the readings and the extractions that the host's model answered
 in place of the calls, and a last row for the first answer of a small piece cut at every seventh place.
+
+Table H: the arm, the place, the calls of the host's model, their input bytes, those bytes over four, the rules
+stored, the failures, the last answer, and the project's `extraction` row where a host that names a cut beside its
+text sends the counts of the call's opening with it (the input whole, one token of output), as Pi's executor does
+under its switch.

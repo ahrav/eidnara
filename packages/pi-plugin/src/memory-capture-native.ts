@@ -241,6 +241,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
         let status: number | undefined;
         // The answer as far as it came, for a cut that ends the call behind some of it (outside seat h379, prototype).
         let answered = "";
+        // The counts that the events of the stream carried last, which are those of the call's opening while no
+        // stop has come, and whether the call's counts were reported at its stop.
+        let opening: AssistantMessage["usage"] | undefined;
+        let hasReported = false;
         try {
             const model = await leasedModel(ctx, work.model, signal);
             // A capture that has ended by now asks for no credential, which Pi could refresh for it.
@@ -315,11 +319,13 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 if (!["stop", "length", "toolUse"].includes(answer.stopReason)) return;
                 const usage = usageOf(answer.usage, text);
                 if (usage) reportUsage?.(usage);
+                hasReported ||= usage !== undefined;
             };
             const read = async () => {
                 let text = "";
                 let bytes = 0;
                 for await (const event of stream) {
+                    if ("partial" in event) opening = event.partial.usage;
                     if (event.type === "text_delta") {
                         bytes += Buffer.byteLength(event.delta);
                         if (bytes > work.maxOutputBytes)
@@ -356,16 +362,20 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
         } catch (error) {
             controller.abort();
             // Outside seat h379, prototype: the word for a cut carries the answer as far as it came. A failure of
-            // the model carries none, since what it wrote is no answer cut short.
-            const cut = (failure: NativeCaptureError) =>
-                keepsCutAnswers() && answered.length > 0 && failure.code !== "model_failed"
-                    ? new NativeCaptureError(
-                          failure.code,
-                          failure.obstacle,
-                          failure.isKeyRefused,
-                          answered,
-                      )
-                    : failure;
+            // the model carries none, since what it wrote is no answer cut short. A call that was cut ahead of its
+            // stop has reported no counts; those of its opening go with it, as the least that the call took.
+            const cut = (failure: NativeCaptureError) => {
+                if (!keepsCutAnswers() || answered.length === 0 || failure.code === "model_failed")
+                    return failure;
+                const least = hasReported ? undefined : usageOf(opening, answered);
+                if (least) reportUsage?.(least);
+                return new NativeCaptureError(
+                    failure.code,
+                    failure.obstacle,
+                    failure.isKeyRefused,
+                    answered,
+                );
+            };
             // A caller's abort outranks what the interrupted stream reported.
             if (signal.aborted) throw cut(new NativeCaptureError("cancelled"));
             if (error instanceof NativeCaptureError || !asked)

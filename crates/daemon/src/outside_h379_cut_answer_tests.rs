@@ -297,6 +297,10 @@ const PENDING: &str = "commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// (`memory.statement_reading.enabled`, which is off by default). Table G sets it for its own runs.
 static READS_STATEMENTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether a host that names a cut beside its text sends the counts of the call's opening with it, where it has no
+/// report of the call's stop. Table H sets it for its own runs.
+static SENDS_OPENING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The time until the first source that waits is due, by the store's own columns.
 fn next_due_ms(store: &MemoryStore) -> i64 {
     let now = std::time::SystemTime::now()
@@ -465,6 +469,13 @@ async fn run_on(arm: Arm, shape: Shape, cut: Cut, seeded: usize, harness: &str) 
         };
         if reports {
             fields["usage"] = usage(text.len());
+        } else if matches!(arm, Arm::TextWord(_) | Arm::KeepWord(_))
+            && SENDS_OPENING.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            // The counts of the call's opening, which Pi's executor sends with a cut under its switch: the input
+            // whole and one token of output.
+            fields["usage"] =
+                json!({"input": asked / 4, "output": 1, "cache_read": 0, "cache_write": 0});
         }
         let told = host.submit(&work, fields).await;
         if arm.keeps() {
@@ -1294,4 +1305,51 @@ async fn h379_table_g_with_statement_readings() {
         layout.bytes
     );
     READS_STATEMENTS.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Table H: the product's own count where a host that names a cut beside its text sends the counts of the call's
+/// opening with it (the input whole, one token of output), as Pi's executor does under its switch. The word alone
+/// stands beside it as the default branch's host sends it, with no report.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h379, run by hand"]
+async fn h379_table_h_the_counts_of_the_opening() {
+    SENDS_OPENING.store(true, std::sync::atomic::Ordering::Relaxed);
+    let shape = Shape {
+        turns: 8,
+        rules: 2,
+        reply_bytes: 600,
+    };
+    let (uncut, layout) = run(Arm::Text, shape, Cut::Never).await;
+    assert_eq!(uncut.stored_rules, shape.stated());
+    println!(
+        "H379|H|arm|place|calls|input_bytes|input_bytes_over_four|stored_rules|failures|last|meter_calls/unreported/refused/input_tokens/output_tokens"
+    );
+    let places = [
+        ("behind-8", Cut::First(layout.edges[7])),
+        ("each-under-one", Cut::Each(120)),
+    ];
+    for arm in [
+        Arm::Word("provider_unavailable"),
+        Arm::TextWord("provider_unavailable"),
+        Arm::KeepWord("provider_unavailable"),
+        Arm::Word("cancelled"),
+        Arm::TextWord("cancelled"),
+        Arm::KeepWord("cancelled"),
+    ] {
+        for (place, cut) in places {
+            let (tally, _) = run(arm, shape, cut).await;
+            println!(
+                "H379|H|{}|{place}|{}|{}|{}|{}|{}|{}|{}",
+                arm.name(),
+                tally.calls,
+                tally.input_bytes,
+                tally.input_bytes / 4,
+                tally.stored_rules,
+                tally.failures,
+                tally.last,
+                tally.meter
+            );
+        }
+    }
+    SENDS_OPENING.store(false, std::sync::atomic::Ordering::Relaxed);
 }
