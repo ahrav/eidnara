@@ -2,8 +2,8 @@
 
 use crate::chunk_text::{
     clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
-    format_block_line, is_attached_by_an_editor, is_system_directive, is_typed_text,
-    merge_commit_hashes, normalize_text, shown_text, user_text_ranges,
+    format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
+    shown_text, user_text_ranges,
 };
 use std::collections::BTreeMap;
 
@@ -1447,7 +1447,7 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-/// The text of each part of `message` and, for a typed one, the native text that the user's ranges are read from. With `marks`, what nobody typed stands in its mark ([`not_typed_mark`]); whether a message says anything is asked without.
+/// The text of each part of `message` and, for a typed one, the native text that the user's ranges are read from. With `marks`, what nobody typed stands in a mark ([`with_a_mark`]); whether a message says anything is asked without.
 fn text_parts<'a>(
     message: &FlatMessage<'a>,
     marks: bool,
@@ -1459,23 +1459,16 @@ fn text_parts<'a>(
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
                 let shown = block.shown_text(message.blocks.iter().copied());
-                let clean = |shown: &str| {
-                    // A withheld shell line's command is the user's own, whatever it holds.
-                    let cleaned = if message.role == "user" && !block.transient {
-                        clean_user_text(shown)
-                    } else {
-                        shown.trim().to_string()
-                    };
-                    normalize_text(&cleaned)
+                // A shell line's command is the user's own, whatever it holds.
+                let cleaned = if message.role == "user" && !block.transient {
+                    clean_user_text(&shown)
+                } else {
+                    shown.trim().to_string()
                 };
-                let normalized = match not_typed_range(message, block).filter(|_| marks) {
-                    Some(std::ops::Range { start, end }) => {
-                        let marked = not_typed_mark(&clean(&shown[start..end]));
-                        let pieces = [clean(&shown[..start]), marked, clean(&shown[end..])];
-                        normalize_text(&pieces.join(" "))
-                    }
-                    None => clean(&shown),
-                };
+                let mut normalized = normalize_text(&cleaned);
+                if marks && let Some(range) = not_typed_range(message, block) {
+                    normalized = with_a_mark(text, range);
+                }
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
                 let typed_bytes = match block.wire.not_typed {
                     true => block.wire.typed_line_bytes,
@@ -1505,21 +1498,23 @@ fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::
     // OpenCode's synthetic part stands beside another one, while each block of a Pi prompt that nobody typed reads as such a part.
     let is_synthetic = |block: &&FlatBlock| crate::harness_sources::reads_as_synthetic(&block.wire);
     let is_not_typed = crate::codec::pi::is_reserved_id(message.mid)
-        || is_attached_by_an_editor(&block.wire)
+        || crate::chunk_text::is_attached_by_an_editor(&block.wire)
         || (is_synthetic(&block) && !message.blocks.iter().all(is_synthetic));
     is_not_typed.then(|| 0..block.text().len())
 }
 
-/// `text`, whose white space is single spaces, in the mark that tells the summarizer that nobody typed it. It is quoted as a tool's output is, so it
-/// cannot end its mark. An empty text has none.
-fn not_typed_mark(text: &str) -> String {
-    if text.is_empty() {
-        return String::new();
-    }
-    let quoted: String = (text.chars())
+/// The user's `text` as the chunk shows it, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
+/// its mark. Each piece is cleaned by itself, so no tag in one takes words out of another.
+fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
+    let clean = |piece: &str| normalize_text(&clean_user_text(piece));
+    let (ahead, behind) = (&text[..not_typed.start], &text[not_typed.end..]);
+    let mut mark: String = (clean(&text[not_typed]).chars())
         .map(crate::tool_outcome::rewrite_character)
         .collect();
-    format!("[not typed: \"{quoted}\"]")
+    if !mark.is_empty() {
+        mark = format!("[not typed: \"{mark}\"]");
+    }
+    normalize_text(&[clean(ahead), mark, clean(behind)].join(" "))
 }
 
 fn media_placeholder(media: &crate::wire::MediaBlock) -> String {

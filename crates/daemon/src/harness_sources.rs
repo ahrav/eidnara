@@ -439,11 +439,8 @@ pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
 /// typed reads so too.
 pub(crate) fn reads_as_synthetic(block: &crate::wire::WireBlock) -> bool {
     let metadata = crate::chunk_text::opencode_metadata(block);
-    block.not_typed
-        && metadata
-            .and_then(|metadata| metadata.get(TYPED_RECORD))
-            .is_none()
-        && comment_in(metadata).is_none()
+    let record = metadata.and_then(|metadata| metadata.get(TYPED_RECORD));
+    block.not_typed && record.is_none() && comment_in(metadata).is_none()
 }
 
 /// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
