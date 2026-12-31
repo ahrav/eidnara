@@ -452,6 +452,48 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
                     "`started_at` of the manifest rewritten ahead of the scoring step",
                     undated,
                 );
+
+                // X1, beside the bet: a tracked file edited where `git status` is told to pass over it. The command
+                // copies this one into the run, and the report prints its rows.
+                const registry = "crates/eval-core/fault-cases.tsv";
+                given.git("update-index", "--assume-unchanged", registry);
+                const planted = [
+                    "planted",
+                    "-",
+                    "none",
+                    "-",
+                    "A row that no commit holds.",
+                    "#0 T0",
+                ];
+                appendFileSync(join(given.repo, registry), `${planted.join("\t")}\n`);
+                const porcelain = given.git("status", "--porcelain");
+                const blind = await run("x1-tracked-file-edited-unseen", {
+                    more: [...ofRecord(), ...bounded()],
+                }).finally(() => {
+                    given.git("update-index", "--no-assume-unchanged", registry);
+                    given.git("checkout", "--", registry);
+                });
+                const copied = join(blind.out, "fault-cases.tsv");
+                const manifest = join(blind.out, "records/manifest.json");
+                row(
+                    "x1-tracked-file-edited-unseen",
+                    "the tracked fault registry edited under `git update-index --assume-unchanged`",
+                    blind,
+                    {
+                        git_status_porcelain: porcelain,
+                        checkout_in_the_manifest: existsSync(manifest)
+                            ? JSON.parse(readFileSync(manifest, "utf8")).checkout
+                            : null,
+                        head: given.git("rev-parse", "HEAD"),
+                        copied_registry: existsSync(copied) ? readFileSync(copied, "utf8") : null,
+                        registry_at_the_commit: given.git("show", `HEAD:${registry}`),
+                        report_prints_the_row: existsSync(join(blind.out, "report/report.md"))
+                            ? readFileSync(join(blind.out, "report/report.md"), "utf8").includes(
+                                  "A row that no commit holds.",
+                              )
+                            : null,
+                    },
+                );
                 if (!REGISTERED) return;
 
                 // A9: the registration edited in the working tree.
