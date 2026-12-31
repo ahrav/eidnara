@@ -425,8 +425,9 @@ export function captureNoStands(
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
- * says nothing of that, as for a subagent's session. What {@link noticeBeside} takes out does not stand either.
+ * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, with the same word on summaries behind it, and `notice`
+ * does not stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session. What
+ * {@link noticeBeside} takes out does not stand either.
  */
 export function memoryStatusText(
     status: unknown,
