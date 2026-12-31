@@ -1,0 +1,14 @@
+The daemon's own model children in the census of the outside seat h397, 04:14 UTC on 31 December.
+The repository's tests/bedrock-only-pi.test.ts (6 pass): the fixture daemon with --harness-runtime runs the Memory Classifier, the History
+Summarizer and the wrap-up through the pinned Pi closure against a loopback Bedrock peer. The fixture was started under
+  strace -f -qq -y -e trace=%file,connect,bind,listen          (rig/fixture-wrapper.sh; 80,593 lines, 28,680,446 bytes)
+Three model children, each started from descriptors of the verified closure:
+  execve("/proc/self/fd/93", ["/proc/self/fd/93", "/proc/self/fd/95", "--print", "--mode", "json", "--no-session", "--no-skills",
+    "--no-prompt-templates", "--no-context-files", "--no-tools", "--no-approve", "--no-extensions", "--extension", "/proc/self/fd/94",
+    "--extension", "<data root>/...", "--system-prompt", ...
+Calls of the daemon and its children that write, create, remove, bind or connect and that succeed: 87
+  (33 openat, 21 mkdir, 12 unlink, 6 rmdir, 6 rename, 4 renameat2, 3 connect, 2 bind), every path of them under the data root, among them
+  <data root>/eidnara/model_execution/runs/model_execution-pi-<id>/.pi/agent/auth.json.lock and models-store.json.lock   (the child's own home)
+  <data root>/eidnara/model_execution/<n>-<hex> and its .tmp, <data root>/eidnara/run/setup.sock, the two stores and their leases.
+Paths under /tmp, /var/tmp or /dev/shm in the whole trace: 0. Paths under the test's home: 1, the test's own copy of the closure's source.
+Behind the run the temporary directory held jiti and node-compile-cache, which the test's own Pi session made, and no entry of the product's.
