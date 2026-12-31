@@ -2094,7 +2094,8 @@ says so.
   way to it is followed where the running user or root owns the link, every directory passed on the way to it is
   accepted by the same rule, and the directory that holds the link is writable by its owner alone, sticky or not; the
   data root is then the directory behind its links, for the bound above too. Any other link there is refused, and so is
-  each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
+  each one below the data root in the place of a directory that the daemon opens as its own. A directory that a part of
+  the product makes by its path is followed there. Rust keeps the original spelling for the process lifetime
   after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
   also after an owner or mode repair. A data root under a directory of another owner is refused.
   An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
