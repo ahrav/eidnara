@@ -237,6 +237,18 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const workflow = readAs(asked.workflow, readWorkflow);
     const inputs = readAs(asked.inputs, files.parseInputs);
     if (asked.plan) {
+        // A plan lists a cell only where a run would take its harness with that means: the driver's own checks of a
+        // run's start, which start and install nothing.
+        driver.taken({
+            workflow,
+            harnesses,
+            means,
+            inputs,
+            fixtureBin,
+            upstream: () => fail("a plan asks no model"),
+            dir: out,
+            sandbox: false,
+        });
         console.log(usage.comparePlan({ workflow, harnesses, means }));
         return 0;
     }
@@ -271,13 +283,6 @@ async function run(asked: Asked, given: Given): Promise<number> {
     if (prebuilt.kind === "invalid")
         fail(examples.invalidOverrideMessage(examples.EVAL_RUNNER, prebuilt.path));
     const specs = driver.specsOf({ harnesses, means });
-    checkHost(specs, fixtureBin);
-    if (kind) checkHidden(asked, harnesses);
-    if (payloadManifest) {
-        const { schema } = readAs(payloadManifest, JSON.parse);
-        if (schema !== PAYLOAD_MANIFEST_SCHEMA || missingPayloadFiles(dirname(payloadManifest))[0])
-            fail(`${payloadManifest} is no payload manifest`);
-    }
     const comparison: driver.Comparison = {
         workflow,
         harnesses,
@@ -289,7 +294,15 @@ async function run(asked: Asked, given: Given): Promise<number> {
         sandbox: kind !== undefined,
         productionSearchManifest: payloadManifest || undefined,
     };
+    // Ahead of the host's checks: a person is asked to build the addon only for an arm that the driver takes.
     driver.taken(comparison);
+    checkHost(specs, fixtureBin);
+    if (kind) checkHidden(asked, harnesses);
+    if (payloadManifest) {
+        const { schema } = readAs(payloadManifest, JSON.parse);
+        if (schema !== PAYLOAD_MANIFEST_SCHEMA || missingPayloadFiles(dirname(payloadManifest))[0])
+            fail(`${payloadManifest} is no payload manifest`);
+    }
     const named = Object.entries({
         direct_host_fixture: fixtureBin,
         eval_runner: prebuilt.kind === "file" ? prebuilt.path : "the build below",
