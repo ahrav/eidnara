@@ -6,20 +6,26 @@
 // is to refuse or deny, each with a marker of its own in the part that is not to be kept; then it searches every file
 // under the directory for each marker and for its SHA-256 in hexadecimal. It prints one line a marker and ends with
 // status 1 where a marker that is not to be kept stands, or where an answer is not the one the contract gives.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, lstatSync } from "node:fs";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
 
-const [dir, ...command] = process.argv.slice(2);
+// With `--unserved` ahead of the directory the walk is that of a build which serves no pointer source: it binds with
+// version 1 beside version 2, prints each answer's word and judges none, sends a Find of `memory`, a Find of
+// `host_records` with one candidate and a Read as well, and holds every marker to be absent.
+const unserved = process.argv[2] === "--unserved";
+const [dir, ...command] = process.argv.slice(unserved ? 3 : 2);
 if (!dir || command.length === 0) { console.error("usage: retention-walk.ts <store directory> <gateway command> [arguments...]"); process.exit(2); }
-const child = Bun.spawn(command, { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
-const reader = child.stdout.getReader();
+// With the one word `--scan` in the gateway command's place nothing is sent: the files are searched as they stand.
+const scanOnly = command.length === 1 && command[0] === "--scan";
+const child = scanOnly ? null : Bun.spawn(command, { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+const reader = child?.stdout.getReader();
 let pending = Buffer.alloc(0);
 async function answer(): Promise<any> {
   for (;;) {
     const nl = pending.indexOf(10);
     if (nl >= 0) { const line = pending.subarray(0, nl).toString("utf8"); pending = pending.subarray(nl + 1); return JSON.parse(line); }
-    const { value, done } = await reader.read();
+    const { value, done } = await reader!.read();
     if (done) throw new Error("the gateway's output ended");
     pending = Buffer.concat([pending, Buffer.from(value)]);
   }
@@ -27,17 +33,19 @@ async function answer(): Promise<any> {
 let n = 0;
 const wrong: string[] = [];
 async function send(name: string, body: any, expect: string): Promise<any> {
+  if (!child) return {};
   const op = Object.keys(body)[0];
   body[op].request_id = "walk-" + ++n;
   child.stdin.write(JSON.stringify(body) + "\n"); await child.stdin.flush();
   const got = await answer();
   const word = got.outcome ?? got.refusal ?? (got.handle ? "bound" : got.results ? "found" : "?");
-  if (word !== expect) wrong.push(`${name}: answered ${word}, not ${expect}`);
+  if (unserved) console.log(`answer\t${name}\t${word}${got.sources ? " " + got.sources.map((s: any) => s.source + ":" + s.outcome).join(",") : ""}`);
+  else if (word !== expect) wrong.push(`${name}: answered ${word}, not ${expect}`);
   return got;
 }
 // one marker for each thing that the walk sends
 const M = (name: string) => "zq" + name + "7f3a9c";
-const bound = await send("bind", { bind: { versions: [2], workspace: "walk", principal: "alice", host_session: M("session"), sources: ["host_references"], operations: ["find", "write"] } }, "bound");
+const bound = await send("bind", { bind: { versions: unserved ? [1, 2] : [2], workspace: "walk", principal: "alice", host_session: M("session"), sources: unserved ? ["memory", "host_references", "host_records"] : ["host_references"], operations: unserved ? ["find", "read", "write"] : ["find", "write"] } }, "bound");
 const handle = bound.handle;
 const write = (name: string, write_id: string, form: any, expect: string, extra: any = {}) =>
   send(name, { write: { handle, source: "host_references", write_id, deadline_ms: 5000, ...form, ...extra } }, expect);
@@ -53,19 +61,27 @@ await write("refer past the bound of its fields", "w9", { refer: { key: "doc-F",
 const find = async (name: string, query: string, keys: string[]) => {
   const got = await send(name, { find: { handle, query, sources: ["host_references"], limit: 5, deadline_ms: 1000 } }, "found");
   const named = (got.results ?? []).map((r: any) => r.key).join(",");
-  if (named !== keys.join(",")) wrong.push(`${name}: named [${named}], not [${keys.join(",")}]`);
+  if (!unserved && !scanOnly && named !== keys.join(",")) wrong.push(`${name}: named [${named}], not [${keys.join(",")}]`);
 };
 await find("find by a query of its own marker", M("Q1"), []);
 await find("find the pointer that stands", M("C1"), ["doc-C"]);
 await find("find by the fields of the first hand-in", M("A1"), []);
 await find("find by the fields of the retired pointer", M("B1"), []);
-child.stdin.end();
-await child.exited;
+if (unserved) {
+  await send("find of memory by a query of its own marker", { find: { handle, query: M("Q2"), sources: ["memory"], limit: 5, deadline_ms: 1000 } }, "found");
+  const listed = (bound.capabilities ?? []).some((c: any) => c.source === "host_records" && c.candidates === true);
+  if (listed) await send("find of host_records with one candidate", { find: { handle, query: M("H1"), sources: ["host_records"], limit: 5, deadline_ms: 1000, candidates: [{ source: "host_records", key: "doc-" + M("keyH"), revision: 1, fields: [M("H1")] }] } }, "found");
+  await send("read of the pointer source", { read: { handle, source: "host_references", key: "doc-" + M("keyR"), revision: 1, deadline_ms: 1000 } }, "denied");
+}
+if (child) child.stdin.end();
+if (child) await child.exited;
 
 // every file under the store directory
 const files: string[] = [];
-(function walk(at: string) { for (const e of readdirSync(at)) { const p = path.join(at, e); if (statSync(p).isDirectory()) walk(p); else files.push(p); } })(dir);
-const all = files.map((f) => readFileSync(f));
+// regular files alone: a socket, a pipe and a link are passed over, and a file that cannot be read is named
+const unread: string[] = [];
+(function walk(at: string) { for (const e of readdirSync(at)) { const p = path.join(at, e); const s = lstatSync(p); if (s.isDirectory()) walk(p); else if (s.isFile()) files.push(p); } })(dir);
+const all = files.flatMap((f) => { try { return [readFileSync(f)]; } catch { unread.push(f); return []; } });
 const count = (needle: string) => all.reduce((sum, b) => { let c = 0; for (let at = b.indexOf(needle); at >= 0; at = b.indexOf(needle, at + 1)) c++; return sum + c; }, 0);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 // name, what it is, whether a sentence lets it stand ("may"), rules it out ("no") or says nothing ("open")
@@ -77,6 +93,10 @@ const rows: [string, string, string][] = [
   ["P1", "the summary of a put that the source denied", "no"], ["F1", "a field of a refer past the bound", "no"],
   ["Q1", "the query of a Find", "no"], ["session", "the host session of the Bind", "open"], ["wid1", "the write_id of the first refer", "open"],
 ];
+if (unserved) {
+  for (const row of rows) if (row[2] === "may") row[2] = "no";
+  rows.push(["Q2", "the query of a Find of memory", "no"], ["H1", "the field of a candidate of host_records", "no"], ["keyH", "the key of that candidate", "no"], ["keyR", "the key of a Read of the pointer source", "no"]);
+}
 let bad = wrong.length;
 console.log(["marker", "what it is", "a sentence", "found", "its SHA-256 found", "verdict"].join("\t"));
 for (const [name, what, rule] of rows) {
@@ -87,6 +107,6 @@ for (const [name, what, rule] of rows) {
 }
 const joined = count(sha([M("A1"), M("A2")].join("\n")));
 if (joined > 0) { bad++; console.log(["A1+A2", "the SHA-256 of the first hand-in's fields, joined by a line feed", "no", 0, joined, "kept against the documents"].join("\t")); }
-console.log(`files ${files.length}, bytes ${all.reduce((s, b) => s + b.length, 0)}, answers not as the contract gives: ${wrong.length}`);
+console.log(`files ${files.length}, bytes ${all.reduce((s, b) => s + b.length, 0)}, files not read: ${unread.length}, answers not as the contract gives: ${wrong.length}`);
 for (const w of wrong) console.log("answer\t" + w);
 process.exit(bad > 0 ? 1 : 0);

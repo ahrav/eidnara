@@ -1,0 +1,10 @@
+{"ok":true,"state":"running","reason":"started"}
+{"object_id":"mem_7691b4813b9ce492a2bd9fee9d03d0b5","revision":1}
+seed exit 0
+files that hold the control's marker while the daemon runs:
+data/eidnara/context/kernel/kernel.sqlite-wal
+{"ok":true,"state":"stopped","reason":"stopped"}
+files that hold the control's marker behind the stop:
+data/eidnara/context/kernel/artifacts/objects/75/7078e3f75350eafd7b8e80427890c3a8602f2c99c77028f1c14a4f226a528c:1
+data/eidnara/context/kernel/kernel.sqlite:1
+{"state":"stopped"}

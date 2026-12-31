@@ -1,0 +1,32 @@
+p1	second	pass	
+p1	scripted	pass	
+p1b	second	refused	the case directory was refused: CaseError { file: "/data/tsw/checkout/research/outside-h444/probes/p1b/pointer-with-a-text-inside-it.json", reason: "unknown field `text`, expected one of `key`, `revision`, `order`, `fields` at line 6 column 294" }
+p1b	scripted	refused	the case directory was refused: CaseError { file: "/data/tsw/checkout/research/outside-h444/probes/p1b/pointer-with-a-text-inside-it.json", reason: "unknown field `text`, expected one of `key`, `revision`, `order`, `fields` at line 6 column 294" }
+p2	second	pass	
+p2	scripted	pass	
+p3a	second	pass	
+p3a	scripted	fail	step 5: the references are {("doc-1", 7), ("doc-2", 7)}, not {("doc-2", 7), ("doc-3", 7)}
+p3b	second	fail	step 5: the references are {("doc-2", 7), ("doc-3", 7)}, not {("doc-1", 7), ("doc-2", 7)}
+p3b	scripted	pass	
+p4	second	pass	
+p4	scripted	pass	
+p5a	second	pass	
+p5a	scripted	fail	step 4: "own" is found
+p5b	second	pass	
+p5b	scripted	pass	
+p6a	second	pass	
+p6a	scripted	pass	
+p6b	second	fail	step 3: the references are {("doc-1", 7)}, not {}
+p6b	scripted	fail	step 3: the references are {("doc-1", 7)}, not {}
+p7a	second	fail	step 3: the references are {}, not {("doc-1", 7)}
+p7a	scripted	pass	
+p7b	second	pass	
+p7b	scripted	fail	step 3: the references are {("doc-1", 7)}, not {}
+p8a	second	refused	the case directory was refused: CaseError { file: "/data/tsw/checkout/research/outside-h444/probes/p8a/pointer-found-on-a-binding-ahead-of-a-restart.json", reason: "step 4: references are pairs of distinct keys that a `refer` of the binding's workspace and principal handed in" }
+p8a	scripted	refused	the case directory was refused: CaseError { file: "/data/tsw/checkout/research/outside-h444/probes/p8a/pointer-found-on-a-binding-ahead-of-a-restart.json", reason: "step 4: references are pairs of distinct keys that a `refer` of the binding's workspace and principal handed in" }
+p8b	second	fail	step 4: the answer holds 1 results, not 0
+p8b	scripted	pass	
+proto	second	pass	
+proto	scripted	pass	
+proto	second-refertext	fail	step 2: expected the `write` to answer Refused(MalformedRequest), it answers written
+p1	second-refertext	fail	step 2: expected the `write` to answer Refused(MalformedRequest), it answers written

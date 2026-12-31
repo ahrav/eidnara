@@ -151,7 +151,7 @@ function gateway(dir: string, scanBound: number | null) {
     const host: any = { source: "host_records", operations: ["find"], candidates: true };
     if (version === 2) { memory.retention = "durable"; host.retention = "transient"; }
     // h444: "The capability of `host_references` lists `find` and `write`, the class `reference` and no `candidates`."
-    const refs: any[] = version === 2 && !has("norefs") ? [{ source: "host_references", operations: has("refread") ? ["find", "write", "read"] : ["find", "write"], ...(has("noclass") ? {} : { retention: "reference" }) }] : [];
+    const refs: any[] = (version === 2 || has("refv1")) && !has("norefs") ? [{ source: "host_references", operations: has("refread") ? ["find", "write", "read"] : ["find", "write"], ...(has("noclass") || version !== 2 ? {} : { retention: "reference" }) }] : [];
     return [memory, host, ...refs, ...(EXTRA && version === 1 ? [{ source: "cautioned", operations: ["find"] }, { source: "derived", operations: ["find"] }] : [])];
   };
   const refuse = (id: string | undefined, word: string, more: any = {}) => ({ ...(id === undefined || has("noecho") ? {} : { request_id: id }), refusal: word, ...more });
@@ -226,11 +226,11 @@ function gateway(dir: string, scanBound: number | null) {
     // h444: a pointer source is searched where the binding is of version 2, its Bind listed the name and no `end` ended it
     // h444: no sentence says what a Find of the pointer source answers on a binding made while memory is off. The setting
     // "does not reach `host_records`"; this provider serves the pointers there too, and under `refoffhidden` it finds none.
-    const pointers = (s: string) => s === "host_references" && b.version === 2 && !has("norefs") && b.sources.has(s) && (!b.ended.has(s) || has("refendserved"));
+    const pointers = (s: string) => s === "host_references" && (b.version === 2 || has("refv1")) && !has("norefs") && b.sources.has(s) && (!b.ended.has(s) || has("refendserved"));
     const searched = (s: string) => (s === "host_records" ? b.sources.has(s) : s === "host_references" ? pointers(s) : extra(s) || memoryOf(s) !== null);
     const terms = termsOf(f.query);
     // a query with no term reads no record and owes the store no probe
-    if (terms.length === 0 && !has("probe")) return { request_id: id, results: [], sources: f.sources.map((s: string) => (searched(s) ? report(s, "complete", { freshness: "current" }) : report(s, "denied"))) };
+    if (terms.length === 0 && !has("probe")) return { request_id: id, results: [], sources: f.sources.map((s: string) => (searched(s) ? report(s, "complete", { freshness: s === "host_references" && has("refstalenoterm") ? "stale" : "current" }) : report(s, "denied"))) };
     const store: Store = has("hostnoprobe") && !f.sources.some((s: string) => s !== "host_records" && searched(s)) ? { up: true, seq: 0, workspaces: {}, records: [], writes: {} } : load(dir);
     if (!store.up) return { request_id: id, results: [], sources: f.sources.map((s: string) => report(s, searched(s) ? "unavailable" : "denied")) };
     const ranked: { source: string; order: number; key: string; revision: number; n: number; seq: number; rec?: Rec; head?: Rev; ref?: Ref }[] = [];
@@ -400,14 +400,14 @@ function gateway(dir: string, scanBound: number | null) {
         return written;
       }
       // "The one that stands, sent again equal in every member, answers `written`."
-      if (!row.retired && row.revision === body.revision && row.order === body.order && JSON.stringify(row.fields) === JSON.stringify(body.fields)) return written;
+      if (!has("samechanged") && !row.retired && row.revision === body.revision && row.order === body.order && JSON.stringify(row.fields) === JSON.stringify(body.fields)) return written;
       // "Any other `refer` answers `changed` with the pair that stands, or `missing` if the key stands retired."
       return row.retired ? { request_id: id, outcome: "missing" } : stands(row);
     }
     // "A `retire` of a key never handed in answers `missing`; one of a key that stands retired answers `written` with
     // the pair sent and changes nothing."
     if (!row) return { request_id: id, outcome: "missing" };
-    if (row.retired) return written;
+    if (row.retired) return has("retiredmissing") ? { request_id: id, outcome: "missing" } : written;
     // "A `retire` of a standing pair takes out the reference and answers `written`; at another revision of that key it
     // answers `changed` with the standing pair."
     if (row.revision !== body.revision && !has("retireany")) return stands(row);

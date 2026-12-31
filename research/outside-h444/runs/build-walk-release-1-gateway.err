@@ -1,0 +1,17 @@
+{"event":"answered","request_id":"walk-1","outcome":"bound","duration_us":2055,"wait_us":372}
+{"event":"answered","request_id":"walk-2","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":21,"wait_us":11}
+{"event":"answered","request_id":"walk-3","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":5,"wait_us":11}
+{"event":"answered","request_id":"walk-4","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":6,"wait_us":9}
+{"event":"answered","request_id":"walk-5","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":3,"wait_us":8}
+{"event":"answered","request_id":"walk-6","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":6,"wait_us":5}
+{"event":"answered","request_id":"walk-7","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":4}
+{"event":"answered","request_id":"walk-8","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":6,"wait_us":5}
+{"event":"answered","request_id":"walk-9","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":3,"wait_us":5}
+{"event":"answered","request_id":"walk-10","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":4,"wait_us":9}
+{"event":"answered","request_id":"walk-11","outcome":"denied","duration_us":12,"wait_us":7}
+{"event":"answered","request_id":"walk-12","outcome":"denied","duration_us":6,"wait_us":5}
+{"event":"answered","request_id":"walk-13","outcome":"denied","duration_us":6,"wait_us":5}
+{"event":"answered","request_id":"walk-14","outcome":"denied","duration_us":5,"wait_us":4}
+{"event":"answered","request_id":"walk-15","outcome":"complete","duration_us":574,"wait_us":4}
+{"event":"answered","request_id":"walk-16","outcome":"denied","duration_us":7,"wait_us":5}
+{"event":"input_ended"}
