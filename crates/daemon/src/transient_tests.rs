@@ -801,10 +801,13 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
             line.iter().collect::<Vec<_>>(),
             "{name}: {warnings:?}"
         );
-        assert_eq!(warnings.first(), line.as_ref(), "{name}");
         let others = (warnings.iter()).filter(|told| told.contains("Only the last one counts"));
         let expected = row["others"].as_u64().unwrap_or_default();
         assert_eq!(others.count() as u64, expected, "{name}: {warnings:?}");
+        match &line {
+            Some(line) => assert_eq!(warnings.first(), Some(line), "{name}"),
+            None => assert_eq!(warnings.len() as u64, expected, "{name}: {warnings:?}"),
+        }
     }
 }
 

@@ -242,6 +242,17 @@
             "others": 8
         },
         {
+            "name": "another block twice beside the list",
+            "user": "{\"memory\":{},\"retention\":{\"transient_tools\":[\"vault\"]},\"memory\":{}}",
+            "transient": [
+                "vault"
+            ],
+            "kept": [
+                "other"
+            ],
+            "others": 1
+        },
+        {
             "name": "the block twice, the second time with an escape in its name",
             "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"reten\\u0074ion\":{\"transient_tools\":[\"ledger\"]}}",
             "cause": "/retention stands more than once"
