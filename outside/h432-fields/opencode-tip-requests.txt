@@ -1,0 +1,41 @@
+model|system_opens|system_blocks|messages|marks_in_messages|tools|body_bytes
+global.anthropic.claude-haiku-5-5|You are a title generator. You output ONLY a|2096,P|1|tPtP|0|2808
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|1|ttPtP|15|52565
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|12028
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|3|ttt tP tP|15|52759
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|12151
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are ContextResearcher, a focused memory-|2026,P|1|tP|2|7840
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are ContextResearcher, a focused memory-|2026,P|1|tP|2|7840
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|5|ttt t t tP ttP|15|53041
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|7|ttt t t t tt tP ttP|15|53323
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|12353
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are a memory classifier for the Eidnara |4308,P|1|tP|0|4819
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|9|ttt t t t tt t tt tP tP|15|59053
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|11|ttt t t t tt t tt t t tP tP|15|64783
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|23435
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|13|ttt t t t tt t tt t t t t tP tP|15|70513
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|15|ttt t t t tt t tt t t t t t t tP tP|15|76243
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|23513
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|17|ttt t t t tt t tt t t t t t t t t tP tP|15|81973
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|19|ttt t t t tt t tt t t t t t t t t t t tP tP|15|87703
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|23513
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|21|ttt t t t tt t tt t t t t t t t t t t t t tP tP|15|93433
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|23|ttt t t t tt t tt t t t t t t t t t t t t t t tP tP|15|99163
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|23513
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|25|ttt t t t tt t tt t t t t t t t t t t t t t t t t tP tP|15|104893
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|27|ttt t t t tt t tt t t t t t t t t t t t t t t t t t t tP tP|15|110624
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|23514
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|29|ttt t t t tt t tt t t t t t t t t t t t t t t t t t t t t tP tP|15|116355
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|17915
+us.anthropic.claude-haiku-4-5-20251001-v1:0|# History Summarizer  Summarize older conver|72685,P|1|tP|0|106337
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|17|tt t t t t t t t t t t t t t t tP tP|15|93329
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|17765
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|19|tt t t t t t t t t t t t t t t t t tP tP|15|99059
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|12095
+us.anthropic.claude-haiku-4-5-20251001-v1:0|# History Summarizer  Summarize older conver|72685,P|1|tP|0|161425
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|21|tt t t t t t t t t t t t t t t t t t t tP tP|15|104789
+no-such-model-v1:0|# History Summarizer  Summarize older conver|72635|1|t|0|203568
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|23|tt t t t t t t t t t t t t t t t t t t t t tP tP|15|104943
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|12163
+us.anthropic.claude-haiku-4-5-20251001-v1:0|You are OpenCode, the best coding agent on t|18967,P|25|tt t t t t t t t t t t t t t t t t t t t t t t tP tP|15|105071
+us.anthropic.claude-haiku-4-5-20251001-v1:0|Extract durable project memory from conversa|11492,P|1|tP|0|12095

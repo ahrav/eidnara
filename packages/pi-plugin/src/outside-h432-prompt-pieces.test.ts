@@ -479,3 +479,53 @@ it("replays the same works against a cache that keeps nothing under 4,096 tokens
         else process.env.PI_CACHE_RETENTION = chosen;
     }
 }, 600_000);
+
+it("replays the tip's works in the shape that OpenCode 1.19.6 sent an extraction in on this host", async () => {
+    // The repository's own OpenCode scenario (`packages/e2e-tests/tests/bedrock-only-opencode.test.ts`), run at the
+    // tip on this host with each request written down as it arrived, showed thirteen extractions, each as one system
+    // text ahead of a cache point and one user message of one text ahead of a cache point. This sends the works of
+    // the tip's order to the listener in that shape, in the listener's spelling, with OpenCode's own tail behind the
+    // system text left out: no executor of the repository is under test here.
+    const path = process.env.H432_WORKS;
+    if (!path) return;
+    const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
+    const works = lines
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((sent) => sent.order === "Ranked");
+    const { server, requests } = provider();
+    const marker = { type: "ephemeral" };
+    try {
+        for (const sent of works) {
+            const body = {
+                model: "claude-sonnet-4-5",
+                system: [{ type: "text", text: sent.system, cache_control: marker }],
+                messages: [
+                    {
+                        role: "user",
+                        content: [{ type: "text", text: sent.prompt, cache_control: marker }],
+                    },
+                ],
+            };
+            const answer = await fetch(`http://127.0.0.1:${server.port}/v1/messages`, {
+                method: "POST",
+                body: JSON.stringify(body),
+            });
+            await answer.text();
+        }
+    } finally {
+        await server.stop(true);
+    }
+    const sum = (of: (request: (typeof requests)[number]) => number) =>
+        requests.reduce((all, request) => all + of(request), 0);
+    const [read, written, fresh] = [
+        sum((request) => request.read),
+        sum((request) => request.written),
+        sum((request) => request.fresh),
+    ];
+    console.log(
+        "H432|F|shape|calls|request_bytes|read_bytes|written_bytes|fresh_bytes|equivalents",
+    );
+    console.log(
+        `H432|F|a mark behind the whole prompt|${requests.length}|${read + written + fresh}|${read}|${written}|${fresh}|${Math.round(0.1 * read + 1.25 * written + fresh)}`,
+    );
+}, 120_000);

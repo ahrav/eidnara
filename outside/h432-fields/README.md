@@ -78,6 +78,15 @@ keeps nothing under 1,024 and under 4,096 tokens: the floor, the order, the requ
 kept and new, the equivalents at the five-minute prices, and the tokens of the longest part of a request that ends
 behind a marker, as the listener counts them (bytes over four).
 
+`opencode-tip-requests.txt`: the 40 requests of the repository's own OpenCode scenario
+(`packages/e2e-tests/tests/bedrock-only-opencode.test.ts`, OpenCode 1.19.6, the default branch's plugin) as they
+arrived at the test's Bedrock peer on this host, one line a request: the model, how the system text opens, the
+system's blocks (a text's characters, `P` for a cache point), the messages, the blocks of each message (`t` a text,
+`P` a cache point), the tools, and the body's bytes. For that one run the peer wrote each request down as it
+arrived; the line that did so is not in the tree. Table F (`table-f-replay-opencode-shape.txt`): the 60 works of
+the tip's order sent to the listener in the shape of the 13 extractions of that record, a mark behind the system
+text and a mark behind the whole prompt.
+
 `derive.sh` prints the shares that the findings quote. `displaced.sh` reads the replay's file and prints, for each
 work, how many rows `Held` offers in the place of rows that the tip's order offers for the same batch, and the
 highest place such a row had in the tip's ranking (`held-displaced.txt`). `probe.txt`: the opening of three
@@ -95,4 +104,4 @@ here says what the order or a held row does to an extraction's answer. No provid
 follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. The
 listener's clock is stepped by the replay; the daemon's own five minutes (it holds rows and names marks only that
 long behind a queue's last work) are in the code and not exercised, since no run of the daemon plays time.
-OpenCode's executor is not changed and was not run.
+OpenCode's executor is not changed; its wire was read in one run of the repository's own scenario.
