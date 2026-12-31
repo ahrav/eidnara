@@ -4,10 +4,17 @@
  * corrects and retires a rule. The sessions belong to one person, work on one project and share one
  * fixture daemon. Run it from `packages/e2e-tests` with `TMPDIR` set:
  *
- *     bun scripts/pair-memory.ts --pair pi-pi|oc-oc|pi-oc [--play stored|taken-back] --out <dir>
+ *     bun scripts/pair-memory.ts --pair pi-pi|oc-oc|pi-oc [--play stored|taken-back] [--extra] --out <dir>
+ *     bun scripts/pair-memory.ts --pair pi-pi|oc-oc|pi-oc --distance <n> --out <dir>
  *
  * With `--play taken-back` rules are archived, erased and deleted beside the open session A instead, and
  * `summary.json` tells under `takenBack` what A was given of them before and behind each act.
+ *
+ * With `--extra` a Pi session C of another project types on the same daemon, and `summary.json` tells under `extra` what
+ * its requests hold of project memory.
+ *
+ * With `--distance` B states one rule, A types `<n>` turns, B retires the rule, and A types on: what a withdrawal costs by
+ * its distance from where A was told the rule.
  *
  * It loads the plugins' bundles as they were last built: `bun run --cwd ../opencode-plugin build` and
  * `bun run ensure:pi-dist` build them. For the play `taken-back` Cargo builds `target/debug/eidnara-host` from the
@@ -52,7 +59,7 @@ import { isSensitiveEnvKey } from "../src/secret-env-keys";
 import { hostBinary, OPERATOR_LIMIT_MS, workspaceCommand } from "../src/workspace-command";
 
 type Json = Record<string, unknown>;
-type Label = "A" | "B";
+type Label = "A" | "B" | "C";
 const PAIRS = ["pi-pi", "oc-oc", "pi-oc"] as const;
 type Pair = (typeof PAIRS)[number];
 const PLAYS = ["stored", "taken-back"] as const;
@@ -174,6 +181,8 @@ export interface PairSummary {
     acts: ActSummary[];
     /** The requests that reached the provider without a session's plugin, which no record holds. */
     leftOut: number;
+    /** With `--extra` alone: of session C, whose project is another, the elements of project memory and the rules it was sent. */
+    extra?: { requests: number; elements: number; rules: Word[] };
     /** Of the play `taken-back` alone. */
     takenBack?: TakenBack;
 }
@@ -460,6 +469,8 @@ interface World {
     workdir: string;
     a: Session;
     b: Session;
+    /** The session of another project, with `--extra`. */
+    c?: Session;
 }
 
 /** Opens A and B on one daemon and one project; `opened` takes what the caller disposes of, the newest first. */
@@ -498,9 +509,10 @@ async function openWorld(pair: Pair, run: Run, opened: Disposable[]): Promise<Wo
     return { stack: h.host, dataDir, workdir, a, b: await openOpenCode(run, "B", h) };
 }
 
-async function playStored(run: Run, { stack, a, b }: World): Promise<void> {
+async function playStored(run: Run, { stack, a, b, c }: World): Promise<void> {
+    const others = c ? [c] : [];
     run.act = "OPEN";
-    await typeTurns(run, a, a, a, b, b, b);
+    await typeTurns(run, a, a, a, b, b, b, ...others);
     run.act = "STORE";
     await storeRule(run, stack, b, "zorvex");
     await typeTurns(run, a, a, b);
@@ -510,7 +522,7 @@ async function playStored(run: Run, { stack, a, b }: World): Promise<void> {
     run.act = "OPPOSITE";
     await storeRule(run, stack, a, "tabs-brimwick");
     await storeRule(run, stack, b, "spaces-dunmore");
-    await typeTurns(run, a, b, a, b);
+    await typeTurns(run, a, b, a, b, ...others);
     run.act = "RETIRE";
     await retireRule(run, b, "quilmar");
     await typeTurns(run, a, a, b);
@@ -529,7 +541,18 @@ async function playStored(run: Run, { stack, a, b }: World): Promise<void> {
     await typeTurns(run, b);
     await summarized();
     run.act = "CLOSE";
-    await typeTurns(run, a, b);
+    await typeTurns(run, a, b, ...others);
+}
+
+async function playDistance(run: Run, { stack, a, b }: World, distance: number): Promise<void> {
+    run.act = "OPEN";
+    await typeTurns(run, a, a, a, b, b, b);
+    run.act = "STORE";
+    await storeRule(run, stack, b, "zorvex");
+    await typeTurns(run, ...Array<Session>(distance).fill(a), b);
+    run.act = "RETIRE";
+    await retireRule(run, b, "zorvex");
+    await typeTurns(run, a, a, b);
 }
 
 /**
@@ -647,11 +670,13 @@ async function playTakenBack(run: Run, pair: Pair, world: World, bin: string): P
     return keptIds;
 }
 
-async function awaitPassLines(run: Run, { a, b }: World): Promise<void> {
+async function awaitPassLines(run: Run, { a, b, c }: World): Promise<void> {
+    const sessions = c ? [a, b, c] : [a, b];
     // A plugin logs a pass behind the provider's answer to its request.
     const logged = () =>
-        [a, b].every((s) => passesOf(s).length === requestsOf(run, s).length) || undefined;
-    const counts = () => `A has ${passesOf(a).length} lines, B has ${passesOf(b).length}`;
+        sessions.every((s) => passesOf(s).length === requestsOf(run, s).length) || undefined;
+    const counts = () =>
+        sessions.map((s) => `${s.label} has ${passesOf(s).length} lines`).join(", ");
     await waitFor("a pass line for each request", logged, 15_000, counts);
     if (run.fault) throw new Error(run.fault);
 }
@@ -694,7 +719,7 @@ function totals(requests: readonly RequestRecord[]) {
 }
 
 function summarizeAct(run: Run, act: Act, play: Play): ActSummary {
-    const others = run.requests.filter((r) => r.session !== act.actor);
+    const others = run.requests.filter((r) => ![act.actor, "C"].includes(r.session));
     const after = others.filter((r) => r.seq > act.seq);
     const turnBefore = others.filter((r) => r.seq <= act.seq).at(-1)?.turn ?? 0;
     const turnOf = (request?: RequestRecord) => (request ? request.turn - turnBefore : null);
@@ -741,7 +766,23 @@ export function summarizeTakenBack(run: Run): Omit<TakenBack, "keptIds"> {
     return { blocks, servedOn };
 }
 
-async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary> {
+function summarizeExtra(requests: readonly RequestRecord[]): PairSummary["extra"] {
+    // The guidance in the system prompt names both tags. A message holds one with a line behind it as an element alone.
+    const element = /<project-memory(?:-added)?>\\n/g;
+    const sent = requests.flatMap((request) => request.sent);
+    return {
+        requests: requests.length,
+        elements: sent.flatMap((text) => text.match(element) ?? []).length,
+        rules: WORDS.filter((word) => requests.some(({ places }) => places[word])),
+    };
+}
+
+async function measure(
+    pair: Pair,
+    play: Play,
+    out: string,
+    { extra, distance }: { extra: boolean; distance?: number },
+): Promise<PairSummary> {
     // Ahead of the handlers below: nothing is open yet, so a signal ends the run at once.
     const bin = play === "taken-back" ? await hostBinary() : null;
     const run: Run = { act: "", requests: [], acts: [], stored: {} };
@@ -757,10 +798,13 @@ async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary
     stopped.catch(() => undefined);
     try {
         const world = await openWorld(pair, run, opened);
-        const sessions = [world.a, world.b];
+        if (extra) world.c = await openPi(run, "C", createPiIsolatedEnv(), world.stack, opened);
+        const { a, b, c } = world;
+        const sessions = c ? [a, b, c] : [a, b];
         let keptIds: KeptIds[] | undefined;
         const played = async () => {
             if (bin) keptIds = await playTakenBack(run, pair, world, bin);
+            else if (distance) await playDistance(run, world, distance);
             else await playStored(run, world);
             await awaitPassLines(run, world);
         };
@@ -787,6 +831,7 @@ async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary
             ),
             acts: run.acts.map((act) => summarizeAct(run, act, play)),
             leftOut: received - run.requests.length,
+            ...(c && { extra: summarizeExtra(requestsOf(run, c)) }),
             ...(keptIds && { takenBack: { ...summarizeTakenBack(run), keptIds } }),
         };
     } finally {
@@ -859,14 +904,22 @@ async function main(): Promise<void> {
         options: {
             pair: { type: "string" },
             play: { type: "string", default: "stored" },
+            extra: { type: "boolean", default: false },
+            distance: { type: "string" },
             out: { type: "string" },
         },
     });
     const pair = PAIRS.find((known) => known === values.pair);
     const play = PLAYS.find((known) => known === values.play);
-    if (!pair || !play || !values.out) {
+    const { extra, distance } = values;
+    const isOther = play !== "stored" || extra;
+    if (!pair || !play || !values.out || (extra && play !== "stored") || (distance && isOther)) {
         const options = `--pair ${PAIRS.join("|")} [--play ${PLAYS.join("|")}] --out <dir>`;
-        throw new Error(`usage: bun scripts/pair-memory.ts ${options}`);
+        const more = "and with the play `stored` one of --extra and --distance <n>";
+        throw new Error(`usage: bun scripts/pair-memory.ts ${options}, ${more}`);
+    }
+    if (distance !== undefined && !/^[1-9]\d?$/.test(distance)) {
+        throw new Error(`--distance takes a number of turns from 1 to 99, not ${distance}`);
     }
     const out = resolve(values.out);
     mkdirSync(out, { recursive: true });
@@ -885,13 +938,14 @@ async function main(): Promise<void> {
     const rust = detectRustModePrereqs();
     if (!rust.ok) throw new Error(rust.skipReason);
     const pi = detectPiPrereqs();
-    if (pair !== "oc-oc" && !pi.ok) throw new Error(pi.skipReason);
+    if ((pair !== "oc-oc" || extra) && !pi.ok) throw new Error(pi.skipReason);
     // The harness makes its directories under `os.tmpdir()`, and its reaper of stale daemons scans that
     // directory. One of the process's own keeps both away from every other run. A failed run leaves it,
     // with the log of Pi's plugin. Its real path, for a client refuses a connection file below a link.
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "pm-"))));
     isolate(own);
-    const measured = await measure(pair, play, out).catch((error) => {
+    const options = { extra, distance: distance ? Number(distance) : undefined };
+    const measured = await measure(pair, play, out, options).catch((error) => {
         console.error(`the run failed, and its directory is left: ${own}`);
         throw error;
     });
