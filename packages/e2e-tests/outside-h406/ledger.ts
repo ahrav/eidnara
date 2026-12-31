@@ -57,6 +57,21 @@ export interface PassLine {
     out: string;
 }
 
+/** The daemon's own lines of `session`, word for word, without the stamp ahead of them. */
+export function ledgerRaw(log: string, session: string): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of log.split("\n")) {
+        const at = raw.indexOf("eidnara-edit-confirmation ");
+        if (at < 0) continue;
+        const line = raw.slice(at).trimEnd();
+        if (field(line, "session") !== session || seen.has(field(line, "answer"))) continue;
+        seen.add(field(line, "answer"));
+        out.push(line);
+    }
+    return out;
+}
+
 /** The plugin's pass lines, in the order of the passes. */
 export function passLines(log: string): PassLine[] {
     const out: PassLine[] = [];

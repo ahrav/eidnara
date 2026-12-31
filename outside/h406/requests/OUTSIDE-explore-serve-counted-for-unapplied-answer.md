@@ -1,4 +1,4 @@
-OUTSIDE explore: "Unretired serves" counts a session whose requests went out without the memory: 8 counted where 5 sessions were given it; with the word that an answer was applied, 6 by an acknowledgement and 4 by the next request
+OUTSIDE explore: "Unretired serves" counts a session whose requests went out without the memory: 8 counted where 5 Pi sessions were given it, 6 where 4 OpenCode sessions were; with the word that an answer was applied, 6 and 4 by an acknowledgement, 4 and 2 by the next request
 
 ## What I need
 
@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h406 (explore, system; O5.3). Host x86_64, 96 cores. Plugins: the default branch at `abd710e55c` plus my branch's one member and one call (`eid-outside/eid-1/outside-h406-system`); Pi 1.10.0 run in the test's process as `packages/e2e-tests/tests/pi-rust-delivery.test.ts` runs it (Pi's agent session, the repository's plugin as its extension, a faux provider that keeps every request it is sent). Daemon: the fixture example, once built from the default branch's own `crates/daemon` (the tip's daemon), and once from my branch.
+Seat h406 (explore, system; O5.3). Host x86_64, 96 cores. Plugins: the default branch at `abd710e55c` plus my branch's one member and one call (`eid-outside/eid-1/outside-h406-system`); Pi 1.10.0 run in the test's process as `packages/e2e-tests/tests/pi-rust-delivery.test.ts` runs it (Pi's agent session, the repository's plugin as its extension, a faux provider that keeps every request it is sent), and OpenCode 1.19.6 as `opencode serve` with the repository's mock provider. Daemon: the fixture example, once built from the default branch's own `crates/daemon` (the tip's daemon), and once from my branch.
 
 **What the statement has to do with it.** O5.3 asks that an applied edit is confirmed before history advances. The daemon advances more than the rendered boundary on its own answer. One thing that a person reads later is the count of serves: `review.use_outcome` answers `served_sessions` for a memory, and `eidnara review` prints it as "Unretired serves" beside "Disputed after serve" (`packages/cli/src/commands/review.ts:524`). `docs/host-wire-protocol.md` line 4869 reads such a record as "which decisions a session was served". The daemon writes it from the pass that froze the memory block, one line ahead of preparing the answer (`crates/daemon/src/lib.rs:12349` at the tip, `self.record_use_outcome(env)`), so before any consumer has the answer, and nothing later takes it back.
 
@@ -43,9 +43,23 @@ Five sessions were given the memory in a request; the count says eight. In two o
 
 The next request can never name a session's last answer, so a session of one request, and one whose only applied answer is its last, are missed (2 of 5). The acknowledgement behind the publication misses none and stays wrong only where the client's own word is wrong (the undone array; seat h266 holds that case). It costs one call for each answer that asks: 6 calls in these 16 passes.
 
+**The same in OpenCode 1.19.6** (`opencode serve`, the repository's plugin and mock provider, which here says that it counted each request at its bytes divided by 3.5; six fresh sessions, four of them behind a restart with a window of 20,000 tokens):
+
+| session | requests of a turn that held the memory | the plugin's pass lines | tip | next request | acknowledgement |
+|---|---|---|---|---|---|
+| two prompts, a window of 200,000 tokens | 2 of 2 | applied, applied | +1 | +1 | +1 |
+| one prompt | 1 of 1 | applied | +1 | +0 | +1 |
+| first prompt 30,000 bytes | 2 of 2 | applied, applied | +1 | +1 | +1 |
+| 40,000 bytes | 1 of 2 | `declined:invocation_budget`, applied | +1 | +0 | +1 |
+| 45,000 bytes | 0 of 2 | `declined:invocation_budget` twice | +1 | +0 | +0 |
+| 50,000 bytes | 0 of 2 | `declined:invocation_budget` twice | +1 | +0 | +0 |
+| total, where 4 is right | 4 | 6 | 2 | 4 |
+
+The plugin's log of the 45,000-byte session: "pass declined: invocation_budget (20339 charged tokens over 15000, growing from 45384 to 56948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v" (cut at 260 characters by the record); its two requests held 45,092 and 45,250 bytes of messages and no block; the count went from 4 to 5.
+
 **Where it stands in the code.** Tip: `record_use_outcome`, `crates/daemon/src/lib.rs:11919`, called at `11914`, `12086` and `12349`. Branch: the same function builds the serve and either hands it off as before or holds it (`edit_confirmation::HeldServes`, `crates/daemon/src/edit_confirmation.rs`); `note_edit_confirmation` and `acknowledge_answer` in `lib.rs` release it; the client's part is `deliverTransformNotes` and the publication block of `transform-session-client.ts`.
 
-**Cases in which the statement was not met.** Each of the eight sessions at the tip: the serve was written ahead of the answer. Three of them wrongly: the undone array, 50,000 bytes, 60,000 bytes.
+**Cases in which the statement was not met.** Each of the fourteen sessions at the tip: the serve was written ahead of the answer. Five of them wrongly: in Pi the undone array and the first prompts of 50,000 and 60,000 bytes, in OpenCode those of 45,000 and 50,000 bytes.
 
 **Sentences of the documents that the run contradicts.** None word for word. `docs/host-wire-protocol.md` line 1093 defines `served_sessions` as a number of records, and the records were written. Line 4869 calls them a "record of which decisions a session was served"; three of these records are of sessions that were sent none of the decisions.
 
@@ -60,11 +74,14 @@ E="H406_SCRATCH=$S H406_WINDOWS= H406_EXTRA_MEMORIES=30 H406_SCAN_WINDOW=20000 H
 env $E H406_NAME=serves-switch-0 bun outside-h406/serves.ts                                     # a serve as at the tip: 8
 env $E H406_NAME=serves-next H406_SERVE_AT_CONFIRMATION=next bun outside-h406/serves.ts         # held for the next request's word: 4
 env $E H406_NAME=serves-ack H406_SERVE_AT_CONFIRMATION=ack bun outside-h406/serves.ts           # held for the acknowledgement: 6
+O="H406_SCRATCH=$S TMPDIR=$S/t H406_SCAN_BYTES=30000,40000,45000,50000"; mkdir -p $S/t
+env $O H406_NAME=serves-oc-0 bun outside-h406/serves-oc.ts                                      # OpenCode, as at the tip: 6
+env $O H406_NAME=serves-oc-ack H406_SERVE_AT_CONFIRMATION=ack bun outside-h406/serves-oc.ts     # 4; with next: 2
 jq -c '.sessions[] | [.name, (.requests|map(.has_block)), .use_outcome.served_sessions, .edit_confirmation.acked]' $S/out/serves-ack.json
 ```
 
-The switch's value chooses the way: `next` lets no answer ask, so only a later request's word releases a serve; any other value lets the answer ask (records `serves-next.json`, `serves-ack.json`). The tip's column was run with the fixture built from the default branch's `crates/daemon/src/lib.rs` and `transform.rs` (record `serves-tip-daemon.json`), and again with my branch's daemon and no switch (`serves-switch-0.json`, the same eight counts). All records stand on the branch under `outside/h406/out/`.
+The switch's value chooses the way: `next` lets no answer ask, so only a later request's word releases a serve; any other value lets the answer ask (records `serves-next.json`, `serves-ack.json`). The tip's column was run with the fixture built from the default branch's `crates/daemon/src/lib.rs` and `transform.rs` (record `serves-tip-daemon.json`), and again with my branch's daemon and no switch (`serves-switch-0.json`, the same eight counts). The OpenCode columns: `serves-oc-tip-daemon.json` (the tip's daemon), `serves-oc-0.json`, `serves-oc-next.json`, `serves-oc-ack.json`. All records stand on the branch under `outside/h406/out/`.
 
-**Limits.** One run of each column, one memory counted, eight sessions of two or three turns, Pi alone (the OpenCode plugin runs the same pass client; not run here). The fixture daemon in a debug build; a faux provider. The held serve stands in the daemon's memory: a daemon that ends drops it, and a serve is then never written, where the tip had written it at once. A serve that waits delays the touch of the session's last transform that the same job makes. The switch is a prototype's, off by default, and the whole daemon test set was not run with it.
+**Limits.** One run of each column, one memory counted, eight Pi sessions and six OpenCode sessions of one to three turns. The fixture daemon in a debug build; a faux provider. The held serve stands in the daemon's memory: a daemon that ends drops it, and a serve is then never written, where the tip had written it at once. A serve that waits delays the touch of the session's last transform that the same job makes. The switch is a prototype's, off by default, and the whole daemon test set was not run with it.
 
 **What I would change.** Write a serve when the consumer has said that it applied an answer with the block, and let the answer ask for that word where something waits on it, as the daemon already does for notes (`note_deliveries`, `transform.ack`). Until then, say in the line that `eidnara review` prints that a serve is an answer of the daemon and not a request of the session.

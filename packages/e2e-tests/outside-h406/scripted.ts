@@ -30,7 +30,7 @@ import { setHarness } from "@eidnara/opencode/shared/harness";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
-import { ledgerLines } from "./ledger";
+import { ledgerLines, ledgerRaw } from "./ledger";
 
 type Json = Record<string, unknown>;
 interface Row {
@@ -109,6 +109,8 @@ interface PassRecord {
     elapsed_ms?: number;
     transport_ms?: number;
     daemon_total_us?: number;
+    /** The wall time of the client's `run`, which a harness waits for: the pass and what it tells the daemon behind it. */
+    run_ms?: number;
 }
 
 interface Tap {
@@ -264,6 +266,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
             const admitted = admission.admit(session);
             let outcome: TransformPassOutcome | undefined;
             let error: string | undefined;
+            const runStartedAt = performance.now();
             if ("declined" in admitted) error = `not admitted: ${admitted.declined}`;
             else {
                 try {
@@ -272,6 +275,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
                     error = `${(caught as Error).name}: ${(caught as Error).message}`.slice(0, 300);
                 }
             }
+            const runMs = performance.now() - runStartedAt;
             tap.hooks.lose = false;
             tap.hooks.during = undefined;
             client.settle(session, true);
@@ -295,6 +299,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
                 sent: tap.sent.at(-1) && tap.sent.length > sentBefore ? tap.sent.at(-1) : undefined,
                 answer: tap.answers.length > answersBefore ? tap.answers.at(-1) : undefined,
                 requests: tap.sent.length - sentBefore,
+                run_ms: runMs,
                 calls: { ...tap.calls },
                 ...(notes === undefined ? {} : { notes }),
                 ...(lastLedger
@@ -322,6 +327,7 @@ async function runCase(name: string, options: CaseOptions): Promise<void> {
         record.all_answers = tap.answers;
         await Bun.sleep(300);
         record.ledger = ledgerLines(stack.hostLog(), session);
+        record.ledger_raw = ledgerRaw(stack.hostLog(), session);
     } catch (caught) {
         failure = caught;
         record.failure = { message: (caught as Error).message, stack: (caught as Error).stack };
@@ -449,6 +455,7 @@ async function rawNothingApplied(name: string, turns: number): Promise<void> {
         record.edit_confirmation = status.edit_confirmation ?? null;
         await Bun.sleep(300);
         record.ledger = ledgerLines(stack.hostLog(), session);
+        record.ledger_raw = ledgerRaw(stack.hostLog(), session);
     } catch (caught) {
         record.failure = { message: (caught as Error).message };
     } finally {

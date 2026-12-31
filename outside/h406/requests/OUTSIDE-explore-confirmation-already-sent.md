@@ -61,7 +61,7 @@ Answer 3 moved the rendered boundary from m64 to m128 and was lost; the request 
 
 **Cases in which the statement was not met.** Every answer that moved the rendered boundary moved it ahead of any confirmation (by design, D78): 28, 28, 30, 32, 64, 27 and 30 answers in the seven real sessions. Of the scripted ones, the answers that moved it and that no request ever named as applied: 3 (lost), 3 (refused), 3 (changed in place), 4 of 5 followed (none applied), 4 of 5 followed (raw consumer).
 
-**Sentences of the documents that a run contradicts.** None. Section 7.10.3 says of the member "the revision of the consumer's retained, applied output, when it offers one", and that is what the client sends. One sentence of seat h365's finding does not hold, and I name it since my bet leaned on it: "`transform.ack` ... neither plugin sends" (see `OUTSIDE-explore-two-receipts-one-answer`).
+**Sentences of the documents that a run contradicts.** None. Section 7.10.3 says of the member "the revision of the consumer's retained, applied output, when it offers one", and that is what the client sends. My bet counted `transform.ack` among the acknowledgements that no client sends; that was my misreading of a quotation, and both plugins send it for their notes (see `OUTSIDE-explore-two-receipts-one-answer`).
 
 **To run it again.**
 
