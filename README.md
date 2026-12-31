@@ -1893,7 +1893,10 @@ reason a file is not read in under the data root that wrote it, under another id
 time under a data root where what it stored was deleted or erased.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
-then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.
+then `workspace restore`; until the restore a write under the id is refused with `admission_policy`. The delete
+closes the way back, as above. Where the memory may come back, leave the workspace archived here in the delete's place:
+behind a `workspace restore` a file that the other data root writes later is read in here under the same id, and
+stores what is new in it.
 
 ## Configuration
 
