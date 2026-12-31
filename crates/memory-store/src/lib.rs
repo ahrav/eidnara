@@ -9605,8 +9605,8 @@ impl MemoryStore {
     /// [`Self::bind_authority_route_unless_owned`] does, and to another root that holds the project. `own_roots` are the
     /// spellings of the caller's root, compared by their bytes: a binding of one of them is no other root's. The
     /// transaction that writes the binding reads the roots bound to `project`, and where one is not in `own_roots` the call
-    /// writes nothing. A route that is bound to the project already, and one whose own path is the project, yield to no
-    /// other root. Returns whether the transaction changed a row, as [`Self::bind_authority_route`] does.
+    /// writes nothing. A route whose live authority is this identity already, and one whose own path is the project, yield
+    /// to no other root. Returns whether the transaction changed a row, as [`Self::bind_authority_route`] does.
     pub fn bind_authority_route_unless_held(
         &self,
         context_store_uuid: &str,
@@ -9623,7 +9623,15 @@ impl MemoryStore {
         )
     }
 
-    /// Writes the route's binding in one fenced transaction. With `yield_to_owner`, a route [`LIVE_ROUTE_BINDING_SQL`] finds bound to another identity keeps its row, and the result is `false`; else it is `true`. With `own_roots` beside it, a route with no live owner also yields to a root bound to `project` that is none of them, unless `project` is one of them. There, and without `yield_to_owner`, the result is whether the transaction changed a row, of the binding or of what stood under the root.
+    /// Writes the route's binding in one fenced transaction, or yields: then the row stays as it is and the result is
+    /// `false`. The three modes:
+    ///
+    /// - `false, None` yields to nobody. The result is whether the transaction changed a row, of the binding or of what
+    ///   stood under the root.
+    /// - `true, None` yields where [`LIVE_ROUTE_BINDING_SQL`] finds the route bound to another identity. Else the result is
+    ///   `true`: the route is bound.
+    /// - `true, Some(own_roots)` yields there too, and where a route with no live owner meets a root that is bound to
+    ///   `project` and is not in `own_roots`, unless `project` itself is in it. The result is as in the first mode.
     fn bind_route(
         &self,
         context_store_uuid: &str,
@@ -9672,7 +9680,7 @@ impl MemoryStore {
                         uuid != context_store_uuid || bound_project != project
                     }
                     (None, Some(own_roots)) => {
-                        let own = |root: &str| own_roots.iter().any(|own| own.as_os_str() == root);
+                        let own = |root: &str| own_roots.iter().any(|held| held.as_os_str() == root);
                         !own(project) && route_roots_in(tx, project)?.iter().any(|root| !own(root))
                     }
                     (None, None) => false,
@@ -37774,56 +37782,89 @@ mod shadow_tests {
         assert_eq!(none, Vec::<String>::new());
     }
 
-    /// The bind reads the project's roots inside its one transaction, and where it yields, to another root or to the
-    /// route's own live authority, no cell of a binding or a note changes. A second bind of a bound root moves a note that
-    /// stands under it, also where another root has the project too, and says so. Rejects a read in a transaction of its
-    /// own, a note moved behind a yield, one of the root's two spellings taken for another root, a root kept from its own
-    /// path, and an answer that says whether the route is bound.
+    /// The bind asks for the route's live owner and for the project's roots inside its one transaction, and where it yields
+    /// to either, no binding is written and no note moves. A second bind of a bound root moves a note that stands under it,
+    /// also where another root has the project too, and says so. Rejects a read ahead of the transaction, a note moved
+    /// behind a yield, each of the root's two spellings taken for another root, a spelling that is compared as a path, a
+    /// root kept from its own path, a project of another context store taken for the same, a binding whose authority ended
+    /// taken for a live one, and an answer that says whether the route is bound.
     #[test]
     fn a_bind_that_yields_to_another_root_asks_inside_its_transaction() {
-        let cells = |store: &MemoryStore| {
-            let read = |conn: &GuardedConn<'_>| {
-                let cells = "SELECT 'bound ' || route_project_root || ' ' || project FROM authority_route_bindings
-                             UNION ALL SELECT 'note ' || project_path FROM notes ORDER BY 1";
-                let mut cells = conn.prepare(cells)?;
-                let cells = cells.query_map([], |row| row.get(0))?;
-                cells.collect::<rusqlite::Result<Vec<String>>>()
-            };
-            store.with_conn_for_test(read).unwrap()
-        };
-        // The bindings ahead, the project, and what the root "/link", whose resolved form is "/repo", has behind the call.
+        // The bindings ahead, another root's first, then the project that the root "/link", whose resolved form is
+        // "/repo", names, whether it is bound to it, and where its note stands behind the call.
         for (bound, project, changed, stands) in [
             (vec![], "project", true, "project"),
-            (vec![("/repo", "project")], "project", true, "project"),
-            (vec![("/other", "project")], "project", false, "/link"),
             (
-                vec![("/repo", "project"), ("/other", "project")],
+                vec![("/repo", "ctx", "project")],
+                "project",
+                true,
+                "project",
+            ),
+            (
+                vec![("/link", "ended", "project")],
+                "project",
+                true,
+                "project",
+            ),
+            (
+                vec![("/other", "ctx", "project")],
                 "project",
                 false,
                 "/link",
             ),
             (
-                vec![("/link", "project"), ("/other", "project")],
+                vec![("/repo/", "ctx", "project")],
+                "project",
+                false,
+                "/link",
+            ),
+            (
+                vec![("/other", "ctx", "project"), ("/repo", "ctx", "project")],
+                "project",
+                false,
+                "/link",
+            ),
+            (
+                vec![("/other", "ctx", "project"), ("/link", "ended", "another")],
+                "project",
+                false,
+                "/link",
+            ),
+            (
+                vec![("/other", "ctx", "project"), ("/link", "ctx", "project")],
                 "project",
                 true,
                 "project",
             ),
-            (vec![("/link", "another")], "project", false, "/link"),
-            (vec![("/other", "/repo")], "/repo", true, "/repo"),
+            (vec![("/link", "ctx", "another")], "project", false, "/link"),
+            (
+                vec![("/link", "ctx-2", "project")],
+                "project",
+                false,
+                "/link",
+            ),
+            (vec![("/other", "ctx", "/repo")], "/repo", true, "/repo"),
+            (vec![("/other", "ctx", "/link")], "/link", true, "/link"),
         ] {
             let case = format!("{bound:?} {project}");
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
-            for project in ["project", "another", "/repo"] {
-                let preparing = store.authority_begin_prepare("ctx", project, "notes");
+            for (uuid, project) in [
+                ("ctx", "project"),
+                ("ctx", "another"),
+                ("ctx", "/repo"),
+                ("ctx", "/link"),
+                ("ctx-2", "project"),
+            ] {
+                let preparing = store.authority_begin_prepare(uuid, project, "notes");
                 let generation = preparing.unwrap().generation;
                 let finished = store.authority_finish_prepare(
-                    "ctx", project, "notes", generation, "hash", "hash", true,
+                    uuid, project, "notes", generation, "hash", "hash", true,
                 );
                 assert_eq!(finished.unwrap().state, "MODULE");
             }
-            for (root, project) in &bound {
-                store.bind_authority_route("ctx", project, root).unwrap();
+            for (root, uuid, project) in &bound {
+                store.bind_authority_route(uuid, project, root).unwrap();
             }
             let note = NoteInput {
                 project_path: "/link",
@@ -37835,29 +37876,45 @@ mod shadow_tests {
                 now_ms: 1,
             };
             store.insert_note(note).unwrap();
-            let ahead = cells(&store);
-            store.start_statement_work_ledger();
             let own = [Path::new("/link"), Path::new("/repo")];
-            let bind = store.bind_authority_route_unless_held("ctx", project, "/link", &own);
+            let bind = || {
+                store
+                    .bind_authority_route_unless_held("ctx", project, "/link", &own)
+                    .unwrap()
+            };
+            store.start_statement_work_ledger();
+            assert_eq!(bind(), changed, "{case}");
             let ran = store.take_statement_work();
-            assert_eq!(bind.unwrap(), changed, "{case}");
-            assert_eq!(cells(&store) != ahead, changed, "{case}");
-            assert!(cells(&store).contains(&format!("note {stands}")), "{case}");
+            assert!(!bind(), "{case}: a second bind changes nothing");
+            let mut expected: BTreeMap<_, _> = (bound.iter())
+                .map(|(root, uuid, project)| (root.to_string(), format!("{uuid} {project}")))
+                .collect();
+            if changed {
+                expected.insert("/link".to_owned(), format!("ctx {project}"));
+            }
+            expected.insert("note".to_owned(), stands.to_owned());
+            let read = |conn: &GuardedConn<'_>| {
+                let stands = "SELECT route_project_root, context_store_uuid || ' ' || project FROM authority_route_bindings
+                              UNION ALL SELECT 'note', project_path FROM notes";
+                let mut stands = conn.prepare(stands)?;
+                let stands = stands.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                stands.collect::<rusqlite::Result<BTreeMap<String, String>>>()
+            };
+            assert_eq!(store.with_conn_for_test(read).unwrap(), expected, "{case}");
+            // Another root's commit can come between a read that stands ahead of the transaction and its begin.
             let at = |part: &str| ran.iter().position(|work| work.sql.contains(part));
-            let begins = ran
-                .iter()
-                .filter(|work| work.sql.contains("BEGIN IMMEDIATE"));
+            let begins = (ran.iter()).filter(|work| work.sql.contains("BEGIN IMMEDIATE"));
             assert_eq!(begins.count(), 1, "{case}");
-            let bind = store.bind_authority_route_unless_held("ctx", project, "/link", &own);
-            assert!(!bind.unwrap(), "{case}: a second bind changes nothing");
-            let owned = bound.iter().any(|(root, _)| *root == "/link");
-            let read = at("SELECT route_project_root FROM authority_route_bindings");
-            assert_eq!(read.is_some(), !owned && project == "project", "{case}");
-            if let Some(read) = read {
-                assert!(
-                    at("BEGIN IMMEDIATE").unwrap() < read && read < at("COMMIT").unwrap(),
-                    "{case}"
-                );
+            let owner = at("SELECT binding.context_store_uuid, binding.project");
+            let roots = at("SELECT route_project_root FROM authority_route_bindings");
+            assert!(owner.is_some(), "{case}");
+            assert!(
+                roots.is_some() || changed || bound[0].0 == "/link",
+                "{case}"
+            );
+            let inside = at("BEGIN IMMEDIATE").unwrap()..at("COMMIT").unwrap();
+            for read in owner.into_iter().chain(roots) {
+                assert!(inside.contains(&read), "{case}");
             }
         }
     }
