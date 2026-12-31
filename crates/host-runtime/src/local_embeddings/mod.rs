@@ -1131,7 +1131,7 @@ enum QueryFault {
     Engine(InferenceError),
 }
 
-/// The drop guard fails a started batch job unless publication disarms it, preventing an unwinding worker from leaving the job running with its charge held.
+/// The drop guard fails a batch job unless its worker disarms it, preventing a worker that unwinds, or that ends with its runtime before its first poll, from leaving the job queued or running with its charge held and its waiters asleep.
 struct AbandonGuard {
     inner: Arc<LocalEmbeddingsInner>,
     seq: u64,
@@ -1480,9 +1480,18 @@ impl LocalEmbeddingsComponent {
 
     fn spawn_batch_worker(&self, lane: Arc<ReadyLane>, seq: u64) {
         let inner = Arc::clone(&self.inner);
+        // Armed ahead of the spawn and moved whole into the worker: a runtime that ends drops a worker it never polled, and a job left queued then would settle for nobody.
+        let settle_guard = AbandonGuard {
+            inner: Arc::clone(&inner),
+            seq,
+            armed: true,
+        };
         self.inner.tracker.spawn(async move {
+            let mut settle_guard = settle_guard;
             // The job stays queued until its first text holds the slot.
             let Some(first) = background_grant(&inner).await else {
+                // Shutdown removes the queued job itself. Every later return leaves a job that is settled or gone, which the guard does not touch.
+                settle_guard.armed = false;
                 return;
             };
             if let Some(reason) = lane_failure_reason(&inner) {
@@ -1493,11 +1502,6 @@ impl LocalEmbeddingsComponent {
             }
             let Some(items) = inner.jobs.start(seq) else {
                 return;
-            };
-            let mut settle_guard = AbandonGuard {
-                inner: Arc::clone(&inner),
-                seq,
-                armed: true,
             };
             match embed_texts_in_turn(&inner, &lane, items, first).await {
                 Ok(vectors) => inner.jobs.publish_ready(seq, vectors),
@@ -2479,6 +2483,50 @@ mod tests {
         component.inner.closing.cancel();
         component.inner.tracker.close();
         component.inner.tracker.wait().await;
+    }
+
+    /// A job whose worker ends with its runtime while the job is queued settles as failed, so a thread that waits for it wakes and a poll answers. It rejects a worker that settles only a job it has started: the job of a worker that the runtime dropped at its wait for the lane's slot, or before its first poll, would stay queued for nobody, and a waiter would sleep to its own deadline.
+    #[test]
+    fn a_queued_job_settles_as_failed_when_its_worker_ends_with_the_runtime() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_queued_jobs: 1,
+                max_queued_request_bytes: 8 * 1024 * 1024,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        // The lane's one slot is held, so the worker waits behind it with its job queued.
+        let slot = runtime
+            .block_on(component.inner.scheduler.acquire(scheduler::Class::Query))
+            .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let job_id = {
+            let _context = runtime.enter();
+            let SubmitOutcome::Queued { job_id } =
+                component.submit_admitted(&admitted, "item").unwrap()
+            else {
+                panic!("the submit must queue")
+            };
+            job_id
+        };
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        component.wait_for_job(&job_id, until);
+        assert_eq!(component.job_status(&job_id), Some("failed"));
+        drop(slot);
     }
 
     #[test]
