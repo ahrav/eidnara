@@ -88,6 +88,9 @@ const ERROR_CODES = [
     ...["deadline_expired", "request_deadline", "setup_deadline", "cleanup_deadline", "aborted"],
     ...["client_closed", "connection_dropped", "connection_retired", "connection_not_ready"],
     ...["connection_changed", "connection_generation_changed", "connection_goodbye"],
+    // What a pass meets while no daemon is there: the native addon's word for a dial that nothing took up, and the
+    // code of the pause that the transport makes behind it.
+    ...["GenericFailure", "EIDNARA_HOST_CONNECTION_BACKOFF"],
     ...["connection_unavailable", "daemon_generation_changed", "generation_retired"],
     ...["protocol_violation", "malformed_control_response", "malformed_error_body"],
     ...["invalid_response_body", "write_failed", "setup_failed", "ring_full", "memory_cap"],

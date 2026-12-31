@@ -1,0 +1,36 @@
+Outside seat h416: the checks run with the prototype's change (two codes in ERROR_CODES of log-facts.ts), on x86_64, Bun 1.3.14, Node.js 24.24.0.
+
+== proto-typecheck-oc (the end of its log)
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+
+== proto-lint-oc (the end of its log)
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 17.
+Checked 558 files in 511ms. No fixes applied.
+Found 36 warnings.
+Found 1 info.
+exit 0
+
+== proto-test-cli (the end of its log)
+ 1050 pass
+ 3 skip
+ 0 fail
+ 6412 expect() calls
+Ran 1053 tests across 47 files. [93.36s]
+exit 0
+
+== proto-test-oc (the end of its log)
+ 7691 pass
+ 2 skip
+ 0 fail
+ 310659 expect() calls
+Ran 7693 tests across 238 files. [219.77s]
+exit 0
+
+== proto-test-pi (the end of its log)
+
+ 1783 pass
+ 0 fail
+ 224072 expect() calls
+Ran 1783 tests across 59 files. [91.26s]
+exit 0

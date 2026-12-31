@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { CONNECTION_BACKOFF_CODE } from "../hooks/context/module-transport";
 import { plain } from "../testing/plain";
 import { HostCallError } from "./host-client/errors";
 import {
@@ -54,6 +55,16 @@ describe("errorFields", () => {
             [
                 new TypeError("acme", { cause: refused }),
                 { class: "TypeError", code: "ECONNREFUSED" },
+            ],
+            // The daemon is gone: the dial that nothing took up, as the native addon throws it, and each call inside the
+            // pause behind it. A list without these two tells both as "other", and a report then names no cause.
+            [
+                Object.assign(new Error("shared-memory setup failed"), { code: "GenericFailure" }),
+                { class: "Error", code: "GenericFailure" },
+            ],
+            [
+                Object.assign(new Error("acme"), { code: CONNECTION_BACKOFF_CODE }),
+                { class: "Error", code: "EIDNARA_HOST_CONNECTION_BACKOFF" },
             ],
             [
                 Object.assign(new Error("acme"), { code: "acme_code", status: 413 }),
