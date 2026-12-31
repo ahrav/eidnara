@@ -1,0 +1,9 @@
+## FoldsTheText against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1487916 | answers that part 6052 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+6004 | again.other.content | write_id_reused | written:first-pair | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y)
+32 | erased.correct.other-members | write_id_reused | written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,y)
+16 | erased.put.other-members | write_id_reused | written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(y)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history

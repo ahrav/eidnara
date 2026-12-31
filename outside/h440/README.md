@@ -32,12 +32,12 @@ one sentence broken in each, run against the published cases (a specification's 
   - `the_published_cases_by_rule`: the 134 published case files through the same shadow, which names the rule of the
     section that each of their 240 `write`s exercises, beside the rules that the histories reach and the rules that the
     seat's own case files exercise.
-  - `the_wrong_providers_against_the_published_cases`: sixteen wrong providers, each against the 134 cases and against
+  - `the_wrong_providers_against_the_published_cases`: seventeen wrong providers, each against the 134 cases and against
     the histories of `H440_MUTANT_DEPTH` steps.
   - `the_new_cases_against_the_wrong_providers`: the seat's case files on the scripted provider and on each wrong one.
   - `the_loader_takes_no_case_of_the_erase_rule`: what the loader says of three cases that send a write again behind
     an erase of its record.
-- `cases/`: four case files that the loader of the default branch takes as they stand.
+- `cases/`: five case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
 - `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch);
   the two files named `-writers-7` were written by the rig of this branch's head over that commit's `src/`.

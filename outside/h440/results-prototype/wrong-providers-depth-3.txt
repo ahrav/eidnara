@@ -75,6 +75,11 @@ CutsAt(8): PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | hist
     answer: 1344 | first.correct anew.after-denied | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(S@First,x) ; ge(bob@a):w2:correct(P@First,x) ; gb(bob@a):w2:correct(S@Latest,x)
     answer: 576 | first.correct anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w2:correct(S@First,x) ; gb(bob@a):w1:correct(S@Latest,x)
 
+FoldsTheText: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 6052, effects that part 0
+    answer: 6004 | again.other.content | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 32 | erased.correct.other-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,y)
+    answer: 16 | erased.put.other-members | section write_id_reused | provider written:first-pair | gb(bob@a):w1:put(x) ; delete(a) ; gb(bob@a):w1:put(y)
+
 SpendsOnDenied: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 81928, effects that part 44128
     effect: 8792 | first.correct anew.after-denied | due ~1 "delta x-ray" | moved nothing | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
     effect: 8792 | first.correct anew.after-denied | due ~1 "delta yankee" | moved nothing | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,y)

@@ -122,6 +122,9 @@ enum Mutant {
     ComposesTheLetters,
     /// Two `write_id`s that are equal in their first bytes, this many, are one.
     CutsAt(usize),
+    /// A write under a spent `write_id` whose text differs from the first in letter case or in spaces at its ends alone is
+    /// answered as the first.
+    FoldsTheText,
     /// A `write` that was `denied` spends its `write_id`.
     SpendsOnDenied,
     /// A `write` that was `missing` spends its `write_id` for another pair or form.
@@ -135,7 +138,7 @@ enum Mutant {
     ForgetsAtARestart,
 }
 
-const MUTANTS: [Mutant; 16] = [
+const MUTANTS: [Mutant; 17] = [
     Mutant::ErasePutsBack,
     Mutant::DeletePutsBack,
     Mutant::RefusesARetireBehindAnErase,
@@ -146,6 +149,7 @@ const MUTANTS: [Mutant; 16] = [
     Mutant::CutsAt(32),
     Mutant::CutsAt(16),
     Mutant::CutsAt(8),
+    Mutant::FoldsTheText,
     Mutant::SpendsOnDenied,
     Mutant::SpendsOnMissing,
     Mutant::MissesACorrectBehindARetire,
@@ -220,6 +224,30 @@ fn pair_of(form: &WriteForm) -> Option<(&String, u64)> {
         WriteForm::Correct(CorrectForm { key, revision, .. })
         | WriteForm::Retire(RetireForm { key, revision }) => Some((key, *revision)),
         WriteForm::Put(_) | WriteForm::Refer(_) => None,
+    }
+}
+
+/// The form with each member of its text in small letters and without the spaces at its ends.
+fn folded(form: &WriteForm) -> WriteForm {
+    let fold = |content: &MemoryContent| MemoryContent {
+        category: content.category.trim().to_lowercase(),
+        summary: content.summary.trim().to_lowercase(),
+        rationale: content.rationale.trim().to_lowercase(),
+    };
+    match form {
+        WriteForm::Put(PutForm { content }) => WriteForm::Put(PutForm {
+            content: fold(content),
+        }),
+        WriteForm::Correct(CorrectForm {
+            key,
+            revision,
+            content,
+        }) => WriteForm::Correct(CorrectForm {
+            key: key.clone(),
+            revision: *revision,
+            content: fold(content),
+        }),
+        other => other.clone(),
     }
 }
 
@@ -465,6 +493,17 @@ impl<P: Provider> Shadow<P> {
                         && self.retired.contains(&receipt.pair.0) =>
                 {
                     Route::Direct(WriteBody::Answered(WriteOutcome::Missing))
+                }
+                _ => Route::Same,
+            },
+            (Mutant::FoldsTheText, _) => match receipt {
+                Some(receipt)
+                    if is_allowed
+                        && receipt.form != request.form
+                        && folded(&receipt.form) == folded(&request.form) =>
+                {
+                    let (key, revision) = receipt.pair.clone();
+                    Route::Direct(WriteBody::Answered(WriteOutcome::Written { key, revision }))
                 }
                 _ => Route::Same,
             },
@@ -829,7 +868,14 @@ const WRITERS: [(&str, &str, &str, &str); 7] = [
 const READER: &str = "ge";
 /// The directory of the existing project that the workspaces `p1` and `p2` are.
 const PROJECT: &str = "shop";
-const TEXTS: [&str; 2] = ["delta x-ray", "delta yankee"];
+/// The two texts of a history's writes. Those of the mutant that folds a text differ in letter case and in a space at the
+/// end alone.
+fn texts_for(mutant: Option<Mutant>) -> [&'static str; 2] {
+    match mutant {
+        Some(Mutant::FoldsTheText) => ["delta x-ray", "Delta X-ray "],
+        _ => ["delta x-ray", "delta yankee"],
+    }
+}
 const UNWRITTEN: (&str, u64) = ("scripted/h440-no-write-put-this", 100_003);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1026,7 +1072,7 @@ impl<P: Provider> World<P> {
     fn form(&self, form: &Form) -> WriteForm {
         let content = |text: &usize| MemoryContent {
             category: "DECISION".into(),
-            summary: TEXTS[*text].into(),
+            summary: texts_for(self.shadow.mutant)[*text].into(),
             rationale: "a history's text".into(),
         };
         match form {
@@ -1182,13 +1228,14 @@ fn moved(before: &Look, after: &Look) -> String {
 }
 
 /// What the section has the last step of a history move in the store, in the words of [`moved`].
-fn due(op: &Op, seen: Option<&Seen>, before: &Look) -> Option<String> {
+fn due(op: &Op, seen: Option<&Seen>, before: &Look, mutant: Option<Mutant>) -> Option<String> {
+    let texts = texts_for(mutant);
     let nothing = || Some("nothing".to_owned());
     match (op, seen) {
         (Op::Write { form, .. }, Some(seen)) => match (seen.predicted.as_deref()?, form) {
-            ("written:new-pair", Form::Put(text)) => Some(format!("+1 {:?}", TEXTS[*text])),
+            ("written:new-pair", Form::Put(text)) => Some(format!("+1 {:?}", texts[*text])),
             ("written:its-pair", Form::Correct(_, _, text)) => {
-                Some(format!("~1 {:?}", TEXTS[*text]))
+                Some(format!("~1 {:?}", texts[*text]))
             }
             ("written:its-pair", Form::Retire(..)) => Some("-1 in gb".into()),
             _ => nothing(),
@@ -1311,7 +1358,7 @@ impl<P: Provider> Explorer<'_, P> {
             }
         }
         let was = moved(&before, &after);
-        if let Some(due) = due(last, seen.as_ref(), &before)
+        if let Some(due) = due(last, seen.as_ref(), &before, self.mutant)
             && due != was
         {
             Tally::note(&mut tally.effects, (rules, due, was), history);
