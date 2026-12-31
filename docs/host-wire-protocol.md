@@ -2959,14 +2959,18 @@ messages, and the daemon indents such a line inside one. By these numbers the pl
 the session file that lacks a summary, and writes it once more. A change of the block's revision is a project-memory
 epoch. Under either fold authority, a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps that
 m0 as composed across an epoch while memory stays injected, the session stays in the project m0 was composed for, and
-the pass's own read still shows every line m0's block rendered for a stored object. Two cases stand apart under Eidnara
-fold authority: a session marked `is_subagent` keeps its block by the rule stated for it below, and a primary session's
-m0 is rebuilt where the lines added since pass what elements may tell (below). The `HARD` that composes m0 records
+the pass's own read still shows every line m0's block rendered for a stored object. Under Eidnara fold authority a
+session marked `is_subagent` keeps its block by the rule stated for it below, and a primary session's m0 is rebuilt in
+three further cases: where a line of `CHANGED_SINCE_STATED` joins, changes or goes, where the lines added since pass
+what elements may tell, and where a pass that cannot tell what it served finds a line to tell (all below). The `HARD`
+that composes m0 records
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
 it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
-alone. A synthetic line such as `ALSO_IN_MEMORY`, `CHANGED_SINCE_STATED` or
-`CHANGED_DOCS` enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or
+alone. Lines of `ALSO_IN_MEMORY` and `CHANGED_DOCS` enter none of it. A line of `CHANGED_SINCE_STATED` enters it by the
+digest of its category, the changed statement's object id and the line's text, and no element tells it: under Eidnara
+fold authority such a line that joins, changes or goes calls for a rebuild of m0. The read shows a line while a line it
+hands the trim has the same digest, whether or
 not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal
 of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
@@ -2982,7 +2986,8 @@ checks, and it names a regular file of the project. A newer use of a listed file
 the session count, last-use day and last-change clause it was composed with until its next `HARD`. Every pass with an
 available read checks a listed inventory against that read, whether or not the block's revision moved. The component
 reads of one read share its pinned commit, and a kernel restore that completes between them withholds the read; a daemon
-restart, whose reopened kernel shows m0's lines, keeps m0. A withheld read is no change for an m0 that holds no kernel
+restart, whose reopened kernel shows m0's lines, keeps m0, but for a line to tell under Eidnara fold authority (below).
+A withheld read is no change for an m0 that holds no kernel
 memory. The first pass that keeps m0 across a changed revision or a pending state-sync epoch answers
 `project_memory_epoch: "held"` (Section 7.10.5). The hold keeps m0's bytes, and a `SOFT` of another cause still
 refreshes m1. A hold queues nothing: the next `HARD`, such as one of a render-configuration change, the idle TTL, or the
@@ -2997,12 +3002,17 @@ renders them and in its order, as many as one element may hold, and one sentence
 such pass. So a memory of another project or of another person, or one captured from this session's own messages, is
 never told. A line is told once, and its message keeps the element at later passes. No other pass appends one: not a
 pass whose window ends with another message, so a memory stored inside a turn is told beside the user's next message;
-not a pass over a window that a suffix follows (Section 7.10.3); not a `HARD`; and not a pass other than a `SOFT` that
-cannot tell whether it served the message, as behind a daemon restart, where the lines wait for the user's next message. Where a pass's read
-shows every line of m0's block and no longer shows a told line as it was told, that pass serves m0 as composed and none
-of the elements told so far, so its output changes from the first message that carried one. The lines that the read
-still shows, a corrected one in its new words, are then told again, by that pass where its last message can take an
-element, else at the next message that can; until then no message holds them. A `SOFT`, and a pass whose window no
+not a pass over a window that a suffix follows (Section 7.10.3); not a `HARD`; and, but for a `SOFT` that tells lines
+again (below), not a pass that cannot tell what it served, as behind a daemon restart or once the session's last route
+closed. Where a pass that cannot tell what it served finds a line that an element could tell and that neither m0's block
+nor an element that still stands holds, it rebuilds m0 from its read, whatever its window ends with, as `HARD` with
+`materialize_reason` `project_memory_epoch` unless a cause of higher priority names it; where it must defer that `HARD`,
+it serves m0 as composed. Where a pass's read shows every line of m0's block and no longer shows a told line as it was
+told, that pass serves none of the elements told so far, so its output changes from the first message that carried one,
+and it serves m0 as composed unless a cause rebuilds it, as a line that is left to tell does where the pass cannot tell
+what it served. While m0 is held, the lines that the read still shows, a corrected one in its new words, are then told
+again, by that pass where its last message can take an element, else at the next message that can; until then no message
+holds them. A `SOFT`, and a pass whose window no
 longer holds a message that carries an element, do the same. Where the lines beyond the block pass what the build lets
 elements add to one m0, or one of them is too long for an element, m0 is rebuilt with them as `HARD` with
 `materialize_reason` `project_memory_epoch` unless a cause of higher priority names it. Every `HARD` composes what its
