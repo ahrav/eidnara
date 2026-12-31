@@ -1597,16 +1597,14 @@ describe("loadPluginConfig — user-only settings", () => {
     it("takes the principal of the user tier alone", () => {
         const named = JSON.stringify({ principal: "alice" });
         for (const principal of ["mallory", 7]) {
-            for (const [user, expected] of [
-                [named, "alice"],
-                ["{}", undefined],
+            for (const [user, expected, said] of [
+                [named, "alice", "Ignoring principal from project"],
+                ["{}", undefined, 'writes a "principal", and Eidnara does not read a name there.'],
             ] as const) {
                 const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
                 expect(loaded.principal).toBe(expected);
                 expect(loaded.enabled).toBe(true);
-                expect(loaded.configWarnings?.join("\n")).toContain(
-                    "Ignoring principal from project",
-                );
+                expect(loaded.configWarnings?.join("\n")).toContain(said);
             }
         }
         // 256 bytes in 128 letters is the longest name the daemon takes.

@@ -1861,7 +1861,8 @@ either file where it cannot be read, is not UTF-8, is over 1 MiB or does not par
 itself be a symbolic link and is followed; a link in the place of the file inside it is still refused. A link whose
 target is missing, at the file or at a directory above it, is refused as well and not taken for no file: an opt-out can
 be behind it, on a disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
-is such a link. Where the first is in order, `eidnara doctor` says that the second is not read. While a file is refused,
+is such a link. Where the first is in order, `eidnara doctor` says that the second is not read, or, where no name is in
+force and yours writes a `principal`, that no name is read there. While a file is refused,
 Eidnara folds no new session, and one that it already folds can go on. It gets
 no new summary while your file gives no JSON object, cannot be read, turns summaries off with
 `history_summarizer.disable` or `compaction.enabled` or Eidnara as a whole with `"enabled": false`, or holds a key at
@@ -1875,13 +1876,16 @@ To keep the statements captured from your sessions apart, name yourself in the u
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
-space behind it, is another person. A name read with `{file:}` loses the white space at both ends of the file, and a
-file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
+space behind it, is another person. A name read with `{file:path}` loses the white space at both ends of the file, and a
+file that is not UTF-8 gives no name; a name read with `{env:NAME}` keeps the white space of the variable's value. What
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it still belongs to the
 project. What the agent creates with `eidnara_memory` in a session that names you is kept for you alone, unless its call
 says that it is for the project; one that it revises or merges stays with whom it was kept for; the tool's answer says
-which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking
+which. A project's `.eidnara/eidnara.jsonc` cannot set it. Where no name is in force and that file, or a file of yours
+that is not read, writes one, or where your name is a token that Eidnara does not know, such as `${NAME}`, Pi says so at a
+session's start, and the plugin's log and `eidnara doctor` hold the warning; while your own file cannot be read or
+parsed, they name that fault instead. An open route keeps the name it was opened with, so taking
 the name out of the file changes nothing by itself. A session goes by the name read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With

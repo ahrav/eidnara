@@ -2500,7 +2500,7 @@ off, but for the minute behind a look that found a no and while another such loo
 which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
 or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone; the time of
 the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc` held that no and an
-`eidnara.json`, which nobody reads beside it, says yes now, or where the path of the directory under which the daemon
+`eidnara.json`, which gives no setting beside it, says yes now, or where the path of the directory under which the daemon
 looks for that file goes up with `..`, also from a directory that is there. A file that does not answer in time settles
 nothing, also where its answer comes later: the operation takes nothing, and the next look that has its answer decides
 over what the harness offers again. Beside the settled time, each yes passes over what bears a time at or before the

@@ -672,6 +672,7 @@ describe("loadPiConfig", () => {
             project: Record<string, unknown>;
             read: (config: ReturnType<typeof loadPiConfig>["config"]) => unknown;
             expected: unknown;
+            said?: string;
         }> = [
             {
                 key: "language",
@@ -693,6 +694,7 @@ describe("loadPiConfig", () => {
                 project: { principal: "mallory" },
                 read: (config) => config.principal,
                 expected: undefined,
+                said: 'writes a "principal", and Eidnara does not read a name there.',
             },
             {
                 key: "allow_home_project",
@@ -719,7 +721,9 @@ describe("loadPiConfig", () => {
             const result = loadPiConfig({ cwd });
 
             expect(row.read(result.config)).toBe(row.expected);
-            expect(result.warnings.join("\n")).toContain(`Ignoring ${row.key} from project config`);
+            expect(result.warnings.join("\n")).toContain(
+                row.said ?? `Ignoring ${row.key} from project config`,
+            );
         }
     });
 
@@ -2529,6 +2533,80 @@ describe("what a file turns off stays off in both loaders", () => {
             }
         } finally {
             delete process.env.EIDNARA_TEST_PI_SWITCH;
+        }
+    });
+
+    // Rejects a warning where a name is in force, one behind another warning, one beside the line whose place it takes, a look at an
+    // unread file by its text alone, and a warning that shows the name in such a file.
+    it("a_name_not_in_force_is_the_first_warning_for_each_place_in_both_loaders", () => {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        withHome(home);
+        process.env.XDG_CONFIG_HOME = join(home, "xdg");
+        const user = join(home, "xdg", "eidnara", "eidnara.jsonc");
+        const beside = user.slice(0, -1);
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const unread = (tier: string, file: string, place = user) =>
+            `[${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
+        const pair = `[user config] ${user}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const ignored =
+            "[project config] Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).";
+        const literal = `[user config] The name in force is "$USER", as it is written in ${user}: nothing in it was replaced. Everyone who writes the same is one person to Eidnara, and each is given what the other states. To read a name from the environment, write {env:NAME}.`;
+        // The line on this list stands ahead of every other line of the loaders.
+        const list = '"retention": { "transient_tools": "bash" }';
+        const nobody = `{ ${list} }`;
+        const mirel = `{ ${list}, "principal": "mirel" }`;
+        const tovik = '{ "principal": "tovik" }';
+        const rows: [files: { [path: string]: string }, told: string[]][] = [
+            [{ [user]: nobody, [project]: tovik }, [unread("project", project)]],
+            [{ [user]: mirel, [project]: tovik }, [ignored]],
+            [{ [project]: tovik }, [unread("project", project)]],
+            [{ [beside]: "{}", [project]: tovik }, [unread("project", project, beside)]],
+            [{ [user]: nobody, [project]: '{ /* "principal": 1 */ }' }, []],
+            [{ [user]: nobody, [beside]: tovik }, [unread("user", beside)]],
+            [{ [user]: mirel, [beside]: tovik }, [pair]],
+            [
+                { [user]: nobody, [beside]: tovik, [project]: tovik },
+                [unread("project", project), unread("user", beside)],
+            ],
+            ...[
+                `// "principal": "tovik"\n{}`,
+                `{ "language": "en" // "principal": "tovik"\n}`,
+                '{ /* "principal": "tovik" */ }',
+                '{ "memory": { "principal": "tovik" } }',
+                '{ "principal": "tovik"',
+                tovik.padEnd((1 << 20) + 1),
+            ].map((text): (typeof rows)[number] => [{ [user]: nobody, [beside]: text }, [pair]]),
+            [{ [user]: mirel.replace("mirel", "$USER") }, [literal]],
+        ];
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [files, told] of rows) {
+                for (const path of [user, beside, project]) rmSync(path, { force: true });
+                for (const [path, text] of Object.entries(files)) writeConfig(path, text);
+                const { warnings } = load(cwd);
+                const others = warnings.filter((line) => !line.includes("transient_tools"));
+                expect({ loader, files, told: others }).toEqual({ loader, files, told });
+                if (/writes a|as it is written/.test(told.join()))
+                    expect(warnings[0]).toBe(told[0]);
+                expect(warnings.join()).not.toContain("tovik");
+            }
+            writeConfig(project, tovik);
+            for (const [xdg, text] of [
+                [join(home, "xdg"), "{"],
+                [join(home, "xdg"), '{ "enabled": {env:EIDNARA_TEST_UNSET}true }'],
+                [`${home}/gone/../xdg`, "{}"],
+            ] as const) {
+                writeConfig(user, text);
+                process.env.XDG_CONFIG_HOME = xdg;
+                const { warnings } = load(cwd);
+                expect(warnings).toContain(ignored);
+                expect(warnings.join()).not.toMatch(/writes a|tovik/);
+            }
+            withHome("");
+            const nowhere = unread("project", project, "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc");
+            expect(load(cwd).warnings).toEqual([nowhere]);
+            process.env.HOME = home;
+            process.env.XDG_CONFIG_HOME = join(home, "xdg");
         }
     });
 });

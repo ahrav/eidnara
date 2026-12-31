@@ -17,7 +17,7 @@ const originalCwd = process.cwd();
 // Resolved ahead of any change of directory, since a relative one would lead elsewhere behind it.
 const tempRoot = realpathSync.native(tmpdir());
 const tempRoots: string[] = [];
-let shutdown: () => Promise<void> = async () => undefined;
+let shutdown: (reason?: string) => Promise<void> = async () => undefined;
 
 beforeEach(() => {
     __test.resetUnreadListNotice();
@@ -69,8 +69,8 @@ function processUnder(settings: Record<string, unknown>) {
 }
 
 /** The runtime of one run of the factory, as Pi makes one behind `/new` too, once the one before has shut down. */
-async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
-    await shutdown();
+async function runtimeIn(checkout: string, factory = eidnaraPiExtension, reason = "new") {
+    await shutdown(reason);
     const registrations = createCountingPi();
     const entries: Array<{ text: string }> = [];
     const appendEntry = (_type: string, entry: { text: string }) => entries.push(entry);
@@ -79,11 +79,12 @@ async function runtimeIn(checkout: string, factory = eidnaraPiExtension) {
     const statusDeps = registered.mock.calls[0]?.[1];
     registered.mockRestore();
     const ui = { setStatus: () => undefined, setWidget: () => undefined };
-    const fire = async (event: string, ctx: unknown) => {
+    const fire = async (event: string, ctx: unknown, reason?: string) => {
         for (const handler of registrations.allHandlers.get(event) ?? [])
-            await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+            await (handler as (event: unknown, ctx: unknown) => unknown)({ reason }, ctx);
     };
-    shutdown = () => fire("session_shutdown", { ...fakeContext("ses-transient", checkout), ui });
+    shutdown = (reason) =>
+        fire("session_shutdown", { ...fakeContext("ses-transient", checkout), ui }, reason);
     /** What the start of a session of its own told the person. */
     const start = async ({
         cwd = checkout,
@@ -230,4 +231,43 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
             unreadList("eidnara.json", NO_ARRAY),
         );
     });
+});
+
+// Rejects a notice where a name is in force, one at each session's start or in each runtime, one without an interface, a mark
+// that is set ahead of a call that fails or that stays behind `/reload`, and one that shows the name in the project's file.
+it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", async () => {
+    const { checkout, userFile, write } = processUnder({});
+    const projectFile = join(checkout, ".eidnara", "eidnara.jsonc");
+    mkdirSync(dirname(projectFile));
+    writeFileSync(projectFile, '{ "principal": "tovik" }');
+    const notice = [
+        `Eidnara config warning: ${projectFile} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${userFile}, then start Pi or OpenCode again.`,
+        "warning",
+    ];
+    const onName = (calls: string[][]) =>
+        calls.filter(([text]) => /principal|tovik/.test(text ?? ""));
+    const { start } = await runtimeIn(checkout);
+    expect(onName(await start({ hasUI: false, mode: "print" }))).toEqual([]);
+    expect(onName(await start({ failNotify: true }))).toEqual([notice]);
+    expect(onName(await start())).toEqual([notice]);
+    expect(onName(await start())).toEqual([]);
+    const { default: evaluatedAgain } = await import("./index?name" as string);
+    for (const reason of ["new", "resume"]) {
+        const second = await runtimeIn(checkout, evaluatedAgain, reason);
+        expect(onName(await second.start())).toEqual([]);
+    }
+    const third = await runtimeIn(checkout, evaluatedAgain, "reload");
+    expect(onName(await third.start({ mode: "rpc" }))).toEqual([notice]);
+    const later = join(newCheckout(), "long".repeat(60));
+    mkdirSync(join(later, ".git"), { recursive: true });
+    mkdirSync(join(later, ".eidnara"));
+    writeFileSync(join(later, ".eidnara", "eidnara.jsonc"), '{ "principal": "tovik" }');
+    writeFileSync(userFile.slice(0, -1), '{ "principal": "tovik" }');
+    expect(onName(await third.start({ cwd: later }))).toEqual([
+        [expect.stringMatching(/^Eidnara config warning: .{512}…$/), "warning"],
+        [expect.stringContaining(`${userFile.slice(0, -1)} writes a "principal"`), "warning"],
+    ]);
+    write({ principal: "mirel" });
+    const named = await runtimeIn(checkout, evaluatedAgain, "reload");
+    expect(onName(await named.start())).toEqual([]);
 });

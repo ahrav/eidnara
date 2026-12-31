@@ -235,8 +235,9 @@ export function readTierFile(
 
 /**
  * The line where anything stands at the `eidnara.json`, a link that leads nowhere too, unless that name leads to the file that was
- * read: its settings are in force then. No look opens a file, and one that fails refuses nothing. The look at where a link leads
- * waits for a disk that does not answer, as the read of a linked `eidnara.jsonc` does.
+ * read: its settings are in force then. No look of these opens a file, and one that fails refuses nothing. The look at where a link
+ * leads waits for a disk that does not answer, as the read of a linked `eidnara.jsonc` does. Where no name is in force,
+ * `takeNameWarnings` opens the user's `eidnara.json` behind this line, looks whether it writes a `principal`, and takes nothing else.
  */
 function unreadBesideLine(path: string): string | undefined {
     const beside = path.slice(0, -1);

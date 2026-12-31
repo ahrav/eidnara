@@ -1426,7 +1426,7 @@ export function assertKnownConfigKeys(
     return parse;
 }
 
-function parseWrittenConfig(writtenText: string): Record<string, unknown> | undefined {
+export function parseWrittenConfig(writtenText: string): Record<string, unknown> | undefined {
     try {
         const written = parseConfigJsonc(writtenText);
         return isRecord(written) ? written : undefined;
