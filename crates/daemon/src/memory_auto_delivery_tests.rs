@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "principal_capture_tests.rs"]
 mod principal_capture_tests;
+#[path = "session_delete_race_tests.rs"]
+mod session_delete_race_tests;
 
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;
@@ -111,7 +113,7 @@ fn fact(quote: &str) -> Extracted {
 }
 
 /// Queues `messages` as capture sources and returns their job ids.
-async fn enqueue(
+pub(super) async fn enqueue(
     handler: &Handler,
     channel: u16,
     session: &str,
@@ -435,6 +437,55 @@ async fn a_user_statement_reaches_the_next_session_and_a_correction_replaces_it(
         [stated(TUESDAY)],
         "the replaced statement's approval is retired with it"
     );
+}
+
+/// The user's stale mark on a correction ends the correction alone: the rule that it replaced is in no block of a
+/// session that starts behind the mark until the user states it again. Rejects a mark that brings the replaced rule back.
+#[tokio::test]
+async fn a_correction_marked_stale_leaves_neither_rule_in_the_next_block() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let thursday = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &thursday, |_, _| {
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    let tuesday = [("m2", "user", TUESDAY)];
+    capture(&handler, SECOND, "s2", &tuesday, |_, existing| {
+        let replaces = ids_containing(existing, &stated(THURSDAY));
+        assert_eq!(replaces.len(), 1, "{existing:?}");
+        vec![Extracted {
+            replaces,
+            ..fact(TUESDAY)
+        }]
+    })
+    .await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("a session ahead of the mark has the correction");
+    assert!(block.contains(&stated(TUESDAY)), "{block}");
+
+    let correction = memory_id(&handler, &project, &stated(TUESDAY));
+    assert_eq!(
+        mark(&handler, &project, &correction, "mark_stale").await,
+        ("active".into(), "stale".into(), false)
+    );
+    const FOURTH: u16 = 26;
+    bind(&handler, FOURTH, &project, "s4", capture_config());
+    let next = project_memory_block(&serve(&handler, FOURTH, "s4").await).unwrap_or_default();
+    for statement in [THURSDAY, TUESDAY] {
+        assert!(!next.contains(&stated(statement)), "{next}");
+    }
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(TUESDAY)],
+        "a stale rule keeps its own record, and the replaced rule's stays retired"
+    );
+
+    let again = [("m3", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &again, |_, _| vec![fact(THURSDAY)]).await;
+    let next = project_memory_block(&serve(&handler, FOURTH, "s4").await)
+        .expect("the rule that is stated again has a block");
+    assert!(next.contains(&stated(THURSDAY)), "{next}");
+    assert!(!next.contains(TUESDAY), "{next}");
 }
 
 /// A subagent of a session that Eidnara folds starts with what its project holds, its parent's
@@ -4637,12 +4688,14 @@ async fn a_correction_that_replaced_one_memory_and_left_another_is_told_of_both(
     );
 }
 
-/// Live work in progress that a statement ends is no rule that it replaced or left standing, with the approval of the
-/// statement given or refused.
+/// Live work in progress that a statement ends is no rule that it replaced or left standing, and neither is a plan that
+/// an approved newer plan supersedes: with the approval of the statement given, the plan leaves no row, and with it
+/// refused, by the Kernel's error or by a denial that is no error, an ended one.
 #[tokio::test]
 async fn ended_work_in_progress_is_told_in_neither_member() {
     let newer = "Put the retry budget in the server config instead.";
-    for is_refused in [false, true] {
+    for approval in ["given", "refused", "denied"] {
+        let is_refused = approval != "given";
         let (handler, _store, _dir, project) = two_sessions().await;
         let plan = [("m1", "user", RETRY_PLAN)];
         capture(&handler, FIRST, "s1", &plan, |text, _| {
@@ -4651,8 +4704,10 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
         .await;
         let messages = [("m2", "user", newer)];
         let jobs = enqueue(&handler, 32, "says", &messages).await;
-        if is_refused {
-            fill_statement_lineage(&handler, &project, &jobs[0]);
+        match approval {
+            "refused" => fill_statement_lineage(&handler, &project, &jobs[0]),
+            "denied" => reject_statement_lineage(&handler, &jobs[0]),
+            _ => {}
         }
         drain(&handler, 33, "works", &messages, |text, existing| {
             vec![Extracted {
@@ -4662,12 +4717,117 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
         })
         .await;
         let refused = capture_counter(&handler, "decisions_approval_refused");
-        assert_eq!(refused, u64::from(is_refused));
+        assert_eq!(refused, u64::from(is_refused), "{approval}");
         let rows = memory_rows(&handler, &project);
-        let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN)).unwrap();
-        assert!(ended.3["ended_by"].is_object(), "{ended:?}");
-        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+        let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN));
+        let ended = ended.map(|row| row.3["ended_by"].is_object());
+        assert_eq!(ended, is_refused.then_some(true), "{approval} {rows:?}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{approval}");
     }
+}
+
+/// An approved newer plan names two live plans. It supersedes the one under `replaces` and retires the one under
+/// `also_replaces`, and its session is told of neither: a plan is no rule, whichever way it left.
+#[tokio::test]
+async fn a_newer_plan_that_replaces_two_live_plans_is_told_of_neither() {
+    let newer = "Put the retry budget in the server config instead.";
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    state_two_plans(&handler).await;
+    let messages = [("m3", "user", newer)];
+    enqueue(&handler, 32, "says", &messages).await;
+    drain(&handler, 33, "works", &messages, |text, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
+            ..classed(text, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(
+        stored_memories(&handler),
+        [
+            (stated(RETRY_PLAN), 1, "superseded"),
+            (stated(IMPORTER_PLAN), 1, "retired"),
+            (stated(newer), 2, "live"),
+        ]
+    );
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// A memory classed as work in progress that is served labeled is no rule either: an assistant's report of a plan, and
+/// a plan of the user's that a request ended before. Whatever statement replaces it, its session is not told of it: an
+/// approved newer plan, a newer plan whose approval the Kernel refuses or denies, and a statement of another class. An
+/// assistant's note of no class that the same statement replaces is told as replaced, under the id it had.
+#[tokio::test]
+async fn labeled_work_in_progress_that_a_statement_replaces_is_told_in_neither_member() {
+    let report = "The plan is to move the retry budget into the client config.";
+    let dropped = "Drop the move of the retry budget.";
+    let newer = "Put the retry budget in the server config instead.";
+    let remark = "The retry budget stays in the server config.";
+    let echo = "Noted: move the retry budget into the client config.";
+    let (mut told, mut expected) = (Vec::new(), Vec::new());
+    for labeled in ["an assistant's report", "an ended plan"] {
+        for replaced_by in ["approved", "refused", "denied", "another class"] {
+            let case = format!("{labeled}, {replaced_by}");
+            let (handler, _store, _dir, project) = two_sessions().await;
+            let note = [("m0", "assistant", echo)];
+            capture(&handler, FIRST, "s1", &note, |text, _| vec![fact(text)]).await;
+            let work = if labeled == "an ended plan" {
+                let plan = [("m1", "user", RETRY_PLAN)];
+                capture(&handler, FIRST, "s1", &plan, |text, _| {
+                    vec![classed(text, "current_work")]
+                })
+                .await;
+                let ends = [("m2", "user", dropped)];
+                capture(&handler, FIRST, "s1", &ends, |text, existing| {
+                    vec![Extracted {
+                        replaces: ids_of(existing, &[RETRY_PLAN]),
+                        ..classed(text, "request")
+                    }]
+                })
+                .await;
+                stated(RETRY_PLAN)
+            } else {
+                let reported = [("m1", "assistant", report)];
+                capture(&handler, FIRST, "s1", &reported, |text, _| {
+                    vec![classed(text, "current_work")]
+                })
+                .await;
+                format!("Assistant reported: {report}")
+            };
+            let rows = memory_rows(&handler, &project);
+            let noted = rows.iter().find(|row| row.1.ends_with(echo));
+            let noted = noted.unwrap().0.clone();
+            let (text, class) = match replaced_by {
+                "another class" => (remark, "lasting"),
+                _ => (newer, "current_work"),
+            };
+            let messages = [("m3", "user", text)];
+            let jobs = enqueue(&handler, 32, "says", &messages).await;
+            match replaced_by {
+                "refused" => fill_statement_lineage(&handler, &project, &jobs[0]),
+                "denied" => reject_statement_lineage(&handler, &jobs[0]),
+                _ => {}
+            }
+            drain(&handler, 33, "works", &messages, |text, existing| {
+                vec![Extracted {
+                    replaces: ids_of(existing, &[work.as_str(), echo]),
+                    ..classed(text, class)
+                }]
+            })
+            .await;
+            let live: Vec<_> = (stored_memories(&handler).into_iter())
+                .filter(|row| row.0 == work || row.0.ends_with(echo))
+                .filter(|row| row.2.starts_with("live"))
+                .collect();
+            assert!(
+                live.is_empty(),
+                "{case}: both memories are replaced: {live:?}"
+            );
+            told.push((case.clone(), corrected(&handler, 32, "says").await));
+            expected.push((case, [json!([noted]), Value::Null]));
+        }
+    }
+    assert_eq!(told, expected);
 }
 
 /// A memory that a correction named and that a later statement replaced ahead of the answer is told as replaced alone,
@@ -5824,47 +5984,54 @@ fn fill_statement_lineage_as(handler: &Handler, project: &Path, job: &str, name:
 /// A correction whose statement approval the Kernel refuses is stored
 /// labeled. A labeled fact replaces no approved statement that outlives its
 /// task: the statement it named stays live and served, beside the
-/// correction on explicit search.
+/// correction on explicit search. The Kernel refuses with an error where the
+/// statement's lineage is full, and with a denial where it is rejected.
 #[tokio::test]
 async fn a_correction_whose_approval_is_refused_leaves_the_approved_statement_live() {
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", THURSDAY)],
-        |_, _| vec![fact(THURSDAY)],
-    )
-    .await;
-    let messages = [("m2", "user", TUESDAY)];
-    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    fill_statement_lineage(&handler, &project, &jobs[0]);
-    drain(&handler, SECOND, "s2", &messages, |_, existing| {
-        vec![Extracted {
-            quote: TUESDAY.to_string(),
-            replaces: ids_containing(existing, "Thursday"),
-            ..Extracted::default()
-        }]
-    })
-    .await;
-    let committed = published(&handler, &project).await;
-    assert_eq!(
-        committed.0,
-        [
-            (stated(THURSDAY), "visible".to_string()),
-            (stated(TUESDAY), "labeled".to_string()),
-        ],
-        "the approved statement stays; the correction is stored for explicit search"
-    );
-    assert_eq!(committed.1, [stated(THURSDAY)]);
-    assert_eq!(committed.2, 1, "the refused approval is counted");
-    // The statement that stays is contested by the correction, so a block
-    // shows the user's newer words on its line.
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    assert!(
-        block.contains(&format!(": \"{}\")", stated(TUESDAY))),
-        "{block}"
-    );
+    for denied in [false, true] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", THURSDAY)],
+            |_, _| vec![fact(THURSDAY)],
+        )
+        .await;
+        let messages = [("m2", "user", TUESDAY)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        if denied {
+            reject_statement_lineage(&handler, &jobs[0]);
+        } else {
+            fill_statement_lineage(&handler, &project, &jobs[0]);
+        }
+        drain(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                quote: TUESDAY.to_string(),
+                replaces: ids_containing(existing, "Thursday"),
+                ..Extracted::default()
+            }]
+        })
+        .await;
+        let committed = published(&handler, &project).await;
+        assert_eq!(
+            committed.0,
+            [
+                (stated(THURSDAY), "visible".to_string()),
+                (stated(TUESDAY), "labeled".to_string()),
+            ],
+            "the approved statement stays; the correction is stored for explicit search"
+        );
+        assert_eq!(committed.1, [stated(THURSDAY)]);
+        assert_eq!(committed.2, 1, "the refused approval is counted");
+        // The statement that stays is contested by the correction, so a block
+        // shows the user's newer words on its line.
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            block.contains(&format!(": \"{}\")", stated(TUESDAY))),
+            "{block}"
+        );
+    }
 }
 
 /// A message whose approval the Kernel refuses repeats an approved statement
@@ -10271,6 +10438,13 @@ fn block_element<'b>(block: &'b str, name: &str) -> Option<&'b str> {
     Some(&block[start..end])
 }
 
+/// The lines of the block's section of work in progress below its opening tag.
+fn work_lines(block: &str) -> Vec<&str> {
+    let work = block_element(block, "CURRENT_WORK");
+    let work = work.unwrap_or_else(|| panic!("the section renders: {block}"));
+    work.lines().skip(1).collect()
+}
+
 /// The id of the memory on explicit search whose summary is `summary`.
 fn memory_id(handler: &Handler, project: &Path, summary: &str) -> String {
     let rows = memory_rows(handler, project);
@@ -10283,6 +10457,9 @@ fn memory_id(handler: &Handler, project: &Path, summary: &str) -> String {
 
 const INTEGRATION_RULE: &str = "Run the integration suite before every merge.";
 const RETRY_PLAN: &str = "Next, move the retry budget into the client config.";
+/// The work of [`RETRY_PLAN`] in other words, so one statement can replace
+/// both.
+const IMPORTER_PLAN: &str = "Then move the retry budget into the client config for the importer.";
 
 /// The user states a rule and the next step of unfinished work in one
 /// session. The next session's block holds the rule under its category and
@@ -10322,7 +10499,7 @@ async fn work_in_progress_reaches_the_next_session_in_its_own_section() {
         "{work}"
     );
     assert_eq!(
-        work.lines().skip(1).collect::<Vec<_>>(),
+        work_lines(&block),
         [format!(
             "{}: {}",
             memory_id(&handler, &project, &stated(RETRY_PLAN)),
@@ -10434,13 +10611,22 @@ async fn ended_by_a_later_statement(done: &str, lifetime: &'static str) {
     .await;
 }
 
-/// The user replaces a plan with a newer one. The newer plan is delivered
-/// as the work in progress, and the older plan stays on explicit search as
-/// ended by it.
+/// The user replaces a plan with a newer one. A newer plan classed
+/// `current_work` that the Kernel approves is delivered as the work in
+/// progress and supersedes the older plan, as a correction supersedes a
+/// rule: explicit search serves it alone, at the next revision. A newer
+/// statement of another class, or of none, ends the older plan, which stays
+/// on explicit search as ended by it.
 #[tokio::test]
 async fn a_newer_plan_replaces_an_older_one() {
     let newer = "Put the retry budget in the server config instead.";
-    for lifetime in ["current_work", "lasting"] {
+    for class in [
+        Some("current_work"),
+        Some("lasting"),
+        Some("unsettled"),
+        None,
+    ] {
+        let lifetime = class.unwrap_or("none");
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
         capture(
             &handler,
@@ -10450,18 +10636,15 @@ async fn a_newer_plan_replaces_an_older_one() {
             |_, _| vec![classed(RETRY_PLAN, "current_work")],
         )
         .await;
-        capture(
-            &handler,
-            SECOND,
-            "s2",
-            &[("m2", "user", newer)],
-            |_, existing| {
-                vec![Extracted {
-                    replaces: ids_containing(existing, "retry budget"),
-                    ..classed(newer, lifetime)
-                }]
-            },
-        )
+        let messages = [("m2", "user", newer)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        drain(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                replaces: ids_containing(existing, "retry budget"),
+                lifetime: class,
+                ..fact(newer)
+            }]
+        })
         .await;
 
         let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
@@ -10476,10 +10659,11 @@ async fn a_newer_plan_replaces_an_older_one() {
         assert!(delivered.contains(&stated(newer)), "{lifetime}: {block}");
         let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
         rows.sort();
-        let mut expected = vec![
-            (stated(RETRY_PLAN), "labeled".to_string()),
-            (stated(newer), "visible".to_string()),
-        ];
+        let supersedes = lifetime == "current_work";
+        let mut expected = vec![(stated(newer), "visible".to_string())];
+        if !supersedes {
+            expected.push((stated(RETRY_PLAN), "labeled".to_string()));
+        }
         expected.sort();
         assert_eq!(rows, expected, "{lifetime}");
         assert_eq!(
@@ -10487,6 +10671,27 @@ async fn a_newer_plan_replaces_an_older_one() {
             [stated(newer)],
             "{lifetime}"
         );
+        if supersedes {
+            assert_eq!(
+                stored_memories(&handler),
+                [
+                    (stated(RETRY_PLAN), 1, "superseded"),
+                    (stated(newer), 2, "live"),
+                ],
+                "the older plan has no live row, and no row says that it ended"
+            );
+            // The newer plan's id is its own job's, so a batch that is
+            // delivered again writes it once.
+            let seed = format!("{}:0", jobs[0]);
+            let digest = crate::kernel_route_fixtures::sha256_hex(seed.as_bytes());
+            assert_eq!(
+                work_lines(&block),
+                [format!("mem_{}: {}", &digest[..32], stated(newer))],
+                "{block}"
+            );
+            continue;
+        }
+        assert!(stored_memories(&handler).contains(&(stated(RETRY_PLAN), 2, "live, ended")));
         let stored = memory_rows(&handler, &project);
         let older = stored
             .iter()
@@ -11561,30 +11766,23 @@ async fn a_repeat_of_live_work_in_progress_records_its_contest_through_it() {
 /// delivered either.
 #[tokio::test]
 async fn a_completion_remark_ends_a_further_plan_it_names() {
-    let first = "Next, move the retry budget into the client config.";
-    let second = "Then move the retry budget into the client config for the importer.";
     let done = "The retry budget is in the client config now.";
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    for (id, plan) in [("m1", first), ("m2", second)] {
-        capture(&handler, FIRST, "s1", &[(id, "user", plan)], |_, _| {
-            vec![classed(plan, "current_work")]
-        })
-        .await;
-    }
+    state_two_plans(&handler).await;
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
     let work = block_element(&block, "CURRENT_WORK").unwrap();
-    assert!(work.contains(first) && work.contains(second), "{block}");
+    assert!(
+        work.contains(RETRY_PLAN) && work.contains(IMPORTER_PLAN),
+        "{block}"
+    );
     capture(
         &handler,
         SECOND,
         "s2",
         &[("m3", "user", done)],
         |_, existing| {
-            let mut targets = ids_containing(existing, "Next, move the retry budget");
-            targets.extend(ids_containing(existing, "Then move the retry budget"));
-            assert_eq!(targets.len(), 2, "{existing:?}");
             vec![Extracted {
-                replaces: targets,
+                replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
                 ..classed(done, "status")
             }]
         },
@@ -11592,7 +11790,7 @@ async fn a_completion_remark_ends_a_further_plan_it_names() {
     .await;
     let remark = memory_id(&handler, &project, &stated(done));
     let rows = memory_rows(&handler, &project);
-    for plan in [first, second] {
+    for plan in [RETRY_PLAN, IMPORTER_PLAN] {
         let ended = rows
             .iter()
             .find(|row| row.1 == stated(plan))
@@ -11603,7 +11801,7 @@ async fn a_completion_remark_ends_a_further_plan_it_names() {
     assert!(live_statement_records(&handler, &project).is_empty());
     let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
     found.sort();
-    let mut expected: Vec<(String, String)> = [first, second, done]
+    let mut expected: Vec<(String, String)> = [RETRY_PLAN, IMPORTER_PLAN, done]
         .iter()
         .map(|text| (stated(text), "labeled".to_string()))
         .collect();
@@ -11611,6 +11809,161 @@ async fn a_completion_remark_ends_a_further_plan_it_names() {
     assert_eq!(found, expected);
     let served = serve(&handler, THIRD, "s3").await;
     assert_eq!(project_memory_block(&served), None, "{served}");
+}
+
+/// One newer plan names two live plans that state the same work. It
+/// supersedes the first and retires the second, a further target of the
+/// proposal, and no row says that either plan ended. A plan of other work,
+/// stated between them and the newer plan, keeps its row and its line, behind
+/// the newer plan: a newer plan that took the place of the plan it supersedes
+/// would stand behind it.
+#[tokio::test]
+async fn a_newer_plan_retires_a_further_plan_it_names() {
+    let newer = "Put the retry budget in the server config instead.";
+    let other = "After that, add a dry-run flag to the importer.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    state_two_plans(&handler).await;
+    capture(&handler, FIRST, "s1", &[("m0", "user", other)], |_, _| {
+        vec![classed(other, "current_work")]
+    })
+    .await;
+    let superseded = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    let messages = [("m3", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    found.sort();
+    assert_eq!(
+        found,
+        [other, newer].map(|text| (stated(text), "visible".to_string()))
+    );
+    assert_eq!(
+        stored_memories(&handler),
+        [
+            (stated(RETRY_PLAN), 1, "superseded"),
+            (stated(IMPORTER_PLAN), 1, "retired"),
+            (stated(other), 1, "live"),
+            (stated(newer), 2, "live"),
+        ]
+    );
+    assert_eq!(
+        successor_summaries(&handler, &project, &[superseded]),
+        [stated(newer)]
+    );
+    let mut records = live_statement_records(&handler, &project);
+    records.sort();
+    assert_eq!(records, [other, newer].map(stated));
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = |text: &str| {
+        let summary = stated(text);
+        format!("{}: {summary}", memory_id(&handler, &project, &summary))
+    };
+    assert_eq!(work_lines(&block), [newer, other].map(line), "{block}");
+}
+
+/// A newer plan replaces an assistant's report of a plan, which is stored
+/// labeled, and names the user's live plan as a further target. The report
+/// is superseded and the live plan retired, and no row says that it ended:
+/// what a further target becomes does not follow from what the first one is.
+#[tokio::test]
+async fn a_newer_plan_retires_a_live_plan_beside_a_report_it_replaces() {
+    let report = "The plan is to move the retry budget into the client config.";
+    let newer = "Put the retry budget in the server config instead.";
+    let reported = format!("Assistant reported: {report}");
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let messages = [("m1", "assistant", report), ("m2", "user", RETRY_PLAN)];
+    for message in messages {
+        capture(&handler, FIRST, "s1", &[message], |text, _| {
+            vec![classed(text, "current_work")]
+        })
+        .await;
+    }
+    let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            (reported.clone(), "labeled".to_string()),
+            (stated(RETRY_PLAN), "visible".to_string()),
+        ]
+    );
+    let messages = [("m3", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[report, RETRY_PLAN]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(
+        stored_memories(&handler),
+        [
+            (reported, 1, "superseded"),
+            (stated(RETRY_PLAN), 1, "retired"),
+            (stated(newer), 2, "live"),
+        ]
+    );
+}
+
+/// The agent wrote notes of two plans before the user stated them, and each
+/// plan was recorded beside its note. A newer plan replaces both plans, and
+/// the notes leave with them, as a rule's note leaves with a corrected rule.
+/// A commit that forgets the note of a replaced plan leaves its value on
+/// explicit search.
+#[tokio::test]
+async fn a_newer_plan_retires_the_notes_of_the_plans_it_replaces() {
+    let newer = "Put the retry budget in the server config instead.";
+    let notes = [
+        (
+            "mem-first",
+            RETRY_PLAN,
+            "Next step: move the retry budget into the client config.",
+        ),
+        (
+            "mem-second",
+            IMPORTER_PLAN,
+            "Then the retry budget moves into the client config for the importer.",
+        ),
+    ];
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    write_agent_notes(
+        &handler,
+        &project,
+        notes.map(|(id, _, summary)| (id, summary)),
+    )
+    .await;
+    for (_, plan, note) in notes {
+        let messages = [(plan, "user", plan)];
+        capture(&handler, FIRST, "s1", &messages, |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[note]).pop(),
+                ..classed(plan, "current_work")
+            }]
+        })
+        .await;
+    }
+    let rows = memory_rows(&handler, &project);
+    for (id, plan, _) in notes {
+        let row = rows.iter().find(|row| row.1 == stated(plan)).unwrap();
+        assert_eq!(row.3["restates"], id, "{plan}");
+    }
+    let messages = [("m3", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[&stated(RETRY_PLAN), &stated(IMPORTER_PLAN)]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(newer), "visible".to_string())]
+    );
 }
 
 /// A completion remark the extractor files under another category than
@@ -11692,27 +12045,305 @@ async fn a_completion_remark_of_another_category_is_shown_beside_the_plan() {
     );
 }
 
+/// A session states `RETRY_PLAN` and `IMPORTER_PLAN`, two live plans of the
+/// same work.
+async fn state_two_plans(handler: &Handler) {
+    for (id, plan) in [("m1", RETRY_PLAN), ("m2", IMPORTER_PLAN)] {
+        capture(handler, FIRST, "s1", &[(id, "user", plan)], |_, _| {
+            vec![classed(plan, "current_work")]
+        })
+        .await;
+    }
+}
+
+/// A newer plan that also contests a rule is frozen as an instruction for
+/// one occasion, so the Kernel approves no newer plan: the statement is
+/// stored labeled with the class `request`, and the plan it names is ended.
+#[tokio::test]
+async fn a_newer_plan_that_contests_a_rule_ends_the_older_plan() {
+    let newer = "Put the retry budget in the server config without the integration suite.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let messages = [("m1", "user", RETRY_PLAN), ("m2", "user", INTEGRATION_RULE)];
+    capture(&handler, FIRST, "s1", &messages, |text, _| {
+        vec![classed(
+            text,
+            if text == RETRY_PLAN {
+                "current_work"
+            } else {
+                "lasting"
+            },
+        )]
+    })
+    .await;
+    let messages = [("m3", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN]),
+            contests: ids_of(existing, &[INTEGRATION_RULE]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    let ending = memory_id(&handler, &project, &stated(newer));
+    let rows = memory_rows(&handler, &project);
+    let row = |text: &str| rows.iter().find(|row| row.1 == stated(text)).unwrap();
+    assert_eq!(row(RETRY_PLAN).3["ended_by"]["memory"], ending.as_str());
+    assert_eq!(row(newer).3["lifetime"], "request");
+    assert_eq!(
+        row(INTEGRATION_RULE).3["contested_by"]["memory"],
+        ending.as_str()
+    );
+    let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            (stated(RETRY_PLAN), "labeled".to_string()),
+            (stated(newer), "labeled".to_string()),
+            (stated(INTEGRATION_RULE), "visible".to_string()),
+        ]
+    );
+}
+
+/// A rule is contested through a live plan that an assistant's message
+/// repeats. A newer plan then supersedes that plan, and in the second arm
+/// retires it as a further target. The rule's record still names the plan's
+/// old id, which is served no more, so the rule's line shows no contest.
+#[tokio::test]
+async fn a_contest_through_a_plan_is_not_shown_once_a_newer_plan_replaced_it() {
+    let echo =
+        "As planned, the retry budget moves into the client config without the integration suite.";
+    let newer = "Put the retry budget in the server config instead.";
+    for order in [[RETRY_PLAN, IMPORTER_PLAN], [IMPORTER_PLAN, RETRY_PLAN]] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        state_two_plans(&handler).await;
+        let messages = [("m3", "user", INTEGRATION_RULE)];
+        capture(&handler, FIRST, "s1", &messages, |_, _| {
+            vec![fact(INTEGRATION_RULE)]
+        })
+        .await;
+        let plan = memory_id(&handler, &project, &stated(RETRY_PLAN));
+        let messages = [("m4", "assistant", echo)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[RETRY_PLAN]).pop(),
+                contests: ids_of(existing, &[INTEGRATION_RULE]),
+                ..fact(echo)
+            }]
+        })
+        .await;
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            line_of(&block, INTEGRATION_RULE).contains("contested"),
+            "{block}"
+        );
+
+        let messages = [("m5", "user", newer)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                replaces: ids_of(existing, &order),
+                ..classed(newer, "current_work")
+            }]
+        })
+        .await;
+        let rows = memory_rows(&handler, &project);
+        assert!(
+            rows.iter().all(|row| !order.map(stated).contains(&row.1)),
+            "the newer plan replaced both: {rows:?}"
+        );
+        let rule = rows.iter().find(|row| row.1 == stated(INTEGRATION_RULE));
+        let rule = rule.expect("the rule keeps its row");
+        assert_eq!(rule.3["contested_by"]["memory"], plan.as_str(), "{order:?}");
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert_eq!(
+            line_of(&block, INTEGRATION_RULE),
+            format!("{}: {}", rule.0, stated(INTEGRATION_RULE)),
+            "{order:?}: {block}"
+        );
+        assert_eq!(
+            work_lines(&block),
+            [format!(
+                "{}: {}",
+                memory_id(&handler, &project, &stated(newer)),
+                stated(newer)
+            )],
+            "{order:?}: {block}"
+        );
+    }
+}
+
+/// A rule is contested through a live plan that an assistant's message
+/// repeats. A correction of another rule waits, since its derived id holds a
+/// row, and behind it the user states the plan again. The repeat is recorded,
+/// so the plan's row is written anew. Where the repeat's request offered the
+/// contested rule, the rule's record follows the plan to its new row and the
+/// block still shows the contest. Where other memories took every place of
+/// the request, the record keeps the old id and the block shows none.
+#[tokio::test]
+async fn a_contest_through_a_plan_follows_a_recorded_repeat_that_was_offered_the_rule() {
+    let echo =
+        "As planned, the retry budget moves into the client config without the integration suite.";
+    let yarn = "Use yarn for installs in this repository.";
+    for offered in [true, false] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let messages = [("m0", "user", INTEGRATION_RULE), ("m1", "user", PNPM)];
+        capture(&handler, FIRST, "s1", &messages, |text, _| vec![fact(text)]).await;
+        let messages = [("m2", "user", RETRY_PLAN)];
+        capture(&handler, FIRST, "s1", &messages, |_, _| {
+            vec![classed(RETRY_PLAN, "current_work")]
+        })
+        .await;
+        let messages = [("m3", "assistant", echo)];
+        capture(&handler, FIRST, "s1", &messages, |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[RETRY_PLAN]).pop(),
+                contests: ids_of(existing, &[INTEGRATION_RULE]),
+                ..fact(echo)
+            }]
+        })
+        .await;
+        let row = |text: &str| {
+            let rows = memory_rows(&handler, &project);
+            let row = rows.into_iter().find(|row| row.1 == stated(text));
+            row.unwrap_or_else(|| panic!("{text} is stored"))
+        };
+        let plan = row(RETRY_PLAN).0;
+        assert_eq!(
+            row(INTEGRATION_RULE).3["contested_by"]["memory"],
+            plan.as_str()
+        );
+        if !offered {
+            let notes: Vec<_> = (0..64)
+                .map(|index| {
+                    (
+                        format!("mem-note-{index}"),
+                        format!("The client config moves the retry budget into worker {index}."),
+                    )
+                })
+                .collect();
+            let notes = notes.iter().map(|(id, text)| (id.as_str(), text.as_str()));
+            write_agent_notes(&handler, &project, notes).await;
+        }
+
+        let messages = [("m4", "user", yarn), ("m5", "user", RETRY_PLAN)];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        let manager = memory_id(&handler, &project, &stated(PNPM));
+        occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let shown = !ids_containing(existing, INTEGRATION_RULE).is_empty();
+            assert_eq!(shown, offered, "the request offers the rule: {existing:?}");
+            if text == yarn {
+                return vec![replacing(yarn, &ids_of(existing, &[&stated(PNPM)])[0])];
+            }
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[RETRY_PLAN]).pop(),
+                ..classed(RETRY_PLAN, "current_work")
+            }]
+        })
+        .await;
+        let (again, rule) = (row(RETRY_PLAN), row(INTEGRATION_RULE));
+        assert_eq!(
+            again.3["stated_again"]["message"], "m5",
+            "{offered}: {again:?}"
+        );
+        assert_ne!(again.0, plan);
+        let named = if offered { &again.0 } else { &plan };
+        assert_eq!(
+            rule.3["contested_by"]["memory"],
+            named.as_str(),
+            "{offered}"
+        );
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let line = line_of(&block, &stated(INTEGRATION_RULE));
+        assert_eq!(line.contains("contested"), offered, "{block}");
+    }
+}
+
+/// An assistant's observation contests each of two live plans. An approved
+/// newer plan supersedes the first and retires the second, and carries the
+/// contest of neither. The observations stay on explicit search.
+#[tokio::test]
+async fn a_newer_plan_carries_no_contest_of_the_plans_it_replaces() {
+    let observed = [
+        (
+            "m3",
+            RETRY_PLAN,
+            "The retry budget is already read from the server config.",
+        ),
+        (
+            "m4",
+            IMPORTER_PLAN,
+            "The importer reads its retry budget from the environment.",
+        ),
+    ];
+    let newer = "Put the retry budget in the server config instead.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    state_two_plans(&handler).await;
+    for (id, plan, text) in observed {
+        let messages = [(id, "assistant", text)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                contests: ids_of(existing, &[plan]),
+                ..fact(text)
+            }]
+        })
+        .await;
+    }
+    let rows = memory_rows(&handler, &project);
+    for (_, plan, text) in observed {
+        let row = rows.iter().find(|row| row.1 == stated(plan)).unwrap();
+        let observation = memory_id(&handler, &project, &format!("Assistant reported: {text}"));
+        assert_eq!(
+            row.3["contested_by"]["memory"],
+            observation.as_str(),
+            "{plan}"
+        );
+    }
+
+    let messages = [("m5", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    found.sort();
+    let mut expected = vec![(stated(newer), "visible".to_string())];
+    expected.extend(
+        observed.map(|(_, _, text)| (format!("Assistant reported: {text}"), "labeled".to_string())),
+    );
+    expected.sort();
+    assert_eq!(found, expected);
+    let rows = memory_rows(&handler, &project);
+    let row = rows.iter().find(|row| row.1 == stated(newer)).unwrap();
+    for record in ["contested_by", "ended_by"] {
+        assert_eq!(row.3.get(record), None, "{record}");
+    }
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert_eq!(
+        work_lines(&block),
+        [format!("{}: {}", row.0, stated(newer))],
+        "{block}"
+    );
+}
+
 /// A newer plan whose statement approval the Kernel refuses is stored
-/// labeled. It still ends the plan it names, as any whole statement of the
-/// user does, so no session is delivered the older plan.
+/// labeled. It supersedes neither live plan it names and still ends each, a
+/// further one too, as a whole statement of another class does, so no
+/// session is delivered an older plan.
 #[tokio::test]
 async fn a_newer_plan_whose_approval_is_refused_still_ends_the_older_plan() {
     let newer = "Put the retry budget in the server config instead.";
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", RETRY_PLAN)],
-        |_, _| vec![classed(RETRY_PLAN, "current_work")],
-    )
-    .await;
-    let messages = [("m2", "user", newer)];
+    state_two_plans(&handler).await;
+    let messages = [("m3", "user", newer)];
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
     fill_statement_lineage(&handler, &project, &jobs[0]);
     drain(&handler, SECOND, "s2", &messages, |_, existing| {
         vec![Extracted {
-            replaces: ids_containing(existing, "retry budget"),
+            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
             ..classed(newer, "current_work")
         }]
     })
@@ -11721,26 +12352,106 @@ async fn a_newer_plan_whose_approval_is_refused_still_ends_the_older_plan() {
     rows.sort();
     let mut expected = vec![
         (stated(RETRY_PLAN), "labeled".to_string()),
+        (stated(IMPORTER_PLAN), "labeled".to_string()),
         (stated(newer), "labeled".to_string()),
     ];
     expected.sort();
     assert_eq!(rows, expected);
     assert_eq!(capture_counter(&handler, "decisions_approval_refused"), 1);
     let stored = memory_rows(&handler, &project);
-    let ended = stored
-        .iter()
-        .find(|row| row.1 == stated(RETRY_PLAN))
-        .unwrap();
-    assert_eq!(
-        ended.3["ended_by"]["memory"],
-        memory_id(&handler, &project, &stated(newer)).as_str()
-    );
-    assert!(
-        !live_statement_records(&handler, &project).contains(&stated(RETRY_PLAN)),
-        "the ended plan's statement record is retired"
-    );
+    let records = live_statement_records(&handler, &project);
+    for plan in [RETRY_PLAN, IMPORTER_PLAN] {
+        let ended = stored.iter().find(|row| row.1 == stated(plan)).unwrap();
+        assert_eq!(
+            ended.3["ended_by"]["memory"],
+            memory_id(&handler, &project, &stated(newer)).as_str(),
+            "{plan}"
+        );
+        assert!(
+            !records.contains(&stated(plan)),
+            "the ended plan's statement record is retired: {plan}"
+        );
+    }
     let served = serve(&handler, THIRD, "s3").await;
     assert_eq!(project_memory_block(&served), None, "{served}");
+}
+
+/// The Kernel holds a rejection on the source of a newer plan's statement
+/// record, ahead of the plan. It answers the approval with a denial and no
+/// error, and the newer plan would be served labeled. Capture takes the
+/// denial for a refusal: the newer plan ends both live plans it names, the
+/// message's other statement, which names nothing, is stored labeled with no
+/// record, and both refusals are counted.
+#[tokio::test]
+async fn a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names() {
+    let newer = "Put the retry budget in the server config instead.";
+    let both = format!("{newer}\n\n{PNPM}");
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    state_two_plans(&handler).await;
+    let messages = [("m3", "user", both.as_str())];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    reject_statement_lineage(&handler, &jobs[0]);
+    drain(&handler, SECOND, "s2", &messages, |_, existing| {
+        let plan = Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
+            ..classed(newer, "current_work")
+        };
+        vec![plan, fact(PNPM)]
+    })
+    .await;
+    let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    found.sort();
+    let mut expected =
+        [RETRY_PLAN, newer, IMPORTER_PLAN, PNPM].map(|text| (stated(text), "labeled".to_string()));
+    expected.sort();
+    assert_eq!(found, expected);
+    let ending = memory_id(&handler, &project, &stated(newer));
+    for row in memory_rows(&handler, &project) {
+        let is_older = [RETRY_PLAN, IMPORTER_PLAN].map(stated).contains(&row.1);
+        let ended_by = is_older.then_some(ending.as_str());
+        assert_eq!(row.3["ended_by"]["memory"].as_str(), ended_by, "{row:?}");
+    }
+    assert_eq!(capture_counter(&handler, "decisions_approval_refused"), 2);
+    assert!(live_statement_records(&handler, &project).is_empty());
+}
+
+/// Rejects the source that the statement record of capture job `job` names,
+/// for each object that is written under it.
+fn reject_statement_lineage(handler: &Handler, job: &str) {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let now = crate::now_ms();
+    let candidate = kernel::StagingCandidateSpec {
+        extraction_run_id: "rejected-lineage".into(),
+        candidate_id: "rejected-lineage".into(),
+        extractor: "fixture".into(),
+        source_kind: "user".into(),
+        source_id: format!("memory_capture_statement:{}", &job[..32]),
+        source_revision: 1,
+        candidate_kind: "decision".into(),
+        payload: "A rejected source".into(),
+        provenance: None,
+        recorded_at: now,
+        lease_expires_at: now + 60_000,
+    };
+    kernel.stage_candidate(candidate).unwrap();
+    let intent = kernel_route_fixtures::intent("reject-lineage");
+    let reject = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.record_admission(kernel::AdmissionRequest {
+            candidate_id: Some("rejected-lineage".into()),
+            subject_object_id: None,
+            source_class: Some(kernel::SourceClass::ModelInference),
+            taint_class: Some(kernel::TaintClass::AssistantInference),
+            event: kernel::AdmissionEvent {
+                kind: kernel::EventKind::ExplicitReject,
+                trigger_object_id: None,
+                approval_object_id: None,
+                evidence_id: None,
+                reason: "The source is rejected".into(),
+            },
+        })?;
+        Ok(String::new())
+    };
+    kernel.commit(intent, reject).unwrap();
 }
 
 /// The summaries the delivery read returns to a session that captured
@@ -14424,7 +15135,7 @@ async fn a_window_judged_before_a_restore_is_handed_off_again_after_it() {
 }
 
 /// A backup of the Kernel in a directory of its own, taken now.
-fn kernel_backup(kernel: &kernel::KernelStore) -> (tempfile::TempDir, PathBuf) {
+pub(crate) fn kernel_backup(kernel: &kernel::KernelStore) -> (tempfile::TempDir, PathBuf) {
     let backups = tempfile::tempdir().unwrap();
     std::fs::set_permissions(
         backups.path(),
@@ -18066,7 +18777,6 @@ async fn a_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_
     store
         .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs")
         .unwrap();
-    handler.purge_session_state("s1", "session_delete");
     let jobs = enqueue(&handler, FIRST, "s1", &message).await;
     let job = jobs[0].as_str();
 
@@ -18682,6 +19392,46 @@ fn memory_rows(handler: &Handler, project: &Path) -> Vec<(String, String, i64, V
         .collect()
 }
 
+/// Every memory row the Kernel's store holds, served or not, as `(summary,
+/// revision, state)`, in the order of their commits. The state says whether
+/// the row is live, superseded by another row, or retired with no successor,
+/// and whether its record holds `ended_by`. It reads a store whose memories
+/// capture wrote, each with a JSON object as its record.
+fn stored_memories(handler: &Handler) -> Vec<(String, i64, &'static str)> {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let database = rusqlite::Connection::open_with_flags(
+        kernel.db_path_for_test(),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let mut select = database
+        .prepare(
+            "SELECT d.decision_payload, r.source_revision, d.invalidated_commit_seq IS NULL,
+                    r.superseded_by IS NULL
+             FROM decisions d JOIN object_registry r ON r.object_id = d.object_id
+             WHERE r.domain_id = 'memory' ORDER BY d.created_commit_seq, d.object_id",
+        )
+        .unwrap();
+    select
+        .query_map([], |row| {
+            let payload: Value = serde_json::from_slice(&row.get::<_, Vec<u8>>(0)?).unwrap();
+            let record: serde_json::Map<String, Value> =
+                serde_json::from_str(payload["rationale"].as_str().unwrap()).unwrap();
+            let state = match (row.get(2)?, row.get(3)?, record.contains_key("ended_by")) {
+                (true, _, false) => "live",
+                (true, _, true) => "live, ended",
+                (false, false, false) => "superseded",
+                (false, true, false) => "retired",
+                (false, _, true) => "gone, ended",
+            };
+            let summary = payload["summary"].as_str().unwrap().to_owned();
+            Ok((summary, row.get(1)?, state))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
 /// The UTC days a contested statement's line shows: the day of the commit
 /// its contest record names as the statement's first, and the day of the
 /// commit that recorded the contest. Both come from the commit log, so the
@@ -19017,9 +19767,8 @@ async fn a_repeat_extracted_with_the_kept_rows_settles_no_contest() {
         // work in progress.
         let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
             .expect("a later session carries the block");
-        let work = block_element(&block, "CURRENT_WORK").expect("the plan's section renders");
         assert_eq!(
-            work.lines().skip(1).collect::<Vec<_>>(),
+            work_lines(&block),
             [format!("{}: {}", plan.0, stated(LIMIT_300))],
             "{block}"
         );
@@ -27544,7 +28293,7 @@ async fn held_by_the_models_named_now(moved: &str, found: &host_runtime::RouteDi
         assert_eq!(lease["state"] != "disabled", taken, "{case}: {lease}");
 
         let looked = Some(handler.capture_consent.word());
-        let says = HandlerCore::capture_says(looked, &store, &binding);
+        let says = handler.capture_says(looked, &store, &binding).await;
         let off = (!on).then_some("off");
         assert_eq!(says, off.or(taken.then_some("on")), "{case}");
     }

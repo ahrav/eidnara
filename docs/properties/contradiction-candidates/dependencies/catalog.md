@@ -992,7 +992,7 @@ allowlist with zero transport calls; the pi tests cover a disallowed action
 schema without `dispute` and `candidates` and the default allowlist refusing
 both (`:423-436`), and the registration omission
 (`packages/pi-plugin/src/tools/index.test.ts:52-82`). The #1168
-`candidates` test (`tools.test.ts:1751`) runs a read without a tool-call
+`candidates` test (`tools.test.ts:1856`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list
 `["create","get","revise","archive","merge","dispute","candidates"]`; `get`
@@ -1018,19 +1018,19 @@ registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
 Read `types.ts:6-44`, `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#actionField`,
 `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool`,
-`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
+`packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
 `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
 `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
-`packages/pi-plugin/src/subagent-entry.ts:63`.
+`packages/pi-plugin/src/subagent-entry.ts:84`.
 Existing check: the tests above. Status unaudited.
 Re-exercised by #1168: the closed list gains `candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`), a read
 in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:36`); `eidnara_memory candidates`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1751`) runs
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1856`) runs
 it without a tool-call id, and `Pi eidnara_memory candidates`
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:537`) shows it and its
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:543`) shows it and its
 paging fields in Pi's schema with the switch on, and neither in the default one.
 Since 27 December 2026 (#1854) the default list leaves `candidates` out, and
 `packages/opencode-plugin/src/tools/eidnara-memory/types.ts#eidnaraMemoryActions`

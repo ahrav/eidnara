@@ -803,6 +803,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
+        withholdsResults: boolean;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
 
@@ -824,7 +825,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission, unreadTransientTools }: LoadPiConfigResult,
+        { config: cfg, admission, unreadTransientTools, withholdsResults }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
@@ -832,6 +833,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             config: cfg,
             admission,
             unreadTransientTools,
+            withholdsResults,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
     }
@@ -903,6 +905,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             PI_TRANSFORM_AVAILABLE &&
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
+        withholdsResults: (projectRoot) => resolveProjectDepsForDir(projectRoot).withholdsResults,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
         // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
@@ -1276,6 +1279,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { config, admission } = resolveCurrentProjectDeps(ctx);
             return memoryExtractionNotice(config, admission);
         },
+        offersCapture: (ctx) => memoryAutoCaptureEnabled(resolveCurrentProjectDeps(ctx).config),
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
@@ -2126,7 +2130,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             ? "daemon still starting"
             : "unconfirmed";
     }
-    /** The sessions the daemon refuses because their memory belongs to another folder, each with
+    /** The sessions whose messages the daemon refuses, since what was said in them was taken for another folder or name, each with
      * the folder it was refused in and whether its user was told. Pi can take one session through
      * several folders, and its own folder still accepts it. */
     const foreignSessions = new Map<string, { projectRoot: string; told: boolean }>();
@@ -2136,7 +2140,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         foreignSessions.set(scope.sessionId, refused);
         if (!ctx.hasUI || told) return;
         try {
-            ctx.ui.notify(foreignSessionNotice("fork this session"), "warning");
+            ctx.ui.notify(foreignSessionNotice(), "warning");
             refused.told = true;
         } catch {
             // A UI that cannot show it now is asked again at the next checkpoint.
@@ -2149,7 +2153,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     ): string | undefined {
         const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
         if (projectRoot && refused?.projectRoot === projectRoot)
-            return "Memory capture: refused, session of another folder";
+            return "Memory capture: refused for this session";
         return projectRoot && unconfirmedCheckpoints.has(projectRoot)
             ? "Memory capture: unconfirmed"
             : undefined;

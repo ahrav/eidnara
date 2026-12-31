@@ -83,7 +83,15 @@ import {
     isTuiConnected,
     notifySession,
 } from "../../shared/rpc-notifications";
-import { isDeletionOpen, resendDeletions } from "../../shared/session-deletions";
+import {
+    HELD_NOTICE,
+    isDeletionOpen,
+    openDeletionOf,
+    otherStoreNotice,
+    ROUND_MS,
+    resendDeletionOf,
+    resendDeletions,
+} from "../../shared/session-deletions";
 import {
     KEEPS_FAILING_ELSEWHERE_NOTICE,
     KEEPS_FAILING_NOTICE,
@@ -297,6 +305,11 @@ function note(noticed: Noticed, sessionId: string): () => boolean {
     return () => noticed.peek(sessionId) === own;
 }
 
+/** The sessions that were told that they are held, and the projects of which one was told that another store holds a
+ * deleted one. Each directory has an instance of its own in the process. */
+const heldNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
         deps.liveSessionState?.contextUsageBySession ??
@@ -341,7 +354,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const sessionOrigins =
         deps.liveSessionState?.sessionOrigins ??
         new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS);
-    // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
+    // Sessions deleted in this process, and those of `heldSessions`; a detached write that resolves after the deletion must not recreate daemon state for them.
     const deletedSessions = deps.liveSessionState?.deletedSessions ?? new Set<string>();
     const modelLimits = deps.liveSessionState?.modelLimits ?? createModelLimits(deps.directory);
     const standingNotices =
@@ -385,10 +398,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const projectRootForLiveSession: SessionDirectoryResolver = async (
         sessionId,
         fallbackDirectory,
+        isRead = false,
     ): Promise<string> => {
-        if (deletedSessions.has(sessionId)) throw new RustToolSessionDeletedError();
-        const projectRoot = await sessionDirectoryFor(sessionId, fallbackDirectory);
-        if (deletedSessions.has(sessionId)) {
+        await meetSession(sessionId);
+        // A deleted session stops here, and a held one too unless its caller only reads. No such caller asks the daemon for
+        // what is the session's own there, its notes and its summaries.
+        const isStopped = () =>
+            deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
+        if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
+        // A held session's read goes by the project that its note names, unless a root is pinned for it: the caller's
+        // directory can lie in another project.
+        const noted = heldSessions.get(sessionId)?.deletion.projectRoot;
+        const projectRoot = await sessionDirectoryFor(sessionId, noted ?? fallbackDirectory);
+        if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
         }
@@ -566,13 +588,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The rejected memories whose rules a session's user stated again, the newest first. The daemon
      * names each once, and the list of memories shows them until the session ends or this process. */
     const rejectedRepeats = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
-    /** Sessions in whose terminal the user was told that their memory belongs to another folder: the refusal lasts, so it
+    /** Sessions in whose terminal the user was told that their messages are refused for memory: the refusal lasts, so it
      * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
     const foreignWarned: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const warnForeignSession = (sessionId: string): void => {
         if (foreignWarned.has(sessionId)) return;
-        const here = () => foreignSessionNotice("start a new session");
+        const here = foreignSessionNotice;
         const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
@@ -1007,6 +1029,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             state?: { time?: { end?: number } };
         };
         if (typeof sessionId !== "string" || typeof messageId !== "string") return;
+        void meetSession(sessionId);
         if (isCaptureClosing || excludedFromCapture(sessionId)) return;
         const messages = openCodeQuestionAnswers(part, sessionId, {
             notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
@@ -1090,7 +1113,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model, isUnattended };
+            // It could read what a session has said whose deletion is noted. The next turn's end asks again.
+            const isOver = () => isDeletionOpen(moduleClient, projectRoot, false);
+            scope = { sessionId, projectRoot, model, isUnattended, isOver };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1245,7 +1270,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
             // session deleted meanwhile must not be drained under, nor one whose capture is off here by now.
-            if (scope && !guard.stop() && !captureDisabled(sessionId))
+            if (scope && !guard.stop() && !captureDisabled(sessionId) && !scope.isOver?.())
                 memoryCaptureDrain.schedule(scope);
         }
     };
@@ -1276,9 +1301,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
-     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. */
+     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon, but for
+     * a session that came back, whose own deletion is tried first in any case. */
     const drainForOpening = (sessionId: string): void => {
         if (isCaptureClosing || openedSessions.has(sessionId)) return;
+        const met = meetSession(sessionId, true);
+        if (met)
+            return void met.then(() => heldSessions.has(sessionId) || drainForOpening(sessionId));
         // A session with no name yet gets it behind this, where the drain asks again.
         if (captureDisabled(sessionId, deps.directory)) return;
         const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
@@ -1530,9 +1559,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         holds: () => boolean,
         /** Whether it is of this session alone, so that a terminal that shows another one does not take it. */
         isOfSession = false,
+        /** What it comes once for. */
+        key = sessionId,
     ): void => {
-        if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
-        const isNoted = note(noticed, sessionId);
+        if (subagentSessions.has(sessionId) || noticed.has(key)) return;
+        const isNoted = note(noticed, key);
         const toast: TuiToast = {
             title: "Eidnara memory",
             message,
@@ -1549,8 +1580,55 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         });
         // A notice that OpenCode did not take is tried again at the next such request.
         void shown.then((taken) => {
-            if (!taken && isNoted()) noticed.delete(sessionId);
+            if (!taken && isNoted()) noticed.delete(key);
         });
+    };
+    /** Tells the project's sessions once of a deletion that waits for another store, which has no file. */
+    const noticeOtherStore = (sessionId: string, projectRoot: string): void => {
+        const notice = otherStoreNotice(moduleClient, projectRoot);
+        if (!notice) return;
+        const { project, message } = notice;
+        const holds = () => !isUnattended();
+        noticeOnce(otherStoreNoticed, sessionId, message, false, holds, true, project);
+    };
+    /** The sessions that came back under an id whose deletion is noted, each with that one as it was read last, and with the
+     * wait for the try to have it confirmed that is under way. They stand in `deletedSessions` as well, which holds back all that the daemon would store of them. */
+    type OpenDeletion = NonNullable<ReturnType<typeof openDeletionOf>>;
+    const heldSessions = new Map<string, { deletion: OpenDeletion; trying?: Promise<void> }>();
+    const metSessions = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
+    const isDeleted = (sessionId: string) =>
+        deletedSessions.has(sessionId) && !heldSessions.has(sessionId);
+    /** Lets go of a held session. One that was deleted anew meanwhile is held no more, and stays deleted. */
+    const release = (sessionId: string) =>
+        heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
+    const confirmDeletion = async (sessionId: string, projectRoot: string): Promise<void> => {
+        await resendDeletionOf(moduleClient, sessionId).catch(() => {});
+        if (openDeletionOf(moduleClient, sessionId, heldSessions.get(sessionId)?.deletion)) {
+            const holds = () => heldSessions.has(sessionId) && !isUnattended();
+            return noticeOnce(heldNoticed, sessionId, HELD_NOTICE, false, holds, true);
+        }
+        if (release(sessionId)) noticeOtherStore(sessionId, projectRoot);
+    };
+    /** Holds a session whose deletion is noted as this instance first sees it, and tries to have that confirmed, then and
+     * where the caller asks `again`. It answers with a wait for the try under way, which lasts as long as a round's at most
+     * for all who wait. */
+    const meetSession = (sessionId: string, again = false): Promise<void> | undefined => {
+        const held = heldSessions.get(sessionId);
+        const isKnown = metSessions.has(sessionId) || deletedSessions.has(sessionId);
+        if (held?.trying || (!held && isKnown)) return held?.trying;
+        metSessions.set(sessionId, true);
+        const deletion = openDeletionOf(moduleClient, sessionId, held?.deletion);
+        // Another process, or another session's round, can have had it confirmed.
+        if (!deletion) return void release(sessionId);
+        if (held && !again) return;
+        addBoundedSession(deletedSessions, sessionId);
+        const now: typeof held = { deletion };
+        heldSessions.set(sessionId, now);
+        const tried = confirmDeletion(sessionId, deletion.projectRoot).finally(() => {
+            now.trying = undefined;
+        });
+        now.trying = withTimeout(tried, ROUND_MS, "its deletion is still out").catch(() => {});
+        return now.trying;
     };
     /** Counts the messages that a checkpoint passed over since no listing names their command, each once. The session is
      * told of the first, by its log and by a notice, which a later checkpoint gives where nobody could see it. A bare name
@@ -1636,6 +1714,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether no summary can come for the session. The user's file can have changed since this process started. */
     const foldsNothing = (sessionId: string): boolean =>
         deps.liveSessionState?.foldsNothing?.() === true ||
+        heldSessions.has(sessionId) ||
         rustTransform.getState(sessionId).isUnfoldedByFile === true;
     /** The sessions that were told of a refusal, each with whether what it was told last names `/compact`. */
     const refusalNoticed = new BoundedSessionMap<boolean>(MAX_TRACKED_SESSIONS);
@@ -1643,7 +1722,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
-        compactionOff || deletedSessions.has(sessionId) || subagentSessions.has(sessionId);
+        compactionOff || isDeleted(sessionId) || subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
     const statusAtRefusal = async (sessionId: string) => {
         try {
@@ -1681,7 +1760,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 holdScreen(toast.duration)) ||
             (await showHostToast(deps.client, { ...toast, message: elsewhere }));
         // A notice that OpenCode did not take is tried again at the next refusal.
-        if (isTaken && !deletedSessions.has(sessionId)) refusalNoticed.set(sessionId, namesCompact);
+        if (isTaken && !isDeleted(sessionId)) refusalNoticed.set(sessionId, namesCompact);
     };
     const noticeRefusedForLength = (sessionId: string): void => {
         const last = refusalNoticed.get(sessionId);
@@ -1774,6 +1853,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const messages = readOwnDataProperty(output, "messages") as MessageLike[];
         const sessionId = resolveSessionId(messages);
         if (!sessionId) return;
+        // Nobody waits for it here, where a stop of the turn or another array could come in between.
+        void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
@@ -1864,7 +1945,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         // Deletion prunes per-session state so entries do not outlive the session.
         onSessionDeleted: (sessionId: string, directory?: string) => {
+            // Unless this process has served the session, its daemon knows it in the project of its older note there.
+            const isServed = metSessions.has(sessionId) && !deletedSessions.has(sessionId);
+            const last = heldSessions.get(sessionId)?.deletion;
+            const older = isServed ? undefined : openDeletionOf(moduleClient, sessionId, last);
             addBoundedSession(deletedSessions, sessionId);
+            if (older && older.store === moduleClient.store)
+                sessionDirectoryBySession.set(sessionId, older.projectRoot);
+            heldSessions.delete(sessionId);
+            // A thousand deletions end no hold.
+            for (const held of heldSessions.keys()) addBoundedSession(deletedSessions, held);
             markCheckpointsDeleted(sessionId);
             if (directory && !sessionDirectoryBySession.has(sessionId)) {
                 sessionDirectoryBySession.set(sessionId, directory);
@@ -1935,7 +2025,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
-        isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
+        isSessionDeleted: isDeleted,
+        heldNotice: (sessionId) => (heldSessions.has(sessionId) ? HELD_NOTICE : undefined),
         lifetimes: commandLifetimes,
         isSubagentSession,
         // The DB fallback gives /eidnara-status the model-specific threshold before the first hook after a restart.
@@ -1992,9 +2083,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         checkpointAnswers,
         checkpointMemory: async (sessionId) => {
             // Ahead of the checkpoint, whose drain could read messages of a session that the user
-            // has deleted, and also where capture is off. It goes on behind two seconds in any case.
+            // has deleted, and also where capture is off. It goes on behind two seconds in any case,
+            // and behind four in a held session.
+            await meetSession(sessionId, true);
             await resendDeletions(moduleClient);
+            // That one can have had the session's own confirmed as well.
+            await meetSession(sessionId);
             await checkpointMemory(sessionId);
+            const projectRoot = sessionDirectoryBySession.get(sessionId);
+            if (projectRoot !== undefined) noticeOtherStore(sessionId, projectRoot);
         },
         drainForOpening,
         contextUsageMap,
@@ -2020,7 +2117,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             refusals.compacting(input.sessionID);
         },
         "experimental.text.complete": createTextCompleteHandler(),
-        "chat.message": (
+        "chat.message": async (
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
@@ -2033,18 +2130,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (untypedRun) markOpenCodeUntypedParts(parts);
                 if (servesEditor()) markEditorAttachments(parts);
             }
+            if (input.sessionID) await meetSession(input.sessionID, true);
             return chatMessage(input, output);
         },
         event: eventHook,
-        "command.execute.before": (input: unknown, output: unknown) => {
+        "command.execute.before": async (input: unknown, output: unknown) => {
             const name = (input as { command?: unknown } | null)?.command;
             if (typeof name === "string") knownCommands.add(name);
+            const sessionId = (input as { sessionID?: unknown } | null)?.sessionID;
+            if (typeof sessionId === "string") await meetSession(sessionId, true);
             return commandExecuteBefore(input, output);
         },
         "tool.execute.after": createToolExecuteAfterHook({
             subagentSessions,
             client: deps.client,
             todoStateSet: async ({ sessionId, stateJson, ownerMessageId }) => {
+                await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;
                 }
