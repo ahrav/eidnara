@@ -1,6 +1,7 @@
 //! Each route of the handler on a thread whose stack is smaller than a test's own, so a route whose own call outgrows it
-//! is named here and does not abort another route's test. Every row also pays for the frame of the `match`: where that one
-//! grows, by an arm that is awaited in place, the small pass aborts first, since it has the least room.
+//! is named here and does not abort another route's test. Every row but the direct lane's also pays for the frame of the
+//! `match`: where that one grows, by an arm that is awaited in place, the small pass aborts first, since it has the
+//! least room.
 
 use super::*;
 
