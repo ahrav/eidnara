@@ -435,8 +435,8 @@ describe("registerRpcHandlers", () => {
         process.env.XDG_CONFIG_HOME = join(root, "config");
         try {
             const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
-            const { memory, memoryOffSources, captureOffSources, isOffByUser } =
-                inspectPluginConfig(root).config;
+            const { memory, ...rest } = inspectPluginConfig(root).config;
+            const { memoryOffSources, captureOffSources, promoteOffSources, isOffByUser } = rest;
             const liveSessionState = createLiveSessionState();
             liveSessionState.subagentSessions.add("ses-handler-child");
             liveSessionState.subagentSessions.add("ses-handler-child-below");
@@ -452,7 +452,7 @@ describe("registerRpcHandlers", () => {
                 root,
                 (id) => (id.endsWith("below") ? below : root),
                 undefined,
-                { memoryOffSources, captureOffSources, isOffByUser },
+                { memoryOffSources, captureOffSources, promoteOffSources, isOffByUser },
             );
             const noticeOf = async (sessionId: string) =>
                 ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)

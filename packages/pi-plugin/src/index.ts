@@ -121,6 +121,7 @@ import {
     piTypedRecordData,
     piTypedWords,
     projectCaptureOffText,
+    promoteOffNotice,
     refusesForeignSession,
     rejectedRepeatNotice,
     storedMemoryOffNotice,
@@ -1276,7 +1277,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectRoot: rootOfProject,
         memoryNotice: (ctx) => {
             const { config, admission } = resolveCurrentProjectDeps(ctx);
-            return memoryExtractionNotice(config, admission);
+            return promoteOffNotice(config) ?? memoryExtractionNotice(config, admission);
         },
         offersCapture: (ctx) => memoryAutoCaptureEnabled(resolveCurrentProjectDeps(ctx).config),
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,

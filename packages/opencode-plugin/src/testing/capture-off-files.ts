@@ -3,7 +3,7 @@
  * `capture: "off"` in each of these states, whoever wrote the no.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 interface CaptureOffFiles {
     name: string;
@@ -102,6 +102,17 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
         beside: { enabled: "false" },
         project: { auto_capture: false },
         said: OWN_NO,
+    },
+    {
+        name: "the project's file, memory.auto_promote",
+        project: { auto_promote: false },
+        said: (file) =>
+            `Nothing new is learned for this project's memory: memory.auto_promote is false in the project's file ${basename(file)}. No rule that you state is stored while that line stands.`,
+    },
+    {
+        name: "the project's file, memory.auto_capture and memory.auto_promote",
+        project: { auto_capture: false, auto_promote: false },
+        said: (file) => `Automatic capture is off for this project (${file}). ${LATER}`,
     },
     // Another no in the same file does not make the first one the user's.
     {

@@ -13051,6 +13051,54 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("an empty list says that nothing new is learned, and names the project's file that says so", async () => {
+        const root = useTempDataHome("hook-list-auto-promote-");
+        const connection_file = join(root, "host.json");
+        writeFileSync(connection_file, "{}");
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        const kernel = new FakeKernel();
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        try {
+            const says = "memory.auto_promote is false in the project's file";
+            const other = join(root, "other");
+            mkdirSync(other);
+            for (const [name, memory, session] of [
+                ["off", { auto_promote: false }],
+                ["memory-off", { enabled: false, auto_promote: false }],
+                ["on", {}],
+                // The instance's file is not that of a session in another directory.
+                ["off-elsewhere", { auto_promote: false }, other],
+            ] as const) {
+                const project = join(root, name);
+                const files = { name, project: memory, said: () => "" };
+                writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, project);
+                const loaded = buildEidnaraHookConfig(inspectPluginConfig(project).config);
+                const client = createClientMock(undefined, session ?? project);
+                const config = { ...loaded, host: { connection_file } };
+                const deps = createDeps({ client, directory: project, config });
+                const answer = await answerOf(
+                    requireHook(createEidnaraHook(deps))["command.execute.before"](
+                        {
+                            command: "eidnara-memory-mark",
+                            sessionID: "ses-list",
+                            arguments: "list",
+                        },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                expect(answer).toContain("has no memory to list");
+                expect(answer.includes(`${says} eidnara.jsonc.`), name).toBe(name === "off");
+            }
+        } finally {
+            call.mockRestore();
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        }
+    });
+
     it.each([
         ["with no summarizer and no compaction key", {}, NO_SUMMARIZER_CAUSE],
         [

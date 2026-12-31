@@ -319,6 +319,38 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             call.mockRestore();
         }
     });
+
+    it("says in an empty list that nothing new is learned, and names the project's file that says so", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-promote-"));
+        tempRoots.push(root);
+        mkdirSync(join(root, ".eidnara"));
+        const connection_file = join(root, "host.json");
+        writeFileSync(connection_file, "{}");
+        writeFileSync(
+            join(root, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ memory: { auto_promote: false } }),
+        );
+        const { registrations } = await registeredHandlers({ host: { connection_file } });
+        const kernel = new FakeKernel();
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        try {
+            await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
+                ...contextFor("ses-promote"),
+                cwd: root,
+                hasUI: false,
+                mode: "json",
+            });
+            const { text } = answered.mock.calls[0]?.[1] as { text: string };
+            expect(text).toContain(
+                "Nothing new is learned for this project's memory: memory.auto_promote is false in the project's file eidnara.jsonc.",
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
 });
 
 describe("a memory list under way when Pi leaves its session", () => {

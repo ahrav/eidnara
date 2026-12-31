@@ -625,7 +625,7 @@ async function executeMemoryList(
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: offers === false ? undefined : deps.memoryNotice,
+        memoryNotice: offers === false ? deps.promoteOff?.(sessionId) : deps.memoryNotice,
         offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
@@ -662,6 +662,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
+    /** What `promoteOffNotice` says of the session's files. */
+    promoteOff?: (sessionId: string) => string | undefined;
     /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
     memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
     /** The `memory.auto_inject.enabled` that this instance loaded. */

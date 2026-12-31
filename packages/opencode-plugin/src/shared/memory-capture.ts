@@ -366,17 +366,31 @@ export function waitingMessagesText(status: unknown): string | undefined {
 }
 
 /**
+ * What the list and a status say where the project's file alone turned `memory.auto_promote` off, by the name of the file.
+ * `undefined` where memory is off as well, and beside a no in the user's own file.
+ */
+export function promoteOffNotice({
+    memory,
+    promoteOffSources: [no] = [],
+    isOffByUser,
+}: LoadedOffSources & Pick<KernelClientConfig, "memory">): string | undefined {
+    if (memory?.enabled === false || isOffByUser || no?.tier !== "project") return undefined;
+    return `Nothing new is learned for this project's memory: memory.auto_promote is false in the project's file ${basename(no.shownPath)}. No rule that you state is stored while that line stands.`;
+}
+
+/**
  * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
  * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
  * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
  * {@link storedMemoryOffNotice}.
  */
 export function projectCaptureOffText(
-    { memoryOffSources = [], captureOffSources = [], isOffByUser }: LoadedOffSources,
+    config: Parameters<typeof promoteOffNotice>[0],
     isStored = false,
 ): string | undefined {
+    const { memoryOffSources = [], captureOffSources = [], isOffByUser } = config;
     const [no] = [...memoryOffSources, ...captureOffSources];
-    if (isOffByUser || no?.tier !== "project" || no.unread) return undefined;
+    if (isOffByUser || no?.tier !== "project" || no.unread) return promoteOffNotice(config);
     const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
     const file = isStored ? basename(no.shownPath) : no.shownPath;
     return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;

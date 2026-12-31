@@ -750,6 +750,8 @@ export type MemoryOffSource = Readonly<{
 export interface LoadedOffSources {
     memoryOffSources?: readonly MemoryOffSource[];
     captureOffSources?: readonly MemoryOffSource[];
+    /** The files with a written no to `memory.auto_promote`. */
+    promoteOffSources?: readonly MemoryOffSource[];
     /** Whether the user's own file says no to capture, in any form and at any switch that the daemon takes for one. */
     isOffByUser?: true;
 }
@@ -763,6 +765,10 @@ export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffS
     return {
         memoryOffSources: memoryOffSources(tiers),
         captureOffSources: memoryOffSources(tiers, "auto_capture"),
+        promoteOffSources: memoryOffSources(
+            tiers.filter(({ unread }) => !unread),
+            "auto_promote",
+        ),
         ...(isOffByUser && { isOffByUser }),
     };
 }
