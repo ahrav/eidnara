@@ -1608,9 +1608,9 @@ case "$1" in
     case "$answer" in
       done) echo '{"joined":[],"state":"done"}'; exit 0 ;;
       done-*) echo '{"joined":[],"state":"done"}'; exit "${answer#done-}" ;;
-      refused) echo "eidnara-host workspace: $act refused with malformed_request; nothing was written" >&2; exit 1 ;;
-      daemon_*) echo "eidnara-host workspace: $act refused with $answer; nothing was written" >&2; exit 1 ;;
-      unsure) echo "eidnara-host workspace: $act outcome unknown (unavailable: reason_withheld); the $act may have begun, so run the same command again" >&2; exit 1 ;;
+      refused) echo "eidnara-host workspace: $act refused with malformed_request; nothing was written; data root: $XDG_DATA_HOME" >&2; exit 1 ;;
+      daemon_*) echo "eidnara-host workspace: $act refused with $answer; nothing was written; data root: $XDG_DATA_HOME" >&2; exit 1 ;;
+      unsure) echo "eidnara-host workspace: $act outcome unknown (unavailable: reason_withheld); the $act may have begun, so run the same command again; data root: $XDG_DATA_HOME" >&2; exit 1 ;;
       uncaused) echo '{"joined":[],"state":"pending"}'; exit 1 ;;
       unread) echo 'no answer of the command'; exit 1 ;;
       *-[0-9]) echo "{\"cause\":\"${answer%-*}\",\"joined\":[],\"state\":\"pending\"}"; exit "${answer##*-}" ;;

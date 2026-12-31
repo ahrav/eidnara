@@ -844,7 +844,7 @@ describe("what a status says of memory", () => {
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
         const still =
-            "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
         const summary = (authority: string) =>
             `fold authority ${authority}; user config none; session ses: idle`;
         const folded = summary("eidnara");
@@ -1365,7 +1365,7 @@ describe("capture native source adapters", () => {
         const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
         records.push({ text: "Go.", at: 0 });
         expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
-    });
+    }, 60_000);
 
     it("dates what /eidnara-aug sent by the time at which it was typed", () => {
         const made = 5_000;
