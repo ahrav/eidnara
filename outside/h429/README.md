@@ -17,7 +17,8 @@ it. Nothing here is a test of a lane, and no file of this directory is read by a
 - `runs/run8`: four cells at the tip with steps 1 to 13 (the status, `eidnara projects`, the operator's erase).
   `runs/run9`: cells at the tip with the tool mode's doors for an id that a person hands over.
 - `runs/run10`: one cell at the tip, the agent's doors alone (`H429_UNTIL=agent`). `runs/run11`: four cells at the tip,
-  the whole walk with the agent's doors in step 6.
+  the whole walk with the agent's doors in step 6. `runs/run12` (one cell) and `runs/run13` (four cells): the same with
+  the memory tool's writes under an earlier id.
 - `control/`: the tree's own `typed-walk.ts` at the tip, once.
 - `scripts/table.jq`, `scripts/table-compact.jq`: the tables over a run's records, as
   `jq -r --slurp -f scripts/table-compact.jq runs/run3/*.json`.

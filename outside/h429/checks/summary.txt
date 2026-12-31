@@ -25,3 +25,7 @@ At the head behind the records' first commit (c3c48aac37), 11:12 to 11:18, logs 
   bun scripts/forbid-test-support-dependencies.ts                                       status 0
   bun scripts/check-doc-anchors.ts 0826bd0a30                                           no citation fails
 Behind them only packages/e2e-tests/scripts/h429-ids.ts changed (the agent's doors); tsc and biome there: status 0.
+
+Behind the head checks two more commits changed packages/e2e-tests/scripts/h429-ids.ts alone (9ec0898bcb, ef82a6b137);
+tsc --noEmit and biome check . in packages/e2e-tests at ef82a6b137: status 0.
+GitHub had run no check on the branch head 8c1fba735b when its checks were read once, at 11:37 UTC.

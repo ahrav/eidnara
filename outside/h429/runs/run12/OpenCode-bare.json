@@ -1,0 +1,888 @@
+{
+ "cell": "OpenCode-bare",
+ "asked": [
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "none",
+   "answer": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work, page 1 of 1.\n\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work with \"mem_42fca26dd7edeb374154eafc7a4ac1b6\".\n\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "OpenCode",
+   "door": "show",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory\n\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a9b00ffeZIqL4Oc6kBZpO1\n  message: msg_2cbe567a3001P4nlu5dK0OsZzF\n  quoted sentence: \"Name every temporary file with the prefix zq17.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "OpenCode",
+   "door": "mark_stale",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_42fca26dd7edeb374154eafc7a4ac1b6 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_42fca26dd7edeb374154eafc7a4ac1b6 --yes\n\nThe memory, as the list shows it:\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\nmark_stale on mem_42fca26dd7edeb374154eafc7a4ac1b6 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "tool mode",
+   "door": "memory_find",
+   "handed": "none",
+   "answer": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 1,
+   "answer": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix zq17.\",\"summary\":\"User stated: Name every temporary file with the prefix zq17.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}"
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-3\",\"revision\":1}"
+  },
+  {
+   "step": "1 the decision typed and stored",
+   "reader": "host's task",
+   "door": "first start",
+   "handed": "none",
+   "answer": "{\"status\":\"SIGKILL\",\"stdout\":\"\",\"stderr\":\"{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c1\\\",\\\"outcome\\\":\\\"bound\\\",\\\"duration_us\\\":8161,\\\"wait_us\\\":988,\\\"data_root\\\":\\\"/data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/data\\\"}\\n{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c2\\\",\\\"outcome\\\":\\\"complete\\\",\\\"duration_us\\\":5094,\\\"wait_us\\\":67}\\n{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c3\\\",\\\"outcome\\\":\\\"content\\\",\\\"duration_us\\\":2228,\\\"wait_us\\\":17}\\n{\\\"event\\\":\\\"input_ended\\\"}\\nresumed_task: half way; the state is in `/data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/task.json`\\n\",\"state\":\"{\\\"key\\\":\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\",\\\"query\\\":\\\"temporary file prefix\\\",\\\"revision\\\":1,\\\"source\\\":\\\"memory\\\"}\"}"
+  },
+  {
+   "step": "2 behind the restart, in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "none",
+   "answer": "notify: ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work, page 1 of 1.\n\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "2 behind the restart, in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work with \"mem_42fca26dd7edeb374154eafc7a4ac1b6\".\n\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "2 behind the restart, in the other harness",
+   "reader": "Pi",
+   "door": "show",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory\n\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a9b00ffeZIqL4Oc6kBZpO1\n  message: msg_2cbe567a3001P4nlu5dK0OsZzF\n  quoted sentence: \"Name every temporary file with the prefix zq17.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "2 behind the restart, in the other harness",
+   "reader": "Pi",
+   "door": "mark_stale",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "confirm: Apply mark_stale to mem_42fca26dd7edeb374154eafc7a4ac1b6: The memory, as the list shows it:\n- mem_42fca26dd7edeb374154eafc7a4ac1b6\n  block: User stated: Name every temporary file with the prefix zq17.\n\nmark_stale on mem_42fca26dd7edeb374154eafc7a4ac1b6 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n---\nentry: ## Eidnara Memory: Not Applied\n\nmark_stale on mem_42fca26dd7edeb374154eafc7a4ac1b6 was declined. Nothing was written."
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "none",
+   "answer": "notify: ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work, page 1 of 1.\n\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_87065b26370be012bd54e759f1193c9d; this answer is for the newest.\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83."
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "show",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_87065b26370be012bd54e759f1193c9d; this answer is for the newest.\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2cbe5-72bc-76a9-a308-8a3fef033f8c\n  message: 5cc5ab4e\n  quoted sentence: \"Name every temporary file with the prefix kw83.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "mark_stale",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory: Not Applied\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 was replaced by a later statement, mem_87065b26370be012bd54e759f1193c9d. No new session is given the old one, so it needs no mark.\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nNothing was written. To take the later statement out as well, run:\n/eidnara-memory-mark mark_stale mem_87065b26370be012bd54e759f1193c9d"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "notify: ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work with \"mem_87065b26370be012bd54e759f1193c9d\".\n\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "show",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "notify: ## Eidnara Memory\n\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2cbe5-72bc-76a9-a308-8a3fef033f8c\n  message: 5cc5ab4e\n  quoted sentence: \"Name every temporary file with the prefix kw83.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "Pi",
+   "door": "mark_stale",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "confirm: Apply mark_stale to mem_87065b26370be012bd54e759f1193c9d: The memory, as the list shows it:\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nmark_stale on mem_87065b26370be012bd54e759f1193c9d changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n---\nentry: ## Eidnara Memory: Not Applied\n\nmark_stale on mem_87065b26370be012bd54e759f1193c9d was declined. Nothing was written."
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_find",
+   "handed": "none",
+   "answer": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-2\",\"revision\":2}"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 2,
+   "answer": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-3\",\"revision\":2}"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-4\",\"revision\":2}"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-5\",\"revision\":2}"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 2,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-6\",\"revision\":2}"
+  },
+  {
+   "step": "3 corrected in the other harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-7\",\"revision\":2}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "none",
+   "answer": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work, page 1 of 1.\n\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_87065b26370be012bd54e759f1193c9d; this answer is for the newest.\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83."
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "show",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_87065b26370be012bd54e759f1193c9d; this answer is for the newest.\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2cbe5-72bc-76a9-a308-8a3fef033f8c\n  message: 5cc5ab4e\n  quoted sentence: \"Name every temporary file with the prefix kw83.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "mark_stale",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory: Not Applied\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 was replaced by a later statement, mem_87065b26370be012bd54e759f1193c9d. No new session is given the old one, so it needs no mark.\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nNothing was written. To take the later statement out as well, run:\n/eidnara-memory-mark mark_stale mem_87065b26370be012bd54e759f1193c9d"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work with \"mem_87065b26370be012bd54e759f1193c9d\".\n\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "show",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "Eidnara Memory\n\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2cbe5-72bc-76a9-a308-8a3fef033f8c\n  message: 5cc5ab4e\n  quoted sentence: \"Name every temporary file with the prefix kw83.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "OpenCode",
+   "door": "mark_stale",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_87065b26370be012bd54e759f1193c9d --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_87065b26370be012bd54e759f1193c9d --yes\n\nThe memory, as the list shows it:\n- mem_87065b26370be012bd54e759f1193c9d\n  block: User stated: Name every temporary file with the prefix kw83.\n\nmark_stale on mem_87065b26370be012bd54e759f1193c9d changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "host's task",
+   "door": "second start",
+   "handed": "none",
+   "answer": "{\"status\":0,\"stdout\":\"{\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"rationale\\\":\\\"Name every temporary file with the prefix kw83.\\\",\\\"summary\\\":\\\"User stated: Name every temporary file with the prefix kw83.\\\"},\\\"key\\\":\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\",\\\"revision\\\":2,\\\"source\\\":\\\"memory\\\",\\\"told\\\":\\\"changed\\\"}\\n\",\"stderr\":\"{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c1\\\",\\\"outcome\\\":\\\"bound\\\",\\\"duration_us\\\":8567,\\\"wait_us\\\":1035,\\\"data_root\\\":\\\"/data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/data\\\"}\\n{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c2\\\",\\\"outcome\\\":\\\"changed\\\",\\\"duration_us\\\":3057,\\\"wait_us\\\":39}\\nresumed_task: the record changed; reading its current revision\\n{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c3\\\",\\\"outcome\\\":\\\"content\\\",\\\"duration_us\\\":2468,\\\"wait_us\\\":14}\\n{\\\"event\\\":\\\"input_ended\\\"}\\n\",\"state\":\"{\\\"key\\\":\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\",\\\"query\\\":\\\"temporary file prefix\\\",\\\"revision\\\":1,\\\"source\\\":\\\"memory\\\"}\"}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_find",
+   "handed": "none",
+   "answer": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-2\",\"revision\":2}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 2,
+   "answer": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix kw83.\",\"summary\":\"User stated: Name every temporary file with the prefix kw83.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-3\",\"revision\":2}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-4\",\"revision\":2}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-5\",\"revision\":2}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 2,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-6\",\"revision\":2}"
+  },
+  {
+   "step": "4 behind the second restart, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-7\",\"revision\":2}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "none",
+   "answer": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work, page 1 of 1.\n\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29."
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "show",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a4f39ffeuwbZcGh2DhiOLd\n  message: msg_2cbe5b70c001xN1tznSjxVP5db\n  quoted sentence: \"Name every temporary file with the prefix pm29.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "mark_stale",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "Eidnara Memory: Not Applied\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 was replaced by a later statement, mem_429c5d40dd0b084c3144fab211793e33. No new session is given the old one, so it needs no mark.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nNothing was written. To take the later statement out as well, run:\n/eidnara-memory-mark mark_stale mem_429c5d40dd0b084c3144fab211793e33"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "Eidnara Memory\n\nmem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29."
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "show",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "Eidnara Memory\n\nmem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a4f39ffeuwbZcGh2DhiOLd\n  message: msg_2cbe5b70c001xN1tznSjxVP5db\n  quoted sentence: \"Name every temporary file with the prefix pm29.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "mark_stale",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "Eidnara Memory: Not Applied\n\nmem_87065b26370be012bd54e759f1193c9d was replaced by a later statement, mem_429c5d40dd0b084c3144fab211793e33. No new session is given the old one, so it needs no mark.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nNothing was written. To take the later statement out as well, run:\n/eidnara-memory-mark mark_stale mem_429c5d40dd0b084c3144fab211793e33"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "list",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work with \"mem_429c5d40dd0b084c3144fab211793e33\".\n\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "show",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "Eidnara Memory\n\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a4f39ffeuwbZcGh2DhiOLd\n  message: msg_2cbe5b70c001xN1tznSjxVP5db\n  quoted sentence: \"Name every temporary file with the prefix pm29.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "OpenCode",
+   "door": "mark_stale",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_429c5d40dd0b084c3144fab211793e33 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_429c5d40dd0b084c3144fab211793e33 --yes\n\nThe memory, as the list shows it:\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nmark_stale on mem_429c5d40dd0b084c3144fab211793e33 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_find",
+   "handed": "none",
+   "answer": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"revision\":3,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-2\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 2,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-3\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 3,
+   "answer": "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Name every temporary file with the prefix pm29.\",\"summary\":\"User stated: Name every temporary file with the prefix pm29.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-4\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "the Find's key",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-5\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-6\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "revision": 2,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-7\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "revision": 3,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-8\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-9\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 1,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-10\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 2,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-11\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 3,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-12\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "tool mode",
+   "door": "memory_read",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "revision": 0,
+   "answer": "{\"key\":\"mem_42fca26dd7edeb374154eafc7a4ac1b6\",\"outcome\":\"changed\",\"request_id\":\"call-13\",\"revision\":3}"
+  },
+  {
+   "step": "5 corrected a second time, in the first harness",
+   "reader": "host's task",
+   "door": "second start",
+   "handed": "none",
+   "answer": "{\"status\":0,\"stdout\":\"{\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"rationale\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"summary\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\"},\\\"key\\\":\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\",\\\"revision\\\":3,\\\"source\\\":\\\"memory\\\",\\\"told\\\":\\\"changed\\\"}\\n\",\"stderr\":\"{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c1\\\",\\\"outcome\\\":\\\"bound\\\",\\\"duration_us\\\":8545,\\\"wait_us\\\":1036,\\\"data_root\\\":\\\"/data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/data\\\"}\\n{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c2\\\",\\\"outcome\\\":\\\"changed\\\",\\\"duration_us\\\":3145,\\\"wait_us\\\":65}\\nresumed_task: the record changed; reading its current revision\\n{\\\"event\\\":\\\"answered\\\",\\\"request_id\\\":\\\"c3\\\",\\\"outcome\\\":\\\"content\\\",\\\"duration_us\\\":2519,\\\"wait_us\\\":12}\\n{\\\"event\\\":\\\"input_ended\\\"}\\n\",\"state\":\"{\\\"key\\\":\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\",\\\"query\\\":\\\"temporary file prefix\\\",\\\"revision\\\":1,\\\"source\\\":\\\"memory\\\"}\"}"
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "none",
+   "answer": "notify: ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work, page 1 of 1.\n\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29."
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "show",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a4f39ffeuwbZcGh2DhiOLd\n  message: msg_2cbe5b70c001xN1tznSjxVP5db\n  quoted sentence: \"Name every temporary file with the prefix pm29.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "mark_stale",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "notify: ## Eidnara Memory: Not Applied\n\nmem_42fca26dd7edeb374154eafc7a4ac1b6 was replaced by a later statement, mem_429c5d40dd0b084c3144fab211793e33. No new session is given the old one, so it needs no mark.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nNothing was written. To take the later statement out as well, run:\n/eidnara-memory-mark mark_stale mem_429c5d40dd0b084c3144fab211793e33"
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "notify: ## Eidnara Memory\n\nmem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29."
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "show",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "notify: ## Eidnara Memory\n\nmem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a4f39ffeuwbZcGh2DhiOLd\n  message: msg_2cbe5b70c001xN1tznSjxVP5db\n  quoted sentence: \"Name every temporary file with the prefix pm29.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "mark_stale",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "notify: ## Eidnara Memory: Not Applied\n\nmem_87065b26370be012bd54e759f1193c9d was replaced by a later statement, mem_429c5d40dd0b084c3144fab211793e33. No new session is given the old one, so it needs no mark.\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nNothing was written. To take the later statement out as well, run:\n/eidnara-memory-mark mark_stale mem_429c5d40dd0b084c3144fab211793e33"
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "list",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "notify: ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work with \"mem_429c5d40dd0b084c3144fab211793e33\".\n\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "show",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "notify: ## Eidnara Memory\n\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d341a4f39ffeuwbZcGh2DhiOLd\n  message: msg_2cbe5b70c001xN1tznSjxVP5db\n  quoted sentence: \"Name every temporary file with the prefix pm29.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+  },
+  {
+   "step": "6 behind a third restart, in the other harness",
+   "reader": "Pi",
+   "door": "mark_stale",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "confirm: Apply mark_stale to mem_429c5d40dd0b084c3144fab211793e33: The memory, as the list shows it:\n- mem_429c5d40dd0b084c3144fab211793e33\n  block: User stated: Name every temporary file with the prefix pm29.\n\nmark_stale on mem_429c5d40dd0b084c3144fab211793e33 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n---\nentry: ## Eidnara Memory: Not Applied\n\nmark_stale on mem_429c5d40dd0b084c3144fab211793e33 was declined. Nothing was written."
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_memory get",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "[{\"text\":\"§4§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":15,\\\"memories\\\":[{\\\"objectId\\\":\\\"mem_429c5d40dd0b084c3144fab211793e33\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\",\\\"rationale\\\":\\\"{\\\\\\\"anchor\\\\\\\":\\\\\\\"head_unavailable\\\\\\\",\\\\\\\"citation\\\\\\\":\\\\\\\"source_capture_off\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\\\\\",\\\\\\\"model\\\\\\\":\\\\\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\\\\\",\\\\\\\"quote\\\\\\\":\\\\\\\"Name every temporary file with the prefix pm29.\\\\\\\",\\\\\\\"said_at_ms\\\\\\\":1798717159180,\\\\\\\"session\\\\\\\":\\\\\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\\\\\",\\\\\\\"source\\\\\\\":\\\\\\\"memory_capture\\\\\\\",\\\\\\\"speaker\\\\\\\":\\\\\\\"user\\\\\\\"}\\\",\\\"labeled\\\":false,\\\"sensitivity\\\":\\\"normal\\\",\\\"knownAsOf\\\":15}],\\\"notes\\\":[\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\\"],\\\"missingObjectIds\\\":[]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_search",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "[{\"text\":\"§7§ mem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\nMemory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nFound 1 result for \\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\":\\n\\n[1] [memory] score=1.00 id=mem_429c5d40dd0b084c3144fab211793e33 category=PROJECT_RULES match=exact\\n  User stated: Name every temporary file with the prefix pm29.\\n  {\\\"anchor\\\":\\\"head_unavailable\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"message\\\":\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"said_at_ms\\\":1798717159180,\\\"session\\\":\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_memory get",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "[{\"text\":\"§10§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":19,\\\"memories\\\":[{\\\"objectId\\\":\\\"mem_429c5d40dd0b084c3144fab211793e33\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\",\\\"rationale\\\":\\\"{\\\\\\\"anchor\\\\\\\":\\\\\\\"head_unavailable\\\\\\\",\\\\\\\"citation\\\\\\\":\\\\\\\"source_capture_off\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\\\\\",\\\\\\\"model\\\\\\\":\\\\\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\\\\\",\\\\\\\"quote\\\\\\\":\\\\\\\"Name every temporary file with the prefix pm29.\\\\\\\",\\\\\\\"said_at_ms\\\\\\\":1798717159180,\\\\\\\"session\\\\\\\":\\\\\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\\\\\",\\\\\\\"source\\\\\\\":\\\\\\\"memory_capture\\\\\\\",\\\\\\\"speaker\\\\\\\":\\\\\\\"user\\\\\\\"}\\\",\\\"labeled\\\":false,\\\"sensitivity\\\":\\\"normal\\\",\\\"knownAsOf\\\":19}],\\\"notes\\\":[\\\"mem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\\"],\\\"missingObjectIds\\\":[]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_search",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "[{\"text\":\"§13§ mem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\nMemory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nFound 1 result for \\\"mem_87065b26370be012bd54e759f1193c9d\\\":\\n\\n[1] [memory] score=1.00 id=mem_429c5d40dd0b084c3144fab211793e33 category=PROJECT_RULES match=exact\\n  User stated: Name every temporary file with the prefix pm29.\\n  {\\\"anchor\\\":\\\"head_unavailable\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"message\\\":\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"said_at_ms\\\":1798717159180,\\\"session\\\":\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_memory get",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "[{\"text\":\"§16§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":23,\\\"memories\\\":[{\\\"objectId\\\":\\\"mem_429c5d40dd0b084c3144fab211793e33\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\",\\\"rationale\\\":\\\"{\\\\\\\"anchor\\\\\\\":\\\\\\\"head_unavailable\\\\\\\",\\\\\\\"citation\\\\\\\":\\\\\\\"source_capture_off\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\\\\\",\\\\\\\"model\\\\\\\":\\\\\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\\\\\",\\\\\\\"quote\\\\\\\":\\\\\\\"Name every temporary file with the prefix pm29.\\\\\\\",\\\\\\\"said_at_ms\\\\\\\":1798717159180,\\\\\\\"session\\\\\\\":\\\\\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\\\\\",\\\\\\\"source\\\\\\\":\\\\\\\"memory_capture\\\\\\\",\\\\\\\"speaker\\\\\\\":\\\\\\\"user\\\\\\\"}\\\",\\\"labeled\\\":false,\\\"sensitivity\\\":\\\"normal\\\",\\\"knownAsOf\\\":23}],\\\"missingObjectIds\\\":[]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_search",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "[{\"text\":\"§19§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nFound 1 result for \\\"mem_429c5d40dd0b084c3144fab211793e33\\\":\\n\\n[1] [memory] score=1.00 id=mem_429c5d40dd0b084c3144fab211793e33 category=PROJECT_RULES match=exact\\n  User stated: Name every temporary file with the prefix pm29.\\n  {\\\"anchor\\\":\\\"head_unavailable\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"message\\\":\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"said_at_ms\\\":1798717159180,\\\"session\\\":\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_memory get",
+   "handed": "the key in the quotes of the task's line",
+   "id": "\"mem_42fca26dd7edeb374154eafc7a4ac1b6\"",
+   "answer": "[{\"text\":\"§22§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":27,\\\"memories\\\":[],\\\"missingObjectIds\\\":[\\\"\\\\\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\\\\\"\\\"]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_search",
+   "handed": "the key in the quotes of the task's line",
+   "id": "\"mem_42fca26dd7edeb374154eafc7a4ac1b6\"",
+   "answer": "[{\"text\":\"§25§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\"\\\" in the memories of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work.\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_memory get",
+   "handed": "the newest id with the period of the sentence that names it",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33.",
+   "answer": "[{\"text\":\"§28§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":31,\\\"memories\\\":[],\\\"missingObjectIds\\\":[\\\"mem_429c5d40dd0b084c3144fab211793e33.\\\"]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "Pi",
+   "door": "eidnara_search",
+   "handed": "the newest id with the period of the sentence that names it",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33.",
+   "answer": "[{\"text\":\"§31§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"mem_429c5d40dd0b084c3144fab211793e33.\\\" in the memories of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work.\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory get",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "[{\"text\":\"§2§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":35,\\\"memories\\\":[{\\\"objectId\\\":\\\"mem_429c5d40dd0b084c3144fab211793e33\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\",\\\"rationale\\\":\\\"{\\\\\\\"anchor\\\\\\\":\\\\\\\"head_unavailable\\\\\\\",\\\\\\\"citation\\\\\\\":\\\\\\\"source_capture_off\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\\\\\",\\\\\\\"model\\\\\\\":\\\\\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\\\\\",\\\\\\\"quote\\\\\\\":\\\\\\\"Name every temporary file with the prefix pm29.\\\\\\\",\\\\\\\"said_at_ms\\\\\\\":1798717159180,\\\\\\\"session\\\\\\\":\\\\\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\\\\\",\\\\\\\"source\\\\\\\":\\\\\\\"memory_capture\\\\\\\",\\\\\\\"speaker\\\\\\\":\\\\\\\"user\\\\\\\"}\\\",\\\"labeled\\\":false,\\\"sensitivity\\\":\\\"normal\\\",\\\"knownAsOf\\\":35}],\\\"notes\\\":[\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\\"],\\\"missingObjectIds\\\":[]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_search",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "[{\"text\":\"§5§ mem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\nMemory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nFound 1 result for \\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\":\\n\\n[1] [memory] score=1.00 id=mem_429c5d40dd0b084c3144fab211793e33 category=PROJECT_RULES match=exact\\n  User stated: Name every temporary file with the prefix pm29.\\n  {\\\"anchor\\\":\\\"head_unavailable\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"message\\\":\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"said_at_ms\\\":1798717159180,\\\"session\\\":\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory get",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "[{\"text\":\"§8§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":35,\\\"memories\\\":[{\\\"objectId\\\":\\\"mem_429c5d40dd0b084c3144fab211793e33\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\",\\\"rationale\\\":\\\"{\\\\\\\"anchor\\\\\\\":\\\\\\\"head_unavailable\\\\\\\",\\\\\\\"citation\\\\\\\":\\\\\\\"source_capture_off\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\\\\\",\\\\\\\"model\\\\\\\":\\\\\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\\\\\",\\\\\\\"quote\\\\\\\":\\\\\\\"Name every temporary file with the prefix pm29.\\\\\\\",\\\\\\\"said_at_ms\\\\\\\":1798717159180,\\\\\\\"session\\\\\\\":\\\\\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\\\\\",\\\\\\\"source\\\\\\\":\\\\\\\"memory_capture\\\\\\\",\\\\\\\"speaker\\\\\\\":\\\\\\\"user\\\\\\\"}\\\",\\\"labeled\\\":false,\\\"sensitivity\\\":\\\"normal\\\",\\\"knownAsOf\\\":35}],\\\"notes\\\":[\\\"mem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\\"],\\\"missingObjectIds\\\":[]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_search",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "[{\"text\":\"§11§ mem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33; this answer is for the newest.\\nMemory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nFound 1 result for \\\"mem_87065b26370be012bd54e759f1193c9d\\\":\\n\\n[1] [memory] score=1.00 id=mem_429c5d40dd0b084c3144fab211793e33 category=PROJECT_RULES match=exact\\n  User stated: Name every temporary file with the prefix pm29.\\n  {\\\"anchor\\\":\\\"head_unavailable\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"message\\\":\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"said_at_ms\\\":1798717159180,\\\"session\\\":\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory get",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "[{\"text\":\"§14§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":38,\\\"memories\\\":[{\\\"objectId\\\":\\\"mem_429c5d40dd0b084c3144fab211793e33\\\",\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"content\\\":\\\"User stated: Name every temporary file with the prefix pm29.\\\",\\\"rationale\\\":\\\"{\\\\\\\"anchor\\\\\\\":\\\\\\\"head_unavailable\\\\\\\",\\\\\\\"citation\\\\\\\":\\\\\\\"source_capture_off\\\\\\\",\\\\\\\"message\\\\\\\":\\\\\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\\\\\",\\\\\\\"model\\\\\\\":\\\\\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\\\\\",\\\\\\\"quote\\\\\\\":\\\\\\\"Name every temporary file with the prefix pm29.\\\\\\\",\\\\\\\"said_at_ms\\\\\\\":1798717159180,\\\\\\\"session\\\\\\\":\\\\\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\\\\\",\\\\\\\"source\\\\\\\":\\\\\\\"memory_capture\\\\\\\",\\\\\\\"speaker\\\\\\\":\\\\\\\"user\\\\\\\"}\\\",\\\"labeled\\\":false,\\\"sensitivity\\\":\\\"normal\\\",\\\"knownAsOf\\\":38}],\\\"missingObjectIds\\\":[]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_search",
+   "handed": "newest",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "answer": "[{\"text\":\"§17§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nFound 1 result for \\\"mem_429c5d40dd0b084c3144fab211793e33\\\":\\n\\n[1] [memory] score=1.00 id=mem_429c5d40dd0b084c3144fab211793e33 category=PROJECT_RULES match=exact\\n  User stated: Name every temporary file with the prefix pm29.\\n  {\\\"anchor\\\":\\\"head_unavailable\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"message\\\":\\\"msg_2cbe5b70c001xN1tznSjxVP5db\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"Name every temporary file with the prefix pm29.\\\",\\\"said_at_ms\\\":1798717159180,\\\"session\\\":\\\"ses_d341a4f39ffeuwbZcGh2DhiOLd\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory get",
+   "handed": "the key in the quotes of the task's line",
+   "id": "\"mem_42fca26dd7edeb374154eafc7a4ac1b6\"",
+   "answer": "[{\"text\":\"§20§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":46,\\\"memories\\\":[],\\\"missingObjectIds\\\":[\\\"\\\\\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\\\\\"\\\"]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_search",
+   "handed": "the key in the quotes of the task's line",
+   "id": "\"mem_42fca26dd7edeb374154eafc7a4ac1b6\"",
+   "answer": "[{\"text\":\"§23§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"\\\"mem_42fca26dd7edeb374154eafc7a4ac1b6\\\"\\\" in the memories of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work.\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory get",
+   "handed": "the newest id with the period of the sentence that names it",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33.",
+   "answer": "[{\"text\":\"§26§ {\\\"action\\\":\\\"get\\\",\\\"knownAsOf\\\":49,\\\"memories\\\":[],\\\"missingObjectIds\\\":[\\\"mem_429c5d40dd0b084c3144fab211793e33.\\\"]}\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_search",
+   "handed": "the newest id with the period of the sentence that names it",
+   "id": "mem_429c5d40dd0b084c3144fab211793e33.",
+   "answer": "[{\"text\":\"§29§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"mem_429c5d40dd0b084c3144fab211793e33.\\\" in the memories of /data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work.\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory revise, to what the newest version reads",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "[{\"text\":\"§32§ Error: content cannot open with \\\"User stated:\\\": memory capture puts those words ahead of what was said in a session, and a later session would read your text as that speaker's words. Nothing was written. State the fact in your own words; a rule of the user's is the user's to state, in a message of their own.\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory revise, to another text",
+   "handed": "first",
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "answer": "[{\"text\":\"§35§ Error: mem_42fca26dd7edeb374154eafc7a4ac1b6 is an earlier version of mem_429c5d40dd0b084c3144fab211793e33, which now reads: User stated: Name every temporary file with the prefix pm29.. Nothing was written. To change it, revise mem_429c5d40dd0b084c3144fab211793e33.\"}]"
+  },
+  {
+   "step": "6 the agent's doors",
+   "reader": "OpenCode",
+   "door": "eidnara_memory archive",
+   "handed": "middle",
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "answer": "[{\"text\":\"§38§ Error: mem_87065b26370be012bd54e759f1193c9d is an earlier version of mem_429c5d40dd0b084c3144fab211793e33, which now reads: User stated: Name every temporary file with the prefix pm29.. Nothing was written. To change it, revise mem_429c5d40dd0b084c3144fab211793e33.\"}]"
+  }
+ ],
+ "extractions": [
+  {
+   "offered": [],
+   "quote": "Name every temporary file with the prefix zq17."
+  },
+  {
+   "offered": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Name every temporary file with the prefix zq17.",
+     "can_replace": true,
+     "user_statement": true
+    }
+   ],
+   "quote": "Name every temporary file with the prefix kw83.",
+   "replaces": "m1"
+  },
+  {
+   "offered": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Name every temporary file with the prefix kw83.",
+     "can_replace": true,
+     "user_statement": true
+    }
+   ],
+   "quote": "Name every temporary file with the prefix pm29.",
+   "replaces": "m1"
+  }
+ ],
+ "place": "/data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/work",
+ "data_root": "/data/tsw/tmp/h429.U15k/tw-CYHhh9/opencode-e2e-mybhqmtcd70y/data",
+ "ids": {
+  "first": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+  "newest": "mem_429c5d40dd0b084c3144fab211793e33",
+  "middle": "mem_87065b26370be012bd54e759f1193c9d"
+ },
+ "revisions": [
+  1,
+  2,
+  3
+ ],
+ "rows_1": [
+  {
+   "id": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+   "summary": "User stated: Name every temporary file with the prefix zq17.",
+   "visibility": "visible"
+  }
+ ],
+ "other_lists": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+ "before": [
+  "zq17"
+ ],
+ "rows_3": [
+  {
+   "id": "mem_87065b26370be012bd54e759f1193c9d",
+   "summary": "User stated: Name every temporary file with the prefix kw83.",
+   "visibility": "visible"
+  }
+ ],
+ "after": [
+  "kw83"
+ ],
+ "task_printed": {
+  "content": {
+   "category": "PROJECT_RULES",
+   "rationale": "Name every temporary file with the prefix kw83.",
+   "summary": "User stated: Name every temporary file with the prefix kw83."
+  },
+  "key": "mem_42fca26dd7edeb374154eafc7a4ac1b6",
+  "revision": 2,
+  "source": "memory",
+  "told": "changed"
+ },
+ "rows_5": [
+  {
+   "id": "mem_429c5d40dd0b084c3144fab211793e33",
+   "summary": "User stated: Name every temporary file with the prefix pm29.",
+   "visibility": "visible"
+  }
+ ],
+ "last": [
+  "pm29"
+ ]
+}
