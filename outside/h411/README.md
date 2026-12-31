@@ -47,7 +47,9 @@ same send again, and what does the tool answer once it has the gateway's shape?
   prototype alone, `a6e8c841d8`), `results/drift-tipfirst-shim*.jsonl`, `results/kinds-tipfirst-shim.txt` and
   `results/other-words-tipfirst-shim.txt` (the branch's head, `063b10217a`); `results/drift-shim.jsonl` is the whole
   table at that head.
-- `results/e2e-proto.log`: six files of the tree's end-to-end suite on bundles built from `a6e8c841d8`.
+- `results/e2e-proto.log`: six files of the tree's end-to-end suite on bundles built from `a6e8c841d8`; `rig/e2e-both.sh`
+  and `results/e2e-both.log`: eleven files on bundles of the branch's head and on bundles with the tip's `execute.ts`
+  (38 pass, 6 skip, 0 fail on each, equal file by file).
 
 The scripts read the seat's scratch directory from `~/research/outside/scratch-path.txt` and their own files from
 `~/research/outside/rig/`; `env.sh` names the checkout and takes the daemon's binaries from `$S/bin/<build>/`.
