@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
 
 import { type JSONVisitor, visit } from "jsonc-parser";
 
@@ -233,11 +233,16 @@ export function readTierFile(
     return { rawText: bytes.toString("utf8"), rejections, unreadBeside };
 }
 
-/** Looks at the entry alone, since a link's target can be on a disk that does not answer. A look that fails refuses nothing. */
+/**
+ * No line where the `eidnara.json` is itself the file that was read: its settings are in force. The look takes it as the entry that
+ * it is, since a link's target can be on a disk that does not answer. A look that fails refuses nothing.
+ */
 function unreadBesideLine(path: string): string | undefined {
     if (!path.endsWith(".jsonc")) return undefined;
     try {
-        lstatSync(path.slice(0, -1));
+        const beside = lstatSync(path.slice(0, -1), { bigint: true });
+        const read = statSync(path, { bigint: true });
+        if (beside.dev === read.dev && beside.ino === read.ino) return undefined;
         return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
     } catch {
         return undefined;

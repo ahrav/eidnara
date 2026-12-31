@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
+    linkSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -2455,11 +2456,16 @@ describe("what a file turns off stays off in both loaders", () => {
         }
     });
 
-    // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, and a look that follows a
-    // link.
+    // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, a look that follows a link,
+    // and a line on an `eidnara.json` that the `eidnara.jsonc` is a link to, whose settings are in force.
     it("an_unread_json_beside_a_jsonc_is_named_where_the_jsonc_gives_an_object_that_is_not_refused_whole", () => {
         const text = (written: string | Buffer) => (path: string) => writeFileSync(path, written);
         const link = (target: string) => (path: string) => symlinkSync(target, path);
+        const besideLink = (target: string) => (path: string) => {
+            writeFileSync(path, "{}");
+            rmSync(path.slice(0, -1));
+            symlinkSync(target, path.slice(0, -1));
+        };
         const rows: [string, (jsonc: string) => void, user: string, project: string][] = [
             [
                 "a refused setting",
@@ -2468,7 +2474,7 @@ describe("what a file turns off stays off in both loaders", () => {
                 "both",
             ],
             [
-                "a link to a file",
+                "a link to a third file",
                 (path) => {
                     writeFileSync(join(path, "..", "kept"), "{}");
                     symlinkSync("kept", path);
@@ -2476,16 +2482,8 @@ describe("what a file turns off stays off in both loaders", () => {
                 "line",
                 "refusal",
             ],
-            [
-                "beside a link to nothing",
-                (path) => {
-                    writeFileSync(path, "{}");
-                    rmSync(path.slice(0, -1));
-                    symlinkSync("gone", path.slice(0, -1));
-                },
-                "line",
-                "line",
-            ],
+            ["beside a link to nothing", besideLink("gone"), "line", "line"],
+            ["beside a link to itself", besideLink("eidnara.json"), "line", "line"],
             ["empty", text(""), "refusal", "refusal"],
             ["no JSONC", text("{"), "refusal", "refusal"],
             [
@@ -2499,7 +2497,8 @@ describe("what a file turns off stays off in both loaders", () => {
             ["over 1 MiB", text(`{}${" ".repeat(1 << 20)}`), "refusal", "refusal"],
             ["a directory", (path) => mkdirSync(path), "refusal", "refusal"],
             ["a link to nothing", link("gone"), "refusal", "refusal"],
-            ["absent", () => {}, "nothing", "nothing"],
+            ["one file", (path) => linkSync(path.slice(0, -1), path), "nothing", "nothing"],
+            ["absent", (path) => writeFileSync(path.slice(0, -2), ""), "nothing", "nothing"],
         ];
         process.env.EIDNARA_TEST_PI_SWITCH = "true";
         try {
@@ -2523,6 +2522,12 @@ describe("what a file turns off stays off in both loaders", () => {
                         });
                     }
                 }
+                const linked = loadPair(load, "user", link("eidnara.json"));
+                expect({ loader, captures: linked.captures, warnings: linked.warnings }).toEqual({
+                    loader,
+                    captures: false,
+                    warnings: [],
+                });
             }
         } finally {
             delete process.env.EIDNARA_TEST_PI_SWITCH;
