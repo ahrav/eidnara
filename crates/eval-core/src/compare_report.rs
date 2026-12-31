@@ -36,7 +36,7 @@ pub struct IsolationRecord {
     /// The case's number, from 1 to 6.
     pub case: usize,
     pub daemon: IsolationDaemon,
-    /// The SHA-256 of the program file of the daemon that the case ran on, as that program states it. A record of an
+    /// The SHA-256 of the program file of the daemon that the case started, as the isolation target read it. A record of an
     /// earlier target states none. No reader checks this digest's form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
@@ -284,7 +284,8 @@ impl IsolationRan<'_> {
     }
 
     /// What the gate's object says ran, and nothing where no record states a program or a version: the program of
-    /// the real build's daemon, the versions that the cases bound, and the host revision as the manifest states it.
+    /// the real build's daemon, the versions that the cases bound, the host revision as the manifest states it, and
+    /// each harness by the name and the version of its file, which is the host that the driver ran.
     fn object(&self, manifest: &ComparisonManifest) -> Option<Value> {
         if self.programs.is_empty() && self.bound.is_empty() {
             return None;
@@ -293,6 +294,7 @@ impl IsolationRan<'_> {
             "program": self.programs.get(&IsolationDaemon::Build),
             "bound_versions": self.bound,
             "host_revision": manifest.host_revision,
+            "harnesses": manifest.harnesses,
         }))
     }
 }

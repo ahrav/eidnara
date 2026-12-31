@@ -5045,7 +5045,8 @@ The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,
 `prohibited_retention` and `duplicate_effects`. Where a case's record states a
 program or a bound version it also holds `ran`: the `program` of the real build's
-daemon, the `bound_versions` of the cases, and the manifest's `host_revision`. A case stands where its record of
+daemon, the `bound_versions` of the cases, the manifest's `host_revision`, and `harnesses`, each
+harness by the name and the version of its file. A case stands where its record of
 the real build stands and each probe that it reports as not run was run in a record
 of the fixture daemon; a count is the number of probes that those records report as
 registered in its class, each read from the build's record, or from the fixture's

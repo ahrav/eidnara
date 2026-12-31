@@ -719,7 +719,18 @@ fn the_report_holds_the_manifest_to_what_the_isolation_records_say_they_ran() {
         lines[lines.len() - 3..],
         said.each_ref().map(String::as_str)
     );
-    let ran = json!({"program": ONE, "bound_versions": [2], "host_revision": "invented-revision"});
+    // The stored manifest names three harnesses, each with the version of its file.
+    let harnesses = json!([
+        {"name": "invented-harness", "version": "0.0.1"},
+        {"name": "invented-second", "version": "0.0.2"},
+        {"name": "invented-third", "version": "0.0.3"},
+    ]);
+    let ran = json!({
+        "program": ONE,
+        "bound_versions": [2],
+        "host_revision": "invented-revision",
+        "harnesses": harnesses,
+    });
     assert_eq!(report.gate.unwrap()["ran"], ran);
 
     let refused = |run: &ReportedRun| report_comparison(run).unwrap_err();
@@ -737,7 +748,12 @@ fn the_report_holds_the_manifest_to_what_the_isolation_records_say_they_ran() {
     let report = report_comparison(&unstated).unwrap();
     let lines = under(&report.text, "### Isolation cases");
     assert_eq!(lines.last(), Some(&"- contract versions bound: 1, 2"));
-    let ran = json!({"program": ONE, "bound_versions": [1, 2], "host_revision": null});
+    let ran = json!({
+        "program": ONE,
+        "bound_versions": [1, 2],
+        "host_revision": null,
+        "harnesses": harnesses,
+    });
     assert_eq!(report.gate.unwrap()["ran"], ran);
 
     let mut two = stating(ONE, OTHER, &[2]);
