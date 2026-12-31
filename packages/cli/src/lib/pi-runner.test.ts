@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
 import {
     chmodSync,
     existsSync,
@@ -413,6 +414,35 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
                 refused: expect.stringContaining(`Eidnara cannot use '${own}': `),
             });
             expect(readdirSync(join(data, "elsewhere"))).toEqual([]);
+        });
+
+        // Rejects a line that loses which cause it is, and one that adds a second text to another reason's.
+        it("names the data root on which nothing may run, and behind it what the mount check found", () => {
+            const read = fs.readFileSync;
+            let mounts = "";
+            const mounted = spyOn(fs, "readFileSync").mockImplementation(((...of) =>
+                of[0] === "/proc/self/mounts" ? mounts : read(...of)) as typeof read);
+            try {
+                const said =
+                    `Eidnara's daemon cannot run from its data root '${data}': the file system there lets no program run, or is ` +
+                    "not one that Eidnara supports. Set XDG_DATA_HOME to a directory on a local disk, wherever the harness and `eidnara` start.";
+                for (const [table, detail] of [
+                    [`/dev/data ${data} ext4 rw,noexec 0 0\n`, "data root mount is noexec"],
+                    ["host:/x / nfs4 rw 0 0\n", "unsupported filesystem type nfs4"],
+                    ["", "no mount contains the data root"],
+                ] as const) {
+                    mounts = table;
+                    expect(runnerRoot()).toEqual({
+                        refused: `${said} The data root cannot be used: ${detail}.`,
+                    });
+                }
+                chmodSync(data, 0o777);
+                expect(runnerRoot()).toEqual({
+                    refused: expect.not.stringContaining("The data root cannot be used"),
+                });
+            } finally {
+                mounted.mockRestore();
+            }
         });
     },
 );

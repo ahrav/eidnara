@@ -537,6 +537,11 @@ export function startObstacle(
             "the path of a socket below it has no room for more. Set XDG_DATA_HOME to a shorter absolute path wherever the harness and " +
             "`eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then."
         );
+    if (reason === "unsupported_filesystem")
+        return (
+            `Eidnara's daemon cannot run from its data root ${shellQuote(dataRoot)}: the file system there lets no program run, or is ` +
+            "not one that Eidnara supports. Set XDG_DATA_HOME to a directory on a local disk, wherever the harness and `eidnara` start."
+        );
     if (reason === "data_dir_insecure" && refusedAt !== undefined) {
         const { directory, fault } = refusedAt;
         const command = cureOf(refusedAt);
@@ -1520,8 +1525,12 @@ export class HostLifecyclePolicy {
                     return timeoutResult(command, root, effectsKnown);
                 case "unsupported_platform":
                     return localResult(command, false, state, "unsupported_platform");
-                default:
-                    return localResult(command, false, state, "internal_error", effectsKnown);
+                default: {
+                    // The launcher's copy lies below the data root, on a file system that lets no program run.
+                    const isRefused = ["EACCES", "EPERM"].includes(error.systemCode ?? "");
+                    const reason = isRefused ? "unsupported_filesystem" : "internal_error";
+                    return localResult(command, false, state, reason, effectsKnown);
+                }
             }
         }
         return localResult(command, false, state, "internal_error");

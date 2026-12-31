@@ -3635,6 +3635,51 @@ fn spawn_failures_name_their_cause_on_stderr() {
     );
 }
 
+/// A file without the right to execute stands for a file system that lets no program run: the system refuses both with
+/// the same errno. Rejects `internal_error` for that, and the file system's reason for a file that is no program.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_failure_is_not() {
+    require_debug_build();
+    for (mode, reason, remediation, cause) in [
+        (
+            0o644,
+            "unsupported_filesystem",
+            "set_data_directory",
+            "Permission denied",
+        ),
+        (0o700, "internal_error", "report_bug", "Exec format error"),
+    ] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let payload = root.path().join("payload");
+        write_payload(&payload);
+        let binary = payload.join("payload/bin/eidnara-host");
+        std::fs::create_dir_all(binary.parent().expect("directory")).expect("directory");
+        std::fs::write(&binary, b"no program").expect("daemon binary");
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(mode))
+            .expect("daemon binary mode");
+        let _janitor = DaemonJanitor {
+            root: data.clone(),
+            active: true,
+        };
+
+        let payload_arg = payload.to_str().expect("payload path");
+        for command in ["start", "restart"] {
+            let failed = run(&data, &[command, "--payload-dir", payload_arg]);
+            assert_eq!(failed.code, 1);
+            let answer = failed.json();
+            assert_result(&answer, command, false, "stopped", reason);
+            assert_eq!(answer["remediation"], remediation);
+            assert!(failed.stderr.contains(cause), "{:?}", failed.stderr);
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+        }
+        assert_eq!(run(&data, &["probe"]).json()["reason"], "not_running");
+    }
+}
+
 /// A daemon that runs under the default data root of a new home directory below `root`: the installed product's
 /// stand-in, which a launch whose `XDG_DATA_HOME` is no absolute path must leave alone. The janitor holds that root.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

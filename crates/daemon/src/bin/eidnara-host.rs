@@ -2268,6 +2268,17 @@ fn no_daemon_in_time(child: spawn::SpawnedChild) -> StartOutcome {
     }
 }
 
+/// The reason of a start whose daemon did not come to run. A child refused with `EACCES` or `EPERM` is read as one whose
+/// data root lies on a file system that lets no program run; the errno is that of whichever of the child's calls failed.
+fn spawn_failure(error: &spawn::SpawnError) -> &'static str {
+    match &error.child_error {
+        Some(child) if child.kind() == std::io::ErrorKind::PermissionDenied => {
+            "unsupported_filesystem"
+        }
+        _ => "internal_error",
+    }
+}
+
 fn start_phase(
     runtime: &Runtime,
     generation: SuccessorGeneration<'_>,
@@ -2359,11 +2370,11 @@ fn start_phase(
         Ok(child) => child,
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
-            match error.child_error {
+            match &error.child_error {
                 Some(child) => errln!("eidnara-host: {} ({child})", error.message),
                 None => errln!("eidnara-host: {}", error.message),
             }
-            return resolved_but_failed("stopped", "internal_error");
+            return resolved_but_failed("stopped", spawn_failure(&error));
         }
     };
 
@@ -4685,6 +4696,29 @@ mod tests {
             serve::LauncherEnvelopeError::TimedOut.message(),
             "launcher envelope read timed out"
         );
+    }
+
+    /// Rejects one of the two errnos read as a fault of Eidnara's own, and any other failure read as the file system's.
+    #[test]
+    fn a_child_refused_for_permission_is_the_file_systems_fault_and_no_other_spawn_failure_is() {
+        let failed = |errno: Option<i32>| {
+            spawn_failure(&spawn::SpawnError {
+                message: "no daemon",
+                child_error: errno.map(std::io::Error::from_raw_os_error),
+            })
+        };
+        for errno in [libc::EACCES, libc::EPERM] {
+            assert_eq!(failed(Some(errno)), "unsupported_filesystem");
+            assert_eq!(
+                remediation_for(failed(Some(errno))),
+                Some("set_data_directory")
+            );
+        }
+        for errno in [libc::ENOENT, libc::ENOEXEC, libc::ENOMEM, libc::EROFS] {
+            assert_eq!(failed(Some(errno)), "internal_error");
+        }
+        // The launcher's own side of the spawn has no errno of a child.
+        assert_eq!(failed(None), "internal_error");
     }
 
     #[test]

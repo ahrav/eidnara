@@ -225,7 +225,11 @@ export function runnerRoot(): { readonly root: string } | { readonly refused: st
     if (!admission.ok) {
         const fault = "refused" in admission ? admission.refused : undefined;
         const obstacle = startObstacle(admission.reason, root, fault);
-        return { refused: obstacle ?? `The data root cannot be used: ${admission.detail}.` };
+        const detail = `The data root cannot be used: ${admission.detail}.`;
+        // That reason has several causes and one text, so the detail says which of them it is.
+        if (admission.reason === "unsupported_filesystem")
+            return { refused: `${obstacle} ${detail}` };
+        return { refused: obstacle ?? detail };
     }
     try {
         // As the launcher looks ahead of its first write: a link or an owner that it refuses in the directory of Eidnara's
