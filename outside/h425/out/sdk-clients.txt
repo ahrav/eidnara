@@ -1,0 +1,8 @@
+sdk 1.0.4: Error: Server's protocol version is not supported: 2025-11-25
+  the launch's line: (none)
+sdk 1.12.0: Error: Server's protocol version is not supported: 2025-11-25
+  the launch's line: {"event":"initialize","offered":"2025-03-26","served":"2025-11-25"}
+sdk 1.17.5: Error: Server's protocol version is not supported: 2025-11-25
+  the launch's line: {"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
+sdk 1.32.3: connected; tools memory_find,memory_read; Find gave 3 blocks, 2 results
+  the launch's line: {"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}

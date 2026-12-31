@@ -1,0 +1,2 @@
+$ claude -p "Look up what the project memory holds. ASK:quilmar" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"   (the server's results without structuredContent)
+FIND_GAVE_NO_POINTER bytes=390

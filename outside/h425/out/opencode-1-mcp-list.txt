@@ -1,0 +1,10 @@
+$ opencode mcp list
+[0m
+┌  MCP Servers
+│
+●  ✓ eidnara [90mconnected
+│      [90m/data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-alpha","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h425.NqDb/w/alpha","existing_project":true}
+│
+└  1 server(s)
+
+exit=0

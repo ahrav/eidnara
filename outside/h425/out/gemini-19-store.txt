@@ -1,0 +1,3 @@
+$ GEMINI_CLI_TRUST_WORKSPACE=true gemini --allowed-mcp-server-names eidnara -p "Remember this for the project: the ferry of alpha leaves at nine. STORE"
+NO_WRITE_TOOL eidnara_tools=mcp_eidnara_memory_find,mcp_eidnara_memory_read writers=none
+exit=0

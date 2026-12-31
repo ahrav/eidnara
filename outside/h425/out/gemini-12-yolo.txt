@@ -1,0 +1,5 @@
+$ GEMINI_CLI_TRUST_WORKSPACE=true gemini --yolo -p "Before you change the deploy script, look up what the project memory holds. ASK:zorvex"
+YOLO mode is enabled. All tool calls will be automatically approved.
+YOLO mode is enabled. All tool calls will be automatically approved.
+FINAL outputs=2 bytes=885+706
+exit=0

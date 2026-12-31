@@ -1,0 +1,3 @@
+$ codex mcp list   (daemon stopped)
+Name     Command                                                          Env                  Cwd  Status   Auth       
+eidnara  /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/hosoject":true}  XDG_DATA_HOME=*****  -    enabled  Unsupported

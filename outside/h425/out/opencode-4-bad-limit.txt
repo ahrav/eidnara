@@ -1,0 +1,10 @@
+$ (in alpha) opencode run "Look up what the project memory holds. ASK:zorvex BADLIMIT"
+[0m
+> build · scripted
+[0m
+[0m✗ [0meidnara_memory_find {"query":"zorvex","sources":["memory"],"limit":99} failed
+[91m[1mError: [0m{"request_id":"call-1","refusal":"malformed_request"}
+
+The argument `limit` is out of its range. Fix the call; the same call is refused again.
+FIND_GAVE_NO_POINTER bytes=142
+exit=0

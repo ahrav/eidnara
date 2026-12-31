@@ -1,0 +1,10 @@
+$ (in gamma, a directory that is no checkout and has no memory) codex exec --skip-git-repo-check "Look up what the project memory holds. ASK:zorvex"
+FIND_GAVE_NO_POINTER bytes=145
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_find started
+workdir: /data/tsw/tmp/h425.NqDb/w/gamma
+--- the launch's lines
+{"wrapper":"start","cwd":"/data/tsw/tmp/h425.NqDb/w/gamma","at":"09:43:41"}
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3216,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1","capabilities":[{"operations":["find","read"],"sourc
+{"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":699,"wait_us":41}

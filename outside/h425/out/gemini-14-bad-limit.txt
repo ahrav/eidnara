@@ -1,0 +1,4 @@
+$ GEMINI_CLI_TRUST_WORKSPACE=true gemini --allowed-mcp-server-names eidnara -p "Before you change the deploy script, look up what the project memory holds. ASK:zorvex BADLIMIT"
+Error executing tool mcp_eidnara_memory_find: Error: MCP tool 'memory_find' reported an error.
+FIND_GAVE_NO_POINTER bytes=599
+exit=0

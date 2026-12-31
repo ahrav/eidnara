@@ -1,0 +1,56 @@
+$ (in alpha, the launch in ~/.codex/alpha.config.toml alone) codex exec -p alpha "Look up what the project memory holds. ASK:zorvex"
+Reading additional input from stdin. Close stdin to start the turn.
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.180.0
+--------
+workdir: /data/tsw/tmp/h425.NqDb/w/alpha
+model: scripted
+provider: peer
+approval: on-request
+sandbox: read-only
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2cb6e-f959-7342-b70d-c2312a00c793
+--------
+user
+Look up what the project memory holds. ASK:zorvex
+warning: Model metadata for `scripted` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_read started
+mcp: eidnara/memory_read (completed)
+codex
+FINAL outputs=2 bytes=338+320
+tokens used
+45
+FINAL outputs=2 bytes=338+320
+exit=0
+$ (in alpha, the same, without -p) codex exec "Look up what the project memory holds. ASK:zorvex"
+Reading additional input from stdin. Close stdin to start the turn.
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.180.0
+--------
+workdir: /data/tsw/tmp/h425.NqDb/w/alpha
+model: scripted
+provider: peer
+approval: on-request
+sandbox: read-only
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2cb6e-faf8-7fa1-8b49-32aa2a5232b2
+--------
+user
+Look up what the project memory holds. ASK:zorvex
+warning: Model metadata for `scripted` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.
+codex
+NO_FIND_TOOL tools=13 eidnara_tools=none
+tokens used
+15
+NO_FIND_TOOL tools=13 eidnara_tools=none
+exit=0

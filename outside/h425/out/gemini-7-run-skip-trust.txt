@@ -1,0 +1,3 @@
+$ gemini --skip-trust -p "Before you change the deploy script, look up what the project memory holds. ASK:zorvex"
+NO_FIND_TOOL tools=8 eidnara_tools=none
+exit=0

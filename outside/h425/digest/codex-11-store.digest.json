@@ -1,0 +1,96 @@
+[
+ {
+  "n": 21,
+  "at": "2026-12-31T09:24:36.919Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "NO_WRITE_TOOL eidnara_tools=mcp__eidnara/memory_find,mcp__eidnara/memory_read writers=none"
+  },
+  "tool_results": []
+ }
+]

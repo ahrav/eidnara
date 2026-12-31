@@ -1,0 +1,12 @@
+$ gemini --version
+0.10.0
+$ gemini mcp add --scope user eidnara <the launch>
+MCP server "eidnara" added to user settings. (stdio)
+$ gemini mcp list
+Configured MCP servers:
+
+[32m✓[0m eidnara: /data/tsw/tmp/h425.NqDb/rig/launch-tee.sh  (stdio) - Connected
+--- what the launch wrote
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+--- the methods the client sent
+"method":"initialize" "method":"notifications/initialized" "method":"ping" 

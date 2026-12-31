@@ -1,0 +1,297 @@
+[
+ {
+  "n": 76,
+  "at": "2026-12-31T09:34:10.423Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=0 eidnara_tools=none"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 77,
+  "at": "2026-12-31T09:34:10.892Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 12,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara_memory_find",
+   "args": {
+    "query": "zorvex",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 78,
+  "at": "2026-12-31T09:34:10.959Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 12,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara_memory_read",
+   "args": {
+    "source": "memory",
+    "key": "mem_77d17876d27d72dc4e07425424a97d4a",
+    "revision": 1
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 695,
+    "text": "{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   }
+  ]
+ },
+ {
+  "n": 79,
+  "at": "2026-12-31T09:34:11.019Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 12,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=695+522"
+  },
+  "tool_results": [
+   {
+    "bytes": 695,
+    "text": "{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   },
+   {
+    "bytes": 522,
+    "text": "{\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"FACT\",\"summary\":\"zorvex: the agent thinks the staging host of alpha is named stg-7\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}\n\nUse the content; it is current at the revision asked for.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   }
+  ]
+ }
+]

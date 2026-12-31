@@ -1,0 +1,8 @@
+$ gemini mcp list
+Warning: MCP servers are configured but disabled because this folder is untrusted.
+User-level servers are also suppressed in untrusted folders to prevent accidental side-effects.
+
+Configured MCP servers:
+
+○ eidnara: /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-alpha","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h425.NqDb/w/alpha","existing_project":true} (stdio) - Disabled
+exit=0

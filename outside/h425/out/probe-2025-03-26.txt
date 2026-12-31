@@ -1,0 +1,17 @@
+--- initialize under 2025-03-26 (144 bytes)
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+--- tools/list (165 bytes)
+memory_find[description 1787 bytes; keys annotations,description,inputSchema,name] memory_read[description 1598 bytes; keys annotations,description,inputSchema,name]
+--- memory_find zorvex (1189 bytes)
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","type":"text"},{"text":"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.","type":"text"}],"structuredContent":{"request_id":"call-1","results":[{"key":"mem_77d17876d27d72dc4e07425424a97d4a","label":"inferred","revision":1,"source":"memory"},{"key":"mem_1804941f7e0c43cb1e57cf862e2db68e","label":"inferred","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}}}
+    result keys: content,structuredContent; block 0: text, 304 bytes; block 1: text, 212 bytes; block 2: text, 175 bytes; structuredContent 304 bytes
+--- memory_read mem_77d17876d27d72dc4e07425424a97d4a (992 bytes)
+{"jsonrpc":"2.0","id":4,"result":{"content":[{"text":"{\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"FACT\",\"summary\":\"zorvex: the agent thinks the staging host of alpha is named stg-7\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}","type":"text"},{"text":"Use the content; it is current at the revision asked for.","type":"text"},{"text":"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.","type":"text"}],"structuredContent":{"content":{"category":"FACT","rationale":"","summary":"zorvex: the agent thinks the staging host of alpha is named stg-7"},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-2","revision":1}}}
+    result keys: content,structuredContent; block 0: text, 286 bytes; block 1: text, 57 bytes; block 2: text, 175 bytes; structuredContent 286 bytes
+--- standard error of the launch
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3172,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1","capabilities":[{"operations":["find","read"],"source":"memory"}],"version":1}
+{"event":"initialize","offered":"2025-03-26","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":1489,"wait_us":7}
+{"event":"answered","request_id":"call-2","outcome":"content","duration_us":523,"wait_us":11}
+{"event":"input_ended"}
+--- status 0

@@ -1,0 +1,37 @@
+[
+ {
+  "n": 3,
+  "at": "2026-12-31T09:21:26.783Z",
+  "kind": "gemini",
+  "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "{\"complexity_reasoning\":\"scripted\",\"complexity_score\":50}"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4,
+  "at": "2026-12-31T09:21:26.793Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 8,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent"
+  ],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=8 eidnara_tools=none"
+  },
+  "tool_results": []
+ }
+]

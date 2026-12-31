@@ -1,0 +1,4 @@
+$ GEMINI_CLI_TRUST_WORKSPACE=true gemini --allowed-mcp-server-names eidnara -p "Before you change the deploy script, look up what the project memory holds. ASK:zorvex WAITPREV"
+Error executing tool mcp_eidnara_memory_read: Error: MCP tool 'memory_read' reported an error.
+FINAL outputs=2 bytes=885+719
+exit=0

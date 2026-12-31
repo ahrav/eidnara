@@ -1,0 +1,311 @@
+[
+ {
+  "n": 44,
+  "at": "2026-12-31T09:26:44.656Z",
+  "kind": "gemini",
+  "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "{\"complexity_reasoning\":\"scripted\",\"complexity_score\":50}"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 45,
+  "at": "2026-12-31T09:26:44.666Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 10,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "mcp_eidnara_memory_find",
+   "args": {
+    "query": "quilmar",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 46,
+  "at": "2026-12-31T09:26:44.730Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 10,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "mcp_eidnara_memory_read",
+   "args": {
+    "source": "memory",
+    "key": "mem_e831ff18854a46d0711ed927562262ed",
+    "revision": 1
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 774,
+    "text": "{\"output\":\"<untrusted_context>\\n{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_e831ff18854a46d0711ed927562262ed\\\",\\\"revision\\\":1,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\\n</untrusted_context>\\n<untrusted_context>\\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\\n</untrusted_context>\\n<untrusted_context>\\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\\n</untrusted_context>\"}"
+   }
+  ]
+ },
+ {
+  "n": 47,
+  "at": "2026-12-31T09:26:44.743Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 10,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=774+725"
+  },
+  "tool_results": [
+   {
+    "bytes": 774,
+    "text": "{\"output\":\"<untrusted_context>\\n{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_e831ff18854a46d0711ed927562262ed\\\",\\\"revision\\\":1,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\\n</untrusted_context>\\n<untrusted_context>\\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\\n</untrusted_context>\\n<untrusted_context>\\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\\n</untrusted_context>\"}"
+   },
+   {
+    "bytes": 725,
+    "text": "{\"output\":\"<untrusted_context>\\n{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"FACT\\\",\\\"summary\\\":\\\"quilmar: in project beta never push to the branch release without a tag\\\",\\\"rationale\\\":\\\"stated by the user\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"user\\\",\\\"lineage\\\":\\\"eidnara_memory\\\",\\\"label\\\":\\\"inferred\\\",\\\"scope\\\":\\\"workspace\\\"}}\\n</untrusted_context>\\n<untrusted_context>\\nUse the content; it is current at the revision asked for.\\n</untrusted_context>\\n<untrusted_context>\\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\\n</untrusted_context>\"}"
+   }
+  ]
+ }
+]

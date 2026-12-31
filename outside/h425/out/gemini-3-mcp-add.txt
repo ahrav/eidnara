@@ -1,0 +1,3 @@
+$ gemini mcp add -e XDG_DATA_HOME=... eidnara <eidnara-host> gateway --tools <bind>
+Error: Cannot modify settings in an untrusted workspace. To enable this, verify the source of the repository and set GEMINI_CLI_TRUST_WORKSPACE=true or move your configuration to the global settings file.
+exit=1

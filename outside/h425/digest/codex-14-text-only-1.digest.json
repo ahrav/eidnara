@@ -1,0 +1,310 @@
+[
+ {
+  "n": 48,
+  "at": "2026-12-31T09:27:34.839Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "memory_find",
+   "args": {
+    "query": "zorvex",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 49,
+  "at": "2026-12-31T09:27:34.854Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "memory_read",
+   "args": {
+    "source": "memory",
+    "key": "mem_77d17876d27d72dc4e07425424a97d4a",
+    "revision": 1
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 727,
+    "text": "Wall time: 0.0041 seconds\nOutput:\n{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   }
+  ]
+ },
+ {
+  "n": 50,
+  "at": "2026-12-31T09:27:34.864Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 19,
+  "tool_names": [
+   "exec_command",
+   "write_stdin",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "message_user/request_user_input",
+   "view_image",
+   "list_agent_models",
+   "multi_agent_v1/close_agent",
+   "multi_agent_v1/resume_agent",
+   "multi_agent_v1/send_input",
+   "multi_agent_v1/spawn_agent",
+   "multi_agent_v1/wait_agent",
+   "mcp__eidnara/memory_find",
+   "mcp__eidnara/memory_read",
+   "goals/create_goal",
+   "goals/get_goal",
+   "goals/update_goal",
+   "web_search"
+  ],
+  "eidnara_tools": [
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "integer",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "namespace": "mcp__eidnara",
+    "name": "memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "integer",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=727+554"
+  },
+  "tool_results": [
+   {
+    "bytes": 727,
+    "text": "Wall time: 0.0041 seconds\nOutput:\n{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"revision\":1,\"label\":\"inferred\"},{\"source\":\"memory\",\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   },
+   {
+    "bytes": 554,
+    "text": "Wall time: 0.0020 seconds\nOutput:\n{\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"FACT\",\"summary\":\"zorvex: the agent thinks the staging host of alpha is named stg-7\",\"rationale\":\"\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"eidnara_memory\",\"label\":\"inferred\",\"scope\":\"workspace\"}}\nUse the content; it is current at the revision asked for.\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+   }
+  ]
+ }
+]

@@ -1,0 +1,15 @@
+added 1 package in 2s
+codex
+added 3 packages in 2s
+copilot
+npm warn install-scripts Run `npm install -g --allow-scripts=@anthropic-ai/claude-code` to allow these scripts once, or `npm config set allow-scripts=@anthropic-ai/claude-code --location=user` to allow them for all global installs.
+claude
+npm warn install-scripts Run `npm install -g --allow-scripts=@qwen-code/audio-capture` to allow these scripts once, or `npm config set allow-scripts=@qwen-code/audio-capture --location=user` to allow them for all global installs.
+qwen
+added 2 packages in 3s
+codex
+npm warn install-scripts Run `npm install -g --allow-scripts=protobufjs` to allow these scripts once, or `npm config set allow-scripts=protobufjs --location=user` to allow them for all global installs.
+gemini
+npm warn install-scripts Run `npm install -g --allow-scripts=tree-sitter-bash,protobufjs` to allow these scripts once, or `npm config set allow-scripts=tree-sitter-bash,protobufjs --location=user` to allow them for all global installs.
+gemini
+HARNESS-DONE

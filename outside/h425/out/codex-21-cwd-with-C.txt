@@ -1,0 +1,9 @@
+$ (in alpha) codex exec -C <S>/w/beta --skip-git-repo-check "Look up what the project memory holds. ASK:quilmar"
+FINAL outputs=2 bytes=241+339
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_read (completed)
+mcp: eidnara/memory_read started
+workdir: /data/tsw/tmp/h425.NqDb/w/beta
+--- the wrapper's line
+{"wrapper":"start","cwd":"/data/tsw/tmp/h425.NqDb/w/beta","at":"09:43:40"}

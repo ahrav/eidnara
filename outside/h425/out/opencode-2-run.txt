@@ -1,0 +1,8 @@
+$ opencode run "Before you change the deploy script, look up what the project memory holds. ASK:zorvex"
+[0m
+> build · scripted
+[0m
+[0m⚙ [0meidnara_memory_find {"query":"zorvex","sources":["memory"],"limit":5}
+[0m⚙ [0meidnara_memory_read {"source":"memory","key":"mem_77d17876d27d72dc4e07425424a97d4a","revision":1}
+FINAL outputs=2 bytes=695+522
+exit=0

@@ -1,0 +1,6 @@
+$ gemini mcp remove eidnara
+Server "eidnara" not found in project settings.
+exit=0
+$ gemini mcp remove --scope user eidnara
+Server "eidnara" removed from user settings.
+exit=0

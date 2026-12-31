@@ -1,0 +1,9 @@
+$ "<eidnara-host>" gateway --tools '<bind of alpha>' < /dev/null   (daemon running)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3298,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1","capabilities":[{"operations":["find","read"],"source":"memory"}],"version":1}
+{"event":"input_ended"}
+exit=0
+Daemon stop: stopped (stopped)
+$ the same   (daemon stopped)
+{"event":"answered","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":422,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1"}
+exit=3
+Daemon start: running (started)

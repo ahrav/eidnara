@@ -1,0 +1,8 @@
+$ (in alpha) GEMINI_CLI_TRUST_WORKSPACE=true gemini mcp add -e XDG_DATA_HOME=<data root> eidnara <eidnara-host> gateway --tools <bind>
+MCP server "eidnara" added to project settings. (stdio)
+exit=0
+$ git status --short
+?? .gemini/
+$ find . -path ./.git -prune -o -type f -print
+./README.md
+./.gemini/settings.json

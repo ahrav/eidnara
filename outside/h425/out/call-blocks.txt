@@ -1,0 +1,20 @@
+== memory_find {"query":"zorvex","sources":["memory"],"limit":99}
+block 0 (53 bytes): {"request_id":"call-1","refusal":"malformed_request"}
+block 1 (87 bytes): The argument `limit` is out of its range. Fix the call; the same call is refused again.
+structuredContent (53 bytes): {"refusal":"malformed_request","request_id":"call-1"}
+isError: true
+== memory_find {"query":"quilmar","sources":["memory"],"limit":5}
+block 0 (111 bytes): {"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+block 1 (278 bytes): Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.
+structuredContent (111 bytes): {"request_id":"call-1","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+isError: absent
+== memory_find {"query":"zorvex","sources":["memory"],"limit":5,"wait_for_previous":true}
+block 0 (53 bytes): {"request_id":"call-1","refusal":"malformed_request"}
+block 1 (153 bytes): The call holds an argument that `memory_find` does not take; it takes `query`, `sources` and `limit` alone. Fix the call; the same call is refused again.
+structuredContent (53 bytes): {"refusal":"malformed_request","request_id":"call-1"}
+isError: true
+== memory_find {"query":"zorvex","sources":["memory"],"limit":5,"wait_for_previous":false}
+block 0 (53 bytes): {"request_id":"call-1","refusal":"malformed_request"}
+block 1 (153 bytes): The call holds an argument that `memory_find` does not take; it takes `query`, `sources` and `limit` alone. Fix the call; the same call is refused again.
+structuredContent (53 bytes): {"refusal":"malformed_request","request_id":"call-1"}
+isError: true

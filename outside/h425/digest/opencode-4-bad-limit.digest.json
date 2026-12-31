@@ -1,0 +1,198 @@
+[
+ {
+  "n": 80,
+  "at": "2026-12-31T09:34:12.399Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL tools=0 eidnara_tools=none"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 81,
+  "at": "2026-12-31T09:34:12.850Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 12,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara_memory_find",
+   "args": {
+    "query": "zorvex",
+    "sources": [
+     "memory"
+    ],
+    "limit": 99
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 82,
+  "at": "2026-12-31T09:34:12.910Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 12,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "text": "FIND_GAVE_NO_POINTER bytes=142"
+  },
+  "tool_results": [
+   {
+    "bytes": 142,
+    "text": "{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}\n\nThe argument `limit` is out of its range. Fix the call; the same call is refused again."
+   }
+  ]
+ }
+]

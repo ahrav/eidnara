@@ -1,0 +1,262 @@
+[
+ {
+  "n": 85,
+  "at": "2026-12-31T09:37:15.762Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 7,
+  "tool_names": [
+   "shell",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "view_image",
+   "eidnara__memory_find",
+   "eidnara__memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara__memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "number",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ]
+    }
+   },
+   {
+    "name": "eidnara__memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "number",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ]
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara__memory_find",
+   "args": {
+    "query": "zorvex",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 86,
+  "at": "2026-12-31T09:37:15.777Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 7,
+  "tool_names": [
+   "shell",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "view_image",
+   "eidnara__memory_find",
+   "eidnara__memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara__memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "number",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ]
+    }
+   },
+   {
+    "name": "eidnara__memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "number",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ]
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara__memory_read",
+   "args": {
+    "source": "memory",
+    "key": "mem_77d17876d27d72dc4e07425424a97d4a",
+    "revision": 1
+   }
+  },
+  "tool_results": [
+   {
+    "bytes": 304,
+    "text": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+   }
+  ]
+ },
+ {
+  "n": 87,
+  "at": "2026-12-31T09:37:15.790Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 7,
+  "tool_names": [
+   "shell",
+   "list_mcp_resources",
+   "list_mcp_resource_templates",
+   "read_mcp_resource",
+   "view_image",
+   "eidnara__memory_find",
+   "eidnara__memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara__memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "type": "number",
+       "description": "The most results to return, 1 to 32. A number outside that range is refused."
+      },
+      "query": {
+       "type": "string",
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."
+      },
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ]
+    }
+   },
+   {
+    "name": "eidnara__memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."
+      },
+      "revision": {
+       "type": "number",
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."
+      },
+      "source": {
+       "type": "string",
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ]
+    }
+   }
+  ],
+  "decided": {
+   "text": "FINAL outputs=2 bytes=304+286"
+  },
+  "tool_results": [
+   {
+    "bytes": 304,
+    "text": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_77d17876d27d72dc4e07425424a97d4a\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_1804941f7e0c43cb1e57cf862e2db68e\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+   },
+   {
+    "bytes": 286,
+    "text": "{\"content\":{\"category\":\"FACT\",\"rationale\":\"\",\"summary\":\"zorvex: the agent thinks the staging host of alpha is named stg-7\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"inferred\",\"lineage\":\"eidnara_memory\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}"
+   }
+  ]
+ }
+]

@@ -1,0 +1,8 @@
+$ gemini --allowed-mcp-server-names eidnara -p "Look up what the project memory holds. ASK:zorvex"   (the same server)
+MCP issues detected. Run /mcp list for status.
+NO_FIND_TOOL tools=8 eidnara_tools=none
+exit=0
+$ gemini mcp list
+Configured MCP servers:
+
+✗ eidnara: /data/tsw/tmp/h425.NqDb/rig/refuse-in-handshake.sh  (stdio) - Disconnected

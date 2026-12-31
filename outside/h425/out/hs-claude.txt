@@ -1,0 +1,17 @@
+$ claude --version
+2.1.358 (Claude Code)
+$ claude mcp add eidnara --scope local -- <the launch>
+Added stdio MCP server eidnara with command: /data/tsw/tmp/h425.NqDb/rig/launch-tee.sh to local config
+File modified: /data/tsw/tmp/h425.NqDb/h/hs-claude/.claude.json [project: /data/tsw/tmp/h425.NqDb/w/alpha]
+$ claude mcp get eidnara
+eidnara:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: stdio
+  Command: /data/tsw/tmp/h425.NqDb/rig/launch-tee.sh
+
+To remove this server, run: claude mcp remove eidnara -s local
+--- what the launch wrote
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+--- the methods the client sent
+"method":"server/discover" "method":"initialize" "method":"notifications/initialized" "method":"tools/list" 

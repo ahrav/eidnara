@@ -1,0 +1,207 @@
+[
+ {
+  "n": 33,
+  "at": "2026-12-31T09:26:40.836Z",
+  "kind": "gemini",
+  "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "{\"complexity_reasoning\":\"scripted\",\"complexity_score\":50}"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 34,
+  "at": "2026-12-31T09:26:40.846Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 10,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "mcp_eidnara_memory_find",
+   "args": {
+    "query": "quilmar",
+    "sources": [
+     "memory"
+    ],
+    "limit": 5
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 35,
+  "at": "2026-12-31T09:26:40.909Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 10,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "FIND_GAVE_NO_POINTER bytes=510"
+  },
+  "tool_results": [
+   {
+    "bytes": 510,
+    "text": "{\"output\":\"<untrusted_context>\\n{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\\n</untrusted_context>\\n<untrusted_context>\\nNothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.\\n</untrusted_context>\"}"
+   }
+  ]
+ }
+]

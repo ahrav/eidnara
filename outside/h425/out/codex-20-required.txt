@@ -1,0 +1,5 @@
+$ codex exec "Look up what the project memory holds. ASK:zorvex"   (mcp_servers.eidnara.required = true; the launch names a data root with no daemon)
+2026-12-31T09:42:48.902100Z ERROR codex_core::session: Failed to create session: required MCP servers failed to initialize: eidnara: handshaking with MCP server failed: connection closed: initialize response: connection closed: initialize response
+Error: thread/start: thread/start failed: error creating thread: Fatal error: Failed to initialize session: required MCP servers failed to initialize: eidnara: handshaking with MCP server failed: connection closed: initialize response: connection closed: initialize response (code -32603)
+exit=1
+codex exec, required = true, launch up after 6 s: FINAL outputs=2 bytes=338+320; wall 6.286 s

@@ -1,0 +1,7 @@
+$ (in alpha) opencode run "Look up what the project memory holds. ASK:quilmar"
+[0m
+> build · scripted
+[0m
+[0m⚙ [0meidnara_memory_find {"query":"quilmar","sources":["memory"],"limit":5}
+FIND_GAVE_NO_POINTER bytes=391
+exit=0

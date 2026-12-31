@@ -1,0 +1,2 @@
+$ claude -p "Look up what the project memory holds. ASK:zorvex BADLIMIT" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+FIND_GAVE_NO_POINTER bytes=141

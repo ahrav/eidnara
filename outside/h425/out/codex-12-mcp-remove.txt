@@ -1,0 +1,3 @@
+$ codex mcp remove eidnara
+Removed global MCP server 'eidnara'.
+exit=0

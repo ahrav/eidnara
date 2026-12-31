@@ -1,0 +1,26 @@
+$ codex exec "Remember this for the project: the ferry of alpha leaves at nine. STORE"
+Reading additional input from stdin. Close stdin to start the turn.
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.180.0
+--------
+workdir: /data/tsw/tmp/h425.NqDb/w/alpha
+model: scripted
+provider: peer
+approval: on-request
+sandbox: read-only
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2cb6a-6301-74c3-b174-925dc58ae8df
+--------
+user
+Remember this for the project: the ferry of alpha leaves at nine. STORE
+warning: Model metadata for `scripted` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.
+codex
+NO_WRITE_TOOL eidnara_tools=mcp__eidnara/memory_find,mcp__eidnara/memory_read writers=none
+tokens used
+15
+NO_WRITE_TOOL eidnara_tools=mcp__eidnara/memory_find,mcp__eidnara/memory_read writers=none
+exit=0

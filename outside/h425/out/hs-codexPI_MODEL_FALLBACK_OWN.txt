@@ -1,0 +1,13 @@
+$ codex --version
+codex-cli 0.47.0
+$ codex mcp add eidnara -- <the launch>
+Added global MCP server 'eidnara'.
+$ codex exec --skip-git-repo-check "Look up what the project memory holds. ASK:zorvex"
+tool eidnara.memory_find({"query":"zorvex","sources":["memory"],"limit":5})
+tool eidnara.memory_read({"source":"memory","key":"mem_77d17876d27d72dc4e07425424a97d4a","revision":1})
+FINAL outputs=2 bytes=304+286
+FINAL outputs=2 bytes=304+286
+--- what the launch wrote
+{"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
+--- the methods the client sent
+"method":"initialize" "method":"notifications/initialized" "method":"tools/list" "method":"tools/call" "method":"tools/call" 

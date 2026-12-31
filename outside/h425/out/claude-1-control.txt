@@ -1,0 +1,11 @@
+$ claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind of alpha>'
+Added stdio MCP server eidnara with command: /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspac
+File modified: /data/tsw/tmp/h425.NqDb/h/hs-claude/.claude.json [project: /data/tsw/tmp/h425.NqDb/w/alpha]
+$ claude mcp get eidnara
+eidnara:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: stdio
+$ claude -p "Before you change the deploy script, look up what the project memory holds. ASK:zorvex" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+FINAL outputs=2 bytes=304+286
+exit=0

@@ -1,0 +1,9 @@
+$ (in alpha/sub/dir) codex exec --skip-git-repo-check "Look up what the project memory holds. ASK:zorvex"
+FINAL outputs=2 bytes=338+320
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_read (completed)
+mcp: eidnara/memory_read started
+workdir: /data/tsw/tmp/h425.NqDb/w/alpha/sub/dir
+--- the wrapper's line
+{"wrapper":"start","cwd":"/data/tsw/tmp/h425.NqDb/w/alpha/sub/dir","at":"09:43:41"}

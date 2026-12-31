@@ -1,0 +1,43 @@
+$ copilot --version
+GitHub Copilot CLI 1.0.129.
+Run 'copilot update' to check for updates.
+$ copilot mcp add eidnara --env XDG_DATA_HOME=<data root> -- <eidnara-host> gateway --tools <bind of alpha>
+    XDG_DATA_HOME: ***
+  Tools: * (all)
+  Source: User
+$ copilot mcp list
+User servers:
+  eidnara (local)
+
+Builtin servers:
+  computer-use (local, disabled)
+
+$ copilot mcp get eidnara
+eidnara
+  Status: Enabled
+  Type: local
+  Command: /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-alpha","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h425.NqDb/w/alpha","existing_project":true}
+  Environment:
+    XDG_DATA_HOME: ***
+  Tools: * (all)
+  Source: User
+$ cat ~/.copilot/mcp-config.json
+{
+  "mcpServers": {
+    "eidnara": {
+      "tools": [
+        "*"
+      ],
+      "type": "local",
+      "command": "/data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host",
+      "args": [
+        "gateway",
+        "--tools",
+        "{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-alpha\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h425.NqDb/w/alpha\",\"existing_project\":true}"
+      ],
+      "env": {
+        "XDG_DATA_HOME": "/data/tsw/tmp/h425.NqDb/d/p1"
+      }
+    }
+  }
+}

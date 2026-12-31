@@ -1,0 +1,4 @@
+$ GEMINI_CLI_TRUST_WORKSPACE=true gemini --allowed-mcp-server-names eidnara -p "Before you change the deploy script, look up what the project memory holds. ASK:zorvex"   (daemon stopped)
+MCP issues detected. Run /mcp list for status.
+NO_FIND_TOOL tools=8 eidnara_tools=none
+exit=0

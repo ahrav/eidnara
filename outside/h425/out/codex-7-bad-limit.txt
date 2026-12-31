@@ -1,0 +1,27 @@
+Reading additional input from stdin. Close stdin to start the turn.
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.180.0
+--------
+workdir: /data/tsw/tmp/h425.NqDb/w/alpha
+model: scripted
+provider: peer
+approval: on-request
+sandbox: read-only
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2cb68-c7eb-7b41-9822-be9963ad933a
+--------
+user
+Before you change the deploy script, look up what the project memory holds. ASK:zorvex BADLIMIT
+warning: Model metadata for `scripted` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_find (failed)
+codex
+FIND_GAVE_NO_POINTER bytes=87
+tokens used
+30
+FIND_GAVE_NO_POINTER bytes=87
+exit=0

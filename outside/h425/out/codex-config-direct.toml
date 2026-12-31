@@ -1,0 +1,16 @@
+# the rig's part: the person's model is a script of the seat's own
+model = "scripted"
+model_provider = "peer"
+
+[model_providers.peer]
+name = "peer"
+base_url = "http://127.0.0.1:18425/v1"
+wire_api = "responses"
+env_key = "PEER_KEY"
+
+[mcp_servers.eidnara]
+command = "/data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host"
+args = ["gateway", "--tools", '{"request_id":"launch","versions":[1],"workspace":"ws-alpha","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h425.NqDb/w/alpha","existing_project":true}']
+
+[mcp_servers.eidnara.env]
+XDG_DATA_HOME = "/data/tsw/tmp/h425.NqDb/d/p1"

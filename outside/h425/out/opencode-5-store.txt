@@ -1,0 +1,6 @@
+$ (in alpha) opencode run "Remember this for the project: the ferry of alpha leaves at nine. STORE"
+[0m
+> build · scripted
+[0m
+NO_WRITE_TOOL eidnara_tools=eidnara_memory_find,eidnara_memory_read writers=none
+exit=0

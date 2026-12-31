@@ -1,0 +1,4 @@
+$ gemini mcp add --scope user --trust -e XDG_DATA_HOME=<data root> eidnara <eidnara-host> gateway --tools <bind>
+MCP server "eidnara" added to user settings. (stdio)
+$ gemini -p "Look up what the project memory holds. ASK:zorvex"
+FINAL outputs=2 bytes=885+706

@@ -1,0 +1,8 @@
+$ codex exec "Look up what the project memory holds. ASK:zorvex"   (a launch that comes up after 6 s)
+NO_FIND_TOOL tools=16 eidnara_tools=none
+wall 1.509159463 s
+codex exec, launch up after 1 s: FINAL outputs=2 bytes=338+320; wall 1.284 s
+codex exec, launch up after 3 s: NO_FIND_TOOL tools=16 eidnara_tools=none; wall 1.624 s
+codex exec, the launch as it is, run 1: FINAL outputs=2 bytes=338+320; wall .3902 s
+codex exec, the launch as it is, run 2: FINAL outputs=2 bytes=338+320; wall .3845 s
+codex exec, the launch as it is, run 3: FINAL outputs=2 bytes=338+320; wall .4276 s

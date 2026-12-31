@@ -1,0 +1,3 @@
+$ gemini mcp add --scope user -e XDG_DATA_HOME=... eidnara <eidnara-host> gateway --tools <bind>
+MCP server "eidnara" added to user settings. (stdio)
+exit=0

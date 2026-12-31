@@ -1,0 +1,4 @@
+$ GEMINI_CLI_TRUST_WORKSPACE=true gemini mcp list   (daemon stopped)
+Configured MCP servers:
+
+✗ eidnara: /data/tsw/tmp/h425.NqDb/i/node_modules/@eidnara/hroject":true} (stdio) - Disconnected
