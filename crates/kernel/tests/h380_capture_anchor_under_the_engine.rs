@@ -404,3 +404,64 @@ fn the_time_of_one_snapshot_of_a_named_checkout() {
         times
     );
 }
+
+/// A timing, not a check of behavior: what the commit's capture would cost the daemon's capture at its freeze, over
+/// the newest commits of the repository that `H380_CHECKOUT` names, HEAD first and then every parent it reaches. It
+/// runs nothing where the variable is unset.
+#[test]
+fn the_time_and_size_of_a_commits_capture_in_a_named_repository() {
+    let Some(root) = std::env::var_os("H380_CHECKOUT") else {
+        return;
+    };
+    let repo = gix::open_opts(
+        std::path::PathBuf::from(root),
+        gix::open::Options::isolated(),
+    )
+    .expect("the repository opens");
+    let mut queue = vec![repo.head_id().expect("HEAD names a commit").detach()];
+    let mut seen = std::collections::BTreeSet::new();
+    let (mut plain, mut merges) = (Vec::new(), Vec::new());
+    while let Some(oid) = queue.pop() {
+        if seen.len() == 60 || !seen.insert(oid) {
+            continue;
+        }
+        let parents: Vec<_> = repo
+            .find_commit(oid)
+            .expect("the commit is read")
+            .parent_ids()
+            .map(|id| id.detach())
+            .collect();
+        let begun = std::time::Instant::now();
+        let capture = kernel::applicability::capture_anchor_representation(
+            &repo,
+            oid,
+            &EvalBudget::unbounded(),
+        )
+        .expect("the capture builds");
+        let took = begun.elapsed();
+        let bytes = kernel::encode_anchor_captures(&[capture]).len();
+        if parents.len() > 1 {
+            merges.push((took, bytes));
+        } else {
+            plain.push((took, bytes));
+        }
+        queue.extend(parents);
+    }
+    for (kind, mut rows) in [("of one parent", plain), ("merges", merges)] {
+        rows.sort();
+        let Some((least, _)) = rows.first().copied() else {
+            continue;
+        };
+        let (most, _) = rows[rows.len() - 1];
+        let (median, _) = rows[rows.len() / 2];
+        let mut sizes: Vec<usize> = rows.iter().map(|(_, bytes)| *bytes).collect();
+        sizes.sort_unstable();
+        eprintln!(
+            "{} commits {kind}: capture {least:?} to {most:?}, median {median:?}; payload {} to {} bytes, median {}",
+            rows.len(),
+            sizes[0],
+            sizes[sizes.len() - 1],
+            sizes[sizes.len() / 2]
+        );
+    }
+}
