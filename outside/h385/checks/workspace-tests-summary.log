@@ -1,0 +1,18 @@
+    Starting 13762 tests across 390 binaries (188 tests skipped)
+        SLOW [> 60.000s] (───────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [> 60.000s] (───────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (───────────) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+        SLOW [> 60.000s] (───────────) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_open_sessions_behind_a_no_of_the_users_file
+        SLOW [> 60.000s] (───────────) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_sessions_that_start_behind_a_no_of_the_users_file
+        SLOW [> 60.000s] (───────────) daemon tests::source_capture_tests::no_file_is_lost_among_more_kept_ones_than_the_store_remembers
+        SLOW [>120.000s] (───────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        SLOW [> 60.000s] (───────────) daemon::memory_reviewer_coordinator a_request_body_over_the_wire_bound_abstains_as_budget_exhausted
+        SLOW [> 60.000s] (───────────) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        SLOW [> 60.000s] (───────────) daemon::portable_gateway draws::calls_across_restarts_answer_alike
+        SLOW [> 60.000s] (───────────) daemon::portable_gateway race::calls_that_writes_race_answer_from_one_state
+        SLOW [> 60.000s] (───────────) daemon::search_projection_soak a_grown_store_stays_caught_up_through_commits_clock_steps_and_searches
+        SLOW [> 60.000s] (───────────) daemon::search_projection_soak a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not
+        SLOW [> 60.000s] (───────────) daemon::session_memory_soak anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_its_route
+        SLOW [>120.000s] (───────────) daemon::session_memory_soak anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_its_route
+     Summary [1165.619s] 13762 tests run: 13762 passed (13 slow), 188 skipped
+exit=0 at 02:21:41

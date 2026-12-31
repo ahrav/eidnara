@@ -24,8 +24,9 @@ name outside their own directories.
 - `make-payload.ts`: stages a production-mode payload of a plain release build's launcher.
 - `thp-off.rs`, `h385_scanner_heap.rs`: two measuring tools (the kernel's flag around a command; the secret scanner's
   live heap bytes, built as an example of the `secret-scanner` crate and taken out of the tree again).
-- `checks/`: the local checks of the two prototype commits, and the round trip's failure on the tip's source.
-- `requests/`: the seat's requests as filed.
+- `checks/`: the local checks of the two prototype commits, the round trip's failure on the tip's source, and the summary
+  of the whole workspace's tests with both commits in the tree (13762 passed, 188 skipped).
+- `requests/`: the seat's requests as filed, with the lead's answers as they stood at the seat's end.
 
 The builds: `tip` is f33db02f65 (`cargo +1.98 build --release --locked -p daemon --bin eidnara-host`, stripped),
 `proto` the same with the commit "Set the huge-page flag ahead of main for a daemon's own process too", `pin` release

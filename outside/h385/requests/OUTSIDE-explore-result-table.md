@@ -1,4 +1,4 @@
-OUTSIDE explore: result table, part 1 of 2: N organizations with equal names, a data root and a daemon each, against N workspaces of one root
+OUTSIDE explore: result table, part 1 of 3: N organizations with equal names, a data root and a daemon each, against N workspaces of one root
 
 ## What I need
 
@@ -57,4 +57,4 @@ In the rows "one root for all" there is one daemon and one root for the N organi
 
 **Times do not grow with N.** The gateway's own log (`duration_us`), a root each: Find median 365 µs at N = 8 (192 timed), 303 µs at N = 32 (3,072), 287 µs at N = 64 (12,288); Read median 727, 606 and 583 µs.
 
-Part 2 holds what a daemon's 132 MB are made of, the system-call census, the build's copy and the two prototypes, the sentences checked, and the limits.
+Part 2 holds what a daemon's 132 MB are made of, the system-call census, the build's copy and the two prototypes, the sentences checked, and the limits. Part 3 holds the repository's own isolation target at the tip (22 runs of 22 passed), N = 128 and 256, and the modes under a root.

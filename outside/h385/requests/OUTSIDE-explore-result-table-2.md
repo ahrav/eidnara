@@ -1,8 +1,8 @@
-OUTSIDE explore: result table, part 2 of 2: what a daemon's 132 MB are, the census of shared places, the build's copy, the sentences checked, the limits
+OUTSIDE explore: result table, part 2 of 3: what a daemon's 132 MB are, the census of shared places, the build's copy, the sentences checked, the limits
 
 ## What I need
 
-Nothing. This is the second part of the result table of an outside seat's bet, filed ahead of its result note.
+Nothing. This is the second part of three of the result table of an outside seat's bet, filed ahead of its result note.
 
 ## What I have
 
