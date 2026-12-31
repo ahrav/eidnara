@@ -225,6 +225,7 @@ pub fn is_stream_error(message: &str) -> bool {
 pub fn is_provider_unreached(message: &str) -> bool {
     behind_harness_name(message).any(|rest| {
         rest.strip_prefix(UNREACHED_DETAIL)
+            .map(|rest| rest.strip_prefix(BEFORE_EXIT_1).unwrap_or(rest))
             .is_some_and(ends_or_reports_cleanup)
     })
 }

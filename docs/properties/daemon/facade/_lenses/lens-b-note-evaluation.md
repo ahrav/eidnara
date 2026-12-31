@@ -8,8 +8,9 @@ envelope, response assembly, the claim-intent surface, and the `eidnara_note`
 argument-trust surface. This lens does not restate any of its 12 records.
 
 Provenance: `eidnara`, `HEAD` = `e447c927`
-("refactor(shm): trim final review leftovers"). Method contract in
-[../../METHOD.md](../../METHOD.md).
+("refactor(shm): trim final review leftovers"). The `update` row of the table
+of lifecycle transitions describes this repository's tree as of issue #2418.
+Method contract in [../../METHOD.md](../../METHOD.md).
 
 Primary files read in full: `crates/daemon/src/conditional_note_evaluation.rs`
 (1,851 lines, of which 951-1851 is the inline test module),
@@ -59,7 +60,7 @@ an artifact, and otherwise preserved (`:14245-14252`).
 | --- | --- | --- |
 | create, plain | `eidnara_note` write with no condition (`lib.rs:11679-11711`) | `type='session'`, `status='active'` (`memory-store:10152-10157`) |
 | create, conditioned | `eidnara_note` write with condition (`lib.rs:11629-11677`) | `type='smart'`, `status='pending'`, condition, compile hints (`memory-store:10192-10199`) |
-| update | `update_note_cas` (`lib.rs:11837-11871`, store `:10409-10505`) | content and/or condition, `status_version + 1`, `state_version + 1`; on a compiler edit also `source_revision + 1`, `status='pending'`, and the entire check lifecycle NULLed (`memory-store:12844-12871`) |
+| update | `update_note_cas` (`crates/daemon/src/lib.rs#handle_eidnara_note_facade`, store `crates/memory-store/src/lib.rs#update_note_cas_tx`) | the note row stays as it is where neither the content nor the condition changes; else content and/or condition, `status_version + 1`, `state_version + 1`, `source_revision + 1`, `status='pending'` for a conditional note that has a condition, while a session note keeps its status, and each check field back to its start value, which is NULL for most; the compile authoring fields change with the condition alone (`crates/memory-store/src/lib.rs#NOTE_CAS_UPDATE_SQL`) |
 | supersede | none | there is no supersession relation between notes; a re-authored condition is an in-place update, not a new row |
 | evaluate | `note.evaluation.complete` (`lib.rs:11334-11405`) | the 20 reduced projection fields plus the two compile-provenance fields |
 | expire (claim) | `task_lease::collect_ledgers_tx` (`crates/memory-store/src/task_lease.rs:332-418`) | claim rows only; the note row is never touched by claim expiry |
@@ -754,7 +755,7 @@ Open questions: None.
    the check tests, so re-compiling would be wasted work." The Rust authority
    does the opposite: `update_note_cas` computes
    `compiler_edit = condition_changed || content_changed`
-   (`memory-store/src/lib.rs:4497`), and `NOTE_CAS_UPDATE_SQL` NULLs the entire
+   (`memory-store/src/lib.rs:4497`), and `NOTE_CAS_UPDATE_SQL` resets the entire
    check lifecycle and forces `check_status = 'uncompiled'` whenever
    `compiler_edit` is true (`:12849-12866`). The Rust code comment at
    `lib.rs:11820-11827` agrees with the code and therefore with neither the doc

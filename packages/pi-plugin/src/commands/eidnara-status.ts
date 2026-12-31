@@ -139,6 +139,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
             }
 
+            const connection = deps.moduleClient.generation?.();
+            let queue = daemonStatus ? await deps.moduleClient.captureQueue?.() : undefined;
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
                 // compaction-off status, so both cases use the text path, as does a terminal with too few rows for it.
@@ -149,14 +151,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
                     // as it holds.
                     const { capture } = daemonStatus;
-                    const connection = deps.moduleClient.generation?.();
                     let found = capture === "on" || capture === "unanswered" ? { capture } : {};
-                    const isShown = await showStatusDialog(pi, ctx, dialogDeps, {
+                    const opened = { ...dialogDeps, queue: () => queue };
+                    const isShown = await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
+                            // A queue belongs to the answer that it was read behind, so behind a failed read none stands.
+                            queue = undefined;
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
                             if (isAnother || answer.capture !== undefined) found = {};
+                            queue = await deps.moduleClient.captureQueue?.();
                             return { ...found, ...answer };
                         },
                     });
@@ -236,6 +241,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         projectOff,
                         undefined,
                         Boolean(deps.compactionOff) || deps.foldsNothing?.(),
+                        dialogDeps.offersCapture === false ? undefined : queue,
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
