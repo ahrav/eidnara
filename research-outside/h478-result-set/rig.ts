@@ -42,12 +42,22 @@ export function host(root: string, args: string[]): { status: number | null; out
     return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
+/**
+ * The arguments of a start: a development payload, or with `H478_PAYLOAD_DIR` and `H478_PAYLOAD_DIGEST` the production
+ * payload they name, which a plain release build takes.
+ */
+export function startArgs(): string[] {
+    const [dir, digest] = [process.env.H478_PAYLOAD_DIR, process.env.H478_PAYLOAD_DIGEST];
+    if (dir && digest) return ["start", "--payload-dir", dir, "--payload-manifest-digest", digest];
+    return ["start", "--payload-dir", payloadDir()];
+}
+
 /** Starts a daemon on a new data root named `name` under the scratch and returns the root. */
 export function startDaemon(name: string): string {
     const root = join(SCRATCH, name);
     for (const dir of [join(SCRATCH, "home"), join(SCRATCH, "config")]) mkdirSync(dir, { recursive: true });
     mkdirSync(root, { mode: 0o700 });
-    const started = host(root, ["start", "--payload-dir", payloadDir()]);
+    const started = host(root, startArgs());
     if (started.status !== 0) throw new Error(`start failed: ${started.out} ${started.err}`);
     return root;
 }
@@ -194,7 +204,7 @@ export function median(values: number[]): number {
 export async function startedDaemon(name: string): Promise<string> {
     const root = startDaemon(name);
     const gateway = await bound(root, "ws-ready", "p-ready");
-    for (let tries = 0; tries < 150; tries++) {
+    for (let tries = 0; tries < 600; tries++) {
         const put = await gateway.put("the store takes a write");
         if (put.answer.outcome === "written") {
             await gateway.close();
@@ -202,5 +212,5 @@ export async function startedDaemon(name: string): Promise<string> {
         }
         await new Promise((done) => setTimeout(done, 200));
     }
-    throw new Error("the store took no write within 30 s");
+    throw new Error("the store took no write within 120 s");
 }

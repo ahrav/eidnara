@@ -10,12 +10,17 @@ etcd (the store's revision on every answer) each give the whole set one state to
 product has that rule inside already (`KernelStore::changed_since`, which the daemon's kept lists read). The seat
 measures the gap on the default branch's tip and prototypes the rule handed through the contract to the host.
 
-**The builds.** x86_64 Linux, 96 cores. `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release -p daemon
---bin eidnara-host --locked`: the release profile with debug assertions on, since only such a build takes a development
-payload (the one `crates/daemon/tests/portable_build.rs` starts), and the production payload was not built on this
-host. The tip is `ea0815e01d`; the prototype's first form is commit `26772454ce` and its second form the branch's head.
-One daemon a data root by `eidnara-host start --payload-dir <development payload>`; every gateway is the process
-`eidnara-host gateway` bound at version 2. No model and no harness take part.
+**The builds.** x86_64 Linux, 96 cores. Two kinds, each of the tip `ea0815e01d` and of the branch (the prototype's
+first form is commit `26772454ce`, its second form `bb32cde705`). (1) `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
+cargo build --release -p daemon --bin eidnara-host --locked`: the release profile with debug assertions on, which
+takes a development payload (the one `crates/daemon/tests/portable_build.rs` starts); evidence `*-tip*`, `*-t1*`,
+`*-t2*`. (2) The plain release build on a production payload (`bun scripts/build-host-payload.ts --release --out
+<dir> --launcher <binary> --addon <addon> --inputs-dir target/host-inputs`), started with `--payload-dir` and the
+manifest's digest; evidence `*-prod-*`. The eight locked inputs of (2) came from the repository's release
+`eidnara-2026.12.29` (`gh release download`, the file `eidnara-host-linux-x64-gnu-0.1.0.tgz`, its `payload/` files
+copied to `target/host-inputs/<sha256>` and checked against the lock), and not by `inputs:fetch`; the addon is that
+release's. One daemon a data root; every gateway is the process `eidnara-host gateway` bound at version 2. No model
+and no harness take part.
 
 **The prototype** (`crates/`, 330 lines added and 17 removed in 8 source files, comments among them, and 7 lines in 5
 test files).
@@ -48,8 +53,11 @@ test files).
 - `seed.ts`, `cost.ts`: stores of 10^3, 10^4 and 10^5 records and, on each, a new Find, the Reads of the held pairs,
   the Find with its expected state and a Find with no term, 30 rounds, run twice.
 - `behind.ts`: the Find with its expected state while 0 to 5,000 puts of a neighbour stand behind the state.
+- `bytes.ts`: the SHA-256 of the answers to 8 Finds and 12 Reads that name no state, for two builds on one root.
+- `restart.ts`: a held state across a new gateway and across a stop and a start of the daemon.
 - `smoke.ts`: the first run of the rig.
-- `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the head.
+- `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the second, `*-prod-*` from the
+  production payloads.
 
 **To run it again.**
 
@@ -65,9 +73,10 @@ bun seed.ts c-n10000 10000 4 && H478_EXPECTS=1 bun cost.ts c-n10000 evidence/cos
 bun behind.ts c-n10000 evidence/behind-t2-n10000.json 30
 ```
 
-On the tip, leave `H478_EXPECTS` out; `histories.ts`, `neighbor.ts` and `behind.ts` need the prototype. A seeded root
+On the tip, leave `H478_EXPECTS` out; `histories.ts`, `neighbor.ts`, `behind.ts` and `restart.ts` need the prototype.
+With `H478_PAYLOAD_DIR` and `H478_PAYLOAD_DIGEST` the rig starts a production payload. A seeded root
 keeps its daemon up; stop it with the build's own `eidnara-host stop` under the rig's environment (`envOf` in `rig.ts`).
 
 **Limits.** See the seat's requests `OUTSIDE-explore-added-record-not-reported.md`, `OUTSIDE-explore-expected-state.md`
 and `OUTSIDE-explore-result-table.md`: the build, the sizes, what the prototype leaves open (the word names no store and
-is masked, not encrypted; a cap of 4,096 commits; a changed label, a merge, a fold and an erase were not run).
+is masked, not encrypted; a cap of 4,096 commits; a changed label, a merge and a fold were not run).

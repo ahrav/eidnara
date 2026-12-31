@@ -5,7 +5,7 @@
 //   H478_SCRATCH=<scratch> bun restart.ts <root name> <out.json>
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bound, host as hostCommand, payloadDir, SCRATCH } from "./rig";
+import { bound, host as hostCommand, SCRATCH, startArgs } from "./rig";
 import { pairsOf, same } from "./held";
 
 const [name, out] = process.argv.slice(2);
@@ -37,7 +37,7 @@ gateway = await ready();
 await ask("on a new gateway, the daemon as it was");
 await gateway.close();
 const stopped = hostCommand(root, ["stop"]);
-const started = hostCommand(root, ["start", "--payload-dir", payloadDir()]);
+const started = hostCommand(root, startArgs());
 record.restart = { stop: stopped.status, start: started.status };
 gateway = await ready();
 await ask("on a new gateway behind a stop and a start of the daemon");

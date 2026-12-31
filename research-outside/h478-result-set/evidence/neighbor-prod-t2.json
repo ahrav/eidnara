@@ -1,0 +1,66 @@
+{
+ "writes": 20,
+ "nothing is written": {
+  "unchanged": 20,
+  "whole_answer_with_equal_results": 0,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in another workspace, which matches the query": {
+  "unchanged": 20,
+  "whole_answer_with_equal_results": 0,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in another workspace, which does not match": {
+  "unchanged": 20,
+  "whole_answer_with_equal_results": 0,
+  "whole_answer_with_other_results": 0
+ },
+ "a wait of 15 s behind the neighbour's puts": {
+  "ms": 15003,
+  "unchanged": true,
+  "equal": true
+ },
+ "an erase of a record of another workspace": {
+  "status": 1,
+  "printed": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+  "unchanged": true,
+  "equal": true
+ },
+ "a delete of another workspace's memory": {
+  "status": 0,
+  "printed": "{\"joined\":[],\"state\":\"done\"}",
+  "unchanged": true,
+  "equal": true
+ },
+ "an archive of another workspace": {
+  "status": 0,
+  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T21:54:10Z\"}",
+  "unchanged": true,
+  "equal": true
+ },
+ "a wait of 15 s behind the operator's acts": {
+  "ms": 15002,
+  "unchanged": true,
+  "equal": true
+ },
+ "a put in the same workspace that does not match": {
+  "unchanged": 0,
+  "whole_answer_with_equal_results": 20,
+  "whole_answer_with_other_results": 0
+ },
+ "a put in the same workspace that matches": {
+  "unchanged": 0,
+  "whole_answer_with_equal_results": 0,
+  "whole_answer_with_other_results": 20
+ },
+ "a wait of 15 s behind the workspace's own puts": {
+  "ms": 15005,
+  "unchanged": false,
+  "equal": true
+ },
+ "a second wait of 15 s": {
+  "ms": 15001,
+  "unchanged": true,
+  "equal": true
+ }
+}

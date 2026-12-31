@@ -1,0 +1,92 @@
+[
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 0,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.2682634999998754,
+   "least": 0.22185300000001007,
+   "most": 0.38152500000001055
+  },
+  "new_find_ms": {
+   "median": 116.4514984999999
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.13827100000025894
+  },
+  "puts_ms": 0.0010099999999511056
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 1,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.42059500000004846,
+   "least": 0.29848299999957817,
+   "most": 55.320561
+  },
+  "new_find_ms": {
+   "median": 114.97414600000002
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.1380909999998039
+  },
+  "puts_ms": 4.906287000000248
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 10,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 0.4820209999998042,
+   "least": 0.4378150000011374,
+   "most": 1.8384020000012242
+  },
+  "new_find_ms": {
+   "median": 109.85029649999979
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.12656199999946693
+  },
+  "puts_ms": 2190.9130529999993
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 100,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 2.018403000000035,
+   "least": 0.9911810000012338,
+   "most": 5.281430999999429
+  },
+  "new_find_ms": {
+   "median": 111.48892199999864
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.13352200000008452
+  },
+  "puts_ms": 352.1985489999988
+ },
+ {
+  "root": "c-n100000",
+  "neighbour_puts_behind_the_state": 1000,
+  "rounds": 30,
+  "unchanged": 30,
+  "expected_ms": {
+   "median": 15.228041000000303,
+   "least": 15.087404999998398,
+   "most": 32.144961999998486
+  },
+  "new_find_ms": {
+   "median": 112.33885550000014
+  },
+  "expected_ms_with_the_answers_word": {
+   "median": 0.12923099999898113
+  },
+  "puts_ms": 8827.345499
+ }
+]
