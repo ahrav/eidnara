@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 let withReport = 0;
 const words: Record<string, string[]> = {};
-for (const file of readdirSync("cases").filter((f) => f.endsWith(".answers.json") && !f.startsWith("p-"))) {
+for (const file of readdirSync("cases").filter((f) => f.endsWith(".answers.json") && !f.startsWith("p-") && !f.startsWith("r-"))) {
     const name = file.replace(".answers.json", "");
     for (const raw of JSON.parse(readFileSync(`cases/${file}`, "utf8"))) {
         const answer = raw?.result?.structuredContent ?? raw;

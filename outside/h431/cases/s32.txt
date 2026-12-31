@@ -1,0 +1,21 @@
+# case s32: eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34b","principal":"dana","host_session":"h431-s32","sources":["memory","host_records"],"operations":["find","read","write"]}}
+< {"request_id":"b1","version":2,"handle":"d7c17f968292ce130f51bc4baf42e09428435c766482078e8468a53346114e62","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-o34b","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f1-before","handle":"d7c17f968292ce130f51bc4baf42e09428435c766482078e8468a53346114e62","query":"heronwick ticket 41","sources":["memory","host_records"],"limit":2,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["heronwick ticket 41","closed on 30 December by Dana"]}]}}
+< {"request_id":"f1-before","results":[{"source":"memory","key":"mem_5dcf8732d43e0ab47dc6b60f56c801fd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"host_records","key":"ticket/41","revision":7}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"}]}   [2 ms]
+> {"write":{"request_id":"w1-the-host-corrects","handle":"d7c17f968292ce130f51bc4baf42e09428435c766482078e8468a53346114e62","source":"memory","write_id":"h431-w1","deadline_ms":5000,"correct":{"key":"mem_5dcf8732d43e0ab47dc6b60f56c801fd","revision":1,"content":{"category":"FACT","summary":"heronwick ticket 41 was closed on 30 December by Dana","rationale":"the tracker, revision 7"}}}}
+< {"request_id":"w1-the-host-corrects","outcome":"denied"}   [0 ms]
+$ /data/tsw/checkout/packages/host-linux-x64-gnu/payload/bin/eidnara-host gateway --seed '{"workspace":"ws-o34b","existing_project":false,"write":{"correct":{"predecessor":{"object_id":"mem_5dcf8732d43e0ab47dc6b60f56c801fd","revision":1},"memory":{"category":"FACT","summary":"heronwick ticket 41 was closed on 30 December by Dana","rationale":"the tracker, revision 7","source_kind":"user","lineage":"eidnara_memory"}}}}'
+  {"object_id":"mem_e7bc2c18bd8430f6f850d236f0163d57","revision":2}
+  (exit 0)
+> {"find":{"request_id":"f2-after-the-correction","handle":"d7c17f968292ce130f51bc4baf42e09428435c766482078e8468a53346114e62","query":"heronwick ticket 41","sources":["memory","host_records"],"limit":2,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["heronwick ticket 41","closed on 30 December by Dana"]}]}}
+< {"request_id":"f2-after-the-correction","results":[{"source":"memory","key":"mem_5dcf8732d43e0ab47dc6b60f56c801fd","revision":2,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"host_records","key":"ticket/41","revision":7}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"}]}   [2 ms]
+> {"read":{"request_id":"r1-the-pair-of-the-first-find","handle":"d7c17f968292ce130f51bc4baf42e09428435c766482078e8468a53346114e62","source":"memory","key":"mem_5dcf8732d43e0ab47dc6b60f56c801fd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r1-the-pair-of-the-first-find","outcome":"changed","key":"mem_5dcf8732d43e0ab47dc6b60f56c801fd","revision":2}   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3182,"wait_us":356,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"f1-before","outcome":"complete","duration_us":1292,"wait_us":15}
+! {"event":"answered","request_id":"w1-the-host-corrects","outcome":"denied","duration_us":15,"wait_us":8}
+! {"event":"answered","request_id":"f2-after-the-correction","outcome":"complete","duration_us":1322,"wait_us":8}
+! {"event":"answered","request_id":"r1-the-pair-of-the-first-find","outcome":"changed","duration_us":374,"wait_us":11}
+! {"event":"input_ended"}
+= exit status 0

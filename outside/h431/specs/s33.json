@@ -1,0 +1,10 @@
+{"args":["gateway"],"lines":[
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34b","principal":"dana","host_session":"h431-s33","sources":["memory","host_records"],"operations":["find","read","end"]}},
+{"find":{"request_id":"f1-may-read","handle":"$H","query":"heronwick ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["heronwick ticket 41","closed on 30 December by Dana"]}]}},
+{"end":{"request_id":"e1-end-the-live-source","handle":"$H","source":"host_records"}},
+{"find":{"request_id":"f2-named-with-no-candidates","handle":"$H","query":"heronwick ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000}},
+{"find":{"request_id":"f3-named-with-an-empty-list","handle":"$H","query":"heronwick ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[]}},
+{"find":{"request_id":"f4-not-named","handle":"$H","query":"heronwick ticket 41","sources":["memory"],"limit":8,"deadline_ms":5000}},
+{"end":{"request_id":"e2-end-the-binding","handle":"$H"}},
+{"find":{"request_id":"f5-behind-the-end","handle":"$H","query":"heronwick ticket 41","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["heronwick ticket 41","closed on 30 December by Dana"]}]}}
+]}

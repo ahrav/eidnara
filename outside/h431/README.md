@@ -14,8 +14,12 @@ part of the product, and this branch opens no pull request.
 - `cases/<case>.txt`: a case as it ran. `>` is a line sent, `<` the answer line, `$` a command of the seat's own
   between two lines, `!` a line of the gateway's standard error, `=` the exit status. A line of more than 700 bytes
   is cut in the middle and says how long it was. `cases/<case>.answers.json` holds the answers whole. The cases
-  `p-…` are the refused lines of s07 to s11 and s31 sent to the pinned build of release 1.
-- `table.md`, by `bun table.ts`: one row for each different answer of each case, and the counts. `count.ts` counts
+  `p-…` are the refused lines of s07 to s11 and s31 sent to the pinned build of release 1, and `r-s18` is the second
+  run of s18; neither is in a count.
+- `logs/`: the repository's own tests as they ran on the seat's host: the cases of version 2 on a real build, and the
+  two tests that read the README, behind the prototype.
+- `table.md`, by `bun table.ts`: one row for each different answer of each case, and the counts. `audit.ts` holds
+  every recorded answer against the rules of the contract's section "Find's answer" and its request. `count.ts` counts
   the reports of `host_records`. `match-table.md`, by `bun match-table.ts`: case s26, the same fifteen texts as
   memories and as live records.
 

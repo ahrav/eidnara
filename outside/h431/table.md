@@ -96,8 +96,18 @@
 | s31 | candidates-twice | 2 | refused: `malformed_request` | | `malformed_request` `{"what":"repeated_member","member":"candidates"}` |
 | s31 | key-twice-in-an-entry | 2 | refused: `malformed_request` | | `malformed_request` `{"what":"repeated_member"}` |
 | s31 | candidates-null … field-not-text (4) | 2 | refused: `malformed_request` | | `malformed_request` `{"what":"wrong_type","member":"candidates"}` |
+| s32 | f1-before, f2-after-the-correction | 2 | memory: complete current; host_records: complete current | 1 memory, 1 host_records | `complete` |
+| s33 | f1-may-read | 2 | memory: complete current; host_records: complete current | 4 memory, 1 host_records | `complete` |
+| s33 | f2-named-with-no-candidates | 2 | memory: complete current; host_records: unavailable | 4 memory, 0 host_records | `unavailable` |
+| s33 | f3-named-with-an-empty-list | 2 | memory: complete current; host_records: complete current | 4 memory, 0 host_records | `complete` |
+| s33 | f4-not-named | 2 | memory: complete current | 4 memory | `complete` |
+| s33 | f5-behind-the-end | 2 | memory: denied; host_records: denied | 0 memory, 0 host_records | `denied` |
+| s34 | f1-one-term-largest-limit | 2 | host_records: complete current; memory: complete current | 0 host_records, 32 memory | `complete` |
+| s34 | f2-two-terms-largest-limit | 2 | host_records: complete current; memory: complete current | 1 host_records, 31 memory | `complete` |
+| s34 | f3-the-live-source-alone | 2 | host_records: complete current | 3 host_records | `complete` |
+| s34 | f4-memory-alone | 2 | memory: complete current | 32 memory | `complete` |
 
-Finds answered with reports: 156. Finds refused with `malformed_request`: 43. Freshness words in the reports: {"current":281}.
+Finds answered with reports: 167. Finds refused with `malformed_request`: 43. Freshness words in the reports: {"current":297}.
 
 The log's one word, and the different answers it stood for:
 - `complete` (6):

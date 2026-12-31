@@ -1,0 +1,20 @@
+# case r-s18 (the second run of s18): eidnara-host gateway
+> {"bind":{"request_id":"b1","versions":[1,2],"workspace":"ws-o34","principal":"dana","host_session":"h431-s18r","sources":["memory","host_records"],"operations":["find","read"]}}
+< {"request_id":"b1","version":2,"handle":"611406e25b768307ab84cd1670efc7c28e8735ca85d621f05c1e851f8e4e6ba6","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-o34","principal":"dana"}}   [6 ms]
+> {"find":{"request_id":"f0-daemon-up","handle":"611406e25b768307ab84cd1670efc7c28e8735ca85d621f05c1e851f8e4e6ba6","query":"quillfeather","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}}
+< {"request_id":"f0-daemon-up","results":[{"source":"memory","key":"mem_72566fd7e1ab4cbbbc9b4c6f2bdba346","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6b86a106803d7c1aedf8d76ec6df1a77","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_9523afa357c6d287c3a83708bef8b517","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6b18293488ff4a831cc38b344cfc066e", …[827 bytes in all]… mory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"}]}   [2 ms]
+$ /data/tsw/checkout/packages/host-linux-x64-gnu/payload/bin/eidnara-host stop | cut -c1-110
+  {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+  (exit 0)
+> {"find":{"request_id":"f1-records-alone","handle":"611406e25b768307ab84cd1670efc7c28e8735ca85d621f05c1e851f8e4e6ba6","query":"quillfeather","sources":["host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}}
+< {"request_id":"f1-records-alone","results":[{"source":"host_records","key":"ticket/41","revision":7},{"source":"host_records","key":"ticket/52","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}   [1 ms]
+> {"find":{"request_id":"f2-both","handle":"611406e25b768307ab84cd1670efc7c28e8735ca85d621f05c1e851f8e4e6ba6","query":"quillfeather","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}}
+< {"request_id":"f2-both","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"}]}   [1 ms]
+> {"find":{"request_id":"f3-records-alone-again","handle":"611406e25b768307ab84cd1670efc7c28e8735ca85d621f05c1e851f8e4e6ba6","query":"quillfeather","sources":["host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41 closed on 30 December"]},{"source":"host_records","key":"ticket/52","revision":1,"fields":["quillfeather ticket 52 open"]}]}}
+< (output ended)   [0 ms]
+! {"event":"answered","request_id":"b1","outcome":"bound","duration_us":3403,"wait_us":368,"data_root":"/data/tsw/tmp/h431.XcY2ln/d1"}
+! {"event":"answered","request_id":"f0-daemon-up","outcome":"complete","duration_us":1508,"wait_us":10}
+! {"event":"answered","request_id":"f1-records-alone","outcome":"complete","duration_us":61,"wait_us":32}
+! {"event":"answered","request_id":"f2-both","outcome":"unavailable","duration_us":30,"wait_us":8}
+! {"event":"daemon_lost"}
+= exit status 1

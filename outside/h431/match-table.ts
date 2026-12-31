@@ -1,8 +1,7 @@
 // Seat h431: for each term of case s26, which memory and which live record the one Find returned.
 import { readFileSync } from "node:fs";
-const scratch = readFileSync("/home/tsw/research/outside/scratch-path", "utf8").trim();
 const names: [string, string, string][] = JSON.parse(readFileSync("specs/s26.names.json", "utf8"));
-const keys = readFileSync(`${scratch}/s26-keys.txt`, "utf8").trim().split("\n").map((l) => JSON.parse(l).object_id);
+const keys = readFileSync("specs/s26-keys.txt", "utf8").trim().split("\n").map((l) => JSON.parse(l).object_id);
 const nameOf = new Map(keys.map((key, n) => [key, names[n][0]]));
 const answers = JSON.parse(readFileSync("cases/s26.answers.json", "utf8")).slice(1);
 console.log("| the text held | the term asked | memory returned | live record returned | reports |\n| --- | --- | --- | --- | --- |");

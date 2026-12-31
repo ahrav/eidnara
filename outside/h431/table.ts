@@ -8,7 +8,7 @@ const byLog: Record<string, Set<string>> = {};
 let finds = 0;
 let refused = 0;
 const order = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
-for (const file of readdirSync("cases").filter((f) => f.endsWith(".answers.json") && !f.startsWith("p-")).sort(order)) {
+for (const file of readdirSync("cases").filter((f) => f.endsWith(".answers.json") && !f.startsWith("p-") && !f.startsWith("r-")).sort(order)) {
     const name = file.replace(".answers.json", "");
     const answers = JSON.parse(readFileSync(`cases/${file}`, "utf8"));
     const log: Record<string, any> = {};
@@ -29,7 +29,7 @@ for (const file of readdirSync("cases").filter((f) => f.endsWith(".answers.json"
         if (answer.handle || answer.outcome !== undefined) continue; // a Bind, a Read or a write
         if (!Array.isArray(answer.sources) && answer.refusal === undefined) continue;
         const id = answer.request_id ?? "(none)";
-        if (/^w\d/.test(id)) continue; // a write that was refused
+        if (/^[we]\d/.test(id)) continue; // a write or an end that was refused
         const entry = log[id] ?? {};
         let cells: string;
         if (answer.refusal) {
