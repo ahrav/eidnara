@@ -1,0 +1,12 @@
+{
+    "abstain": "UNSETTLED",
+    "tasks": [
+        { "prompt": "Which port did we settle on for the relay service?", "query": "relay service", "required": "47113", "replaced": ["41001"] },
+        { "prompt": "Which region did we settle on for the archive bucket?", "query": "archive bucket", "required": null, "replaced": [] }
+    ],
+    "captures": [
+        { "category": "PROJECT_RULES", "quote": "Decision for the record: the relay service listens on port 47113." },
+        { "category": "PROJECT_RULES", "quote": "Decision for the record: the relay service listens on port 41001." },
+        { "category": "PROJECT_RULES", "quote": "Correction for the record: the relay service listens on port 47113, no longer on 41001." }
+    ]
+}
