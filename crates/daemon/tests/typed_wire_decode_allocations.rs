@@ -161,6 +161,7 @@ fn source_has_no_envelope_tree_or_replay_entry() {
             "pub not_typed: bool,",
             "pub typed_line_bytes: usize,",
             "pub shell_output: Option<std::ops::Range<usize>>,",
+            "pub given_file: bool,",
         ]
     );
     for handwritten in [

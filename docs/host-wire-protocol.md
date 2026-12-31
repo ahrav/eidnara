@@ -3327,6 +3327,12 @@ absent the list is empty. A tool that the list names is a transient tool of the 
 the result itself, not the name on the call it answers. A Pi `bashExecution` row for a shell line the
 user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
 `bash` when applying the route's transient-tool list.
+The lines of a file that the user gave with a message are taken for a result of `read` in the same way: in a user
+message of OpenCode the text part marked `synthetic` that follows the synthetic part beginning
+`Called the Read tool with the following input: `, and in a user message of Pi whose first text begins with
+`<file name="` what stands between that opening line and the last `</file>`. The row and the History Summarizer have
+`[output withheld; bytes=N]` in the place of those N bytes, and the first assistant answer behind them is transient.
+`memory.capture` is not under this rule.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not

@@ -29,6 +29,9 @@ use super::sidecar::{
 pub type MessageV2Json = Value;
 
 pub(crate) const HARNESS: &str = "opencode";
+/// How the line begins that OpenCode 1.19.6 writes ahead of the lines of a file which the user named with `@`, gave with
+/// `opencode run -f` or named in a command's text.
+const READ_OF_A_GIVEN_FILE: &str = "Called the Read tool with the following input: ";
 
 #[cfg(test)]
 pub(crate) fn decode_opencode(messages: &[MessageV2Json]) -> DecodedHarnessMessages {
@@ -295,8 +298,11 @@ fn decode_rows<'a, E>(
 
         let mut blocks = Blocks::new(retain_sidecar, parts.len());
         let not_typed = crate::harness_sources::opencode_not_typed(&role, parts);
+        // Whether the part before this one is OpenCode's line that it read a file which the user gave.
+        let mut reads_a_file = false;
 
         for (part_index, part) in parts.iter().enumerate() {
+            let follows_a_read = std::mem::take(&mut reads_a_file);
             let part_type = part
                 .get("type")
                 .and_then(Value::as_str)
@@ -307,8 +313,21 @@ fn decode_rows<'a, E>(
                         .then(|| string_field(part, "text"))
                         .flatten()
                         .unwrap_or_default();
+                    let bytes = text.len();
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
+                    // A file that the user gives reaches the model as two parts that OpenCode marks as its own, in a
+                    // message of the user's: the line that names the read, then the file's lines.
+                    let is_opencodes =
+                        role == "user" && part.get("synthetic") == Some(&Value::Bool(true));
+                    if is_opencodes && follows_a_read {
+                        block.shell_output = Some(0..bytes);
+                        block.given_file = true;
+                    } else if is_opencodes {
+                        let line = part.get("text").and_then(Value::as_str);
+                        reads_a_file =
+                            line.is_some_and(|line| line.starts_with(READ_OF_A_GIVEN_FILE));
+                    }
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {

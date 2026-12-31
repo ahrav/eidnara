@@ -2297,6 +2297,124 @@ async fn a_transient_shell_line_is_masked_in_its_row_and_folded_for_the_summariz
     }
 }
 
+/// A file that the person gives with a message is no call of the model's: its lines reach the session inside the
+/// person's own message, in Pi in a block ahead of what was typed (`pi @notes.md "..."`), in OpenCode in two parts that
+/// OpenCode marks as its own behind the typed text (`@notes.md` in the prompt). Where the list takes `read`, the stored
+/// row and the summarizer hold the size of those lines and none of them, and what the person typed stays; with another
+/// tool listed they hold the lines whole. A rule that knows a result by its kind alone keeps the lines under `read` too,
+/// and one that withholds the whole message loses the typed words.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_that_the_person_gave_is_withheld_as_a_result_of_read_is() {
+    let lines = "granite whistle borrows a slow umbrella";
+    let pi = |texts: [&str; 2]| Turn {
+        rows: vec![
+            pi_row(
+                "u1",
+                json!({ "role": "user", "timestamp": AT_MS,
+                "content": format!("<file name=\"/w/notes.md\">\n{lines}\n</file>\ncount the coins") }),
+            ),
+            pi_row(
+                "a1",
+                json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 1,
+                "content": [{ "type": "text", "text": texts[0] }] }),
+            ),
+            pi_row(
+                "u2",
+                json!({ "role": "user", "content": "go on", "timestamp": AT_MS + 3 }),
+            ),
+            pi_row(
+                "a2",
+                json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 4,
+                "content": [{ "type": "text", "text": texts[1] }] }),
+            ),
+        ],
+        ..pi_turn()
+    };
+    let opencode = |texts: [&str; 2]| {
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let own = |text: &str| json!({ "type": "text", "text": text, "synthetic": true });
+        Turn {
+            rows: vec![
+                opencode_row(
+                    "u1",
+                    "user",
+                    AT_MS,
+                    json!([
+                        text("count the coins in @notes.md"),
+                        own("Called the Read tool with the following input: {\"filePath\":\"/w/notes.md\"}"),
+                        own(lines),
+                        { "type": "file", "mime": "text/plain", "filename": "notes.md", "url": "file:///w/notes.md" },
+                    ]),
+                ),
+                opencode_row("a1", "assistant", AT_MS + 1, json!([text(texts[0])])),
+                opencode_row("u2", "user", AT_MS + 3, json!([text("go on")])),
+                opencode_row("a2", "assistant", AT_MS + 4, json!([text(texts[1])])),
+            ],
+            ..opencode_turn()
+        }
+    };
+    for (harness, turn, block, withheld) in [
+        (
+            "pi",
+            pi(["Thirty coins.", "I go on."]),
+            "u1#0",
+            "<file name=\"/w/notes.md\">\n[output withheld; bytes=40]</file>\ncount the coins",
+        ),
+        (
+            "opencode",
+            opencode(["Thirty coins.", "I go on."]),
+            "u1#2",
+            "",
+        ),
+    ] {
+        for (tools, is_withheld) in [(["read"], true), (["bash"], false)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) = handler_with_store_and_kernel(
+                Arc::clone(&producer),
+                keeping(TransientTools::default()),
+            )
+            .await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, SESSION);
+            bound.config = keeping(listed(&tools));
+            handler.bind_route(test_route(7), bound);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+            wait_for_count(&producer.starts, 1).await;
+            wait_for_idle(&store).await;
+            settled(&handler).await;
+            let tags = store.load_tags_for_session(SESSION).unwrap();
+            let rows: Vec<_> = tags
+                .iter()
+                .map(|tag| String::from_utf8_lossy(&tag.source_bytes))
+                .collect();
+            assert_eq!(
+                rows.iter().any(|row| row.contains(lines)),
+                !is_withheld,
+                "{harness} {tools:?} {rows:?}"
+            );
+            let prompts = producer.prompts.lock().unwrap().concat();
+            assert_eq!(
+                prompts.contains(lines),
+                !is_withheld,
+                "{harness} {tools:?} {prompts}"
+            );
+            assert_eq!(
+                prompts.contains("[output withheld; bytes="),
+                is_withheld,
+                "{harness} {tools:?} {prompts}"
+            );
+            assert!(
+                prompts.contains("count the coins"),
+                "{harness} {tools:?} {prompts}"
+            );
+            if is_withheld && !withheld.is_empty() {
+                let tag = tags.iter().find(|tag| tag.block_id == block).unwrap();
+                assert_eq!(std::str::from_utf8(&tag.source_bytes).unwrap(), withheld);
+            }
+        }
+    }
+}
+
 /// No row holds a byte of what the line said, or a digest that goes by the order of its words: a line and an answer of
 /// the same words in another order leave the same store, also behind a pass that had the first ones. What a row has of
 /// the output is its size in bytes, and the tag's count of tokens is of the whole line, as that of a transient result is.

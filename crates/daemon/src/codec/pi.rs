@@ -274,6 +274,9 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
     match role {
         PiRole::User | PiRole::Custom => {
             decode_user_message(message, &mut content, &mut block_metas);
+            if role == PiRole::User {
+                mark_given_files(&mut content);
+            }
         }
         PiRole::Assistant => {
             decode_assistant_message(message, ordinal, &mut content, &mut block_metas);
@@ -1069,6 +1072,31 @@ fn decode_user_message(
             }
         }
         _ => {}
+    }
+}
+
+/// Marks the lines of the files that the user gave with the message, as Pi 1.10.0 puts them ahead of what was typed
+/// (`pi @notes.md "question"`): each in a block `<file name="PATH">`, its lines, `</file>`. The place runs from behind
+/// the first opening line to the last closing one, so the first file's name and the typed text stand outside it.
+fn mark_given_files(content: &mut [WireBlock]) {
+    const OPENS: &str = "<file name=\"";
+    const CLOSES: &str = "</file>";
+    let Some(block) = content.first_mut() else {
+        return;
+    };
+    let BlockKind::Text { text } = block.kind() else {
+        return;
+    };
+    if !text.starts_with(OPENS) {
+        return;
+    }
+    let (Some(opened), Some(closes)) = (text.find("\">\n"), text.rfind(CLOSES)) else {
+        return;
+    };
+    let lines = opened + "\">\n".len();
+    if lines <= closes {
+        block.shell_output = Some(lines..closes);
+        block.given_file = true;
     }
 }
 

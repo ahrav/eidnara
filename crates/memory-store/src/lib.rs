@@ -242,6 +242,9 @@ pub struct WireBlock {
     /// Set where the text is a shell line that the user ran, with its output in it: where in the text that output stands, an empty range where the line gave none. The codec that decodes the row sets it. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] takes it away: a reader that withholds the output asks ahead of any edit. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub shell_output: Option<std::ops::Range<usize>>,
+    /// Set beside [`WireBlock::shell_output`] where the place it names holds no output of a shell line but the lines of a file that the user gave with the message, as OpenCode inlines one named with `@` and Pi one given as `@file`: a result of the tool that reads a file. The codec that decodes the row sets it, and [`WireBlock::kind_mut`] takes it away with the place. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub given_file: bool,
 }
 
 impl PartialEq for WireBlock {
@@ -252,6 +255,7 @@ impl PartialEq for WireBlock {
             not_typed: _,
             typed_line_bytes: _,
             shell_output: _,
+            given_file: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
     }
@@ -271,6 +275,7 @@ impl WireBlock {
             not_typed: false,
             typed_line_bytes: 0,
             shell_output: None,
+            given_file: false,
         }
     }
 
@@ -283,6 +288,7 @@ impl WireBlock {
     pub fn kind_mut(&mut self) -> &mut BlockKind {
         self.typed_line_bytes = 0;
         self.shell_output = None;
+        self.given_file = false;
         &mut self.kind
     }
 }

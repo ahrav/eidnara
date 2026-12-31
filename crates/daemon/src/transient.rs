@@ -10,6 +10,8 @@
 //!
 //! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its
 //! row and the summarizer have the line with its output's size in the output's place, or whole where it gave none.
+//! The lines of a file that the user gave with a message, which a codec marks by [`WireBlock::given_file`] beside that
+//! place, are a result of [`FILE_TOOL`] in the same way.
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
 
@@ -38,6 +40,8 @@ pub(crate) const IS_WITHHELD: &str = "eidnara-withheld";
 pub(crate) const UNNAMED_TOOL: &str = "tool";
 /// The tool whose result the output of a shell line is that the user ran.
 const SHELL_TOOL: &str = "bash";
+/// The tool whose result the lines of a file are that the user gave with a message.
+const FILE_TOOL: &str = "read";
 
 /// The two paths that refuse a write made while a transient result waits for its answer: the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
@@ -100,12 +104,19 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or a
-    /// shell line of the user's where [`SHELL_TOOL`] is listed.
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, a
+    /// shell line of the user's where [`SHELL_TOOL`] is listed, or a file that the user gave where [`FILE_TOOL`] is.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
         match block.kind() {
             BlockKind::ToolResult { tool_name, .. } => self.matches(tool_name),
-            _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
+            _ => {
+                let tool = if block.given_file {
+                    FILE_TOOL
+                } else {
+                    SHELL_TOOL
+                };
+                block.shell_output.is_some() && self.matches(tool)
+            }
         }
     }
 
