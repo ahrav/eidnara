@@ -842,8 +842,44 @@ async fn bounds_census_two_served_routes_of_two_readers_and_a_series_between_the
         "4 bob's page 1 of 2",
         &passed(&handler, 9, page(&longer, json!([parts[2]]), "hers", 1, 2)).await,
     );
+    let four = request(vec![
+        ck("m1", 1, "a"),
+        ck("m2", 2, "b"),
+        ck("m3", 3, "c"),
+        ck("m4", 4, "d"),
+    ]);
+    let fours = four["messages"].as_array().unwrap().clone();
+    let hers = |index: usize| {
+        let messages = if index == 0 {
+            json!([fours[0], fours[1], fours[2]])
+        } else {
+            json!([fours[3]])
+        };
+        page(&four, messages, "hers-2", index, 2)
+    };
+    let other = || page(&four, json!([fours[0], fours[1]]), "theirs-2", 0, 2);
+    out(
+        bound,
+        "5 bob's page 0 of 2, a second series",
+        &passed(&handler, 9, hers(0)).await,
+    );
+    out(
+        bound,
+        "6 the no-name route's page 0 of 2 meanwhile",
+        &passed(&handler, 7, other()).await,
+    );
+    out(
+        bound,
+        "7 bob's page 1 of 2",
+        &passed(&handler, 9, hers(1)).await,
+    );
+    out(
+        bound,
+        "8 the no-name route's page 0 of 2, sent again",
+        &passed(&handler, 7, other()).await,
+    );
     let logs = handler.transform_page_discard_logs.lock().unwrap().clone();
-    println!("BOUND\t{bound}\t5 the daemon's lines of ended series\t{logs:?}");
+    println!("BOUND\t{bound}\t9 the daemon's lines of ended series\t{logs:?}");
 }
 
 /// Held by the default branch and by the prototype's last form, and not by its first clause alone (`039e72244e`): two
