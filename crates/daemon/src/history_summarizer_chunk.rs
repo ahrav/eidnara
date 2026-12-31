@@ -2,10 +2,11 @@
 
 use crate::chunk_text::{
     clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
-    format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
-    shown_text, user_text_ranges,
+    format_block_line, is_attached_by_an_editor, is_system_directive, is_typed_text,
+    merge_commit_hashes, normalize_text, shown_text, user_text_ranges,
 };
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use chrono::{Local, TimeZone};
 use memory_store::{
@@ -18,6 +19,8 @@ use tokenizer::estimate_tokens;
 
 use crate::boundary::BoundaryResolution;
 use crate::canonical_memory::CanonicalMemoryRead;
+use crate::codec::pi::is_reserved_id;
+use crate::harness_sources::reads_as_synthetic;
 use crate::history_summarizer::{
     ChunkSnapshotItem, HistorySummarizerFireRequest, HistorySummarizerProducerDriver,
     compute_chunk_fingerprint, retry_key,
@@ -34,6 +37,7 @@ use crate::history_summarizer_validate::{
     ChunkLine, HistorySummarizerChunk, MessageRange, StoredHistorySegmentRange, ValidateOptions,
     boundary_splits_completed_tool_arc, is_host_summary,
 };
+use crate::tool_outcome::rewrite_character;
 use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::{Arc, OnceLock};
 
@@ -1413,7 +1417,7 @@ fn message_part(
         return MessagePart::ToolOnly(Builder::part(message, summaries.join(" / "), true));
     }
 
-    let (role, text_parts) = (compact_role(message.role), text_parts(message));
+    let (role, text_parts) = (compact_role(message.role), text_parts(message, true));
     let narrative_parts = text_parts.len();
     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.
@@ -1447,7 +1451,11 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, usize)>)> {
+/// The text of each part of `message` and, for a typed one, the native text that the user's ranges are read from. With `marks`, what nobody typed stands in its mark ([`not_typed_mark`]); whether a message says anything is asked without.
+fn text_parts<'a>(
+    message: &FlatMessage<'a>,
+    marks: bool,
+) -> Vec<(String, Option<(&'a str, usize)>)> {
     message
         .blocks
         .iter()
@@ -1455,13 +1463,23 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
                 let shown = block.shown_text(message.blocks.iter().copied());
-                // A shell line's command is the user's own, whatever it holds.
-                let cleaned = if message.role == "user" && !block.transient {
-                    clean_user_text(&shown)
-                } else {
-                    shown.trim().to_string()
+                let clean = |shown: &str| {
+                    // A withheld shell line's command is the user's own, whatever it holds.
+                    let cleaned = if message.role == "user" && !block.transient {
+                        clean_user_text(shown)
+                    } else {
+                        shown.trim().to_string()
+                    };
+                    normalize_text(&cleaned)
                 };
-                let normalized = normalize_text(&cleaned);
+                let normalized = match not_typed_range(message, block).filter(|_| marks) {
+                    Some(Range { start, end }) => {
+                        let marked = not_typed_mark(&clean(&shown[start..end]));
+                        let pieces = [clean(&shown[..start]), marked, clean(&shown[end..])];
+                        normalize_text(&pieces.join(" "))
+                    }
+                    None => clean(&shown),
+                };
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
                 let typed_bytes = match block.wire.not_typed {
                     true => block.wire.typed_line_bytes,
@@ -1479,6 +1497,33 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
         .collect()
 }
 
+/// Where the text of `block` holds what nobody typed, though it stands under the user's role: by the record of its origin, never by its
+/// words. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
+fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<Range<usize>> {
+    if message.role != "user" || block.transient {
+        return None;
+    }
+    if let Some(output) = &block.wire.shell_output {
+        return block.text().get(output.clone()).map(|_| output.clone());
+    }
+    // OpenCode's synthetic part stands beside another one, while each block of a Pi prompt that nobody typed reads as such a part.
+    let is_synthetic = |block: &&FlatBlock| reads_as_synthetic(&block.wire);
+    let is_not_typed = is_reserved_id(message.mid)
+        || is_attached_by_an_editor(&block.wire)
+        || (is_synthetic(&block) && !message.blocks.iter().all(is_synthetic));
+    is_not_typed.then(|| 0..block.text().len())
+}
+
+/// `text`, whose white space is single spaces, in the mark that tells the summarizer that nobody typed it. It is quoted as a tool's output is, so it
+/// cannot end its mark. An empty text has none.
+fn not_typed_mark(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let quoted: String = text.chars().map(rewrite_character).collect();
+    format!("[not typed: \"{quoted}\"]")
+}
+
 fn media_placeholder(media: &crate::wire::MediaBlock) -> String {
     let kind = match media.kind {
         crate::wire::MediaKind::Image => "image",
@@ -1494,11 +1539,11 @@ fn media_placeholder(media: &crate::wire::MediaBlock) -> String {
 }
 
 fn has_text_parts(message: &FlatMessage<'_>) -> bool {
-    !text_parts(message).is_empty()
+    !text_parts(message, false).is_empty()
 }
 
 fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
-    text_parts(message)
+    text_parts(message, false)
         .iter()
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
@@ -5519,3 +5564,7 @@ mod digest_chunk_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "history_summarizer_not_typed_tests.rs"]
+mod not_typed_tests;

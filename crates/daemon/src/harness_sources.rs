@@ -312,10 +312,12 @@ fn line_comment(part: &Value) -> Option<&str> {
     if ignored || part.get("type").and_then(Value::as_str) != Some("text") {
         return None;
     }
-    part.get("metadata")?
-        .get("opencodeComment")?
-        .get("comment")?
-        .as_str()
+    comment_in(part.get("metadata"))
+}
+
+/// The user's comment that an OpenCode part's `metadata` holds.
+fn comment_in(metadata: Option<&Value>) -> Option<&str> {
+    metadata?.get("opencodeComment")?.get("comment")?.as_str()
 }
 
 /// Whether `text` is white space alone, as the plugin's `blank` reads it: U+FEFF is white space to JavaScript and not to Rust.
@@ -430,6 +432,18 @@ fn untyped_mark(part: &Value) -> bool {
 pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
     let metadata = crate::chunk_text::opencode_metadata(block);
     metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
+}
+
+/// Whether `block` can come from a synthetic OpenCode part: the codec marks it not typed, and it has neither the plugin's record, which
+/// each text part of the message's own has beside that mark, nor a comment of the user's. Each block of a Pi row that is not offered as
+/// typed reads so too.
+pub(crate) fn reads_as_synthetic(block: &crate::wire::WireBlock) -> bool {
+    let metadata = crate::chunk_text::opencode_metadata(block);
+    block.not_typed
+        && metadata
+            .and_then(|metadata| metadata.get(TYPED_RECORD))
+            .is_none()
+        && comment_in(metadata).is_none()
 }
 
 /// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
