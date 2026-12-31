@@ -5000,12 +5000,32 @@ For a
 given path and answer form, the refusal bytes are the same regardless of the content and on a repeat under the same
 condition; they include no byte, length or digest of that content. The refusal comes ahead of the look-up of a receipt,
 so a write sent again is refused in the same bytes, also one that was applied earlier, and the answer does not tell that
-it was applied. A result that no committed pass has shown the daemon refuses nothing. A transient result in a committed
-window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
-those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
-a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. On a route with a transient tool `todo_state.set` stores nothing
-and answers `ok` where it would have stored the list, since the list can be an argument of a transient answer that no
+it was applied. A result that no committed pass has shown the daemon does not refuse a write that carries no
+`request_shown`. A transient result in a committed window that later messages followed (`suffix_follows`) does not by
+itself refuse a memory or note write that carries none, whether or not those messages include its answer. The daemon does
+not see whether one of those messages answers the result, so it takes such a write there also where none does and the step
+under way is the transient answer. A client tells the agent to make the write in a later turn and without what the result
+said.
+
+A `kernel.commit` and a facade call of `eidnara_note` can carry `request_shown`: how much the client has been able to
+show the daemon of the request that the writing step answers. It is an object of two members, both required. `end` is a
+string `<id>#<count>`: the id of the last message of the newest window that the client was served for the session, and
+the number of that message's `parts`, 0 for a native row without them, or of the blocks in the `content` of a message
+that came without a native row. It is `null` where the client was served none. `results_behind` is an array that names
+the tool of each result behind that message in the request, with an empty string for one that the client cannot tell. It
+holds at most 1,024 names, and each string of the member holds at most 256 bytes; a member beyond these bounds or of
+another shape is `invalid_params`. On a route with a transient tool a write that carries the member is taken only where
+the newest committed window of the session ended on that very message and count, no transient result waited at that end,
+whether or not later messages followed the window, and no name in `results_behind` is a transient tool's, for which the
+empty string counts. Any other such write is refused as above, in the same bytes and at the same place in the order of
+checks. So the daemon can refuse a write whose step answers no transient result, where it was not shown the whole of the
+request; a later request that a pass shows it whole ends that. A pass that answers `PASSTHROUGH` shows nothing here, so
+a client keeps the `end` of the pass before it. The daemon keeps the beginning of a digest of the window's end in the
+session's state and compares that alone; a reset of the session's folds leaves none until the next committed pass. The
+member never lets a write in that would be refused without it.
+
+On a route with a transient tool `todo_state.set` stores nothing and answers `ok` where it would have stored the list,
+since the list can be an argument of a transient answer that no
 pass has shown. When the route's tool list is nonempty, invalid or unreadable, `state_sync` uses the stored
 `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears the anchor
 from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
