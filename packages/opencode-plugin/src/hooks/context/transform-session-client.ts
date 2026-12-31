@@ -926,9 +926,28 @@ interface DeliveryPlan {
     applied: Set<string>;
     /** Prototype (outside seat h406): the revision of an applied answer that asked for a word once it is applied. */
     confirm?: string;
+    /** Prototype (outside seat h406): the revision of the answer that this pass published. */
+    published?: string;
     /** A pass that waited ends its wait for the receipts then too, not only with the turn. */
     until?: number;
     outcome: TransformPassOutcome;
+}
+
+/** Prototype (outside seat h406): tells the daemon that the answer `revision` of the session was applied. */
+export async function acknowledgeAnswer(
+    moduleClient: RustModeModuleClient,
+    sessionId: string,
+    projectRoot: string,
+    revision: string,
+    signal?: AbortSignal,
+): Promise<void> {
+    await moduleClient.call({
+        sessionId,
+        projectRoot,
+        method: "transform.ack",
+        body: { method: "transform.ack", session_id: sessionId, output_revision: revision },
+        ...(signal ? { signal } : {}),
+    });
 }
 
 /**
@@ -943,17 +962,13 @@ async function deliverTransformNotes(
     // Prototype (outside seat h406): the daemon holds something until it hears that this answer was applied.
     if (plan.confirm !== undefined && !turn?.aborted) {
         try {
-            await moduleClient.call({
-                sessionId: plan.sessionId,
-                projectRoot: plan.projectRoot,
-                method: "transform.ack",
-                body: {
-                    method: "transform.ack",
-                    session_id: plan.sessionId,
-                    output_revision: plan.confirm,
-                },
-                ...(turn ? { signal: turn } : {}),
-            });
+            await acknowledgeAnswer(
+                moduleClient,
+                plan.sessionId,
+                plan.projectRoot,
+                plan.confirm,
+                turn,
+            );
         } catch (error) {
             sessionLog.debug(plan.sessionId, "rust answer acknowledgement failed:", error);
         }
@@ -1149,6 +1164,13 @@ export interface TransformPassSource {
      * not throw.
      */
     applied?(outcome: Extract<TransformPassOutcome, { kind: "applied" }>): void;
+    /**
+     * Prototype (outside seat h406): takes over the word of an applied answer. It is called behind the publication with
+     * the answer's revision and whether the answer asked for an acknowledgement. A harness that can see the request go
+     * out then sends the acknowledgement from there (`acknowledgeAnswer`), or says that the answer did not go out
+     * (`notSent`). Without it the client acknowledges behind its publication.
+     */
+    confirmLater?(revision: string, wanted: boolean): void;
 }
 
 export interface TransformSessionClientOptions {
@@ -1364,6 +1386,11 @@ export interface TransformSessionClient {
     settle(sessionId: string, answered: boolean, rowId?: string): void;
     state(sessionId: string): Readonly<TransformSessionState>;
     readonly retainedOutputs: RetainedOutputs;
+    /**
+     * Prototype (outside seat h406): the harness says that its request went out without the answer `revision`, which
+     * this client had published. The next request names that answer no more, by either member.
+     */
+    notSent(sessionId: string, revision: string): void;
 }
 
 /** What the gate reads a candidate's tokens from where the provider has counted a request before it. */
@@ -3232,6 +3259,7 @@ export function createTransformSessionClient(
                 if (state.waitedAt && !sameBoundary(state.waitedAt.boundary, nextBoundary ?? null))
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
+                deliveries.published = application.outputRevision;
                 if (response.confirm_wanted === true)
                     deliveries.confirm = application.outputRevision;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
@@ -3482,6 +3510,11 @@ export function createTransformSessionClient(
             return execute(sessionId, source, lease)
                 .finally(lease.release.bind(lease))
                 .then(async (plan) => {
+                    // Prototype (outside seat h406): a harness that sees its request go out speaks for the answer itself.
+                    if (plan.published !== undefined && source.confirmLater) {
+                        source.confirmLater(plan.published, plan.confirm !== undefined);
+                        delete plan.confirm;
+                    }
                     const delivery = deliverTransformNotes(options.moduleClient, plan, source.turn);
                     // The request goes out with the notes behind the ninety seconds of a wait too, so the daemon is told
                     // of each of them all the same, and would give it once more otherwise. Nobody waits for that.
@@ -3498,6 +3531,13 @@ export function createTransformSessionClient(
         sentUnchanged(sessionId, newestId) {
             const requests = states.get(sessionId)?.requests;
             if (requests && newestId !== undefined) noteRequest(requests, { newestId });
+        },
+        notSent(sessionId, revision) {
+            const state = states.get(sessionId);
+            if (state?.appliedRevision === revision) state.appliedRevision = undefined;
+            const record = retainedOutputs.peek(sessionId);
+            if (record?.applied?.revision === revision)
+                retainedOutputs.dropApplied(sessionId, record);
         },
         clear(sessionId) {
             const routeRoot = states.get(sessionId)?.routeRoot ?? null;

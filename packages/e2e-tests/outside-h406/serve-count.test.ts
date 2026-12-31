@@ -35,10 +35,11 @@ describe.skipIf(!active)("a serve is of a session whose requests held the memory
     });
 
     /**
-     * Three fresh Pi sessions of one project with one verified memory and thirty beside it: two prompts in a window
-     * that holds everything, one prompt, and two prompts in a window of 20,000 tokens whose first is 50,000 bytes long,
-     * for which the plugin declines what Eidnara adds. Returns how many of them were sent the memory in a request, and
-     * what the daemon answers for the memory's serves.
+     * Four fresh Pi sessions of one project with one verified memory and thirty beside it: two prompts in a window
+     * that holds everything; one prompt; two prompts in a window of 20,000 tokens whose first is 50,000 bytes long, for
+     * which the plugin declines what Eidnara adds; and two prompts beside a second extension that undoes the plugin's
+     * array. Returns how many of them were sent the memory in a request, and what the daemon answers for the memory's
+     * serves.
      */
     async function sessions(daemonEnv: Record<string, string>): Promise<{ given: number; served: unknown }> {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-h406-serve-")));
@@ -73,11 +74,20 @@ describe.skipIf(!active)("a serve is of a session whose requests held the memory
                     MEMORY.category,
                     `H406-EXTRA-${n} ${"Keep the changelog in step with each release of the package. ".repeat(5)}`,
                 );
+            // A second extension, registered behind the plugin: its handler runs on the plugin's array and puts Pi's own back.
+            const undo = (pi: {
+                on: (event: string, handler: (event: unknown, ctx: { sessionManager: { buildSessionProjection: () => { messages: Json[] } } }) => unknown) => void;
+            }) => {
+                pi.on("context", (_event, ctx) => ({
+                    messages: ctx.sessionManager.buildSessionProjection().messages.filter((message) => message.role !== "system"),
+                }));
+            };
             let given = 0;
             for (const [options, prompts] of [
                 [{}, ["Turn one.", "Turn two."]],
                 [{}, ["Turn one."]],
                 [{ contextWindow: 20_000 }, [`Turn one. ${"x".repeat(49_990)}`, "Go on."]],
+                [{ extensionFactories: [extension.default, undo] }, ["Turn one.", "Turn two."]],
             ] as [Json, string[]][]) {
                 const h = await open(options);
                 try {
@@ -105,8 +115,8 @@ describe.skipIf(!active)("a serve is of a session whose requests held the memory
         }
     }
 
-    // Fails as the daemon stands: it writes the serve with its answer, so three serves stand for the two sessions that
-    // were given the memory ("expected 2, received 3").
+    // Fails as the daemon stands: it writes the serve with its answer, so four serves stand for the two sessions that
+    // were given the memory ("Expected: 2, Received: 4").
     it("counts no serve for a session whose requests went out without the memory, as the daemon stands", async () => {
         const { given, served } = await sessions({});
         expect(given).toBe(2);

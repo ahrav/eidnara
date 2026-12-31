@@ -1,0 +1,25 @@
+// Outside seat h406: does Pi's test agent session with the faux provider fire before_provider_request and context_with_system?
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { pluginModules } from "/data/tsw/checkout/packages/e2e-tests/src/pi-runner/rust-fixture";
+const root = realpathSync(mkdtempSync(join(process.env.H406_SCRATCH ?? "", "probe-")));
+const project = join(root, "project");
+mkdirSync(project, { recursive: true });
+const { agent } = await pluginModules();
+const seen: Record<string, number> = {};
+let payloadKeys = "";
+const probe = (pi: { on: (event: string, handler: (event: { payload?: unknown; messages?: unknown[] }) => unknown) => void }) => {
+    for (const name of ["context", "context_with_system", "before_provider_request", "before_provider_headers", "after_provider_response"])
+        pi.on(name, (event) => {
+            seen[name] = (seen[name] ?? 0) + 1;
+            if (name === "before_provider_request") payloadKeys = JSON.stringify(event.payload).slice(0, 300);
+            return undefined;
+        });
+};
+const h = await agent.createTestAgentSession({ cwd: project, extensionFactories: [probe], contextWindow: 200_000 });
+await h.session.prompt("Turn one.");
+await h.session.prompt("Turn two.");
+await h.dispose();
+console.log(JSON.stringify(seen), payloadKeys);
+rmSync(root, { recursive: true, force: true });
+process.exit(0);

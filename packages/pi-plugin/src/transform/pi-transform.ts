@@ -275,6 +275,11 @@ export interface PiPassInputs {
     waits?: (wait: SummaryWait) => void;
     /** Pi's own signal of the turn, aborted when the user stops it. */
     turn?: AbortSignal | undefined;
+    /**
+     * Prototype (outside seat h406): called behind the publication with the applied answer's revision and whether it
+     * asked for an acknowledgement, where the plugin speaks for the answer once it has seen the request.
+     */
+    confirmLater?: ((revision: string, wanted: boolean) => void) | undefined;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -666,6 +671,7 @@ export function createPiTransform(options: PiTransformOptions) {
                   }),
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
             waits: (wait) => inputs.waits?.(wait),
+            ...(inputs.confirmLater ? { confirmLater: inputs.confirmLater } : {}),
             turn,
             prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];
@@ -858,6 +864,10 @@ export function createPiTransform(options: PiTransformOptions) {
             return !declined.has(sessionId);
         },
         settle: client.settle,
+        /** Prototype (outside seat h406): Pi's request went out without the answer `revision` that a pass had published. */
+        notSent(sessionId: string, revision: string): void {
+            client.notSent(sessionId, revision);
+        },
         /** The fold authority the daemon last reported for the session: `true` under native authority, which serves Pi's messages untagged. */
         nativeAuthority(sessionId: string): boolean | undefined {
             return client.state(sessionId).nativeAuthority;

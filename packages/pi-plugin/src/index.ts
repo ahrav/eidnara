@@ -62,6 +62,7 @@ import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
+    acknowledgeAnswer,
     BARE_NOTICE,
     NOT_UP_NOTICE,
     overLimitNotice,
@@ -1297,6 +1298,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         branchOf,
         typedFor,
     });
+    /**
+     * Prototype (outside seat h406): the answer that a session's `context` handler published last, until Pi's
+     * `context_with_system` has shown whether the request still begins with it.
+     */
+    const awaitingRequest = new Map<
+        string,
+        { revision: string; wanted: boolean; projectRoot: string }
+    >();
     /** Says once in a session, over all its openings, that turns are missing; the session's file holds what was said. */
     function tellMissingTurns(ctx: ExtensionContext, missing: MissingTurns): void {
         try {
@@ -1401,6 +1410,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 routed: model !== undefined && isVirtualModel(model),
                 model,
                 turn: ctx.signal,
+                confirmLater: (revision, wanted) =>
+                    void awaitingRequest.set(sessionId, {
+                        revision,
+                        wanted,
+                        projectRoot: deps.projectDir,
+                    }),
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -1515,6 +1530,33 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
     info("registered context transform handler");
+
+    // Prototype (outside seat h406): Pi has run every `context` handler by now. The plugin speaks for the answer that
+    // its own handler published only where the first message is still the one that the answer put there.
+    pi.on("context_with_system", async (event, ctx) => {
+        const sessionId = sessionIdFromContext(ctx);
+        const waiting = sessionId === undefined ? undefined : awaitingRequest.get(sessionId);
+        if (sessionId === undefined || waiting === undefined) return undefined;
+        awaitingRequest.delete(sessionId);
+        const first = event.messages.find((message) => message.role !== "system");
+        if (!JSON.stringify(first ?? null).includes("<session-history>")) {
+            piTransform.notSent(sessionId, waiting.revision);
+            return undefined;
+        }
+        if (!waiting.wanted) return undefined;
+        try {
+            await acknowledgeAnswer(
+                moduleClient,
+                sessionId,
+                waiting.projectRoot,
+                waiting.revision,
+                ctx.signal,
+            );
+        } catch (error) {
+            warnFailed(sessionId, "answer not acknowledged:", error);
+        }
+        return undefined;
+    });
 
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
