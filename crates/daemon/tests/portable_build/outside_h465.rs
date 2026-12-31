@@ -767,6 +767,11 @@ struct Planted<P> {
     fault: Fault,
     /// For each case of the run, in its order, the count of answers that the fault changed.
     changed: Vec<u32>,
+    /// The situation that a fault of a Find or of a Read is confined to, where it is confined: the version of the
+    /// binding and the class of the source, each where one is stated.
+    only: Option<(Option<u32>, Option<&'static str>)>,
+    /// The version that each gateway's binding was bound at.
+    versions: HashMap<String, u32>,
 }
 
 impl<P> Planted<P> {
@@ -774,6 +779,15 @@ impl<P> Planted<P> {
         if let (true, Some(count)) = (changed, self.changed.last_mut()) {
             *count += 1;
         }
+    }
+
+    /// Whether the fault is made in an answer of this gateway that tells of this source.
+    fn here(&self, gateway: &str, source: &str) -> bool {
+        let Some((version, of)) = self.only else {
+            return true;
+        };
+        version.is_none_or(|version| self.versions.get(gateway) == Some(&version))
+            && of.is_none_or(|of| class(source) == of)
     }
 }
 impl<P: Provider> Provider for Planted<P> {
@@ -783,6 +797,7 @@ impl<P: Provider> Provider for Planted<P> {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.changed.push(0);
+        self.versions.clear();
         self.inner.open(scan_bound)
     }
 
@@ -817,6 +832,9 @@ impl<P: Provider> Provider for Planted<P> {
             }
             _ => false,
         };
+        if let BindBody::Bound { version, .. } = &answer.body {
+            self.versions.insert(gateway.to_owned(), *version);
+        }
         self.count(changed);
         Ok(answer)
     }
@@ -869,23 +887,37 @@ impl<P: Provider> Provider for Planted<P> {
             match self.fault {
                 Fault::FindLabelDropped => {
                     for result in results.iter_mut() {
-                        changed |= result.label.take().is_some();
+                        if self.here(gateway, &result.source) {
+                            changed |= result.label.take().is_some();
+                        }
                     }
                 }
-                Fault::FindResultsReversed if results.len() > 1 => {
+                Fault::FindResultsReversed
+                    if results.len() > 1
+                        && (results.iter()).all(|result| self.here(gateway, &result.source)) =>
+                {
                     results.reverse();
                     changed = true;
                 }
-                Fault::FindLastResultDropped => changed = results.pop().is_some(),
+                Fault::FindLastResultDropped
+                    if (results.last()).is_some_and(|last| self.here(gateway, &last.source)) =>
+                {
+                    changed = results.pop().is_some();
+                }
                 Fault::FindAuthorDropped => {
                     for result in results.iter_mut() {
-                        let named = result.provenance.as_mut();
-                        changed |= named.is_some_and(|named| named.author.take().is_some());
+                        if self.here(gateway, &result.source) {
+                            let named = result.provenance.as_mut();
+                            changed |= named.is_some_and(|named| named.author.take().is_some());
+                        }
                     }
                 }
                 _ => {}
             }
             for report in sources.iter_mut() {
+                if !self.here(gateway, &report.source) {
+                    continue;
+                }
                 let (said, fault) = (report.coverage, self.fault);
                 report.coverage = match (said, fault) {
                     (
@@ -918,7 +950,9 @@ impl<P: Provider> Provider for Planted<P> {
     ) -> Result<ReadAnswer, ProviderError> {
         let mut answer = self.inner.read(gateway, request)?;
         let fault = self.fault;
+        let here = self.here(gateway, &request.request.source);
         let changed = match &mut answer.body {
+            _ if !here => false,
             ReadBody::Answered(ReadOutcome::Content {
                 content,
                 provenance,
@@ -972,6 +1006,7 @@ impl<P: Provider> Provider for Planted<P> {
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.versions.remove(gateway);
         self.inner.close(gateway)
     }
 
@@ -1004,6 +1039,8 @@ fn outside_h465_the_planted_faults_that_a_case_file_passes_on_the_scripted_provi
                 inner,
                 fault,
                 changed: Vec::new(),
+                only: None,
+                versions: HashMap::new(),
             };
             let report = run(&mut planted, &cases, "outside-h465");
             assert_eq!(
@@ -1326,6 +1363,8 @@ fn outside_h465_the_comparison_parts_at_every_planted_fault_that_changed_an_answ
                 inner: model(),
                 fault,
                 changed: Vec::new(),
+                only: None,
+                versions: HashMap::new(),
             };
             let (wrong, planted) = shown(planted, &cases);
             for (at, case) in cases.iter().enumerate() {
@@ -1357,6 +1396,8 @@ fn outside_h465_the_planted_faults_that_a_whole_run_passes_on_what_this_build_li
                 inner,
                 fault,
                 changed: Vec::new(),
+                only: None,
+                versions: HashMap::new(),
             };
             let report = run(&mut planted, &cases, "outside-h465");
             let count = |wanted: fn(&CaseResult) -> bool| {
@@ -1399,6 +1440,8 @@ fn standing_and_compared(fault: Fault) -> (usize, bool, usize) {
         inner: build.provider(),
         fault,
         changed: Vec::new(),
+        only: None,
+        versions: HashMap::new(),
     };
     super::version_2::passes_but_for_the_operations_it_does_not_list(&mut planted, "outside-h465");
     planted.inner.stop().expect("the daemon stops");
@@ -1436,6 +1479,8 @@ fn standing_and_compared(fault: Fault) -> (usize, bool, usize) {
         inner: build.provider(),
         fault,
         changed: Vec::new(),
+        only: None,
+        versions: HashMap::new(),
     };
     let (wrong, mut planted) = shown(planted, &cases);
     planted.inner.stop().expect("the daemon stops");
@@ -1516,6 +1561,8 @@ fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_wi
             inner: build.provider(),
             fault,
             changed: Vec::new(),
+            only: None,
+            versions: HashMap::new(),
         };
         let report = run(&mut planted, &cases, "outside-h465");
         planted.inner.stop().expect("the daemon stops");
@@ -1540,4 +1587,74 @@ fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_two_builds_wi
         failed_at(Fault::FindLabelDropped),
         [None, Some(5), Some(3), None, None]
     );
+}
+/// The planted faults of a Find and of a Read, each confined to one situation: a version of the binding and a class of the
+/// source. Whether a whole run passes with it, on the scripted provider that lists what this commit's gateway lists: one
+/// line for each directory, fault and situation in which the fault changed an answer, with the report's verdict, the
+/// counts of cases that passed, failed, were not served and had an answer changed, and the files that failed. A run that
+/// passes holds the member in that situation in no case file that such a build is served.
+#[test]
+fn outside_h465_the_planted_faults_by_situation_that_a_whole_run_passes() {
+    let Some(out) = out() else { return };
+    let situations = [
+        (1, "memory"),
+        (2, "memory"),
+        (2, "other"),
+        (1, "host_records"),
+        (2, "host_records"),
+    ];
+    let mut text = String::new();
+    for (set, dir) in [("v1", fixtures_dir()), ("v2", fixtures_version_2_dir())] {
+        let cases = load_cases(&dir).expect("the cases load");
+        let mut files: Vec<String> = std::fs::read_dir(&dir)
+            .expect("the directory lists")
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        for fault in FAULTS {
+            // A Bind tells of no source, so its two faults are confined to nothing and stay out.
+            let of_a_bind = [
+                Fault::BindListsAFurtherVersion,
+                Fault::BindNamesAnotherPrincipal,
+            ];
+            if of_a_bind.contains(&fault) {
+                continue;
+            }
+            for (version, of) in situations {
+                let mut planted = Planted {
+                    inner: ScriptedProvider::both_versions(),
+                    fault,
+                    changed: Vec::new(),
+                    only: Some((Some(version), Some(of))),
+                    versions: HashMap::new(),
+                };
+                let report = run(&mut planted, &cases, "outside-h465");
+                let changed = planted.changed.iter().filter(|changed| **changed > 0);
+                let changed = changed.count();
+                if changed == 0 {
+                    continue;
+                }
+                let count = |wanted: fn(&CaseResult) -> bool| {
+                    let cases = report.cases.iter();
+                    cases.filter(|case| wanted(&case.result)).count()
+                };
+                let passed = count(|result| *result == CaseResult::Pass);
+                let failed = count(|result| matches!(result, CaseResult::Fail { .. }));
+                let not_served = count(|result| matches!(result, CaseResult::NotServed { .. }));
+                let failing: Vec<&str> = (report.cases.iter().zip(&files))
+                    .filter(|(case, _)| matches!(case.result, CaseResult::Fail { .. }))
+                    .map(|(_, file)| file.as_str())
+                    .collect();
+                writeln!(
+                    text,
+                    "{set}\t{fault:?}\t{version}\t{of}\t{}\t{passed}\t{failed}\t{not_served}\t{changed}\t{}",
+                    report.passed,
+                    failing.join(" ")
+                )
+                .expect("a line");
+            }
+        }
+    }
+    std::fs::write(out.join("planted-situations.tsv"), text).expect("the lines are written");
 }
