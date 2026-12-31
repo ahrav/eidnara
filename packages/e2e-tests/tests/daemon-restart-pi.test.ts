@@ -203,7 +203,7 @@ async function close(run: Omit<Run, "h"> & Partial<Pick<Run, "h">>): Promise<voi
     rmSync(run.env.baseDir, { recursive: true, force: true });
 }
 
-/** The daemon's process as each of the three statements was typed; `undefined` where none ran. */
+/** The daemon's process behind the first statement's turn and as each of the other two was typed; `undefined` where none ran. */
 type Daemons = (number | undefined)[];
 
 /** The crash itself: no daemon ran as the second statement was typed, and the third met another than the first. */
@@ -215,8 +215,8 @@ function expectAway([before, meanwhile, behind]: Daemons): void {
 }
 
 /**
- * Types the three statements, a turn each, and answers the session's id and the daemon's process at
- * each. With `away`, the daemon is ended behind the first turn and started again behind the second.
+ * Types the three statements, a turn each, and answers the session's id and the daemon's
+ * processes. With `away`, the daemon is ended behind the first turn and started again behind the second.
  * The first statement's source is queued, and with `extracts` stored, before the second is typed.
  */
 async function typeThree(
@@ -226,7 +226,6 @@ async function typeThree(
 ): Promise<{ sessionId: string; daemons: Daemons }> {
     const sessionId = (await run.h.getState()).sessionId;
     if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
-    const daemons = [run.stack.hostPid()];
     await run.h.sendPrompt(BEFORE, { timeoutMs: 120_000 });
     await waitFor(
         "the first statement's source",
@@ -238,6 +237,7 @@ async function typeThree(
         () => JSON.stringify(typedRows(run.dataDir, sessionId)),
     );
     const left = Date.now();
+    const daemons = [run.stack.hostPid()];
     if (away) await run.stack.crashHost();
     daemons.push(run.stack.hostPid());
     await run.h.sendPrompt(WHILE_AWAY, { timeoutMs: 120_000 });
@@ -254,7 +254,7 @@ async function typeThree(
 /**
  * The `<project-memory>` block of the first model request of a later Pi session of the project,
  * once the three statements are extracted. A source whose extraction the daemon refused waits for
- * a later drain, which a further turn brings. Beside it, the daemon's process at each statement.
+ * a later drain, which a further turn brings. Beside it, the daemon's processes.
  */
 async function laterSessionBlock(away: boolean): Promise<{ block: string; daemons: Daemons }> {
     const run = await open(true);
