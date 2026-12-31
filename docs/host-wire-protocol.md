@@ -3662,12 +3662,23 @@ model work continues after them until the harness shuts down. Shutdown closes
 the drain before disconnecting: a batch still being claimed or run is
 cancelled and its lease released with `cancelled`, a batch whose answer is
 already being submitted completes that submission, and no later batch is
-claimed. Pi's status line shows pending or unconfirmed capture, or names the
-model that Pi does not have or reports no credential for. OpenCode warns when a
-checkpoint fails, and when a drain fails otherwise than by a failed extraction.
-It gives no such warning where the opening of a session began the drain, where
-the failure is due to a start refused for good whose notice a terminal has, or
-where the same pass has told of sources given up. Of a failed extraction,
+claimed. Pi's status line can show pending or unconfirmed capture, name the model
+that Pi does not have or reports no credential for, or, beside a daemon of
+another build, say that capture is off and to go on in this session later.
+OpenCode warns when a checkpoint fails, and when a drain fails otherwise than by
+a failed extraction. It gives no such warning where the opening of a session
+began the drain, where the failure is due to a start refused for good whose
+notice a terminal has (but for the checkpoint below), or where the same pass has
+told of sources given up. A checkpoint whose offer fails because the daemon that
+it meets is not confirmed as one of the plugin's own build, with or without a
+reported state, or because an update has left the plugin's process behind, warns
+also where a terminal has the notice, once for a project until a drain of that
+project has ended with no work left or the plugin has started anew. This warning
+comes also where OpenCode has already warned of another failure of that project,
+a warning that still waits for its turn is withdrawn once none of its causes
+remains, and it tells the user that the text can be read for memory once the
+daemon serves and the same session goes on within 48 hours. Of a failed
+extraction,
 whose sources the daemon gives out again, each tells its user once in a
 process, whatever the project and also where the opening of a session began the
 drain, with the kind of cause: Pi, where it has a UI, at the first, and
