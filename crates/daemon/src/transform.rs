@@ -36,7 +36,8 @@ use crate::m1_compose::{
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
+    M0Inputs, M1_PLACEHOLDER, holds_added_memories, render_added_memories,
+    render_delivered_memory_block_with, render_m0, without_added_memories,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -98,11 +99,12 @@ const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
 pub(crate) const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
-/// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
+/// The key and kind of the unit that a HARD of either fold authority freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.
 const M0_INVENTORY_KEY: &str = "m0-inventory";
 /// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
-/// project-memory epoch, as the additive path does. Off in every build; tests set the field.
+/// project-memory epoch, as the additive path does, and tells the session what joined behind it. A test can set the
+/// field that carries it.
 pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
 /// redaction that grows the text stays inside it. A larger inventory is stored as its
@@ -817,18 +819,18 @@ fn follow_withheld_read(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) {
     }
 }
 
-/// How an additive Pi or OpenCode pass treats a project-memory epoch while memory stays injected
+/// How a Pi or OpenCode pass treats a project-memory epoch while memory stays injected
 /// and m0's inventory belongs to the pass's project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EpochHold {
-    /// The pass's read is withheld and m0 holds no kernel memory: no change, and m0 and the
-    /// observed revision stay.
+    /// The pass's read is withheld and m0 holds no kernel memory: an additive pass changes nothing, and m0 and the
+    /// observed revision stay. A folding pass takes its HARD.
     Withheld,
     /// The pass's own read shows every line of m0's inventory: m0 stays as rendered.
     Held,
 }
 
-/// The hold an epoch or the per-pass inventory check takes on an additive Pi or OpenCode pass;
+/// The hold an epoch or the per-pass inventory check takes on a Pi or OpenCode pass, additive or folding;
 /// `None` sends it to its HARD: no inventory, an inventory of another project or an oversized
 /// one, memory no longer injected, an available read after an m0 frozen from no canonical read,
 /// or a read that does not show every line the inventory records.
@@ -852,6 +854,89 @@ fn memory_epoch_hold(
     read.shows(inventory).then_some(EpochHold::Held)
 }
 
+/// The most memories that one element tells. A threshold not yet adopted: the working value of the prototype of #1993,
+/// under which its author's pair runs were made (Pi beside Pi: 64 requests, 72,203 bytes sent as new).
+const MAX_NOTE_ROWS: usize = 8;
+/// The most bytes of one element. A threshold not yet adopted: the working value of those pair runs.
+const MAX_NOTE_BYTES: usize = 2_048;
+/// The most lines that all elements add to one block. A threshold not yet adopted: the working value of those pair runs.
+const MAX_TOLD_LINES: usize = 24;
+/// The most bytes that they add to it. A threshold not yet adopted: the working value of those pair runs and of the same
+/// author's distance runs, which withdrew a told line 2, 10 and 20 typed turns behind its element.
+const MAX_TOLD_BYTES: usize = 8_192;
+
+/// What a pass that holds m0 does about the memories of its read that no line of the inventory stands for.
+enum Added {
+    Nothing,
+    /// It tells the lines of these digests in this element.
+    Note(String, Vec<u64>),
+    /// They pass what elements may add to the block, or one of them is too long for an element: m0 is rebuilt with them.
+    Rebuild,
+}
+
+fn added_memories(ctx: &ProducerContext<'_>, inventory: &MemoryInventory) -> Added {
+    let Some(CanonicalMemoryRead::Available(read)) = ctx.injected_memory() else {
+        return Added::Nothing;
+    };
+    let beyond = read.beyond(inventory);
+    // A numbered line has no handle that a line of an element could share.
+    let (_, handle) = ctx.project_memory_block();
+    if beyond.is_empty() || handle != crate::memory_render::RowHandle::ObjectId {
+        return Added::Nothing;
+    }
+    let element = |told: &[(&CanonicalMemory, u64)]| {
+        render_added_memories(read.rows(), |row| {
+            told.iter().any(|(told, _)| std::ptr::eq(*told, row))
+        })
+    };
+    let fits = |told: &[_]| element(told).len() <= MAX_NOTE_BYTES;
+    let each_fits = beyond.chunks(1).all(fits);
+    let most = beyond.len().min(MAX_NOTE_ROWS);
+    let told = (1..=most).rev().map(|count| &beyond[..count]);
+    let Some(told) = told
+        .into_iter()
+        .find(|told| fits(told))
+        .filter(|_| each_fits)
+    else {
+        return Added::Rebuild;
+    };
+    let note = element(told);
+    if inventory.told + beyond.len() > MAX_TOLD_LINES
+        || inventory.told_bytes + note.len() > MAX_TOLD_BYTES
+    {
+        return Added::Rebuild;
+    }
+    Added::Note(note, told.iter().map(|(_, line)| *line).collect())
+}
+
+/// Takes the element of added memories out of each of `hints` but those of the text blocks `kept`.
+fn cut_added_memories(hints: &mut [UserHintRow], kept: &[String]) {
+    for hint in hints {
+        if holds_added_memories(&hint.hint_text) && !kept.contains(&hint.block_id) {
+            hint.hint_text = without_added_memories(&hint.hint_text).to_owned();
+        }
+    }
+}
+
+/// The stored hints of `block_ids`, each without its element of added memories, for the commit of the pass that forgot
+/// what they told. The window may hold their messages no more.
+fn forgotten_hints(
+    store: &MemoryStore,
+    session_id: &str,
+    block_ids: &[String],
+) -> Result<Vec<(String, String)>, MemoryStoreError> {
+    if block_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut hints = store.load_user_hints(session_id)?;
+    hints.retain(|hint| block_ids.contains(&hint.block_id));
+    let forgotten = hints.into_iter().map(|hint| {
+        let text = without_added_memories(&hint.hint_text).to_owned();
+        (hint.block_id, text)
+    });
+    Ok(forgotten.collect())
+}
+
 /// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
 /// first disabled pass, and on a later one while a composition, withheld at the freeze or kept
 /// by a SOFT that recorded the switch, is still frozen.
@@ -868,7 +953,7 @@ fn was_served_as_own_session(core: &CoreState, meta: &ModuleMeta) -> bool {
     meta.coverage_ordinal.is_some() || core.frozen_units.iter().any(|unit| unit.key == "m1")
 }
 
-/// The m0 inventory an additive HARD or a subagent's pass froze beside m0; `None` when the core
+/// The m0 inventory that a HARD or a subagent's pass froze beside m0; `None` when the core
 /// holds none or it does not parse, as for a session stored before the inventory existed.
 fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     let unit = core
@@ -894,7 +979,7 @@ fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
     }
 }
 
-/// The m0 inventory unit that an additive HARD freezes, and a subagent's pass beside its block: the
+/// The m0 inventory unit that a HARD freezes, and a subagent's pass beside its block: the
 /// pass's project and what that read's block serves, for a subagent its memories alone, or the
 /// oversized form past [`MAX_M0_INVENTORY_BYTES`].
 fn m0_inventory_unit(ctx: &ProducerContext<'_>, is_subagent: bool) -> FrozenUnit {
@@ -1909,7 +1994,7 @@ pub struct TransformResponse {
     /// or a withheld verdict without a block. Absent when there is neither, or delivery is off.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
-    /// [`HELD_PROJECT_MEMORY_EPOCH`] on an additive Pi or OpenCode pass that kept m0 as rendered
+    /// [`HELD_PROJECT_MEMORY_EPOCH`] on a Pi or OpenCode pass that kept m0 as rendered
     /// across a moved project-memory revision or a pending state-sync epoch; absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory_epoch: Option<String>,
@@ -4833,12 +4918,57 @@ fn apply_once(
     } else {
         Vec::new()
     };
-    let auto_search_active = !req.is_subagent && req.auto_search_enabled;
-    let mut user_hints = if tagging_active || auto_search_active {
+    // The folding twin of the additive hold: an own session freezes the inventory, and one of Pi or
+    // OpenCode whose stored inventory lists its lines holds m0 while its read shows each of them.
+    let freezes_inventory = ctx.folding_epoch_hold && !req.is_subagent;
+    let stored_inventory = m0_inventory(&loaded.core);
+    let mut inventory = stored_inventory.clone().filter(|_| freezes_inventory);
+    let can_hold = serializer_profile.is_some_and(SerializerProfile::serves_native)
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| !inventory.oversized);
+    // Beside such an m0, and with memory injected, a pass of its project tells the memories that joined since. The hint
+    // of the user's message carries them, so the pass reads and decides hints whatever the switch of the search says.
+    let mut told = inventory.as_mut().filter(|inventory| {
+        can_hold
+            && inventory.project == ctx.memory_project
+            && ctx.injects_memory()
+            && matches!(
+                loaded.meta.project_memory,
+                Some(ProjectMemoryComposition::Canonical { .. })
+            )
+    });
+    let tells = told.is_some();
+    let hints_active = !req.is_subagent && (req.auto_search_enabled || tells);
+    let mut user_hints = if tagging_active || hints_active {
         served_hints(transform_snapshot.user_hints)
     } else {
         Vec::new()
     };
+    // The text blocks whose stored hints hold an element. A session without an m0 can hold some that no inventory lists:
+    // a reset took the list and left the hints.
+    let told_in = match stored_inventory {
+        Some(stored) => stored.told_in,
+        None if freezes_inventory && !loaded.meta.initialized => {
+            let mut hints = store.load_user_hints(&req.session_id)?;
+            hints.retain(|hint| holds_added_memories(&hint.hint_text));
+            hints.into_iter().map(|hint| hint.block_id).collect()
+        }
+        None => Vec::new(),
+    };
+    // A told line that the read no longer shows leaves with every element, on each road of the pass.
+    let mut forgets = false;
+    if let Some(told) = told.as_mut()
+        && let Some(CanonicalMemoryRead::Available(read)) = ctx.injected_memory()
+        && !read.shows_told(told)
+    {
+        told.forget_told();
+        forgets = true;
+    }
+    cut_added_memories(
+        &mut user_hints,
+        told.map_or(&[][..], |told| told.told_in.as_slice()),
+    );
     let temporal_active = tagging_active && ctx.temporal_awareness;
     let mut temporal_marks = if temporal_active {
         transform_snapshot.temporal_marks
@@ -5192,16 +5322,6 @@ fn apply_once(
     } else {
         usage_percentage
     };
-    // The folding twin of the additive hold: an own session freezes the inventory, and one of Pi or
-    // OpenCode whose stored inventory lists its lines holds m0 while its read shows each of them.
-    let freezes_inventory = ctx.folding_epoch_hold && !req.is_subagent;
-    let inventory = freezes_inventory
-        .then(|| m0_inventory(&loaded.core))
-        .flatten();
-    let can_hold = serializer_profile.is_some_and(SerializerProfile::serves_native)
-        && inventory
-            .as_ref()
-            .is_some_and(|inventory| !inventory.oversized);
     let frozen_memory_revision = (loaded.meta.project_memory.as_ref())
         .and_then(ProjectMemoryComposition::revision)
         .filter(|_| ctx.memory_enabled);
@@ -5224,8 +5344,13 @@ fn apply_once(
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
     let epoch_pending = loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
-    let shows_m0 = can_hold
+    let is_held = can_hold
         && memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()) == Some(EpochHold::Held);
+    let mut added = match &inventory {
+        Some(inventory) if is_held => added_memories(ctx, inventory),
+        _ => Added::Nothing,
+    };
+    let shows_m0 = is_held && !matches!(added, Added::Rebuild);
     let epoch_held = shows_m0 && (external_revision_changed || epoch_pending);
     // Both stand where m0 is canonical and the pass has an available read.
     let revisions = frozen_memory_revision.zip(ctx.project_memory_revision());
@@ -5799,7 +5924,7 @@ fn apply_once(
     let is_bust_pass = !req.is_subagent && is_provider_prefix_mutation_pass;
     let user_hint_started_at = Instant::now();
     let mut user_hint_pass = None;
-    if auto_search_active && !req.suffix_follows {
+    if hints_active && !req.suffix_follows {
         let decided = match maybe_decide_live_user_hint(
             store,
             req,
@@ -6686,6 +6811,61 @@ fn apply_once(
     }
     timings.compose_m0m1 = elapsed_ms(compose_m0m1_started_at);
 
+    // Behind the composition, since a SOFT can end as a HARD. That composed the memories into its block and listed no
+    // told line. A SOFT can cover a message that carries an element, and one that left the window took its element with
+    // it, so the lines still shown are told again beside a message that stays.
+    let is_hard = matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
+    let m0_settled = req.is_subagent || is_hard;
+    let serves_own_m0 =
+        (memory_disable_due(&loaded.meta, ctx) || project_moved || inventory_check_failed)
+            && !m0_settled;
+    if tells && let Some(inventory) = inventory.as_mut().filter(|_| !is_hard) {
+        let is_here = |id: &String| projection.blocks.iter().any(|block| block.id == *id);
+        if plan == PassPlan::Soft || !inventory.told_in.iter().all(is_here) {
+            forgets |= inventory.told > 0;
+            inventory.forget_told();
+        }
+        if forgets && is_held {
+            added = added_memories(ctx, inventory);
+        }
+        // A message's hint is decided once. One that is deferred stands unseen until a rewrite of the prefix, so no
+        // element rides it.
+        let mut tells_now = false;
+        if let Added::Note(note, lines) = added
+            && let Some(hint) = pending_overlays.user_hint.as_mut()
+            && !user_hint_deferred(
+                &note,
+                prior_served(ctx, &loaded.meta),
+                &hint.block_id,
+                is_bust_pass,
+            )
+        {
+            let text = format!("{}{note}", hint.hint_text);
+            hint.hint_text = served_text::served(&text).into_owned();
+            if let Some(row) = user_hints.last_mut() {
+                row.hint_text.clone_from(&hint.hint_text);
+            }
+            if let Some(UserHintPass::Decided(outcome)) = user_hint_pass.as_mut() {
+                outcome.hint_text.clone_from(&hint.hint_text);
+            }
+            inventory.tell(&hint.block_id, lines, note.len());
+            tells_now = true;
+        }
+        if forgets || tells_now {
+            let mut units = core.frozen_units.iter_mut();
+            if let Some(unit) = units.find(|unit| unit.key == M0_INVENTORY_KEY) {
+                *unit = inventory_unit(inventory);
+            }
+        }
+    }
+    let kept = inventory
+        .as_ref()
+        .filter(|_| tells && !is_hard && !serves_own_m0);
+    cut_added_memories(
+        &mut user_hints,
+        kept.map_or(&[][..], |inventory| &inventory.told_in),
+    );
+
     if two_pass_batch_can_apply && !loaded.core.reconcile_pending {
         meta.last_execute_ordinal = tail_for_selection
             .iter()
@@ -6726,7 +6906,7 @@ fn apply_once(
             &channel1_appends,
             &meta.pending_user_hint_block_ids,
         )
-    } else if auto_search_active {
+    } else if hints_active {
         TagOverlayState {
             user_hint_by_block_id: user_hints
                 .iter()
@@ -6750,10 +6930,10 @@ fn apply_once(
         let project = ctx.note_project_path;
         leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
     }
-    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
-    // notes that are not left out above. `put_back_payloads` restores the stored pair.
-    let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
-    let serves_own_m0 = (memory_disable_due(&loaded.meta, ctx) || project_moved) && !m0_settled;
+    // Where a deferred pass owes the HARD of memory that went off, of a session that moved to another project or of a
+    // line that its read does not show, the stored m0 holds memory that this answer may not serve. It gets an m0 of the
+    // pass's own read, which with memory off holds none, and of m1 the notes that are not left out above.
+    // `put_back_payloads` restores the stored pair, and `project_memory` names the composition of that m0.
     if serves_own_m0 {
         let compose_started_at = Instant::now();
         // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
@@ -6919,7 +7099,7 @@ fn apply_once(
         output_meta,
         &projection,
         req,
-        (tagging_active || auto_search_active).then_some(&tag_overlay),
+        (tagging_active || hints_active).then_some(&tag_overlay),
         tail_reclaim_enabled && !req.is_subagent,
         mutation_exempt_mid,
         &tag_numbers,
@@ -6942,7 +7122,7 @@ fn apply_once(
             output_meta,
             &projection,
             req,
-            (tagging_active || auto_search_active).then_some(&tag_overlay),
+            (tagging_active || hints_active).then_some(&tag_overlay),
             tail_reclaim_enabled && !req.is_subagent,
             mutation_exempt_mid,
             &tag_numbers,
@@ -6966,7 +7146,7 @@ fn apply_once(
             output_meta,
             &projection,
             req,
-            (tagging_active || auto_search_active).then_some(&tag_overlay),
+            (tagging_active || hints_active).then_some(&tag_overlay),
             tail_reclaim_enabled && !req.is_subagent,
             mutation_exempt_mid,
             &tag_numbers,
@@ -7090,6 +7270,17 @@ fn apply_once(
     if freezes_inventory && core_changed {
         bound_core_with_inventory(&mut core);
     }
+    // What the pass forgot leaves the store with its commit, also where the bound above took the list.
+    let listed_in = m0_inventory(&core).map_or_else(Vec::new, |stored| stored.told_in);
+    let forgotten_in = told_in.into_iter().filter(|id| !listed_in.contains(id));
+    let forgotten_in: Vec<String> = forgotten_in.collect();
+    let replaced_hints = forgotten_hints(store, &req.session_id, &forgotten_in)?;
+    if let Some(hint) = pending_overlays.user_hint.as_mut()
+        && holds_added_memories(&hint.hint_text)
+        && !listed_in.contains(&hint.block_id)
+    {
+        hint.hint_text = without_added_memories(&hint.hint_text).to_owned();
+    }
     let covered_system_delta =
         CoveredSystemMessageDelta::between(&stored_covered_systems, &covered_systems);
     let state_changed = core_changed
@@ -7100,8 +7291,10 @@ fn apply_once(
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
-    let commit_required =
-        state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
+    let commit_required = state_changed
+        || !consumed_drop_ids.is_empty()
+        || !pending_overlays.is_empty()
+        || !replaced_hints.is_empty();
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
     let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
         .tag_mints
@@ -7143,6 +7336,7 @@ fn apply_once(
                     tag_mints: &tag_mint_inputs,
                     temporal_marks: &pending_overlays.temporal_marks,
                     user_hint: pending_overlays.user_hint.as_ref(),
+                    replaced_hints: &replaced_hints,
                     channel1_append: pending_overlays.channel1_append.as_ref(),
                     identities: Some(&window_identities.delta),
                     clear_identities: false,
@@ -10756,7 +10950,7 @@ fn maybe_decide_live_user_hint(
             && !raw_prompt.is_empty(),
         ..UserHintTrace::default()
     };
-    let hint_text = if !trace.suppression || !trace.length {
+    let hint_text = if !req.auto_search_enabled || !trace.suppression || !trace.length {
         String::new()
     } else {
         let selected = run_user_hint_lexical_search(
@@ -27410,7 +27604,7 @@ pub(crate) mod tests {
                 .core
                 .frozen_units
                 .iter()
-                .all(|u| u.key == "m0" || u.key == "m1")
+                .all(|u| ["m0", "m1", M0_INVENTORY_KEY].contains(&u.key.as_str()))
         );
     }
 

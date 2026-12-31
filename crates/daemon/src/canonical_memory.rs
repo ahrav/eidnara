@@ -70,6 +70,20 @@ pub struct MemoryInventory {
     /// The ids of those lines that stand for statements of the block's own session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
+    /// How many of `lines`, the last ones, stand in no block: elements beside the user's messages told them since it was
+    /// composed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub told: usize,
+    /// The bytes of those elements.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub told_bytes: usize,
+    /// The ids of the text blocks whose stored hints carry them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told_in: Vec<String>,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 impl MemoryInventory {
@@ -85,6 +99,22 @@ impl MemoryInventory {
     /// Whether the block it stands for held kernel memory: a line, or lines too many to list.
     pub fn holds_memory(&self) -> bool {
         self.oversized || !self.lines.is_empty()
+    }
+
+    /// Lists `lines`, which an element of `bytes` in the hint of the text block `block_id` tells.
+    pub(crate) fn tell(&mut self, block_id: &str, lines: Vec<u64>, bytes: usize) {
+        self.told += lines.len();
+        self.told_bytes += bytes;
+        self.told_in.push(block_id.to_owned());
+        self.lines.extend(lines);
+    }
+
+    /// Leaves the lines of the block alone.
+    pub(crate) fn forget_told(&mut self) {
+        self.lines.truncate(self.lines.len() - self.told);
+        self.told = 0;
+        self.told_bytes = 0;
+        self.told_in.clear();
     }
 }
 
@@ -412,6 +442,26 @@ impl CanonicalMemorySnapshot {
     /// lines the read handed to the trim and of the other files it could list.
     pub fn shows(&self, inventory: &MemoryInventory) -> bool {
         inventory.lines.iter().all(|line| self.shown.contains(line))
+    }
+
+    /// Whether the read shows every line that `inventory` lists as told beside the block.
+    pub(crate) fn shows_told(&self, inventory: &MemoryInventory) -> bool {
+        let mut told = inventory.lines.iter().rev().take(inventory.told);
+        told.all(|line| self.shown.contains(line))
+    }
+
+    /// The memories of this read's block whose lines `inventory` does not list, each with its digest, in the order of
+    /// [`Self::rows`]. A file that the block names is none.
+    pub(crate) fn beyond(&self, inventory: &MemoryInventory) -> Vec<(&CanonicalMemory, u64)> {
+        let is_memory = |row: &&CanonicalMemory| {
+            delivers_an_object(&row.category)
+                && row.category != crate::memory_render::NAMED_FILES_SECTION
+        };
+        let memories = self.rows.iter().filter(is_memory);
+        let digested = memories.map(|row| (row, line_digest(row)));
+        digested
+            .filter(|(_, line)| !inventory.lines.contains(line))
+            .collect()
     }
 
     /// The snapshot with what `other` renders and shows, for a test that compares the rows of
@@ -5204,6 +5254,35 @@ mod tests {
             other = without_room_for(1);
             Arc::make_mut(&mut other.candidates).own = vec!["mem-own".to_owned()];
         }
+    }
+
+    /// Rejects a read beyond an inventory that takes a file which the block came to name for a memory that joined.
+    #[test]
+    fn a_file_line_is_never_beyond_an_inventory() {
+        let line = |category: &str, id: &str, content: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: category.to_owned(),
+            mark: String::new(),
+            content: content.to_owned(),
+        };
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let rows = vec![
+            line(files, "nfu_1", "src/lib.rs (the agent used it before)"),
+            line("PROJECT_RULES", "mem_new", "New."),
+            line("PROJECT_RULES", "mem_old", "Old."),
+            line(CURRENT_WORK_SECTION, "mem_work", "Port the parser."),
+        ];
+        let listed = MemoryInventory {
+            lines: vec![line_digest(&rows[2])],
+            ..MemoryInventory::default()
+        };
+        let read = CanonicalMemorySnapshot::new(1, false, rows);
+        let beyond = read.beyond(&listed);
+        let ids: Vec<_> = beyond
+            .iter()
+            .map(|(row, _)| row.object_id.as_str())
+            .collect();
+        assert_eq!(ids, ["mem_new", "mem_work"]);
     }
 
     #[test]

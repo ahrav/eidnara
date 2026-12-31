@@ -514,6 +514,42 @@ pub fn render_delivered_memory_block_with(
     )
 }
 
+/// What opens and closes the element of memories that joined behind a held block, as a hint carries it behind the user's
+/// text. The text of a row and the fragments of a search hint are escaped, so no other part of a hint holds a tag of it.
+const ADDED_MEMORIES_OPEN: &str = "\n\n<project-memory-added>";
+const ADDED_MEMORIES_CLOSE: &str = "</project-memory-added>";
+const ADDED_MEMORIES_NOTE: &str = "The lines above joined this project's memory after the project memory at the start of this conversation was composed.";
+
+/// The element that tells the rows of `memories` that `tells` admits, each line as [`render_block`] writes it into the
+/// block and in the block's order.
+pub(crate) fn render_added_memories(
+    memories: &[CanonicalMemory],
+    tells: impl Fn(&CanonicalMemory) -> bool,
+) -> String {
+    let element = render_block_of(
+        memories,
+        "project-memory-added",
+        Some(ADDED_MEMORIES_NOTE),
+        RowHandle::ObjectId,
+        tells,
+    );
+    format!("\n\n{element}")
+}
+
+/// Whether a tag of [`render_added_memories`] stands in `hint`.
+pub(crate) fn holds_added_memories(hint: &str) -> bool {
+    hint.contains(ADDED_MEMORIES_OPEN.trim_start()) || hint.contains(ADDED_MEMORIES_CLOSE)
+}
+
+/// What stood in `hint` ahead of its element of added memories, which ends it. Where a mask left no whole element, what
+/// it told can stand anywhere in the hint, and nothing is kept.
+pub(crate) fn without_added_memories(hint: &str) -> &str {
+    match hint.split_once(ADDED_MEMORIES_OPEN) {
+        Some((before, element)) if element.ends_with(ADDED_MEMORIES_CLOSE) => before,
+        _ => "",
+    }
+}
+
 /// The caller token-trims user memories; an empty set renders as an empty string.
 pub fn render_user_profile_block(profile_lines: &[String], wrapper: &str) -> String {
     if profile_lines.is_empty() {
@@ -1454,6 +1490,73 @@ mod tests {
                 before
             );
             assert_eq!(without_delivered_block(before), before);
+        }
+    }
+
+    /// Rejects an element with a form of its own for a line, or in the order of the read.
+    #[test]
+    fn an_added_memory_has_the_line_that_the_block_gives_it_in_the_blocks_order() {
+        let row = |id: &str, category: &str, mark: &str, content: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: category.to_owned(),
+            mark: mark.to_owned(),
+            content: content.to_owned(),
+        };
+        let rows = [
+            row("mem_w", CURRENT_WORK_SECTION, "", "Port the parser."),
+            row("mem_b", "PROJECT_RULES", "", "Two\nlines & a <tag>."),
+            row("mem_c", "NAMING", "", "Left out."),
+            row(
+                "mem_a",
+                "PROJECT_RULES",
+                " (contested 2026-01-02)",
+                "First.",
+            ),
+        ];
+        let element = render_added_memories(&rows, |row| row.object_id != "mem_c");
+        let lines = element
+            .strip_prefix("\n\n<project-memory-added>\n")
+            .and_then(|lines| lines.strip_suffix("\n</project-memory-added>"))
+            .and_then(|lines| lines.rsplit_once('\n'));
+        let told: Vec<_> = lines.unwrap().0.lines().collect();
+        assert_eq!(
+            told[..5],
+            [
+                "<PROJECT_RULES>",
+                "mem_a (contested 2026-01-02): First.",
+                "mem_b: Two",
+                "  lines &amp; a &lt;tag&gt;.",
+                "</PROJECT_RULES>",
+            ]
+        );
+        let block = render_delivered_memory_block(&rows);
+        let mut block = block.lines();
+        assert!(told.iter().all(|line| block.any(|other| other == *line)));
+    }
+
+    /// Rejects a cut that leaves a part of the element, one that takes a byte of the search hint, and one that keeps a
+    /// hint in which a mask took a tag.
+    #[test]
+    fn the_cut_takes_the_whole_element_and_leaves_the_search_hint_as_it_is() {
+        let search =
+            "\n\n<eidnara-search-hint>\n- &lt;project-memory-added&gt; \n</eidnara-search-hint>";
+        let row = CanonicalMemory {
+            object_id: "mem_a".to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            mark: String::new(),
+            content: "\n\n<project-memory-added>\nQuoted.\n</project-memory-added>".to_owned(),
+        };
+        let element = render_added_memories(&[row], |_| true);
+        for before in ["", search] {
+            assert!(!holds_added_memories(before));
+            let hint = format!("{before}{element}");
+            assert!(holds_added_memories(&hint));
+            assert_eq!(without_added_memories(&hint), before);
+            for tag in ["<project-memory-added>", "</project-memory-added>"] {
+                let masked = hint.replace(tag, "<REDACTED>");
+                assert!(holds_added_memories(&masked), "{tag}");
+                assert_eq!(without_added_memories(&masked), "", "{tag}");
+            }
         }
     }
 

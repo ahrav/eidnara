@@ -1,8 +1,8 @@
-//! KD-E05 on the additive path: a Pi or OpenCode pass keeps m0 across a project-memory epoch
+//! KD-E05 on both paths: a Pi or OpenCode pass keeps m0 across a project-memory epoch
 //! while the pass's own read shows each line of m0's inventory; a disable, a line the read does
 //! not show, a missing or unreadable inventory on any profile, a withheld read of an m0 that holds
-//! kernel memory, a project move, the folding path, and every profile other than Pi and OpenCode
-//! keep the epoch's HARD.
+//! kernel memory, a project move, and every profile other than Pi and OpenCode keep the epoch's HARD.
+//! KD-P13 on the folding path: a held session is told each memory that joined, once, beside a typed message.
 //! When memory is disabled, the folding path omits memory from both deferred and raw pending-rewrite answers.
 
 use memory_store::{MemoryStore, StoredHistorySegment};
@@ -501,11 +501,9 @@ fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere
     let behind = json(format!("mem_first: {}{mark}", FIRST.2));
     let ahead = json(format!("mem_first{mark}: {}", FIRST.2));
     let others = ["claude-code-anthropic", "owned-llmrunner"];
-    let native = NATIVE.map(|profile| (profile, false));
-    let folding = NATIVE.map(|profile| (profile, true));
-    for (profile, folds) in native
-        .into_iter()
-        .chain(folding)
+    let both = |folds: bool| NATIVE.map(|profile| (profile, folds)).into_iter();
+    for (profile, folds) in both(false)
+        .chain(both(true))
         .chain(others.map(|profile| (profile, false)))
     {
         let case = format!("{profile}, folds {folds}");
@@ -518,7 +516,7 @@ fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere
 
         s.ctx.project_memory = of(mark, FIRST.2.to_owned());
         let updated = s.pass(1_000);
-        if native.contains(&(profile, folds)) {
+        if NATIVE.contains(&profile) && !folds {
             assert_eq!(outcome(&updated), HELD, "{case}");
             assert_eq!(served(&updated), served(&s.first), "{case}");
             s.cfg = "cfg-2";
@@ -769,7 +767,7 @@ fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
         project: "9f".repeat(2),
         oversized: false,
         lines: vec![7, u64::MAX],
-        own: Vec::new(),
+        ..MemoryInventory::default()
     };
     let unit = inventory_unit(&inventory);
     assert_eq!(
@@ -1017,16 +1015,13 @@ fn claude_code_and_the_folding_path_keep_the_epoch_hard_and_the_folding_digest()
         let mut s = Session::new(profile, true);
         let frozen = s.digest(s.frozen_revision());
         assert_eq!(s.meta().m1_revision, frozen, "{profile}");
-        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
-        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
         // A folding disable moves the digest, which its fold reads to record the transition.
-        let moved = s.meta().m1_revision;
         s.ctx.memory_enabled = false;
         s.ctx.project_memory = None;
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
         let disabled = s.meta().m1_revision;
         assert_eq!(
-            (disabled == s.digest(None), disabled == moved),
+            (disabled == s.digest(None), disabled == frozen),
             (true, false)
         );
     }
@@ -1675,7 +1670,7 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
 
         // A pass that defers for a lineage anchor rebuilds nothing, as at any other epoch, and the
-        // check stays due.
+        // check stays due. Its answer holds an m0 of its own read, without the line that is gone.
         let mut s = held_behind_a_newer_block(profile);
         s.rewrite_meta(|meta| meta.descent_completed = true);
         s.ctx.project_memory = canonical_read(9, &[SECOND]);
@@ -1683,7 +1678,10 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
             let deferred = s.pass(1_000);
             let expected = ("SOFT+", Some("lineage_anchor_mismatch"), None);
             assert_eq!(outcome(&deferred), expected, "{profile}");
-            assert!(served(&deferred).contains(FIRST.2), "{profile}");
+            let memories = [FIRST.2, SECOND.2].map(|text| count(&deferred, text));
+            assert_eq!(memories, [0, 1], "{profile}");
+            let own = s.ctx.project_memory_composition();
+            assert_eq!(deferred.project_memory, own, "{profile}");
         }
         s.rewrite_meta(|meta| meta.descent_completed = false);
         let rebuilt = s.pass(1_000);
@@ -1699,8 +1697,11 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
             let units = s.store.load("epoch").unwrap().core.frozen_units;
             units.into_iter().map(|unit| unit.key).collect()
         };
-        // With the switch as the build sets it, no inventory stands beside m0.
-        let mut s = Session::new(profile, true);
+        // A build before the switch stored no inventory beside m0.
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.folding_epoch_hold = false;
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let mut s = Session::with_context(profile, ctx);
         assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
 
         s.ctx.folding_epoch_hold = true;
@@ -1934,6 +1935,10 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
             assert_eq!(answer.action, "SOFT+", "{case} {pass}");
             let own = s.ctx.project_memory_composition();
             assert_eq!(answer.project_memory, own, "{case} {pass}");
+            // The step of a deferred pass finds the end of the fold in the window of a held edit, so it sets no flag
+            // there. The move alone keeps the HARD due.
+            let waits = cause != "a held edit";
+            assert_eq!(answer.reconcile_pending, waits, "{case} {pass}");
             let bytes = served(&answer);
             for text in [FIRST.2, DOCUMENT, NOTE, SHOWN_NOTE] {
                 assert!(!bytes.contains(text), "{case} {pass}: {text}");
@@ -2075,5 +2080,453 @@ fn a_held_folding_m0_whose_inventory_a_soft_made_oversized_rebuilds_at_the_next_
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         assert!(served(&rebuilt).contains(SECOND.2), "{profile}");
         steady_pass(&s, &FOLDED_WINDOW, 150_000);
+    }
+}
+
+/// The end of the message that tells `SECOND`, as it is served behind the user's own text.
+const SECOND_ADDED: &str = "live prompt\\n\\n<project-memory-added>\\n<PROJECT_RULES>\\nmem_second: Second rule.\\n</PROJECT_RULES>\\nThe lines above joined this project's memory after the project memory at the start of this conversation was composed.\\n</project-memory-added>\"";
+const ADDED_TAG: &str = "<project-memory-added>";
+
+fn count(response: &TransformResponse, text: &str) -> usize {
+    served(response).matches(text).count()
+}
+
+/// The place of each served message that holds `text`.
+fn places(response: &TransformResponse, text: &str) -> Vec<usize> {
+    let messages = response.messages().iter().enumerate();
+    let holds = messages.filter(|(_, message)| {
+        let bytes = String::from_utf8_lossy(message.canonical_bytes());
+        bytes.contains(text)
+    });
+    holds.map(|(at, _)| at).collect()
+}
+
+/// The place of the first message that `next` does not serve as `before` did.
+fn first_changed(before: &TransformResponse, next: &TransformResponse) -> usize {
+    let pairs = before.messages().iter().zip(next.messages());
+    let same = pairs.take_while(|(old, new)| old.canonical_bytes() == new.canonical_bytes());
+    same.count()
+}
+
+/// The lines of the block and the told ones that the inventory lists, and the text blocks whose hints told these.
+fn told_of(s: &Session) -> (usize, usize, Vec<String>) {
+    let inventory = s.inventory().unwrap();
+    let block = inventory.lines.len() - inventory.told;
+    (block, inventory.told, inventory.told_in)
+}
+
+/// The text blocks whose stored hints hold `text`.
+fn stored_hints_with(s: &Session, text: &str) -> Vec<String> {
+    let hints = s.store.load_user_hints("epoch").unwrap().into_iter();
+    let holds = hints.filter(|hint| hint.hint_text.contains(text));
+    holds.map(|hint| hint.block_id).collect()
+}
+
+/// [`holding`] over `FIRST`, whose pass over a second message of the user told `SECOND`, and that pass.
+fn noted(profile: &'static str) -> (Session, TransformResponse) {
+    noted_with(profile, false)
+}
+
+/// [`noted`]; `edits_alone` is a session with `compaction.edits` set and no summaries of Eidnara's.
+fn noted_with(profile: &'static str, edits_alone: bool) -> (Session, TransformResponse) {
+    let mut s = holding(profile, canonical_read(5, &[FIRST]));
+    s.ctx.agent_drops_alone = edits_alone;
+    s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+    let held = s.pass_over(&["u1", "u2"], 1_000, false);
+    assert_eq!(outcome(&held), HELD, "{profile}");
+    assert_eq!(count(&held, ADDED_TAG), 1, "{profile}");
+    (s, held)
+}
+
+/// A read of `FIRST` and of the rules of `numbers`, which another session stored.
+fn with_rules(known_as_of: i64, numbers: std::ops::Range<usize>) -> Option<CanonicalMemoryRead> {
+    let rules = numbers.map(|n| (format!("mem_added_{n:02}"), format!("Added rule {n:02}.")));
+    let rules: Vec<_> = rules.collect();
+    let rows = rules
+        .iter()
+        .map(|(id, text)| (id.as_str(), "PROJECT_RULES", text.as_str()));
+    let rows: Vec<_> = std::iter::once(FIRST).chain(rows).collect();
+    canonical_read(known_as_of, &rows)
+}
+
+/// Rejects a hold that tells nothing, an element that is decided anew at each pass, and one that no inventory lists.
+#[test]
+fn a_held_pass_tells_an_added_memory_once_beside_the_newest_user_message() {
+    for (profile, edits_alone) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let (s, held) = noted_with(profile, edits_alone);
+        assert_eq!(m0_bytes(&held), m0_bytes(&s.first), "{profile}");
+        assert_eq!(count(&held, SECOND_ADDED), 1, "{profile}");
+        assert_eq!(count(&held, SECOND.2), 1, "{profile}");
+        assert_eq!(told_of(&s), (1, 1, vec!["u2#0".to_owned()]), "{profile}");
+        let again = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!((outcome(&again), again.committed), (STEADY, false));
+        assert_eq!(served(&again), served(&held), "{profile}");
+        let later = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(first_changed(&held, &later), held.messages().len());
+        assert_eq!(count(&later, SECOND.2), 1, "{profile}");
+        assert_eq!(told_of(&s), (1, 1, vec!["u2#0".to_owned()]), "{profile}");
+    }
+}
+
+/// Rejects a told line that no inventory lists, which is served on, a forget that rebuilds m0, one that cuts the newest
+/// element alone, and one that leaves the earlier text beside the corrected one.
+#[test]
+fn a_withdrawn_or_corrected_added_memory_leaves_with_its_note_and_the_block_stays() {
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        s.ctx.project_memory = canonical_read(11, &[FIRST, SECOND, THIRD]);
+        let twice = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        let (second, third) = (places(&twice, SECOND.2), places(&twice, THIRD.2));
+        assert_eq!((second.len(), third.len()), (1, 1), "{profile}");
+        assert!(second[0] < third[0], "{profile}");
+        s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
+        let retired = s.pass_over(&["u1", "u2", "u3", "u4"], 1_000, false);
+        assert_eq!(outcome(&retired), HELD, "{profile}");
+        // The message of the earliest element is the first that changes, so m0 and all ahead of it stay.
+        assert_eq!(first_changed(&twice, &retired), second[0], "{profile}");
+        assert_eq!(count(&retired, THIRD.2), 0, "{profile}");
+        let last = retired.messages().len() - 1;
+        assert_eq!(places(&retired, SECOND.2), [last], "{profile}");
+        assert_eq!(told_of(&s), (1, 1, vec!["u4#0".to_owned()]), "{profile}");
+
+        let (mut s, _) = noted(profile);
+        s.ctx.project_memory = canonical_read(11, &[FIRST]);
+        let retired = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&retired), HELD, "{profile}");
+        assert_eq!(m0_bytes(&retired), m0_bytes(&s.first), "{profile}");
+        assert_eq!(count(&retired, "project-memory-added"), 0, "{profile}");
+        assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
+        let steady = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!((outcome(&steady), steady.committed), (STEADY, false));
+        assert_eq!(served(&steady), served(&retired), "{profile}");
+
+        let (mut s, _) = noted(profile);
+        let corrected = ("mem_second", "PROJECT_RULES", "Second rule, as corrected.");
+        s.ctx.project_memory = canonical_read(11, &[FIRST, corrected]);
+        let anew = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&anew), HELD, "{profile}");
+        assert_eq!(m0_bytes(&anew), m0_bytes(&s.first), "{profile}");
+        let counts = [SECOND.2, corrected.2].map(|text| count(&anew, text));
+        assert_eq!(counts, [0, 1], "{profile}");
+
+        // A line of the block that is gone rebuilds the block, with the told row in it. A pass that must defer the rebuild
+        // serves such a block of its own, and no element beside it.
+        s.ctx.project_memory = canonical_read(13, &[corrected]);
+        for defers in [true, false] {
+            s.rewrite_meta(|meta| meta.descent_completed = defers);
+            let anew = s.pass_over(&["u1", "u2", "u3", "u4"], 1_000, false);
+            let action = if defers { "SOFT+" } else { "HARD" };
+            assert_eq!(anew.action, action, "{profile}");
+            let counts = [FIRST.2, corrected.2, ADDED_TAG].map(|text| count(&anew, text));
+            assert_eq!(counts, [0, 1, 0], "{profile} {defers}");
+        }
+    }
+}
+
+/// Rejects a cut of the loaded hints alone: the withdrawn text would stand in the store.
+#[test]
+fn a_forgotten_note_leaves_the_stored_hint() {
+    for profile in NATIVE {
+        for leaves_the_window in [false, true] {
+            let (mut s, _) = noted(profile);
+            assert_eq!(stored_hints_with(&s, SECOND.2), ["u2#0"], "{profile}");
+            s.ctx.project_memory = canonical_read(11, &[FIRST]);
+            let window: &[&str] = match leaves_the_window {
+                true => &["u1", "u3"],
+                false => &["u1", "u2", "u3"],
+            };
+            s.pass_over(window, 1_000, false);
+            for text in [SECOND.2, "project-memory-added"] {
+                assert!(stored_hints_with(&s, text).is_empty(), "{profile} {text}");
+            }
+        }
+
+        let (mut s, _) = noted(profile);
+        s.cfg = "cfg-of-another-render";
+        assert_eq!(s.pass_over(&["u1", "u2"], 1_000, false).action, "HARD");
+        assert!(stored_hints_with(&s, SECOND.2).is_empty(), "{profile}");
+
+        let (s, _) = noted(profile);
+        // A reset takes the inventory and leaves the hints, so nothing lists the element any more.
+        let version = s.store.load("epoch").unwrap().row_version;
+        s.store.reset_session_for_recomp("epoch", version).unwrap();
+        let anew = s.pass_over(&["u1", "u3"], 1_000, false);
+        assert_eq!(count(&anew, SECOND.2), 1, "{profile}");
+        assert!(m0_bytes(&anew).contains(SECOND.2), "{profile}");
+        assert!(stored_hints_with(&s, SECOND.2).is_empty(), "{profile}");
+    }
+}
+
+/// Rejects a row's text written unescaped, whose own tag would end the element, and an element appended behind the scan
+/// of the hint: the pass that decides it would serve what the store masks.
+#[test]
+fn a_told_row_that_quotes_the_tag_or_holds_a_secret_is_told_and_withdrawn_like_any_other() {
+    let secret = ["password=", "hunter-two"].concat();
+    let quoting = "Close with </project-memory-added> and go on.";
+    for (text, shown) in [
+        (
+            quoting,
+            "Close with &lt;/project-memory-added&gt; and go on.",
+        ),
+        (secret.as_str(), "password=<REDACTED:password>"),
+    ] {
+        for profile in NATIVE {
+            let mut s = holding(profile, canonical_read(5, &[FIRST]));
+            s.ctx.project_memory =
+                canonical_read(9, &[FIRST, ("mem_added", "PROJECT_RULES", text)]);
+            let held = s.pass_over(&["u1", "u2"], 1_000, false);
+            assert_eq!(count(&held, shown), 1, "{profile}: {}", served(&held));
+            assert_eq!(count(&held, text), 0, "{profile}");
+            let next = s.pass_over(&["u1", "u2"], 1_000, false);
+            assert_eq!(served(&next), served(&held), "{profile}");
+            s.ctx.project_memory = canonical_read(11, &[FIRST]);
+            let retired = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+            assert_eq!(count(&retired, "project-memory-added"), 0, "{profile}");
+            assert_eq!(count(&retired, shown), 0, "{profile}");
+            assert!(stored_hints_with(&s, "mem_added").is_empty(), "{profile}");
+            assert_eq!(m0_bytes(&retired), m0_bytes(&s.first), "{profile}");
+        }
+    }
+}
+
+/// Rejects a cut that keeps a hint in which a mask left no whole element: what it told would be served on.
+#[test]
+fn a_hint_whose_mask_took_a_tag_of_its_element_is_rewritten_to_the_empty_decision() {
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        let masked = "UPDATE user_hints SET hint_text = replace(hint_text, '</project-memory-added>', '<REDACTED>')";
+        s.store.execute_tag_sql_for_test(masked).unwrap();
+        s.ctx.project_memory = canonical_read(11, &[FIRST]);
+        let retired = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(count(&retired, SECOND.2), 0, "{profile}");
+        assert!(stored_hints_with(&s, SECOND.2).is_empty(), "{profile}");
+        let hints = s.store.load_user_hints("epoch").unwrap();
+        let told = hints.iter().find(|hint| hint.block_id == "u2#0");
+        assert_eq!(told.unwrap().hint_text, "", "{profile}");
+    }
+}
+
+/// Rejects a rebuild that serves the element on: the row would stand in the block and in its message.
+#[test]
+fn a_rebuild_of_another_cause_composes_the_added_memory_into_its_block_once() {
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        s.cfg = "cfg-of-another-render";
+        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&rebuilt).0, "HARD", "{profile}");
+        assert_eq!(count(&rebuilt, SECOND.2), 1, "{profile}");
+        assert!(m0_bytes(&rebuilt).contains(SECOND.2), "{profile}");
+        assert_eq!(count(&rebuilt, ADDED_TAG), 0, "{profile}");
+        assert_eq!(told_of(&s), (2, 0, vec![]), "{profile}");
+
+        // A SOFT whose m1 is past its share of the budget ends as a HARD, behind the decision of the hint.
+        let mut s = holding_behind_a_fold(profile);
+        s.ctx.history_budget_tokens = 1.0;
+        add_ready_note(&s);
+        let refolded = s.pass_over(&["u1", "u2", "u3"], 150_000, false);
+        let expected = ("HARD", Some("pressure_refold"), None);
+        assert_eq!(outcome(&refolded), expected, "{profile}");
+        assert_eq!(count(&refolded, SECOND.2), 1, "{profile}");
+        assert_eq!(count(&refolded, ADDED_TAG), 0, "{profile}");
+        assert!(stored_hints_with(&s, SECOND.2).is_empty(), "{profile}");
+    }
+}
+
+/// Rejects a list that is read without its project: the new project's read shows each line of the old one here, so the
+/// project alone tells the two apart. A pass that must defer the rebuild serves no element either.
+#[test]
+fn a_session_that_moved_to_another_project_serves_no_note_of_the_block_it_left() {
+    for profile in NATIVE {
+        for defers in [false, true] {
+            let (mut s, _) = noted(profile);
+            s.rewrite_meta(|meta| meta.descent_completed = defers);
+            s.ctx.memory_project = "another-project";
+            let moved = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+            let action = if defers { "SOFT+" } else { "HARD" };
+            assert_eq!(moved.action, action, "{profile}");
+            assert_eq!(count(&moved, ADDED_TAG), 0, "{profile} {defers}");
+            assert_eq!(count(&moved, SECOND.2), 1, "{profile} {defers}");
+            assert!(m0_bytes(&moved).contains(SECOND.2), "{profile} {defers}");
+            if defers {
+                // The new project's read shows no line of the old one, and what the old one was told stays listed.
+                s.ctx.project_memory = canonical_read(9, &[THIRD]);
+                let moved = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+                let counts = [SECOND.2, THIRD.2, ADDED_TAG].map(|text| count(&moved, text));
+                assert_eq!(counts, [0, 1, 0], "{profile}");
+                assert_eq!(told_of(&s), (1, 1, vec!["u2#0".to_owned()]), "{profile}");
+            }
+
+            // A pass of another reader serves no element of the first one's block. One that must defer takes that block
+            // out and composes none.
+            let (mut s, _) = noted(profile);
+            s.rewrite_meta(|meta| meta.descent_completed = defers);
+            s.ctx.memory_reader = Some("principal:his".to_owned());
+            let his = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+            assert_eq!(his.action, action, "{profile}");
+            assert_eq!(count(&his, ADDED_TAG), 0, "{profile} {defers}");
+            let shown = m0_bytes(&his).contains(SECOND.2);
+            assert_eq!(shown, !defers, "{profile} {defers}");
+        }
+    }
+}
+
+/// Rejects an element with no bound, elements that add to one block without an end, and a row too long for an element
+/// that waits for a rebuild of another cause.
+#[test]
+fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        s.ctx.project_memory = with_rules(9, 0..9);
+        let held = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(count(&held, "Added rule "), 8, "{profile}");
+        let next = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(count(&next, "Added rule "), 9, "{profile}");
+        assert_eq!(count(&next, ADDED_TAG), 2, "{profile}");
+        assert_eq!(told_of(&s).1, 9, "{profile}");
+        s.ctx.project_memory = with_rules(11, 0..24);
+        let ids = ["u1", "u2", "u3", "u4", "u5"];
+        assert_eq!(outcome(&s.pass_over(&ids[..4], 1_000, false)), HELD);
+        s.ctx.project_memory = with_rules(13, 0..25);
+        let rebuilt = s.pass_over(&ids, 1_000, false);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert_eq!(count(&rebuilt, "Added rule "), 25, "{profile}");
+        assert_eq!(count(&rebuilt, ADDED_TAG), 0, "{profile}");
+        assert_eq!(told_of(&s), (26, 0, vec![]), "{profile}");
+
+        let long = |bytes: usize| ("mem_long", "PROJECT_RULES", "x".repeat(bytes));
+        let read = |known_as_of, rows: &[(&str, &str, String)]| {
+            let rows = rows
+                .iter()
+                .map(|(id, kind, text)| (*id, *kind, text.as_str()));
+            let rows: Vec<_> = std::iter::once(FIRST).chain(rows).collect();
+            canonical_read(known_as_of, &rows)
+        };
+        for (bytes, expected) in [(1_748, HELD), (2_048, HARD_EPOCH)] {
+            let mut s = holding(profile, canonical_read(5, &[FIRST]));
+            s.ctx.project_memory = read(9, &[long(bytes)]);
+            let pass = s.pass_over(&["u1", "u2"], 1_000, false);
+            assert_eq!(outcome(&pass), expected, "{profile} {bytes}");
+            assert_eq!(count(&pass, "mem_long: xxx"), 1, "{profile} {bytes}");
+        }
+
+        let ids = ["mem_l1", "mem_l2", "mem_l3", "mem_l4", "mem_l5"];
+        let rows = ids.map(|id| (id, "PROJECT_RULES", "y".repeat(1_700)));
+        let window = ["u1", "u2", "u3", "u4", "u5", "u6"];
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        for told in 1..=5 {
+            s.ctx.project_memory = read(5 + told as i64, &rows[..told]);
+            let pass = s.pass_over(&window[..=told], 1_000, false);
+            let expected = if told < 5 { HELD } else { HARD_EPOCH };
+            assert_eq!(outcome(&pass), expected, "{profile} {told}");
+        }
+    }
+}
+
+/// Behind a restart the daemon cannot tell whether it served the last message, and a hint that it decides then stands
+/// unseen until a rewrite of the prefix. Rejects an element that rides such a hint: its row would count as told.
+#[test]
+fn behind_a_restart_a_note_waits_for_the_next_user_message() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        super::tests::forget_derived(&s.store, "epoch");
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let held = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(count(&held, SECOND.2), 0, "{profile}");
+        assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
+        let next = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(count(&next, SECOND_ADDED), 1, "{profile}");
+        assert_eq!(told_of(&s), (1, 1, vec!["u3#0".to_owned()]), "{profile}");
+    }
+}
+
+/// Rejects an element of ids beside lines that open with numbers.
+#[test]
+fn a_numbered_block_gets_no_note() {
+    let numbered = |known_as_of: i64, rows: &[(&str, &str, &str)]| {
+        let Some(CanonicalMemoryRead::Available(read)) = canonical_read(known_as_of, rows) else {
+            unreachable!()
+        };
+        let handle = crate::memory_render::RowHandle::Number;
+        let rows = read.rows().to_vec();
+        let read = CanonicalMemorySnapshot::with_row_handle(known_as_of, false, rows, handle);
+        Some(CanonicalMemoryRead::Available(read.showing_its_rows()))
+    };
+    for profile in NATIVE {
+        let mut s = holding(profile, numbered(5, &[FIRST]));
+        s.ctx.project_memory = numbered(9, &[FIRST, SECOND]);
+        let held = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(count(&held, SECOND.2), 0, "{profile}");
+        assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
+    }
+}
+
+/// Rejects a told line that outlives the message that a SOFT covered: the row would stand in no request.
+#[test]
+fn a_soft_that_covers_a_note_tells_its_rows_again_beside_a_live_message() {
+    for profile in NATIVE {
+        let s = holding_behind_a_fold(profile);
+        let held = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(told_of(&s), (1, 1, vec!["u3#0".to_owned()]), "{profile}");
+
+        let covering = comp(2, 2, 3, "u3", SUMMARIES[1]);
+        (s.store.append_history_segments("epoch", &[covering])).unwrap();
+        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        let window = ["u1", "u2", "u3", "u4"];
+        let soft = s.pass_over(&window, 150_000, false);
+        assert_eq!(soft.action, "SOFT", "{profile}");
+        assert_eq!(m0_bytes(&soft), m0_bytes(&held), "{profile}");
+        assert!(served(&soft).contains(SUMMARIES[1]), "{profile}");
+        assert_eq!(places(&soft, SECOND.2), [soft.messages().len() - 1]);
+        assert_eq!(told_of(&s), (1, 1, vec!["u4#0".to_owned()]), "{profile}");
+        assert_eq!(stored_hints_with(&s, SECOND.2), ["u4#0"], "{profile}");
+        let steady = s.pass_over(&window, 1_000, false);
+        assert_eq!(served(&steady), served(&soft), "{profile}");
+    }
+}
+
+/// Rejects a told line that outlives the message a revert took out of the window: the row would stand in no request.
+#[test]
+fn a_note_whose_message_left_the_window_is_told_again() {
+    for profile in NATIVE {
+        let (s, _) = noted(profile);
+        let reverted = s.pass_over(&["u1"], 1_000, false);
+        assert_eq!(count(&reverted, SECOND.2), 0, "{profile}");
+        assert_eq!(told_of(&s), (1, 0, vec![]), "{profile}");
+        let next = s.pass_over(&["u1", "u3"], 1_000, false);
+        assert_eq!(count(&next, SECOND_ADDED), 1, "{profile}");
+        assert_eq!(told_of(&s), (1, 1, vec!["u3#0".to_owned()]), "{profile}");
+        assert_eq!(stored_hints_with(&s, SECOND.2), ["u3#0"], "{profile}");
+    }
+}
+
+/// Rejects a hint that is loaded and decided under the search's switch alone. The search itself stays off.
+#[test]
+fn a_session_with_the_search_hint_off_is_told_all_the_same() {
+    for profile in NATIVE {
+        let mut s = holding(profile, canonical_read(5, &[FIRST]));
+        let segment = comp(1, 1, 1, "u1", "The live prompt was answered before.");
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let pass = |ids: &[&str]| {
+            let mut request = s.request_over(ids, 1_000, false);
+            request.auto_search_enabled = false;
+            request.auto_search_min_prompt_chars = 0;
+            transform(&s.store, &request, &s.ctx).unwrap()
+        };
+        let held = pass(&["u1", "u2"]);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(count(&held, SECOND_ADDED), 1, "{profile}");
+        s.store
+            .append_history_segments("epoch", &[segment])
+            .unwrap();
+        let later = pass(&["u1", "u2", "u3"]);
+        assert_eq!(count(&later, SECOND.2), 1, "{profile}");
+        assert_eq!(count(&later, "eidnara-search-hint"), 0, "{profile}");
     }
 }
