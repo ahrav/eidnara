@@ -216,7 +216,10 @@ describe.skipIf(!TABLE)("what a run of record shows of the order of its threshol
         ...(REGISTERED ? ["--opening", opens] : []),
     ];
     const bounded = () => ["--thresholds", bounds];
-    const RUNNER = join(import.meta.dir, "../../../target/debug/examples/eval_runner");
+    /** The build of this checkout, or the one that the command itself is told to take. */
+    const RUNNER =
+        process.env.EIDNARA_E2E_EVAL_RUNNER_BIN ||
+        join(import.meta.dir, "../../../target/debug/examples/eval_runner");
     /** `argv` with other values behind some of its flags. */
     const swapped = (argv: string[], other: Record<string, string>) =>
         argv.map((word, place) => other[argv[place - 1] ?? ""] ?? word);
