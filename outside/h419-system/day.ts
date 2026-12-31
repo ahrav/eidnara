@@ -247,7 +247,9 @@ export function inputsOf(
                     none: own,
                     keyed: [...own, ...keyed].sort(),
                     eidnara,
-                    eidnara_off: eidnara,
+                    // The outside seat h449: at the default branch of `0c8b9e4804` an arm with memory off is not offered
+                    // `eidnara_memory`, as the README's matrix says.
+                    eidnara_off: eidnara.filter((name) => name !== "eidnara_memory"),
                 },
             },
         },
