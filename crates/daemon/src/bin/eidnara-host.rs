@@ -452,7 +452,7 @@ enum GatewayMode {
         tools: Option<portable_gateway::ToolLaunch>,
     },
     /// Writes the one statement of the process arguments; never reads standard input.
-    Seed(portable_gateway::SeedLine),
+    Seed(Box<portable_gateway::SeedLine>),
 }
 
 /// The operator's search lifecycle operations and the fields each carries.
@@ -1448,7 +1448,7 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
         {
             let statement: String = args.chunks(2).map(|pair| pair[1]).collect();
             portable_gateway::SeedLine::parse(&statement)
-                .map(GatewayMode::Seed)
+                .map(|line| GatewayMode::Seed(Box::new(line)))
                 .map_err(|reason| format!("--seed: {reason}"))
         }
         _ => Ok(GatewayMode::Serve {

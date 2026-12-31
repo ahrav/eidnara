@@ -150,6 +150,11 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+    /// The operator in whose name the commit is staged into an archived project, as the target of a hand-over from
+    /// another data root is written: it holds decisions alone, is taken only while the project is archived, and is
+    /// served to nobody until that operator's restore.
+    #[serde(default)]
+    under_archive: Option<String>,
 }
 
 impl CommitRequest {
@@ -549,6 +554,8 @@ struct CommitPlan {
     classes: (SourceClass, TaintClass),
     project: ProjectBinding,
     deadline: Duration,
+    /// Whether the commit is staged into an archived project and into no other.
+    under_archive: bool,
     /// The caller as a dispute row records it: the derived classes and the
     /// reporting session, which names the serving record the row links. Each
     /// dispute adds its own payload.
@@ -873,7 +880,8 @@ pub(crate) fn ensure_scope(
 
 /// The scope `expected`, materialized with its domain where the store holds none; a stored one whose terms differ
 /// refuses the commit. While the project is archived it answers `Busy`, which has background work keep its source and try
-/// again. Every commit that makes the project's scope passes here. One that changes a memory of the project without it, a
+/// again. Every commit that makes the project's scope passes here, but for a staged one, which makes its scopes under the
+/// archive through [`materialize_scope`]. One that changes a memory of the project without it, a
 /// review's settlement and a verifier's write among them, calls `archive::refuse_write` itself. Three ask nothing: a
 /// source that capture publishes, an artifact whose upload ends, and the record of what a session was served.
 fn ensure_scope_object(
@@ -884,6 +892,16 @@ fn ensure_scope_object(
     refused: &mut Option<CommitFailure>,
 ) -> Result<(), KernelError> {
     super::archive::refuse_write(envelope, project.digest(), KernelError::Busy)?;
+    materialize_scope(envelope, expected, domains_ready, refused)
+}
+
+/// [`ensure_scope_object`] with no word on the archive.
+fn materialize_scope(
+    envelope: &mut Envelope<'_>,
+    expected: ScopeSpec,
+    domains_ready: &mut HashSet<String>,
+    refused: &mut Option<CommitFailure>,
+) -> Result<(), KernelError> {
     ensure_domain(envelope, PROJECT_SCOPES_DOMAIN_ID, domains_ready)?;
     match envelope.scope_terms(&expected.scope_id)? {
         None => {
@@ -1308,6 +1326,29 @@ fn apply(
 ) -> Result<String, KernelError> {
     let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
+    if plan.under_archive {
+        // The scopes of a staged commit are made here, ahead of the decisions, which would ask the archive.
+        let is_own = |operation: &Operation| match operation {
+            Operation::InsertDecision { spec } | Operation::SupersedeDecision { spec, .. } => {
+                spec.principal_only
+            }
+            _ => false,
+        };
+        let (project, domain) = (&plan.project, PROJECT_SCOPES_DOMAIN_ID);
+        materialize_scope(
+            envelope,
+            project.scope_spec(domain),
+            &mut domains_ready,
+            refused,
+        )?;
+        scopes_ready[0] = true;
+        if plan.operations.iter().any(is_own) {
+            let hers = project.principal_scope_spec(domain);
+            let hers = hers.ok_or(KernelError::InvalidInput)?;
+            materialize_scope(envelope, hers, &mut domains_ready, refused)?;
+            scopes_ready[1] = true;
+        }
+    }
     let mut result = CommitResult::default();
     for operation in &plan.operations {
         match operation {
@@ -1525,7 +1566,11 @@ fn run(
         true,
         |envelope| {
             entered = true;
-            if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
+            if plan.under_archive {
+                // A staged commit stands where no reader is served: an open project refuses it.
+                let error = KernelError::AdmissionPolicy;
+                super::archive::refuse_unless_archived(envelope, plan.project.digest(), error)?;
+            } else if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
                 let error = KernelError::AdmissionPolicy;
                 super::archive::refuse_write(envelope, plan.project.digest(), error)?;
             }
@@ -1686,7 +1731,25 @@ impl HandlerCore {
         }
         let lone = !parsed.preview && parsed.operations.len() == 1;
         let ordered = |operation: &Operation| operation.order().is_some();
-        if scope.archived && !parsed.operations.iter().any(ordered) {
+        let staged = parsed.under_archive.as_deref();
+        let is_decision = |operation: &Operation| {
+            matches!(
+                operation,
+                Operation::InsertDecision { .. }
+                    | Operation::SupersedeDecision { .. }
+                    | Operation::RetireDecision { .. }
+            )
+        };
+        if staged.is_some_and(|operator_id| {
+            parsed.preview
+                || operator_id.trim().is_empty()
+                || operator_id.len() > MAX_OPERATOR_ID_BYTES
+                || parsed.operations.is_empty()
+                || !parsed.operations.iter().all(is_decision)
+        }) {
+            return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+        }
+        if scope.archived != staged.is_some() && !parsed.operations.iter().any(ordered) {
             return state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
         }
         let refused = |operation: &Operation| {
@@ -1767,6 +1830,7 @@ impl HandlerCore {
             },
             project: scope.project,
             deadline,
+            under_archive: parsed.under_archive.is_some(),
         };
         let store = scope.store;
         if parsed.preview {

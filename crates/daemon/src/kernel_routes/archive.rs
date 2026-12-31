@@ -137,6 +137,20 @@ pub(crate) fn refuse_write(
     Ok(())
 }
 
+/// Refuses a staged write into the project `digest` with `error` unless the project is archived, inside the write's own
+/// transaction: a restore that came between the request and its commit leaves nothing half-written where readers are
+/// served.
+pub(crate) fn refuse_unless_archived(
+    envelope: &Envelope<'_>,
+    digest: &str,
+    error: KernelError,
+) -> Result<(), KernelError> {
+    if is_archived_in(envelope, digest)? {
+        return Ok(());
+    }
+    Err(error)
+}
+
 /// [`refuse_write`] with `Busy` for the project of the scope `scope_id`, its own or that of one of its principals.
 pub(crate) fn refuse_in_scope(
     envelope: &Envelope<'_>,

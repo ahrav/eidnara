@@ -226,15 +226,18 @@ pub async fn seed_as(
     let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
         wire.open(root, session, principal).await
     };
-    seed_on(config, bind, statement, standing, open_route).await
+    seed_on(config, bind, statement, standing, None, open_route).await
 }
 
-/// [`seed_as`] through the route `open_route` opens at the root, the session and the principal the identity gives.
+/// [`seed_as`] through the route `open_route` opens at the root, the session and the principal the identity gives. With
+/// `under_archive`, the operator's id, the commit is staged: the daemon takes it into an archived workspace alone, where
+/// no reader is served it until the restore.
 async fn seed_on(
     config: &GatewayConfig,
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
     standing: SeedStanding,
+    under_archive: Option<&str>,
     open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
     let identity = match standing {
@@ -271,7 +274,9 @@ async fn seed_on(
         actor: writer_of(statement),
         cause: CAUSE,
     };
-    let answer = commit_within(&route, &intent, write.source_kind, write.operation, None).await;
+    let staged = under_archive.map(|operator_id| ("under_archive", json!(operator_id)));
+    let (kind, operation) = (write.source_kind, write.operation);
+    let answer = commit_with(&route, &intent, kind, operation, None, staged).await;
     route.close().await;
     outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
@@ -421,8 +426,23 @@ pub(crate) async fn commit_within(
     operation: Value,
     deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
+    commit_with(route, intent, source_kind, operation, deadline_ms, None).await
+}
+
+/// [`commit_within`] with one more member of the request, by its name, where `member` holds one.
+async fn commit_with(
+    route: &Route,
+    intent: &Intent<'_>,
+    source_kind: &str,
+    operation: Value,
+    deadline_ms: Option<u64>,
+    member: Option<(&str, Value)>,
+) -> Result<Value, Failure> {
     let operations = Value::Array(vec![operation]);
     let mut body = route.body("kernel.commit");
+    if let Some((name, value)) = member {
+        body[name] = value;
+    }
     body["intent"] = json!({
         "producer": intent.producer,
         "operation_key": intent.operation_key,
@@ -1149,6 +1169,9 @@ pub struct SeedLine {
     author: Option<String>,
     #[serde(default)]
     own: bool,
+    /// The operator in whose name the statement is staged into an archived workspace; see [`seed_on`].
+    #[serde(default, deserialize_with = "present")]
+    under_archive: Option<String>,
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused where that type takes
@@ -1259,6 +1282,7 @@ const STATEMENT: Form = Form::Object(&[
     ("write", REQUIRED, WRITE),
     ("author", OPTIONAL, Form::Text),
     ("own", OPTIONAL, Form::Flag),
+    ("under_archive", OPTIONAL, Form::Text),
 ]);
 
 impl Form {
@@ -1423,7 +1447,8 @@ impl SeedLine {
             let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
             Route::opened(client, root, session, principal).await
         };
-        let written = seed_on(config, &bind, &statement, standing, open_route).await;
+        let staged = self.under_archive.as_deref();
+        let written = seed_on(config, &bind, &statement, standing, staged, open_route).await;
         match written {
             Err(SeedError::Refused(Refusal::DaemonUnreachable))
                 if !accepted.load(Ordering::Relaxed) =>

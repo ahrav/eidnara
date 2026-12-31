@@ -17,7 +17,7 @@ use super::scene::*;
 use super::support::data_files::rows_holding;
 use super::support::gateway_process::{
     GatewayProcess, bind, ended, erase_command, find, gateway_command, handle_of, put, read,
-    show_command, workspace_command,
+    show_command, text, workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_reason,
@@ -327,6 +327,84 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
     let looked = parsed(&answers(&root, SUBJECT, &[], &keys));
     assert!(missing(&looked[0]), "erased under the archive: {looked:?}");
     assert_eq!(looked[1]["outcome"], "content", "{looked:?}");
+    daemon.shutdown();
+}
+
+/// A statement that names the operator under `under_archive` is staged: an open workspace refuses it, an archived one
+/// stores it, and while the archive stands a binding finds nothing and reads each key as missing, behind the first
+/// wording as behind its correction and behind a record's retirement. The restore then serves the corrected wording
+/// under the record's key and nothing of the retired record. So the target of a hand-over from another data root is
+/// served whole or not at all. Rejects a build that serves a staged workspace while it is written, as an open one is
+/// served line by line, and one that takes a staged statement where readers are served.
+#[tokio::test]
+async fn a_statement_staged_under_an_archive_is_served_behind_the_restore_alone() {
+    const TARGET: &str = "workspace-c";
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = noted(&root).await;
+    let seed_of = |write: Value| {
+        let statement = json!({"workspace": TARGET, "write": write, "under_archive": OPERATOR});
+        ended(gateway_command(&root, &["--seed", &statement.to_string()]))
+    };
+    let stored = |write: Value| {
+        let (status, stdout, stderr) = seed_of(write);
+        assert_eq!((status, stderr.as_str()), (0, ""), "{stdout}");
+        let written = printed(&stdout);
+        let key = written["object_id"].as_str().expect("an object id");
+        json!({"object_id": key, "revision": written["revision"]})
+    };
+    let first = json!({"put": {"name": "moved", "memory": text("the staged harbor opens at six")}});
+    let refused =
+        "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written\n";
+    let open_rows = rows(&root);
+    assert_eq!(
+        seed_of(first.clone()),
+        (1, String::new(), refused.to_owned()),
+        "an open workspace takes no staged statement"
+    );
+    assert_eq!(rows(&root), open_rows);
+
+    archive(&root, TARGET);
+    let moved = stored(first);
+    let key = moved["object_id"].as_str().expect("a key").to_owned();
+    let served = |revision: u64| {
+        let keys = [(key.as_str(), revision)];
+        parsed(&answers(&root, TARGET, &["staged"], &keys))
+    };
+    let nothing = |looked: &[Value]| {
+        assert_eq!(looked[0]["results"], json!([]), "{looked:?}");
+        assert!(missing(&looked[1]), "{looked:?}");
+    };
+    nothing(&served(1));
+    let memory = text("the staged harbor opens at seven");
+    let corrected = stored(json!({"correct": {"predecessor": moved, "memory": memory}}));
+    assert_eq!(corrected["revision"], 2);
+    let memory = text("the staged ferry leaves at noon");
+    let gone = stored(json!({"put": {"name": "gone", "memory": memory}}));
+    nothing(&served(2));
+    stored(json!({"retire": {"memory": gone.clone()}}));
+    nothing(&served(2));
+
+    restore(&root, TARGET);
+    let looked = served(2);
+    let results = looked[0]["results"].as_array().expect("results");
+    assert_eq!(
+        results.len(),
+        1,
+        "the retired record is no result: {looked:?}"
+    );
+    assert_eq!(
+        (&results[0]["key"], &results[0]["revision"]),
+        (&json!(key), &json!(2))
+    );
+    assert_eq!(looked[1]["outcome"], "content", "{looked:?}");
+    assert_eq!(
+        looked[1]["content"]["summary"],
+        "the staged harbor opens at seven"
+    );
+    let gone_key = gone["object_id"].as_str().expect("a key");
+    let retired = parsed(&answers(&root, TARGET, &[], &[(gone_key, 1)]));
+    assert!(missing(&retired[0]), "{retired:?}");
     daemon.shutdown();
 }
 
