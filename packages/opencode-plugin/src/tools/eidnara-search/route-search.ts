@@ -74,6 +74,19 @@ function degradedNote(lanes: Record<string, LaneStatus>): string {
     return `Memory: the fused ranking is degraded: ${affected.join(", ")}.`;
 }
 
+/** The fallback's reason where the ranking held no memory and its lexical lane stopped at its scan bound. */
+export const SCAN_BOUND = "scan_bound";
+
+/** Whether the lexical lane kept as many matches as its scan bound allows, so lower-ranked matches were never judged. */
+function lexicalStoppedAtScanBound(lanes: Record<string, LaneStatus>): boolean {
+    const lexical = lanes.lexical;
+    return (
+        lexical !== undefined &&
+        lexical.status === "incomplete" &&
+        (lexical.reason === SCAN_BOUND || lexical.also.includes(SCAN_BOUND))
+    );
+}
+
 export async function searchThroughRoute(args: {
     client: KernelClient;
     query: string;
@@ -126,6 +139,12 @@ export async function searchThroughRoute(args: {
         });
     }
     const ranking = [...decisions.values()];
+    // Prototype of the outside seat h469: a ranking that holds no memory decision and whose lexical lane stopped at its
+    // scan bound says nothing of the memories behind that bound, since the lane kept rows that the store refused in
+    // their place. The search then reads the stored rows, as it does where no ranking is installed.
+    if (decisions.size === 0 && lexicalStoppedAtScanBound(ranked.lanes)) {
+        return { kind: "fallback", reason: SCAN_BOUND };
+    }
     const notes: string[] = [];
     if (ranked.entries.length > 0 && decisions.size === 0) {
         notes.push("Memory: the fused ranking matched no current memory decisions.");

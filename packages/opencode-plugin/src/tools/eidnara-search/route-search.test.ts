@@ -1046,6 +1046,33 @@ describe("eidnara_search through the fused route", () => {
         expect(execution.text).toContain("Previously rejected: Use Redis.");
     });
 
+    it("reads the stored rows where the ranking holds no memory and its lexical lane stopped at its scan bound", async () => {
+        // The lane kept as many matches as its bound allows and the store refused them all, as it refuses the rows of
+        // retired records that the projection still holds: the ranking is empty, and the live memory stands behind the
+        // bound. A lane that stopped for another reason ranked what it read, so its empty ranking stays the answer.
+        const lanes = (reason: string) => ({
+            exact: { status: "undeclared" },
+            lexical: { status: "incomplete", reason },
+            dense: { status: "undeclared" },
+        });
+        for (const [reason, found] of [
+            ["scan_bound", [id(1)]],
+            ["common_terms", []],
+        ] as const) {
+            const { kernel, transport, run } = harness();
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "DECISION",
+                summary: "The zeta rule holds.",
+            });
+            kernel.routeReply = () => fused([], { degraded: true, lanes: lanes(reason) });
+            const execution = await run({ query: "zeta" });
+            if (execution.status !== "complete") throw new Error(execution.text);
+            expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([...found]);
+            expect(methods(transport).includes("kernel.read")).toBe(found.length > 0);
+        }
+    });
+
     it("names every bound a degraded lane stopped at", async () => {
         const { kernel, run } = harness();
         kernel.seedDecision({

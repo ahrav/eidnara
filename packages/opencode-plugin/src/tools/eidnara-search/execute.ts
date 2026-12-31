@@ -39,7 +39,7 @@ import {
 } from "./kernel-memory-search";
 import { normalizeEidnaraSearchArgs, prepareQueryFromNormalizedArgs } from "./query-input";
 import { type ExplicitDeliveryReason, type PackedSearchResults, packSearchResults } from "./render";
-import { ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } from "./route-search";
+import { ROUTE_SEARCH_DEADLINE_MS, SCAN_BOUND, searchThroughRoute } from "./route-search";
 import {
     type FoundSummaries,
     findSummaries,
@@ -431,7 +431,9 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
                 ? "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off."
                 : routed.reason === "no_manifest"
                   ? "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows."
-                  : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
+                  : routed.reason === SCAN_BOUND
+                    ? "Memory: the ranking held no memory and its lexical lane stopped at its scan bound, so rows that the store no longer serves can stand ahead of the ones it does; this answer reads the stored rows."
+                    : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
         );
     }
     if (typeof snapshotQuery !== "string" && snapshotQuery.total > snapshotQuery.terms.length) {
