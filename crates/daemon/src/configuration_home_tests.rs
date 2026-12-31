@@ -9,11 +9,11 @@ use std::os::unix::ffi::OsStrExt as _;
 
 const CHILD: &str = "EIDNARA_ONE_HOME_TEST_CHILD";
 
-/// Each key stands against its default, so a reader that reads another file, or none, gives another answer.
+/// Each key but `review` stands against its default, so a reader that reads another file, or none, gives another answer.
 const USER_FILE: &str = r#"{
     "memory": { "enabled": false, "pasted_text": { "enabled": true } },
     "verifier": { "enabled": true },
-    "memory_reviewer": { "enabled": true, "review": "memory", "model": "one/a" }
+    "memory_reviewer": { "enabled": true, "review": "session", "model": "one/a" }
 }"#;
 
 /// What each reader makes of [`USER_FILE`], by the key that it reads there.
@@ -23,11 +23,11 @@ const READ: [&str; 10] = [
     "route.verifier=true",
     "consent.capture=No { unread: false }",
     "consent.pasted_text=true",
-    "consent.review_reads=Memories",
+    "consent.review_reads=Sessions",
     "verifier.enabled=true",
-    "sweep.candidates=true",
     "listing.review=Some(\"one/a\")",
-    "listing.memory_by_root=false",
+    "sweep.candidates=true, behind a project's no true",
+    "listing.memory_by_root=Sessions, behind a project's no Nothing",
 ];
 
 /// What each reader answers where no file is read. With memory on in [`USER_FILE`] each one answers otherwise.
@@ -39,13 +39,17 @@ const UNREAD: [&str; 10] = [
     "consent.pasted_text=false",
     "consent.review_reads=Nothing",
     "verifier.enabled=false",
-    "sweep.candidates=false",
     "listing.review=None",
-    "listing.memory_by_root=false",
+    "sweep.candidates=false, behind a project's no false",
+    "listing.memory_by_root=Nothing, behind a project's no Nothing",
 ];
 
-/// A daemon as its own start builds it, and one bound project. Prints what each reader read.
-async fn print_what_each_reader_reads() {
+/// A daemon as its own start builds it, with its data directory and its worker.
+async fn started() -> (
+    tempfile::TempDir,
+    Handler,
+    Arc<crate::memory_reviewer::worker::Worker>,
+) {
     let data = tempfile::tempdir().unwrap();
     let handler = Handler::new().with_memory_reviewer_host(Arc::new(MemoryReviewerHost {
         supervisor: Arc::new(Supervisor::new(Arc::new(IdleBackend))),
@@ -64,6 +68,22 @@ async fn print_what_each_reader_reads() {
         assert!(Instant::now() < until, "{:?}", handler.kernel.state());
         tokio::time::sleep(Duration::from_millis(10)).await;
     };
+    (data, handler, worker)
+}
+
+fn scope_of(project: &Path) -> crate::memory_reviewer::worker::RootScope {
+    let bound = kernel_routes::ProjectBinding::new(project);
+    crate::memory_reviewer::worker::RootScope {
+        project_root: project.to_owned(),
+        project_digest: bound.digest().to_owned(),
+        scope_id: bound.scope_id(),
+        bound: true,
+    }
+}
+
+/// A daemon as its own start builds it, and one bound project. Prints what each reader read.
+async fn print_what_each_reader_reads() {
+    let (data, handler, worker) = started().await;
     let project = data.path().join("project");
     std::fs::create_dir(&project).unwrap();
     let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses");
@@ -83,7 +103,8 @@ async fn print_what_each_reader_reads() {
         "verifier.enabled={}",
         verifier_task::enabled_reader()(&project)
     );
-    println!("sweep.candidates={}", handler.candidates_enabled()());
+    let sweep = handler.candidates_enabled();
+    let sweeps = sweep();
     // The worker runs passes of its own from its start, and the first listing of a switched root gives the root its
     // authority in several writes. This listing has the worker to itself, so no pass stands between those writes.
     let _no_pass = tokio::time::timeout(Duration::from_secs(30), worker.switched.serial.lock())
@@ -96,7 +117,21 @@ async fn print_what_each_reader_reads() {
         review.map(|review| &review.model_ref)
     );
     let memory_by_root = worker.switched.memory_by_root.as_ref().unwrap();
-    println!("listing.memory_by_root={}", memory_by_root(&project));
+    let root = scope_of(&project);
+    std::fs::write(project.join("a-file"), "").unwrap();
+    let reads = memory_by_root(&root);
+    std::fs::create_dir(project.join(".eidnara")).unwrap();
+    let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+    std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
+    let behind_it = memory_by_root(&root);
+    let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses-behind");
+    let bound = handler.bind(test_route(8), identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    println!(
+        "sweep.candidates={sweeps}, behind a project's no {}",
+        sweep()
+    );
+    println!("listing.memory_by_root={reads:?}, behind a project's no {behind_it:?}");
 }
 
 /// Runs the test `name` of this module again as a child, with `variable` naming its configuration home. Gives what the
@@ -142,7 +177,74 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         std::fs::write(tier.join("eidnara.jsonc"), USER_FILE).unwrap();
         let (read, log) = child_under(name, variable, &home, scratch.path());
         assert_eq!(read, READ, "{variable}: {log}");
+
+        let of_memories = USER_FILE.replacen("session", "memory", 1);
+        std::fs::write(tier.join("eidnara.jsonc"), of_memories).unwrap();
+        let (read, log) = child_under(name, variable, &home, scratch.path());
+        let mut expected = READ;
+        expected[5] = "consent.review_reads=Memories";
+        expected[9] = "listing.memory_by_root=Nothing, behind a project's no Nothing";
+        assert_eq!(read, expected, "{variable}, with memory off: {log}");
     }
+}
+
+/// The worker's looks at more projects than one cache holds, as after a day of many. Behind them the route of the first one still goes by the version of its file that stood ahead of the break. Rejects looks that load through the routes' cache, and ones that write the line on the user's file a second time.
+#[tokio::test]
+async fn a_pass_over_many_projects_leaves_what_their_routes_hold() {
+    let name = stringify!(a_pass_over_many_projects_leaves_what_their_routes_hold);
+    if std::env::var_os(CHILD).is_none() {
+        let scratch = tempfile::tempdir().unwrap();
+        let tier = scratch.path().join("home/eidnara");
+        std::fs::create_dir_all(&tier).unwrap();
+        let on = USER_FILE.replacen("\"enabled\": false", "\"enabled\": true", 1);
+        std::fs::write(tier.join("eidnara.jsonc"), on).unwrap();
+        let home = scratch.path().join("home");
+        let (_, log) = child_under(name, "XDG_CONFIG_HOME", &home, scratch.path());
+        let of_the_file = log.matches("the user's configuration file").count();
+        assert_eq!(of_the_file, 1, "a look writes no line of its own: {log}");
+        return;
+    }
+    let (data, handler, worker) = started().await;
+    crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
+    let looks = worker.switched.memory_by_root.as_ref().unwrap();
+    let projects: Vec<PathBuf> = (0..10)
+        .map(|at| data.path().join(format!("project-{at}")))
+        .collect();
+    let write = |project: &Path, text: &str| {
+        std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+        std::fs::write(project.join(".eidnara/eidnara.jsonc"), text).unwrap();
+    };
+    for project in &projects {
+        write(project, r#"{ "execute_threshold_percentage": 70 }"#);
+    }
+    let of_the_route = handler.config_loader();
+    let is_held = |project: &Path| {
+        let config = of_the_route(project);
+        (config.execute_threshold_percentage, config.memory_enabled)
+    };
+    assert_eq!(is_held(&projects[0]), (70.0, true));
+    for project in &projects {
+        assert_eq!(
+            looks(&scope_of(project)),
+            crate::config::ReviewReads::Sessions
+        );
+    }
+    let (answers, answer) = std::sync::mpsc::channel();
+    let read = std::thread::scope(|scope| {
+        let at_the_routes = handler.config.lock().unwrap();
+        scope.spawn(|| answers.send(looks(&scope_of(&projects[1]))));
+        let read = answer.recv_timeout(Duration::from_secs(30));
+        drop(at_the_routes);
+        read
+    });
+    let sessions = crate::config::ReviewReads::Sessions;
+    assert_eq!(read, Ok(sessions), "no look waits for a route");
+    write(&projects[0], "{");
+    assert_eq!(
+        is_held(&projects[0]),
+        (70.0, true),
+        "the version before it stands in"
+    );
 }
 
 /// The two homes that a plugin cannot hand on as they are: a name in which its runtime put U+FFFD for bytes that are no
