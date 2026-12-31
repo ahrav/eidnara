@@ -1310,3 +1310,6 @@ fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
         run(0, &sequence, &mut memory_only(), &mut memory_only()).expect_err("a put fails");
     assert_eq!((difference.step, difference.what), (Some(put + 1), ERROR));
 }
+
+#[path = "outside_h392_planted.rs"]
+mod outside_h392;

@@ -4064,3 +4064,6 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     assert_eq!(stopped["reason"], "stopped", "{stopped}");
     assert_eq!(build.state(), "stopped", "the walk left its daemon running");
 }
+
+#[path = "portable_build/outside_h392.rs"]
+mod outside_h392;
