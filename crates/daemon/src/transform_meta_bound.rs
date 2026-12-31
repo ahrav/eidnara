@@ -758,6 +758,10 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         history_identity_runs => 2 + memory_store::MAX_HISTORY_IDENTITY_RUNS * (2 * int + 4);
         deferred_coverage_cut => deferred_coverage_cut;
         coverage_start_ordinal => int;
+        carried_message => object(&inventory!(memory_store::CarriedMessage {
+            message_id => mid;
+            ordinal => int;
+        }));
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
         project_memory => 256;
@@ -768,6 +772,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         block_identity_basis => label;
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
+        transient_behind => ascii(18);
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -797,7 +802,19 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         anchor_block_id => block_id;
         anchor_content_hash => hash;
         lineage_descent_materialized => boolean;
-        lineage_descent_counters => 512;
+        lineage_descent_counters => object(&inventory!(memory_store::LineageDescentCounters {
+            compaction_seen => INT;
+            compaction_answered => INT;
+            fork_arm => INT;
+            descended => INT;
+            unknown_ancestor => INT;
+            already_bootstrapped => INT;
+            not_compaction_shape => INT;
+            observed_flag_missing_shape_present => INT;
+            cycle_detected => INT;
+            pending_build_skew => INT;
+            pending_no_responses => INT;
+        }));
         channel2_nudge_state => text(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES);
         pending_channel2_directive => 2 * 1024;
         channel2_pressure_latched => boolean;
@@ -830,7 +847,7 @@ fn every_metadata_field_has_a_recorded_bound_within_the_headroom() {
     );
     let with_selection = total + SELECTED_IDENTITY_BUDGET_BYTES;
     assert!(
-        with_selection <= 384 * 1024,
+        with_selection <= 385 * 1024,
         "the recorded bounds and the selected identities sum to {with_selection} bytes"
     );
     eprintln!(
@@ -993,6 +1010,10 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             }),
         }),
         coverage_start_ordinal: Some(u64::MAX),
+        carried_message: Some(memory_store::CarriedMessage {
+            message_id: escaped(mid),
+            ordinal: u64::MAX,
+        }),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),
         project_memory_reader: Some(format!("principal:{}", "f".repeat(64))),
@@ -1007,6 +1028,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         block_identity_basis: memory_store::BlockIdentityBasis::Replay,
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
+        transient_behind: Some("01234567@89abcdef+".to_owned()),
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,

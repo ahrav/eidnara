@@ -45,6 +45,11 @@ pub enum InstanceError {
     NoDataDir,
     /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
     DataHomeNotAbsolute(std::ffi::OsString),
+    /// `variable` names the data root and is set to this absolute `value`, which holds a `..` component.
+    DataRootClimbs {
+        variable: &'static str,
+        value: std::ffi::OsString,
+    },
     /// The setup socket's path under this data root does not fit a Unix socket address.
     DataDirTooLong(PathBuf),
     Io {
@@ -79,9 +84,16 @@ impl fmt::Display for InstanceError {
                 f,
                 "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
-            Self::DataHomeNotAbsolute(value) => {
-                write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
-            }
+            // The harness's side is `resolveLifecycleDataRoot` in the plugins' `host-lifecycle/paths.ts`, whose test holds
+            // the fallback to an absolute `HOME`; the tests of the daemon crate hold the words alone.
+            Self::DataHomeNotAbsolute(value) => write!(
+                f,
+                "XDG_DATA_HOME={value:?} is not an absolute path; a harness given this value goes by $HOME/.local/share"
+            ),
+            Self::DataRootClimbs { variable, value } => write!(
+                f,
+                "{variable}={value:?} holds a \"..\" component: name the directory without it"
+            ),
             Self::DataDirTooLong(path) => write!(
                 f,
                 "data directory {path:?} is {} bytes long; the daemon's setup socket allows at most {MAX_DATA_DIR_LEN} bytes",
@@ -144,7 +156,9 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
 }
 
 /// The data root: an absolute override, else the root the environment implies, with the links on the way to it followed.
-/// The setup socket path derives from it, so a relative override and a root too long for that path are refused.
+/// The setup socket path derives from it, so a relative override and a root too long for that path are refused. A root that
+/// the environment spells with a `..` component is refused ahead of its length, as [`InstanceError::DataRootClimbs`]; an
+/// override so spelled is returned as it is, for the walks to judge.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
     let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
@@ -175,12 +189,22 @@ struct DataRootEnv {
 
 /// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
 /// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
-/// refused, the empty one included: a fallback would act on the installed product's root.
+/// refused, the empty one included: a fallback would act on the installed product's root. An
+/// absolute value with a `..` component is refused too: the walks of the root follow none, and
+/// folding it out would name another directory where a link stands ahead of it.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
-    match (env.xdg_data_home, env.home.map(PathBuf::from)) {
-        (Some(value), _) if Path::new(&value).is_absolute() => Ok(value.into()),
+    let taken = |variable, value: std::ffi::OsString| {
+        if normal_components(Path::new(&value)).is_none() {
+            return Err(InstanceError::DataRootClimbs { variable, value });
+        }
+        Ok(PathBuf::from(value))
+    };
+    match (env.xdg_data_home, env.home) {
+        (Some(value), _) if Path::new(&value).is_absolute() => taken("XDG_DATA_HOME", value),
         (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
-        (None, Some(home)) if home.is_absolute() => Ok(home.join(".local").join("share")),
+        (None, Some(home)) if Path::new(&home).is_absolute() => {
+            Ok(taken("HOME", home)?.join(".local").join("share"))
+        }
         (None, _) => Err(InstanceError::NoDataDir),
     }
 }
@@ -1224,7 +1248,7 @@ mod tests {
         }
 
         // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
-        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+        for refused in ["relative/xdg", "./xdg", "../xdg", "", "~/xdg", " /xdg"] {
             for home in [os("/home-root"), os("relative-home"), os(""), None] {
                 assert!(
                     matches!(
@@ -1236,13 +1260,50 @@ mod tests {
             }
         }
 
+        // An absolute value with a parent component is refused by the variable that names the root, and is not folded.
+        // A name that holds two dots is a name, and a `HOME` that names no root is not looked at.
+        for climbing in [&b"/root/../root"[..], b"/root/..", b"/..", b"/\xff/../root"] {
+            let climbing = OsString::from_vec(climbing.to_vec());
+            let given = || Some(climbing.clone());
+            for (variable, xdg, home) in [
+                ("XDG_DATA_HOME", given(), os("/home-root")),
+                ("HOME", None, given()),
+            ] {
+                assert!(
+                    matches!(
+                        resolve(xdg, home),
+                        Err(InstanceError::DataRootClimbs { variable: named, value })
+                            if named == variable && value == climbing
+                    ),
+                    "{variable}={climbing:?}"
+                );
+            }
+        }
+        for (xdg, home, root) in [
+            (os("/..root/root.."), os("/home/.."), "/..root/root.."),
+            (None, os("/..home"), "/..home/.local/share"),
+            (None, os("/home.."), "/home../.local/share"),
+        ] {
+            assert_eq!(
+                resolve(xdg, home).expect(root),
+                PathBuf::from(format!("{root}/eidnara/run"))
+            );
+        }
+
+        // An accepted value stays as it is spelled. Two paths with these spellings compare equal, so the text is compared.
+        let spelled = default_data_root(DataRootEnv {
+            xdg_data_home: os("/root/.//xdg/"),
+            home: None,
+        });
+        assert_eq!(spelled.expect("xdg").as_os_str(), "/root/.//xdg/");
+
         assert_eq!(
             resolve(None, os("/home-root")).expect("home"),
             PathBuf::from("/home-root/.local/share/eidnara/run")
         );
 
         // A relative or empty `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
-        for home in [os("relative-home"), os(""), None] {
+        for home in [os("relative-home"), os("../home"), os(""), None] {
             assert!(matches!(resolve(None, home), Err(InstanceError::NoDataDir)));
         }
     }

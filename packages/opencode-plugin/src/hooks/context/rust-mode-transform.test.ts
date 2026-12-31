@@ -117,6 +117,7 @@ function makeDeps(): RustModeTransformDeps {
         sessionDirectoryBySession: new Map(),
         isSubagentSession: () => false,
         systemPromptHashFor: () => "",
+        reduceOff: false,
     };
 }
 
@@ -786,6 +787,17 @@ describe("Rust mode transform request", () => {
         expect(bodies[0]?.tool_present).toBe(false);
     });
 
+    it("tells the daemon of the tool where the agent has its drops alone", async () => {
+        const sessionId = `rust-edits-alone-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const { client, bodies } = recordingClient((request) => recipeResponse(request, []));
+        const deps = { ...makeDeps(), compactionOff: true, reduceOff: false };
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        await transform.run(sessionId, { messages: makeMessages(sessionId) });
+        expect(bodies[0]?.tool_present).toBe(true);
+    });
+
     it("brings a count of 0 for a session without a request, and the host's sample where there is one", async () => {
         const sessionId = `rust-usage-absent-${Date.now()}`;
         installAvailabilityDb(sessionId, {});
@@ -928,7 +940,7 @@ describe("Rust mode transform request", () => {
             expect(await sent([refused()], { compacting: true })).toBe(0);
             expect(await sent([], { compacting: true })).toBe(0);
             // A session that OpenCode compacts goes by the usage alone.
-            const native = { ...makeDeps(), compactionOff: true };
+            const native = { ...makeDeps(), compactionOff: true, reduceOff: true };
             expect(await sent([refused()], { deps: native })).toBeUndefined();
             geometry.mockReturnValue(
                 deriveWindowGeometry(
@@ -1380,7 +1392,7 @@ describe("Rust mode transform request", () => {
                 () => ({ anchors: [] }),
             );
             const transform = createRustModeTransform(
-                { ...makeDeps(), compactionOff },
+                { ...makeDeps(), compactionOff, reduceOff: compactionOff },
                 { moduleClient: client },
             );
             const rows = rowMessages(sessionId, rawRows(5));
@@ -2213,7 +2225,7 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(sessionId, "/session/root-b");
+        expect(deleteSession.mock.lastCall?.slice(0, 2)).toEqual([sessionId, "/session/root-b"]);
         expect(closeSession).toHaveBeenCalledWith(sessionId);
         const afterClear = makeMessages(sessionId);
         await transform.run(sessionId, { messages: [...afterClear] });
@@ -2304,13 +2316,13 @@ describe("Rust mode transform transport", () => {
 
         transform.clearSession(sessionId);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(sessionId, "/session/root-c");
+        expect(deleteSession.mock.lastCall?.slice(0, 2)).toEqual([sessionId, "/session/root-c"]);
         expect(closeSession).toHaveBeenCalledWith(sessionId);
 
         const other = `${sessionId}-launch-dir`;
         transform.clearSession(other);
         await Bun.sleep(0);
-        expect(deleteSession).toHaveBeenCalledWith(other, "/tmp/project");
+        expect(deleteSession).toHaveBeenCalledWith(other, "/tmp/project", expect.any(Function));
     });
 
     it("supersedes an older pass that finishes preflight after a newer pass starts", async () => {
@@ -3443,7 +3455,7 @@ describe("bounded transform ownership", () => {
             return recipeResponse(body, body.native_messages as unknown[]);
         });
         const transform = createRustModeTransform(
-            { ...makeDeps(), compactionOff },
+            { ...makeDeps(), compactionOff, reduceOff: compactionOff },
             { moduleClient: client, captureAdmission: admission },
         );
         const output = { messages: [...messages] as unknown[] };

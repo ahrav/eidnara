@@ -381,12 +381,15 @@ const server: Plugin = async (ctx) => {
     const eidnara = hooks.eidnara;
 
     const tools = createToolRegistry({
+        directory: ctx.directory,
+        named: liveSessionState.namedDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
+        withholdsResults: loadedPluginConfig.withholdsResults,
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.

@@ -217,13 +217,16 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
     }
 }
 
-/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its size alone, whatever the size.
+/// Stands behind the status and the size of a transient result in the place of its text.
+pub(crate) const OUTPUT_WITHHELD: &str = "; output withheld";
+
+/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status, its size and [`OUTPUT_WITHHELD`], whatever the size.
 pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutput) -> String {
     if !is_transient {
         return output_outcome(output);
     }
     let (status, text) = from_output(output);
-    digest_prefix(status, joined_len(&text))
+    digest_prefix(status, joined_len(&text)) + OUTPUT_WITHHELD
 }
 
 /// The outcome half of the digest of `output`, read through [`from_output`].
@@ -467,9 +470,9 @@ mod digest_tests {
         clipped
     }
 
-    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none.
+    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none. Each says in the place of its text that the text was withheld, also one of a word and an empty one: a line that ended at the size would read as a result whose text is given elsewhere, or as none.
     #[test]
-    fn a_transient_outcome_is_the_status_and_the_size_alone() {
+    fn a_transient_outcome_is_the_status_the_size_and_that_the_output_was_withheld() {
         use memory_store::{OutputKind, ResultBlock, ResultBlockKind, ToolOutput};
         let text = format!("amber first\n{}\ncopper last", filler());
         let bytes = text.len();
@@ -485,8 +488,8 @@ mod digest_tests {
             ],
         });
         for (output, shown) in [
-            (long, format!("; completed; bytes={bytes}")),
-            (failed, "; error; bytes=23".to_owned()),
+            (long, format!("; completed; bytes={bytes}; output withheld")),
+            (failed, "; error; bytes=23; output withheld".to_owned()),
         ] {
             let durable = shown_outcome(false, &output);
             assert!(
@@ -494,6 +497,40 @@ mod digest_tests {
                 "{durable}"
             );
             assert_eq!(shown_outcome(true, &output), shown);
+        }
+        for (kind, shown) in [
+            (
+                OutputKind::Text {
+                    text: "amber".to_owned(),
+                },
+                "; completed; bytes=5; output withheld",
+            ),
+            (
+                OutputKind::Text {
+                    text: String::new(),
+                },
+                "; completed; bytes=0; output withheld",
+            ),
+            (
+                OutputKind::Json {
+                    value: serde_json::json!({ "amber": 1 }),
+                },
+                "; completed; bytes=11; output withheld",
+            ),
+            (
+                OutputKind::ErrorJson {
+                    value: serde_json::json!(["amber"]),
+                },
+                "; error; bytes=9; output withheld",
+            ),
+            (
+                OutputKind::ExecutionDenied {
+                    reason: Some("amber".to_owned()),
+                },
+                "; error; bytes=5; output withheld",
+            ),
+        ] {
+            assert_eq!(shown_outcome(true, &ToolOutput::bare(kind)), shown);
         }
     }
 

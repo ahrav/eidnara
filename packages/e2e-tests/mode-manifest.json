@@ -51,6 +51,14 @@
             ]
         },
         {
+            "path": "tests/compare-record.test.ts",
+            "tier": "rust-only",
+            "rationale": "one command makes a run (#2258): `eval:compare` lives an invented harness in a checkout of the test's own and leaves the manifest, the records, the planted case records, the registry's copy, the scores and the report of `eval_runner`; it ends with the scoring step's line and status where two records of a cell differ, and at a link in a keyed arm's file; an arm's daemon is started with the production route's flags where the run has a payload's manifest and without them where it has none",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/compare-scripted.test.ts",
             "tier": "rust-only",
             "rationale": "comparison of memory means (#2056): an invented workflow lived by OpenCode on a fresh and an aged project alone, with the keyed tools and with Eidnara against a scripted model leaves six records and a manifest that compare-score grades as worked out ahead of the run; memory turned off answers and calls the model as the harness alone; a turn at its deadline is censored and counted",
@@ -284,7 +292,7 @@
         {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
-            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
+            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing; and a note that the agent writes in a session that names a person is served to that person's sessions alone, while one whose call says that it is for the project is served to every session",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -487,7 +495,7 @@
         {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
+            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the words typed behind a template's name and not its body, before the first model call and at the run's end, and stores the product's record of those words beside the user entry in its session file",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -496,6 +504,22 @@
             "path": "tests/command-run-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request; a mark typed in the form that its answer prints reaches the daemon with each of its flags",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "history edits where nobody but Pi summarizes (#2431): the same as history-edits-opencode in the Pi process with the built extension",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -551,7 +575,7 @@
         {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -560,6 +584,38 @@
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a later Pi session is given as the user's statement only what the user typed (#2290): not what a shell command printed, a file or a rule file held, the model answered or wrote with eidnara_memory, also under capture's label; and what the user typed is given also where the same words came first by another road",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same roads in OpenCode's own server, with its own tools and its own plugin",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/two-people-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/two-people-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same two people in OpenCode, each on a server of her own with its own plugin",
             "contract_refs": [
                 "U5-PORT"
             ]

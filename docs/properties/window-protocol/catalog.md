@@ -300,7 +300,8 @@ arm requires `req.lineage_switched` and a `NO_SURVIVOR` resolution
 null-anchor no-survivor shape without `lineage_switched` resets instead
 (`reset_no_survivor`, called from `:1959`, defined at `:2038`) when compaction
 is enabled; a compaction-off pass serves additively and keeps the history
-(`a_compaction_off_pass_that_matches_no_anchor_keeps_the_history`).
+(`a_compaction_off_pass_that_matches_no_anchor_keeps_the_history`), unless, since
+#2431, `compaction.edits` gives the session Eidnara's fold authority.
 Status: active
 Exercised: yes - #833 moves every pre-disposition `pending_rewrite` test onto
 a lineage switch (`switched()`), so each reaches the arm only with
