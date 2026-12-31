@@ -236,49 +236,61 @@ const PLAN: &str = "Next, move the retry budget into the client config.";
 const BUDGET: &str = "The retry budget is five attempts.";
 const DONE: &str = "The retry budget is in the client config now.";
 
-/// Has the daemon capture [`PLAN`] as work in progress beside the lasting [`BUDGET`], and then [`DONE`], a remark that
-/// names the plan under `replaces`. Returns the plan's key and the revision of its ended version.
-pub(super) async fn ended_plan(daemon: &Daemon) -> Written {
+/// Has the daemon capture [`PLAN`] as work in progress, and the lasting [`BUDGET`], from the user's message `text`.
+/// Returns the plan's row.
+async fn stated_plan(daemon: &Daemon, text: &str) -> Value {
     write_user_file(daemon, &json!({"history_summarizer": {"model": MODEL}}));
-    let memory = |text: &str, lifetime: &str| {
-        json!({
-            "category": "CONSTRAINTS", "content": text, "quote": text, "lifetime": lifetime,
-            "speaker": "user",
-        })
-    };
-    let decided = |prompt: &Value, memories: Value| {
-        let message = &prompt["messages"][0]["id"];
-        json!({"version": 1, "decisions": [{"message_id": message, "memories": memories}]})
-    };
-    let stated =
-        json!([{"id": "amberfinch-1", "role": "user", "text": format!("{PLAN}\n\n{BUDGET}")}]);
+    let stated = json!([{"id": "amberfinch-1", "role": "user", "text": text}]);
     offer(daemon, stated, |prompt| {
-        let memories = json!([memory(PLAN, "current_work"), memory(BUDGET, "lasting")]);
+        let memories = json!([
+            statement(PLAN, "current_work"),
+            statement(BUDGET, "lasting")
+        ]);
         decided(prompt, memories)
     })
     .await;
-    let plan = row_of(daemon, PLAN).await;
-    assert_eq!(plan["labeled"], false, "{plan}");
-    let key = plan["object"]["object_id"].as_str().expect("an id");
+    row_of(daemon, PLAN).await
+}
+
+/// Has the daemon capture [`DONE`], a remark that names the plan under `replaces`.
+async fn report_done(daemon: &Daemon) {
     let remark = json!([{"id": "amberfinch-2", "role": "user", "text": DONE}]);
     offer(daemon, remark, |prompt| {
-        let mut done = memory(DONE, "status");
-        let mut offered = prompt["existing_memories"]
-            .as_array()
-            .expect("memories")
-            .iter();
-        let plan = offered.find(|memory| memory["current_work"] == true);
-        done["replaces"] = plan.expect("the plan is offered")["id"].clone();
+        let offered = prompt["existing_memories"].as_array().expect("memories");
+        let is_plan = |memory: &&Value| memory["content"] == format!("User stated: {PLAN}");
+        let mut done = statement(DONE, "status");
+        done["replaces"] = offered.iter().find(is_plan).expect("the plan is offered")["id"].clone();
         decided(prompt, json!([done]))
     })
     .await;
+}
+
+/// A statement of the user's as the model extracts it, whole, with the class `lifetime`.
+fn statement(text: &str, lifetime: &str) -> Value {
+    json!({
+        "category": "CONSTRAINTS", "content": text, "quote": text, "lifetime": lifetime, "speaker": "user",
+    })
+}
+
+/// The model's answer that takes `memories` from the one message of `prompt`.
+fn decided(prompt: &Value, memories: Value) -> Value {
+    let message = &prompt["messages"][0]["id"];
+    json!({"version": 1, "decisions": [{"message_id": message, "memories": memories}]})
+}
+
+/// Has the daemon capture the plan and then the remark that ends it. Returns the plan's key and the revision of its
+/// ended version.
+pub(super) async fn ended_plan(daemon: &Daemon) -> Written {
+    let plan = stated_plan(daemon, &format!("{PLAN}\n\n{BUDGET}")).await;
+    assert_eq!(plan["labeled"], false, "{plan}");
+    let key = plan["object"]["object_id"].as_str().expect("an id");
+    report_done(daemon).await;
     let ended = row_of(daemon, PLAN).await;
     assert_ne!(ended["object"]["object_id"], key, "{ended}");
+    let revision = ended["object"]["source_revision"].as_u64();
     Written {
         object_id: key.to_owned(),
-        revision: ended["object"]["source_revision"]
-            .as_u64()
-            .expect("a revision"),
+        revision: revision.expect("a revision"),
     }
 }
 
@@ -327,6 +339,35 @@ async fn an_ended_plan_is_found_and_read_outdated() {
         assert_eq!(answer["provenance"]["label"], "outdated", "{answer}");
         gateway.close().await;
     }
+}
+
+/// The bound of the README's sentence and of the contract's item: a plan that the user wrote as an item of a list is
+/// stored as work in progress with no approval, so the remark that it is finished supersedes it and ends nothing. Its
+/// key leads to the remark, a claim that nobody verified, and nothing reads `outdated`. It rejects a gateway that labels
+/// the memory a finished plan's key leads to `outdated` whatever its own record says.
+#[tokio::test]
+async fn a_finished_plan_without_an_approval_gives_its_key_to_the_remark() {
+    let daemon = Daemon::start().await;
+    let plan = stated_plan(&daemon, &format!("{BUDGET}\n\nLater:\n- {PLAN}")).await;
+    assert_eq!(plan["labeled"], true, "{plan}");
+    let record = plan["decision"]["payload"]["rationale"]
+        .as_str()
+        .expect("a record");
+    assert!(record.contains(r#""lifetime":"current_work""#), "{record}");
+    let key = plan["object"]["object_id"].as_str().expect("an id");
+    report_done(&daemon).await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let moved = answer(&gateway, &handle, key).await;
+    assert_eq!(moved["outcome"], "changed", "{moved}");
+    let revision = moved["revision"].as_u64().expect("a revision");
+    let remark = decoded(&read(&gateway, &read_request(&handle, key, revision)).await);
+    assert_eq!(remark["content"]["rationale"], DONE, "{remark}");
+    assert_eq!(remark["provenance"]["label"], "inferred", "{remark}");
+    let found = decoded(&find(&gateway, &find_request(&handle, "move retry budget", 8)).await);
+    let results = found["results"].as_array().expect("results");
+    let labels: Vec<&Value> = results.iter().map(|result| &result["label"]).collect();
+    assert_eq!(json!(labels), json!(["inferred", null]), "{found}");
+    gateway.close().await;
 }
 
 /// Seeds a memory in `ws-alpha` with the source kind, the lineage and the texts given, and answers its key. The row
