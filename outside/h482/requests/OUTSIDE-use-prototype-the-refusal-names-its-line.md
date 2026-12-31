@@ -40,6 +40,8 @@ The number is held to the file and not to the program: `grep -n` of the correcti
 
 What the test rejects, by a run: a refusal that names the first line of every file. With `because_at` made to print 2, the test failed at its first such case, "another second id": left "import refused at line 2: ... another history", right "at line 4". It also rejects a refusal with no line (the old words) and one that names the line of the memory that a refused line follows (the cases at 19 and 20 name the added line, not line 5 or 18).
 
+One thing for whoever takes it up: the campaign's open branch `eid/eid-1/2304-anew-probe-tests` (head 858da75494, a ticket in work, which I did not touch) adds a case to the same test and a clause to its comment, so a merge of the two conflicts in `crates/daemon/tests/workspace_lifecycle/import.rs` (`git merge-tree`); its new case is one of the form's and takes no line number.
+
 Checks run on this host at the prototype's head: `cargo test --locked -p daemon --test workspace_lifecycle -- import::` (18 passed, 0 failed, 60.6 s), `cargo clippy --locked -p portable-gateway -p daemon --all-targets --all-features -- -D warnings` (clean), `cargo fmt --all -- --check`, `scripts/forbid-comment-markers.sh`, `scripts/forbid-tool-literals.sh`, `bun scripts/check-doc-anchors.ts HEAD^1` (no citation fails), `bun test scripts/readme-search-claim.test.ts` (13 pass). Not run: the workspace's whole test set, the other lanes of `.github/workflows/ci.yml`.
 
 ### The README prototype
