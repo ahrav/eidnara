@@ -2047,6 +2047,7 @@ fn as_case(history: &[Op], writers: usize, of: Option<Mutant>) -> Option<serde_j
                     "changed" => json!({"changed": {"memory": target?}}),
                     "missing" => json!({"missing": {}}),
                     "denied" => json!("denied"),
+                    "unavailable" => json!("unavailable"),
                     "write_id_reused" => json!({"refused": "write_id_reused"}),
                     _ => return None,
                 };
@@ -2070,8 +2071,10 @@ fn as_case(history: &[Op], writers: usize, of: Option<Mutant>) -> Option<serde_j
                 world.apply(op)?;
                 steps.push(json!({"delete": {"workspace": "a"}}));
             }
-            // The generator writes no lost store.
-            Op::Lose => return None,
+            Op::Lose => {
+                world.apply(op)?;
+                steps.push(json!({"store": "unavailable"}));
+            }
             Op::Restart => {
                 world.apply(op)?;
                 let closes =
@@ -2081,6 +2084,11 @@ fn as_case(history: &[Op], writers: usize, of: Option<Mutant>) -> Option<serde_j
                 steps.extend((0..writers).map(bind));
             }
         }
+    }
+    // A case that ends at a lost store ends there: no Find shows what stands.
+    if world.lost {
+        let name = history.iter().map(show).collect::<Vec<_>>().join(" ; ");
+        return Some(json!({"name": name, "steps": steps}));
     }
     let look = world.look();
     let live = look.keys().filter_map(|key| key.strip_prefix("gb/"));
@@ -2191,7 +2199,10 @@ fn the_histories_as_cases_through_the_loader() {
         writeln!(text, "{count} | {class} | {name}").unwrap();
     }
     keep(
-        &format!("histories-as-cases-depth-{depth}-writers-{writers}.txt"),
+        &format!(
+            "histories-as-cases-depth-{depth}-writers-{writers}{}.txt",
+            lost()
+        ),
         &text,
     );
 }
@@ -2228,9 +2239,13 @@ fn the_histories_as_cases_against_the_wrong_providers() {
         let Ok(case) = serde_json::from_value::<portable_conformance::Case>(case) else {
             return;
         };
-        into.0 += 1;
         let mut wrong = Shadow::new(scripted(), Some(mutant));
         let result = run(&mut wrong, &[case], "h440").cases.remove(0).result;
+        // A case that the loader refuses fails on every provider, and is none of the wrong provider's.
+        if matches!(result, CaseResult::Fail { step: None, .. }) {
+            return;
+        }
+        into.0 += 1;
         if result != CaseResult::Pass {
             into.1 += 1;
             if into.2.as_ref().is_none_or(|(first, _)| name < *first) {
@@ -2239,9 +2254,13 @@ fn the_histories_as_cases_against_the_wrong_providers() {
         }
     }
     let mut text = format!(
-        "## each wrong provider against the histories of {depth} steps over {writers} writers as case files\n\n### wrong provider | cases | cases that the suite fails on it | the first of them, and what the suite says\n"
+        "## each wrong provider against the histories of {depth} steps over {writers} writers as case files\n\n### wrong provider | cases that the loader takes | cases that the suite fails on it | the first of them, and what the suite says\n"
     );
+    let only = std::env::var("H440_MUTANT").ok();
     for mutant in MUTANTS {
+        if (only.as_ref()).is_some_and(|only| !format!("{mutant:?}").contains(only.as_str())) {
+            continue;
+        }
         let total = Mutex::new((0u64, 0u64, None::<(String, String)>));
         std::thread::scope(|scope| {
             for first in &ops {
@@ -2267,9 +2286,11 @@ fn the_histories_as_cases_against_the_wrong_providers() {
         );
         writeln!(text, "{mutant:?} | {cases} | {failed} | {first}").unwrap();
     }
+    let only = only.map_or_else(String::new, |only| format!("-{only}-alone"));
     keep(
         &format!(
-            "histories-as-cases-against-the-wrong-providers-depth-{depth}-writers-{writers}.txt"
+            "histories-as-cases-against-the-wrong-providers-depth-{depth}-writers-{writers}{}{only}.txt",
+            lost()
         ),
         &text,
     );

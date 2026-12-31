@@ -1,0 +1,14 @@
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
+
+running 1 test
+test the_histories_as_cases_against_the_wrong_providers has been running for over 60 seconds
+## each wrong provider against the histories of 4 steps over 3 writers as case files
+
+### wrong provider | cases that the loader takes | cases that the suite fails on it | the first of them, and what the suite says
+SpendsOnUnavailable | 59088522 | 1176 | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+
+test the_histories_as_cases_against_the_wrong_providers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 560.94s
+

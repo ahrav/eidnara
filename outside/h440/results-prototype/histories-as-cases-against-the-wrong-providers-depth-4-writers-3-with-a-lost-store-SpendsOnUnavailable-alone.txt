@@ -1,0 +1,4 @@
+## each wrong provider against the histories of 4 steps over 3 writers as case files
+
+### wrong provider | cases that the loader takes | cases that the suite fails on it | the first of them, and what the suite says
+SpendsOnUnavailable | 59088522 | 1176 | lose ; gb(bob@a):w1:correct(P@First,x) ; restart ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
