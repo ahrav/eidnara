@@ -63,3 +63,7 @@ failures recorded, and the last answer to the host.
 
 The header of a table whose first line is its header (B, D, F) is printed on the line of the test's name; the
 records hold it as their first line.
+
+`draft-sentences.md` holds what a ticket would add to the two documents and the README for the member `cut`; none of
+it stands in them. OpenCode's executor carries an answer with its word at the output limit alone
+(`packages/opencode-plugin/src/hooks/context/memory-capture-native.ts`, one test in its own test file).
