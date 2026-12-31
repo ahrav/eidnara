@@ -31,7 +31,7 @@ Seat, host and build as in parts 1 and 2 (`OUTSIDE-explore-result-table`, `OUTSI
 | the daemons' resident memory, of it anonymous | 2.29 GB, 1.73 GB | 9.12 GB, 6.84 GB |
 | workspace 0's Find, v1 and v2 as `pat`, three askings | 0.75 to 0.80 and 0.78 ms | 0.74 to 0.75 and 0.78 to 0.83 ms |
 
-So on a file system with clones the disk a workspace costs falls from 707 MB to about 2 MB with the build as it is, for 1.3 s more at the first start (the launcher reads the cloned generation whole before it trusts it). The memory of a daemon each stays.
+So on a file system with clones the disk a workspace costs falls from 707 MB to about 2 MB with the build as it is, for 1.3 s more at the first start: the launcher reads the cloned generation whole before it trusts it, since its record of a full check is keyed by the generation directory's device and inode (D109 of `docs/DECISIONS.md`), and a later start takes 0.35 s as elsewhere. The memory of a daemon each stays.
 
 **Table 12: an idle daemon, by what its root holds** (`rig/idle.sh <layout> i1 10000`: behind each step the root's files stand still, then the daemon's clock ticks, user and system at 100 a second, are read for each thread, 30 s pass with no request, and they are read again; one run a layout. Every tick was a thread named `tokio-rt-worker`.)
 
