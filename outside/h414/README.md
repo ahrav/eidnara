@@ -64,3 +64,9 @@ outside/h414/second/package.sh <records dir>
 
 The planted faults, from the root of the checkout: `outside/h414/second/faults.sh <records dir>` (H414_CELLS as above;
 about three minutes, and ten more for the one fault whose varied runs are ended at 300 s).
+- `2bbbef9df3`, `4f35e0f6f1`: a doc line of the first prototype back on its function, and a prototype: under the
+  variation that writes lines for a client to discard, a line that a program hands on under no request id fails as
+  the program's.
+
+`records/prototype-run-2` is the thirty cells on `4f35e0f6f1`, and `records/prototype-faults` the two planted faults
+whose words that prototype changes.

@@ -1,0 +1,4 @@
+498c498
+<       if (id !== asked.id) continue; // no pending request holds this id
+---
+>       if (id !== undefined && id !== asked.id) continue; // no pending request holds this id
