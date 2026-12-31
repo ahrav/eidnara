@@ -18,8 +18,8 @@ use tokio::sync::Notify;
 
 use super::label::disposition;
 use super::write_effects::{
-    Pair, WORKSPACE, Writer, commits, correct, named, next, order, pair_of, protect, put, refused,
-    retire, said, write_request, writing,
+    Pair, WORKSPACE, Writer, commits, correct, named, next, operation_key, order, pair_of, protect,
+    put, refused, retire, said, write_request, writing,
 };
 use super::{
     ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, decoded, handle_of,
@@ -450,6 +450,7 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
         page
     };
     let closed = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
+    let after = json!({"created_commit_seq": 1, "object_id": "mem_of_another"});
     for (row, (at, answer, expected)) in [
         (COMMIT, invalid("operation_key_reused"), &reused),
         (COMMIT, invalid("admission_policy"), &protected),
@@ -470,13 +471,19 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
         (0, broken(0, "rows", Value::Null), &unavailable),
         (0, broken(1, "rows", json!([{}])), &unavailable),
         (0, broken(1, "truncated", json!(true)), &unavailable),
+        // Nor does it name a position to read on from, at either snapshot: the review round's C22.
+        (0, broken(0, "next", after.clone()), &unavailable),
+        (0, broken(1, "next", after.clone()), &unavailable),
+        // A store that is not open answers its state alone, with the reason.
+        (0, json!({"state": {"kind": "unavailable"}}), &unavailable),
+        (0, broken(1, "state", closed["state"].clone()), &unavailable),
         (0, invalid("project_mismatch"), &unavailable),
     ]
     .into_iter()
     .enumerate()
     {
         let first = pair_of(&other.write(&format!("of {row}"), put("a kite")).await);
-        let (writer, _) = scripted(&daemon, at, Act::Answer(answer.clone())).await;
+        let (writer, turns) = scripted(&daemon, at, Act::Answer(answer.clone())).await;
         let tip = daemon.tip().await;
         let form = correct(&first, "a velvet harbor");
         let said = writer.write(&format!("{row}"), form.clone()).await;
@@ -484,6 +491,7 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
         assert_eq!(daemon.tip().await, tip, "{at} {answer}");
         // Each write asks for the switch, whatever the one ahead of it was told.
         if at == 0 {
+            assert_eq!(turns.calls.load(Ordering::SeqCst), 1, "{answer}");
             let again = writer.write(&format!("again {row}"), form).await;
             assert_eq!(again, named("written", &next(&first)), "{answer}");
         }
@@ -491,6 +499,87 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
     // A store that is not open answers so, which does not say that memory is off: the commit decides.
     let (writer, _) = scripted(&daemon, 0, Act::Answer(closed)).await;
     pair_of(&writer.write("on", put("a kite")).await);
+}
+
+/// The review round's C11, C14 and C23: three answers in the daemon's place that this build's daemon does not give.
+/// A receipt confirms a write only with a sequence that a commit can have, 1 to `i64::MAX`, at the commit and at a
+/// look-up's replay. A replayed `correct` of the last revision would name a revision that the contract cannot carry and
+/// is `unavailable`, at the look-up ahead of the Read and at the one behind it, while a spent key still says so, and the
+/// revision before the last and a `retire` of the last are written. An empty page of the head's read that names a
+/// position to read on from is no proof that a key is missing: a `correct` and a Read are `unavailable` with no
+/// further call. Nothing is stored.
+#[tokio::test]
+async fn an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("first", put("a kite")).await);
+    let tip = daemon.tip().await;
+    let successor = format!("mem_{}", &operation_key("p-1", "lamp")[..32]);
+    let receipt = |sequence: u64, replayed: bool| {
+        json!({"state": {"kind": "available"}, "known_as_of": sequence, "merged": [],
+            "tokens": [{"object_id": successor, "known_as_of": sequence}],
+            "receipt": {"commit_seq": sequence, "replayed": replayed}})
+    };
+    let unavailable = said("unavailable");
+    let last = i64::MAX.unsigned_abs();
+    for (at, replayed) in [(COMMIT, false), (1, true)] {
+        for (sequence, is_a_commits) in [(0, false), (1, true), (last, true), (last + 1, false)] {
+            let answer = Act::Answer(receipt(sequence, replayed));
+            let (writer, _) = scripted(&daemon, at, answer).await;
+            let answered = writer.write("lamp", correct(&first, "a harbor")).await;
+            let written = named("written", &next(&first));
+            let expected = if is_a_commits { &written } else { &unavailable };
+            assert_eq!(answered, *expected, "{at} {sequence}");
+        }
+    }
+    let end = portable_contract::MAX_REVISION;
+    let at_end = (first.0.clone(), end);
+    let before_end = (first.0.clone(), end - 1);
+    let unwritten = ("never-written".to_owned(), end);
+    let replay = Act::Answer(receipt(9, true));
+    let spent =
+        Act::Answer(json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}}));
+    for (at, act, form, expected) in [
+        (1, &replay, correct(&at_end, "a harbor"), &unavailable),
+        (3, &replay, correct(&unwritten, "a harbor"), &unavailable),
+        (
+            1,
+            &spent,
+            correct(&at_end, "a harbor"),
+            &refused("write_id_reused"),
+        ),
+        (
+            1,
+            &replay,
+            correct(&before_end, "a harbor"),
+            &named("written", &at_end),
+        ),
+        (1, &replay, retire(&at_end), &named("written", &at_end)),
+    ] {
+        let (writer, _) = scripted(&daemon, at, act.clone()).await;
+        assert_eq!(
+            writer.write("lamp", form.clone()).await,
+            *expected,
+            "{at} {form}"
+        );
+    }
+    let after = json!({"created_commit_seq": 1, "object_id": "mem_of_another"});
+    let empty = json!({"state": {"kind": "available"}, "known_as_of": tip, "rows": [],
+        "truncated": false, "next": after});
+    // The head's read is the fourth call of a `correct` and the second of a Read.
+    let (writer, turns) = scripted(&daemon, 3, Act::Answer(empty.clone())).await;
+    let answered = writer.write("moth", correct(&first, "a harbor")).await;
+    assert_eq!(
+        (answered, turns.calls.load(Ordering::SeqCst)),
+        (unavailable.clone(), 4)
+    );
+    let (reader, turns) = scripted(&daemon, 1, Act::Answer(empty)).await;
+    let answered = reader.read(&first).await;
+    assert_eq!(
+        (answered, turns.calls.load(Ordering::SeqCst)),
+        (unavailable, 2)
+    );
+    assert_eq!(daemon.tip().await, tip);
 }
 
 /// A write whose line waited longer than its deadline and the client's grace is shed: it sends nothing and is

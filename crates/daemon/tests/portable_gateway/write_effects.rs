@@ -1080,7 +1080,7 @@ async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
 
 /// The operation key of the write `write_id` by `principal` in `ws-alpha`, worked apart from the gateway: the SHA-256 of
 /// the tag and of each part behind its length as eight big-endian bytes.
-fn operation_key(principal: &str, write_id: &str) -> String {
+pub(super) fn operation_key(principal: &str, write_id: &str) -> String {
     let mut bytes = b"eidnara.portable.write.v1".to_vec();
     for part in [ALPHA_ROOT, principal, write_id] {
         bytes.extend((part.len() as u64).to_be_bytes());
