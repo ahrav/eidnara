@@ -1,0 +1,18 @@
+{
+  "name": "a put sent again behind an operator's erase of its record is refused with write_id_reused, with the text it sent first and with another, under its own host session and under another, and the text stays gone: no Find returns it and a Read of its pair answers missing",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "a text that an operator erases"}}}, "name": "sent", "expect": {"written": {"memory": "new"}}}},
+    {"close": {"gateway": "g"}},
+    {"erase": {"memory": "new"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "again": "sent", "expect": {"refused": "write_id_reused"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "a text that no answer holds"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "h", "again": "sent", "expect": {"refused": "write_id_reused"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

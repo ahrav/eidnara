@@ -1,0 +1,7 @@
+## MissesACorrectBehindARetire against the model: depth 3
+histories 1533561 | last steps that are a write 1493968 | answers as the section says 1493920 | answers that part 48 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+48 | again.same.correct again.same.correct+retired-since | written:first-pair | missing | gc(carol@a):w2:correct(S@Latest,y) ; gb(bob@a):w1:retire(S@Latest) ; gc(carol@a):w2:correct(S@First,y)
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history

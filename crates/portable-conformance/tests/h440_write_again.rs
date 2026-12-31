@@ -1604,10 +1604,16 @@ fn the_loader_takes_no_case_of_the_erase_rule() {
     keep("loader-on-the-erase-rule.txt", &text);
 }
 
-/// The seat's own case files, which the loader of this tree takes as they stand.
+/// The seat's own case files: four that the loader of the default branch takes as they stand, and three behind an erase
+/// or a delete that the loader takes with the prototype of this branch alone.
 fn own_cases() -> Vec<portable_conformance::Case> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h440/cases");
-    load_cases(&dir).expect("the seat's cases load")
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../outside/h440");
+    let mut cases = load_cases(&root.join("cases")).expect("the seat's cases load");
+    match load_cases(&root.join("cases-behind-an-erase")) {
+        Ok(behind) => cases.extend(behind),
+        Err(refused) => println!("the loader refuses the cases behind an erase: {refused:?}"),
+    }
+    cases
 }
 
 /// Each of the seat's case files on the scripted provider and on each wrong provider.

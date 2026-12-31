@@ -1,0 +1,36 @@
+## the scripted provider against the model: depth 4, 3 writers, 88 steps to choose from
+histories 57877224 | last steps that are a write 55916616 | answers as the section says 55916616 | answers that part 0 | effects that part 0
+
+### answers that part: count | rules of the last step | the section | the provider | shortest history
+
+### effects that part: count | rules of the last step | the section | the provider | shortest history
+
+### rules that a last step exercised: count | rule
+23376 | again.other+erased-since
+529184 | again.other.content
+6332560 | again.other.form
+2131952 | again.other.pair
+274688 | again.same.correct
+21216 | again.same.correct+corrected-since
+3760 | again.same.correct+restart
+10800 | again.same.correct+retired-since
+254496 | again.same.put
+20544 | again.same.put+corrected-since
+3044 | again.same.put+restart
+10464 | again.same.put+retired-since
+289328 | again.same.retire
+3840 | again.same.retire+erased-since
+3840 | again.same.retire+restart
+441504 | anew.after-changed
+12438720 | anew.after-missing
+100656 | erased.correct.other-members
+7536 | erased.correct.same-members
+51272 | erased.put.other-members
+3944 | erased.put.same-members
+5990688 | first.correct
+6563000 | first.put
+2995344 | first.retire
+7355040 | id.written-under-by-another-principal
+5187280 | id.written-under-in-another-workspace
+2105136 | noeffect.changed
+28286832 | noeffect.missing

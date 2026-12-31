@@ -1,0 +1,73 @@
+# Seat h440 (outside, explore, fields): a write sent again, held to a model of its section
+
+The rig and the records behind the requests `OUTSIDE-explore-bet`, `OUTSIDE-explore-erase-rule-no-case`,
+`OUTSIDE-explore-rules-no-case-holds`, `OUTSIDE-explore-prototype-erase-cases`, `OUTSIDE-explore-result-table` and
+`OUTSIDE-explore-result`, for the source's statement O5.1 (explicit authorized memory writes and corrections work across
+harnesses, and a retried write takes effect once). This directory is a seat's measurement and belongs to no tree that a
+ticket lands.
+
+Run on 31 December 2026 on x86_64 Linux (96 cores), release builds of the conformance crate's tests. The default branch
+stood at `a90cd67be2`.
+
+## The question
+
+The contract's section "A write sent again" (`docs/portable-contract.md`) says what tells a `write` of `memory` that is
+sent again, for as long as the store stands. The published case files and the suite's scripted provider are what a build,
+and a second repository's provider, are measured by. Which sentences of the section does a published case hold a provider
+to, and does the scripted provider keep each of them?
+
+The method is other fields' own: a small model of the section's sentences, every history of a small alphabet run through
+the provider and held to the model (the bounded search of a model checker), and wrong providers made from the sentences,
+one sentence broken in each, run against the published cases (a specification's mutants).
+
+## What stands here
+
+- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, five tests.
+  - `the_scripted_provider_against_the_model`: every history up to `H440_DEPTH` steps over `H440_WRITERS` writers
+    (bob in `a`, carol in `a`, bob in `b`, and bob in `a` on a binding that lists no `write`), two `write_id`s, fourteen
+    forms of a `write`, an operator's erase of either of two records, a delete of workspace `a`, a restart. Each history
+    is weighed once, at its last step: the answer against the section, and a look at the store ahead of the step and
+    behind it.
+  - `the_published_cases_by_rule`: the 134 published case files through the same shadow, which names the rule of the
+    section that each of their 240 `write`s exercises, beside the rules that the histories reach.
+  - `the_wrong_providers_against_the_published_cases`: sixteen wrong providers, each against the 134 cases and against
+    the histories of `H440_MUTANT_DEPTH` steps.
+  - `the_new_cases_against_the_wrong_providers`: the seat's case files on the scripted provider and on each wrong one.
+  - `the_loader_takes_no_case_of_the_erase_rule`: what the loader says of three cases that send a write again behind
+    an erase of its record.
+- `cases/`: four case files that the loader of the default branch takes as they stand.
+- `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
+- `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch).
+- `results-prototype/`: the records with the prototype (the commit behind it).
+
+Each test prints its table and, with `H440_OUT=<dir>`, writes it there:
+
+```
+H440_DEPTH=4 H440_WRITERS=3 H440_OUT=<dir> cargo test --release --locked -p portable-conformance --test h440_write_again the_scripted_provider_against_the_model -- --nocapture
+H440_DEPTH=3 H440_OUT=<dir> cargo test --release --locked -p portable-conformance --test h440_write_again the_published_cases_by_rule -- --nocapture
+H440_MUTANT_DEPTH=3 H440_OUT=<dir> cargo test --release --locked -p portable-conformance --test h440_write_again the_wrong_providers -- --nocapture
+H440_OUT=<dir> cargo test --release --locked -p portable-conformance --test h440_write_again the_new_cases -- --nocapture
+```
+
+## The prototype
+
+One commit in `crates/portable-conformance/` (`src/case.rs`, `src/scripted.rs`, and two tests of the tree that held the
+loader's old refusals):
+
+- the scripted provider keeps a receipt behind an operator's erase and delete and marks the erased key: a `put` or a
+  `correct` that wrote it is refused with `write_id_reused` whatever is sent under its `write_id`, and a `retire` sent
+  again is answered as it was;
+- the loader lets an `erase` name a memory that a `write` put or moved, keeps the identity of a named `write` behind a
+  delete, and holds a `write` under the `write_id` of an erased text to `write_id_reused`, sent `again` or with other
+  members.
+
+It does not change the real-build provider, whose `seed` holds the workspace of seeded records alone: to run the three
+cases on a build, `BuildProvider` has to keep the workspace of a record that a `write` put.
+
+## What the records leave open
+
+The model is the seat's reading of the section and holds its rules on `memory` alone: no deadline, no
+`record_protected`, no memory that is off, no `end`, no alias. The histories have at most four steps on one process, two
+`write_id`s, two texts and two records to name; they say nothing of two writes at once. The wrong providers are wrappers
+around the scripted provider and say nothing of any build. No build was run: the gateway of the default branch answers
+every `write` `denied`, and the branch of #2079 is a ticket in work.

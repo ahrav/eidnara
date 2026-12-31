@@ -1,0 +1,4 @@
+## what the loader says of a case that sends a write again behind an erase of its record
+put: Pass
+correct: Pass
+retire: Fail { step: None, reason: "step 5: \"kept\" is retired" }
