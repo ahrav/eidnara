@@ -1245,8 +1245,9 @@ pub enum WriteOutcome {
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
     /// under the host's key.
     Missing,
-    /// The binding forbids the `write` or was created while memory was off, or its workspace is archived. An earlier `write`
-    /// with the same `write_id` may have taken effect.
+    /// The binding forbids the `write` or was created while memory was off, its workspace is archived, or the provider would
+    /// not keep the `refer` as it was sent, or could not name its key again. An earlier `write` with the same `write_id` may
+    /// have taken effect.
     Denied,
     /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
     /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
