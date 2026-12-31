@@ -874,7 +874,8 @@ What a fresh install does:
   stored, also those that you rejected. A memory that the agent archived is counted apart, as `archived, text kept`, until
   you erase it. It asks the daemon of the shell's own data home: for a harness that has another
   `XDG_DATA_HOME`, set the same one, and a daemon that `host.connection_file` names is asked only where that daemon has
-  this data home. What waits in projects that are not shown is not told. Of what waits, the count holds what waits under
+  this data home. Where it cannot show all, it shows a project that holds a memory or a waiting message ahead of a directory in which a
+  session ran and nothing is stored. What waits in projects that are not shown is not told. Of what waits, the count holds what waits under
   every name and under none, and a session reads only what waits under its own.
 
   Taking a message

@@ -365,9 +365,14 @@ async fn the_mark_of_a_person_on_a_root_is_no_project() {
     daemon.shutdown().await;
 }
 
-/// 257 projects answer the first 256 by digest and one left out, whichever store holds them.
+/// 258 projects answer 256 and two left out, whichever store holds them. The two that hold something, a memory in the
+/// Kernel's store alone and a message that waits, are among the 256 whatever their digests, and of the 256 with a
+/// session root alone the last two by digest are left out. The answer is in the digests' order.
+///
+/// The two projects are given names whose digests stand behind every root's, so a list of the first 256 by digest,
+/// which shows 256 roots with nothing stored and leaves both out, is rejected.
 #[tokio::test]
-async fn projects_past_256_are_counted_and_not_shown() {
+async fn projects_past_256_are_counted_and_those_that_hold_something_are_shown() {
     let daemon = KernelDaemon::start().await;
     let roots: Vec<String> = (0..256).map(|at| format!("/made-up/{at}")).collect();
     let store = daemon.memory_store().unwrap();
@@ -377,21 +382,33 @@ async fn projects_past_256_are_counted_and_not_shown() {
         roots.iter().try_for_each(|root| statement.execute([root]).map(drop))
     });
     written.unwrap();
-    // One of the 257 stands in the Kernel's store alone.
-    let tool = home(&daemon).join("tool");
+    let mut digests: Vec<String> = roots.iter().map(|root| digest(Path::new(root))).collect();
+    digests.sort();
+    let behind_every_root = |name: &str| {
+        let named = |at: usize| home(&daemon).join(format!("{name}-{at}"));
+        (0..)
+            .map(named)
+            .find(|root| digest(root) > digests[255])
+            .unwrap()
+    };
+    // One of the 258 stands in the Kernel's store alone, and one has nothing but a message that waits.
+    let tool = behind_every_root("tool");
     open(&daemon, &tool, "of-the-tool", "cli", None).await;
     commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 1)).await;
-    let mut digests: Vec<String> = roots.iter().map(|root| digest(Path::new(root))).collect();
-    digests.push(digest(&tool));
-    digests.sort();
+    let queued = behind_every_root("queued");
+    open(&daemon, &queued, "queued", "opencode", None).await;
+    wait(&daemon, "queued", 1).await;
+    let mut expected = digests[..254].to_vec();
+    expected.extend([digest(&tool), digest(&queued)]);
+    expected.sort();
 
     let (objects, more) = listed(&daemon).await.unwrap();
     let shown: Vec<&str> = objects
         .iter()
         .map(|object| object["digest"].as_str().unwrap())
         .collect();
-    assert_eq!(shown, digests[..256]);
-    assert_eq!(more, 1);
+    assert_eq!(shown, expected);
+    assert_eq!(more, 2);
     daemon.shutdown().await;
 }
 

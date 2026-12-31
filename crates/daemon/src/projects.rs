@@ -3,7 +3,7 @@
 //!
 //! `docs/host-wire-protocol.md` states the answer in Section 7.24.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -82,12 +82,26 @@ fn read_stores(
     }
     let budget = EvalBudget::new(Some(deadline), Arc::default());
     let read = kernel.preview_within_budget(&budget, |preview| {
-        for digest in preview.projects_with_decisions(MEMORY_DOMAIN_ID)? {
-            found.entry(digest).or_default();
+        let with_memory: BTreeSet<String> = preview
+            .projects_with_decisions(MEMORY_DOMAIN_ID)?
+            .into_iter()
+            .collect();
+        for digest in &with_memory {
+            found.entry(digest.clone()).or_default();
         }
         let more = found.len().saturating_sub(MAX_LISTED);
+        let mut found: Vec<(String, StoredProject)> = found.into_iter().collect();
+        if more > 0 {
+            // Where the list is cut, a project with a memory or a waiting message stands ahead of one with a session root
+            // alone, each kind in the digests' order. The sort is stable, and the answer is in the digests' order again.
+            found.sort_by_key(|(digest, project)| {
+                !with_memory.contains(digest) && project.waiting.is_empty()
+            });
+            found.truncate(MAX_LISTED);
+            found.sort_by(|left, right| left.0.cmp(&right.0));
+        }
         let mut projects = Vec::new();
-        for (digest, mut project) in found.into_iter().take(MAX_LISTED) {
+        for (digest, mut project) in found {
             let scope = ProjectScope::new(&digest)?;
             let count = preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID)?;
             project.memories = count.live;
