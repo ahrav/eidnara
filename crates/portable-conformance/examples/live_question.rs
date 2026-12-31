@@ -14,8 +14,9 @@
 //!
 //! The example asks `access` ahead of any fetch, then `records`. It binds the workspace, an id that maps no project,
 //! under version 2 with the person as principal, and sends a Find for at most 32 results over `memory` and
-//! `host_records`, the records as its candidates. It reads each result again, a memory by a Read that follows `changed`
-//! and a record by `record`, and prints one JSON line, `{"results":[...],"sources":[...]}`, in the Find's order.
+//! `host_records`, the records as its candidates. Where she is denied the Find names `memory` alone, and where the
+//! service gave no usable answer it carries no candidates. Each result is read again, a memory by a Read that follows
+//! `changed` and a record by `record`. One JSON line, `{"results":[...],"sources":[...]}`, is in the Find's order.
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
@@ -23,31 +24,33 @@
 //!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
-//! `fetched_at_ms`, the Unix time at which the records were asked for. Where the list holds 32 results, `complete` does
-//! not say that every matching record is in it: a memory that holds as many terms stands ahead of a record, and a record
-//! behind the cut is not shown. A record that repeats a key, or whose key, revision or text is out of the contract's
-//! bounds, is not sent, and the word is then `partial` too. Where the service denies her at any request, the word is
-//! `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`, and it is asked nothing more. Where she
-//! is denied or the service fails behind the Find, the example sends one Find more, without the records, so that they
-//! leave no gap in the list. The line then holds what that Find gave, which a memory written in between can change.
+//! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
+//! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
+//! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
+//! key, or whose key, revision or text is out of the contract's bounds, is not sent, and the word is then `partial`
+//! too. Where the service denies her at any request, the host's word is `denied`, and where it gives no usable answer
+//! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
+//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind the
+//! Find, the example sends one Find more, without the records, so that they leave no gap in the list. The line then
+//! holds what that Find gave, which a memory written in between can change.
 //!
-//! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where the service gives more than
-//! 1,024 records or a line over 8 MiB, or a memory changes at every Read. An end with 1 says what failed on standard
-//! error, beside the gateway's log: `live_question: ` and a phrase that holds no text, key, query or handle. The log
-//! says nothing of a value out of the contract's bounds, which the client refuses itself.
+//! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
+//! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
+//! and a phrase that holds no text, key, query or handle. The log is the host's alone, since it tells of each Find. It
+//! says nothing of a value that the client refuses itself.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Write, stdout};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION_2, Candidate, Capability, Client, Coverage,
-    DEADLINE_MS, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT,
-    MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_CHANGED_FOLLOWS, MAX_REVISION, ReadBody,
-    ReadOutcome, ReadRequest, Reply, SourceReport,
+    DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, KEY_BYTES,
+    LIMIT, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_CHANGED_FOLLOWS, MAX_REVISION,
+    ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -64,7 +67,7 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 
 /// The phrase that says why the run ends with 1.
 type Fault = &'static str;
-const UNFOUND: Fault = "the Find was not served; see the gateway's log";
+const OVER_BOUND: &str = "the service's answer is over 1024 records or 8 MiB";
 
 /// What the service gave, or the outcome word for the source where it gave nothing: `denied` or `unavailable`.
 type Given<T> = Result<T, Coverage>;
@@ -100,10 +103,14 @@ fn main() -> ExitCode {
     match question.run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(fault) => {
-            let _ = std::io::stderr().write_all(format!("live_question: {fault}\n").as_bytes());
+            say(fault);
             ExitCode::FAILURE
         }
     }
+}
+
+fn say(line: &str) {
+    let _ = std::io::stderr().write_all(format!("live_question: {line}\n").as_bytes());
 }
 
 struct Question<'a> {
@@ -131,18 +138,16 @@ impl<'a> Question<'a> {
     }
 
     fn run(&self) -> Result<(), Fault> {
-        let access = self.ask::<()>("access", None)?;
+        let access = self.ask::<()>("access", None);
         let since = SystemTime::now().duration_since(UNIX_EPOCH);
-        let fetched_at_ms = since.map_or(0, |since| since.as_millis() as u64);
-        let mut given = match access {
-            Ok(()) => self.ask::<Records>("records", None)?,
-            Err(outcome) => Err(outcome),
-        };
+        let fetched_at_ms = since.ok().map(|since| since.as_millis() as u64);
+        let mut given = access.and_then(|()| self.ask::<Records>("records", None));
+        if matches!(&given, Ok(given) if given.records.len() > MAX_CANDIDATES) {
+            say(OVER_BOUND);
+            given = Err(Coverage::Unavailable);
+        }
         if let Ok(Records { records, all }) = &mut given {
             let count = records.len();
-            if count > MAX_CANDIDATES {
-                return Err("the service gave more than 1024 records");
-            }
             let mut keys = HashSet::new();
             records.retain(|record| {
                 (KEY_BYTES.0..=KEY_BYTES.1).contains(&record.key.len())
@@ -152,23 +157,26 @@ impl<'a> Question<'a> {
             });
             *all &= records.len() == count;
         }
-        let (mut client, handle) = self.bound()?;
+        let (mut client, handle) = self.bound(given.is_ok())?;
         let line = self.answered(&mut client, &handle, given, fetched_at_ms);
+        let unwritten = |_| "the result was not written";
+        let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
         let _ = client.close(EXIT_WAIT);
-        writeln!(std::io::stdout(), "{}", line?).map_err(|_| "the result was not written")
+        printed
     }
 
-    fn ask<T: DeserializeOwned>(&self, ask: &str, key: Option<&str>) -> Result<Given<T>, Fault> {
+    fn ask<T: DeserializeOwned>(&self, ask: &str, key: Option<&str>) -> Given<T> {
         let request = json!({"ask": ask, "person": self.person, "key": key});
         let line = self.exchange(&format!("{request}\n")).unwrap_or_default();
         if line.len() > MAX_ANSWER_BYTES {
-            return Err("the service's answer is over 8 MiB");
+            say(OVER_BOUND);
+            return Err(Coverage::Unavailable);
         }
-        Ok(match serde_json::from_slice(&line) {
+        match serde_json::from_slice(&line) {
             Ok(Answer::Given(given)) => Ok(given),
             Ok(Answer::Denied) => Err(Coverage::Denied),
             Err(_) => Err(Coverage::Unavailable),
-        })
+        }
     }
 
     fn exchange(&self, request: &str) -> std::io::Result<Vec<u8>> {
@@ -179,17 +187,16 @@ impl<'a> Question<'a> {
         stream.set_write_timeout(Some(left()))?;
         stream.write_all(request.as_bytes())?;
         let (mut line, mut part) = (Vec::new(), [0; 8192]);
-        while line.last() != Some(&b'\n') && line.len() <= MAX_ANSWER_BYTES {
+        while !line.ends_with(b"\n") && line.len() <= MAX_ANSWER_BYTES {
             stream.set_read_timeout(Some(left()))?;
-            match stream.read(&mut part)? {
-                0 => return Err(ErrorKind::UnexpectedEof.into()),
-                read => line.extend_from_slice(&part[..read]),
-            }
+            let read = stream.read(&mut part)?;
+            let mut lines = part[..read].split_inclusive(|byte| *byte == b'\n');
+            line.extend_from_slice(lines.next().ok_or(ErrorKind::UnexpectedEof)?);
         }
         Ok(line)
     }
 
-    fn bound(&self) -> Result<(Client, String), Fault> {
+    fn bound(&self, sends: bool) -> Result<(Client, String), Fault> {
         let mut client = Client::spawn(Command::new(self.program).args(self.gateway_args))
             .map_err(|_| "the gateway did not start")?;
         let bind = BindRequest {
@@ -204,9 +211,10 @@ impl<'a> Question<'a> {
             existing_project: false,
         };
         let takes = |of: &Capability| of.candidates && of.source == HOST_RECORDS_SOURCE;
+        let lacks = |listed: &[Capability]| sends && !listed.iter().any(takes);
         let fault = match client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT) {
             BindReply::Answer(answer) => match answer.body {
-                BindBody::Bound { capabilities, .. } if !capabilities.iter().any(takes) => {
+                BindBody::Bound { capabilities, .. } if lacks(&capabilities) => {
                     "the gateway takes no candidates"
                 }
                 BindBody::Bound { handle, .. } => return Ok((client, handle)),
@@ -223,7 +231,7 @@ impl<'a> Question<'a> {
         client: &mut Client,
         handle: &str,
         given: Given<Records>,
-        fetched_at_ms: u64,
+        fetched_at_ms: Option<u64>,
     ) -> Result<String, Fault> {
         let candidate = |record: Record| Candidate {
             source: HOST_RECORDS_SOURCE.to_owned(),
@@ -247,19 +255,21 @@ impl<'a> Question<'a> {
             deadline_ms: DEADLINE_MS.1,
             candidates: records.map(|records| records.map(candidate).collect()),
         };
-        let Reply::Answer(answer) = client.find(find) else {
-            return Err(UNFOUND);
-        };
-        let FindBody::Found { results, sources } = answer.body else {
-            return Err(UNFOUND);
+        let of_memory = |ranked: &FindResult| ranked.source != HOST_RECORDS_SOURCE;
+        let (results, reports) = match client.find(find) {
+            Reply::Answer(FindAnswer {
+                body: FindBody::Found { results, sources },
+                ..
+            }) if closed.is_none() || results.iter().all(of_memory) => (results, sources),
+            _ => return Err("the Find was not served; see the gateway's log"),
         };
         let mut shown = Vec::new();
         for ranked in results {
-            if ranked.source != HOST_RECORDS_SOURCE {
+            if of_memory(&ranked) {
                 shown.extend(read(client, handle, ranked)?);
                 continue;
             }
-            let closed = match self.ask::<Option<Record>>("record", Some(&ranked.key))? {
+            let ended = match self.ask::<Option<Record>>("record", Some(&ranked.key)) {
                 Ok(Some(now)) if now.key == ranked.key => {
                     shown.push(json!({
                         "source": ranked.source, "key": now.key, "revision": now.revision,
@@ -270,11 +280,11 @@ impl<'a> Question<'a> {
                 }
                 Ok(None) => continue,
                 Ok(Some(_)) => Coverage::Unavailable,
-                Err(closed) => closed,
+                Err(ended) => ended,
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
-            // Find carries none, so by the contract its answer names none and the service is asked nothing more.
-            return self.answered(client, handle, Err(closed), fetched_at_ms);
+            // Find carries none, and an answer that names one all the same ends the run above, so the service rests.
+            return self.answered(client, handle, Err(ended), fetched_at_ms);
         }
         // A gap word that the client does not know cannot be written. It reads as `partial`, which then stands alone.
         let report = |report: &SourceReport| {
@@ -282,14 +292,14 @@ impl<'a> Question<'a> {
             serde_json::to_value(report).unwrap_or_else(partial)
         };
         let source = HOST_RECORDS_SOURCE.to_owned();
-        let of_service = match closed.unwrap_or_else(|| sources[1].coverage) {
+        let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
             Coverage::Complete { .. } => {
                 let outcome = if all { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }
             coverage => report(&SourceReport { source, coverage }),
         };
-        Ok(json!({"results": shown, "sources": [report(&sources[0]), of_service]}).to_string())
+        Ok(json!({"results": shown, "sources": [report(&reports[0]), of_service]}).to_string())
     }
 }
 

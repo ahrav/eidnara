@@ -26,10 +26,10 @@ use crate::support::data_files::scan;
 
 const PACKAGE: [&str; 2] = ["-p", "portable-conformance"];
 const QUERY: &str = "harbor lantern quay";
-const LAST: &str = "harbor";
 const NIGHT: &str = "harbor lantern quay at night";
 const NIGHT_KEY: &str = "mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a";
 const BENS: &str = "harbor lantern quay for ben";
+const OVER_BOUND: &str = "live_question: the service's answer is over 1024 records or 8 MiB";
 const TIDE: &str = "harbor-tide";
 const TURNED: &str = "harbor tide has turned";
 const BUOY: &str = "harbor-buoy";
@@ -37,7 +37,7 @@ const CRANE: &str = "harbor-crane";
 
 type Change = fn(&mut Held);
 
-/// The records shown that held two terms at the ranking, those that held one, and the word for the service.
+/// The records shown of two terms and of one, and the service's word: `over` is an `unavailable` whose bound is named.
 type Shown<'a> = (&'a [Value], &'a [Value], &'a str);
 
 /// What the service holds and what befalls it.
@@ -132,7 +132,7 @@ fn serve(listener: &TcpListener, held: &Mutex<Held>) {
             continue;
         }
         let answer = held.answer(ask, &asked);
-        writeln!(stream.get_mut(), "{answer}").expect("the answer is written");
+        let _ = writeln!(stream.get_mut(), "{answer}");
         if let Some((_, change)) = held.change.take_if(|(behind, _)| *behind == ask) {
             change(&mut held);
         }
@@ -151,7 +151,7 @@ struct Host {
 impl Host {
     async fn start() -> Self {
         let daemon = Daemon::start().await;
-        let last = put(&daemon, "ws-alpha", "last", LAST).await.object_id;
+        let last = put(&daemon, "ws-alpha", "last", "harbor").await.object_id;
         daemon.verified(&last, NIGHT_KEY, NIGHT);
         let own = note("own", BENS, "ben");
         let own = state(&daemon, "ben", &own, SeedStanding::Own).await;
@@ -162,13 +162,13 @@ impl Host {
             daemon,
             program: example_of(&PACKAGE, "live_question"),
             night: [night],
-            last: [memory(&last, LAST)],
+            last: [memory(&last, "harbor")],
             of_ben: [memory(&own.expect("ben's note").object_id, BENS)],
             scan_bound: "1000",
         }
     }
 
-    /// The line that the example prints for `person`, less the time of the fetch, which has to lie within the run.
+    /// The line printed for `person` and what is `said` beside the log, less the fetch's time, which lies within the run.
     async fn ask(&self, service: &Service, person: &str) -> Value {
         self.daemon.await_live_connections(1).await;
         let mut command = Command::new(&self.program);
@@ -180,11 +180,12 @@ impl Host {
             .env("XDG_DATA_HOME", self.daemon.fixture.root());
         let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let before = now().as_millis() as u64;
-        let (code, mut printed, said) = ended(command);
+        let (code, mut printed, mut said) = ended(command);
         assert_eq!((code, printed.len()), (0, 1), "{said:?}");
-        assert!(said.iter().all(|line| is_of_the_log(line)), "{said:?}");
         assert!(!said.concat().contains("harbor"), "{said:?}");
+        said.retain(|line| !is_of_the_log(line));
         let mut line = printed.remove(0);
+        line["said"] = json!(said);
         let report = line["sources"][1].as_object_mut().expect("two reports");
         let fetched = report.remove("fetched_at_ms").map(|at| at.as_u64());
         let searched = ["complete", "partial"].contains(&report["outcome"].as_str().unwrap());
@@ -197,7 +198,10 @@ impl Host {
     async fn check(&self, service: &Service, person: &str, (two, one, outcome): Shown<'_>) {
         let own = &self.of_ben[..usize::from(person == "ben")];
         let results = [own, &self.night, two, &self.last, one].concat();
-        let expected = json!({"results": results, "sources": [
+        let over = outcome == "over";
+        let outcome = if over { "unavailable" } else { outcome };
+        let said = if over { vec![OVER_BOUND] } else { vec![] };
+        let expected = json!({"said": said, "results": results, "sources": [
             {"source": "memory", "outcome": "complete", "freshness": "current"},
             {"source": "host_records", "outcome": outcome},
         ]});
@@ -236,9 +240,10 @@ async fn behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_
     host.check(&service, "ada", of_ada).await;
     let of_ben = (&two[1..], &[][..], "complete");
     host.check(&service, "ben", of_ben).await;
-
     {
         let mut held = service.held();
+        let asked = "access ben -;records ben -;record ben harbor-tide;";
+        assert!(held.log.ends_with(asked), "{}", held.log);
         held.put(TIDE, 4, TURNED);
         held.records.remove(BUOY);
         held.readers.remove("ben");
@@ -281,7 +286,7 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
     let crane = [content(CRANE)];
     let unavailable: Shown<'_> = (&[], &[], "unavailable");
     #[rustfmt::skip]
-    let rows: [(&str, Change, Shown<'_>, usize); 6] = [
+    let rows: [(&str, Change, Shown<'_>, usize); 10] = [
         ("no line at access", |held| held.closes_at = Some("access"), unavailable, 1),
         ("no line at records", |held| held.closes_at = Some("records"), unavailable, 2),
         ("no line at the second record", |held| held.change = Some(("record", |held| held.closes_at = Some("record"))), unavailable, 4),
@@ -292,7 +297,11 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
             held.put("", 1, "harbor");
             held.readers.insert("ada", vec![TIDE, BUOY, CRANE, "", TIDE]);
         }, (&two[1..], &[], "partial"), 3),
+        ("a record too many", |held| drop(held.readers.insert("ada", vec![TIDE; 1025])), (&[], &[], "over"), 2),
+        ("a line too long", |held| held.put(CRANE, 5, &"harbor ".repeat(1_200_000)), (&[], &[], "over"), 2),
+        ("an answer to both bounds", |held| { held.put(CRANE, 5, &"harbor ".repeat(1_180_000)); held.readers.insert("ada", [vec![TIDE; 1023], vec![CRANE]].concat()); }, (&two[1..], &[], "partial"), 3),
         ("no match", |held| held.records.values_mut().for_each(|(_, text)| *text = "a pier".into()), (&[], &[], "complete"), 2),
+        ("no record", |held| held.records.clear(), (&[], &[], "complete"), 2),
     ];
     let mut host = Host::start().await;
     host.check_rows(rows).await;
@@ -303,7 +312,7 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
 }
 
 /// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
-/// Her third record holds as many terms as the memories ahead of it, falls behind the cut and moves no word of the report.
+/// Her third record holds one term, as the memories at the cut do, falls behind it and moves no word of the report.
 #[tokio::test]
 async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories() {
     let host = Host::start().await;
@@ -317,6 +326,8 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     };
     let full = host.ask(&service, "ada").await;
     assert_eq!(memories(&full), 30);
+    let shown = &full["results"];
+    assert_eq!([&shown[1], &shown[2]], [&content(BUOY), &content(TIDE)]);
     assert!(!full.to_string().contains(CRANE), "{full}");
     assert_eq!(full["sources"][1]["outcome"], "complete");
     service.held().change = Some(("record", |held| held.readers.clear()));
@@ -327,10 +338,13 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
 
 #[test]
 fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
-    for (address, status) in [("harbor", 2), ("127.0.0.1:1", 1)] {
-        let mut command = Command::new(example_of(&PACKAGE, "live_question"));
-        command.args([address, "ada", "ws-alpha", QUERY, "no-gateway"]);
+    let program = example_of(&PACKAGE, "live_question");
+    for (address, status) in [("harbor", 2), ("127.0.0.1:0", 1)] {
+        let mut command = Command::new(&program);
+        command.args([address, "ada", "ws-alpha", QUERY, "/dev/null/no-gateway"]);
         let (code, printed, said) = ended(command);
         assert_eq!((code, printed, said.len()), (status, vec![], 1));
+        let did_not_start = said[0] == "live_question: the gateway did not start";
+        assert_eq!(did_not_start, status == 1, "{said:?}");
     }
 }
