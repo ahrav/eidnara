@@ -10047,10 +10047,11 @@ impl MemoryStore {
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
     /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row where the
-    /// store holds lineage of the session and `is_proven`, the host's word that some is on the project of the route that
+    /// store holds lineage of the session and `asked` has it proven, the host's word that some is on the project of the route that
     /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
-    /// person or project queued ([`DeletedSession::rows`]).
+    /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
+    /// is written.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
@@ -10059,10 +10060,13 @@ impl MemoryStore {
         session_id: &str,
         project_path: &str,
         queues: &[String],
-        is_proven: bool,
-    ) -> Result<DeletedSession, MemoryStoreError> {
+        asked: memory_capture::AskedLineage,
+    ) -> Result<Option<DeletedSession>, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
-        let (deleted, taken) = self.with_note_conn_fenced(project_path, |tx| {
+        let deletion = self.with_note_conn_fenced(project_path, |tx| {
+            if memory_capture::refuses_deletion(tx, session_id, queues, asked)? {
+                return Ok(None);
+            }
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -10087,7 +10091,7 @@ impl MemoryStore {
             }
             retire_active_scan_scope(tx, "session", session_id)?;
             let taken =
-                memory_capture::captures_of_deletion(tx, session_id, queues, is_proven)?;
+                memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
             memory_capture::delete_taken(tx, &taken)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
@@ -10149,15 +10153,30 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok((deleted, taken))
+            Ok(Some((deleted, taken)))
         })?;
+        let Some((deleted, taken)) = deletion else {
+            return Ok(None);
+        };
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
             .ended_with_session(pending as u64);
-        Ok(DeletedSession {
+        Ok(Some(DeletedSession {
             rows: deleted,
             projects: taken.projects,
-        })
+        }))
+    }
+
+    /// Whether [`Self::delete_session_of`] would refuse this deletion for the lineage that the store holds now.
+    pub fn refuses_session_deletion(
+        &self,
+        session_id: &str,
+        queues: &[String],
+        asked: memory_capture::AskedLineage,
+    ) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| memory_capture::refuses_deletion(conn, session_id, queues, asked))
+            .map_err(Into::into)
     }
 
     /// [`Self::delete_session_of`] for a route of each queue that holds the session, where it is proven, and the count of
@@ -10173,9 +10192,12 @@ impl MemoryStore {
                 .query_map(params![session_id], |row| row.get(0))?
                 .collect::<Result<Vec<String>, _>>()
         })?;
-        Ok(self
-            .delete_session_of(session_id, project_path, &queues, true)?
-            .rows)
+        let proven = memory_capture::AskedLineage {
+            is_proven: true,
+            is_marked: true,
+        };
+        let deleted = self.delete_session_of(session_id, project_path, &queues, proven)?;
+        Ok(deleted.expect("nothing refuses a proven deletion").rows)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
