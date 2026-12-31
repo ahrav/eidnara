@@ -917,6 +917,32 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
+    it("refuses in its plan a workflow whose aged project last settled another value than the labels require", async () => {
+        const none = () => {
+            throw new Error("a plan starts nothing");
+        };
+        const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
+        // The aged project settles the labels' value and then goes back to 40212, which the labels list as replaced
+        // there: its current fact is not the fresh project's, and a run would count the aged arms' right answer as stale.
+        const back = turn("Decision for the record: the invented port is 40212.");
+        const [settles = [], asks = []] = PROJECT.sessions;
+        const sessions = [[turn("Hello.")], settles, [back], asks];
+        const { projects, ...rest } = WORKFLOW;
+        const workflow = { ...rest, projects: { ...projects, aged: { ...PROJECT, sessions } } };
+        writeFileSync(given.files.workflow, JSON.stringify(workflow));
+        const labels = JSON.parse(readFileSync(given.files.labels, "utf8"));
+        labels.tasks["task-1"].replaced.aged = ["40212"];
+        writeFileSync(given.files.labels, JSON.stringify(labels));
+        expect(await command(["--plan"], change)).toBe(1);
+        // By hand: the aged project's last turn ahead of the task that shows 41877 or 40212 shows 40212, and behind
+        // the turn that the fresh project shares with it stands one more.
+        expect(heard.filter((line) => line.startsWith("pair: "))).toEqual([
+            "pair: aged: the last turn ahead of task-1 that shows one of its values does not show the required one",
+            "pair: behind any earlier value, the aged project does not show the values of task-1 turn for turn as the fresh one does",
+        ]);
+        expectUntouched();
+    });
+
     it("refuses arguments and inputs that name no run, ahead of its claim", async () => {
         const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
         const refused = async (named: string, more: string[]) => {
