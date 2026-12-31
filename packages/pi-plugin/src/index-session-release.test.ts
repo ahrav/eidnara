@@ -7483,7 +7483,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             "running",
             "incompatible_daemon",
             false,
-            "unconfirmed",
+            "off, go on in this session later",
             `Eidnara is off in this process (incompatible_daemon). ${UNCONFIRMED_DAEMON_NOTICE}`,
         ],
         [
@@ -7529,6 +7529,106 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             create.mockRestore();
             setSessionOutdated(false);
+        }
+    });
+
+    const refusedForBuild = (state: string | undefined) =>
+        Object.assign(new Error("demand"), { code: "incompatible_daemon", state });
+
+    // Rejects a footer that is made ahead of the switch's look.
+    it.each([
+        [
+            "with capture on",
+            "running",
+            {},
+            undefined,
+            "Memory capture: off, go on in this session later",
+        ],
+        [
+            "that was met with no state",
+            undefined,
+            {},
+            undefined,
+            "Memory capture: off, go on in this session later",
+        ],
+        ["with memory.enabled off", "running", { enabled: false }, undefined, undefined],
+        ["with memory.auto_promote off", "running", { auto_promote: false }, undefined, undefined],
+        ["with memory.auto_capture off", "running", { auto_capture: false }, undefined, undefined],
+        [
+            "with memory.enabled off in the project's file",
+            "running",
+            {},
+            { enabled: false },
+            undefined,
+        ],
+        [
+            "with memory.auto_capture off in the project's file",
+            "running",
+            {},
+            { auto_capture: false },
+            undefined,
+        ],
+    ])("beside a daemon of another build, %s, the footer says what capture does", async (_name, state, memory, project, footer) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => {
+            throw refusedForBuild(state);
+        });
+        try {
+            const cwd = projectDirectory();
+            if (project !== undefined)
+                writeFileSync(
+                    join(cwd, ".eidnara", "eidnara.jsonc"),
+                    JSON.stringify({ memory: project }),
+                );
+            const { agentEnd } = await agentEndHandler({ memory });
+            const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+            const model = { provider: "openai", id: "test" };
+            await agentEnd({}, { ...captureContext({ model, setStatus }), cwd });
+            await __test.settleMemoryCapture();
+            const said = setStatus.mock.calls.filter(([key]) => key === "eidnara-capture").at(-1);
+            expect(said?.[1]).toBe(footer);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects an offer under another session's name, and a text that is lost once the daemon is back.
+    it("has what was typed beside a daemon of another build offered as that session goes on, and a new session offers none of it", async () => {
+        const { offered, call } = captureCalls();
+        const accepts = call.getMockImplementation();
+        const branches = new Map<string, unknown[]>();
+        const turn = async (sessionId: string, id: string) => {
+            // Each turn is a start of Pi of its own, over what the session's file holds.
+            const branch = branches.get(sessionId) ?? [];
+            branches.set(sessionId, branch);
+            const { registrations } = await typingExtension(branch);
+            const base = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const sessionManager = { ...base.sessionManager, getSessionId: () => sessionId };
+            const ctx = { ...base, sessionManager };
+            const text = `Statement ${id}.`;
+            await handlerOf(registrations, "input")(
+                { type: "input", text, source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry(id, text));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const sessions = call.mock.calls.flatMap(([{ method, sessionId }]) =>
+                method === "memory.capture" ? [sessionId] : [],
+            );
+            call.mockClear();
+            return [[...new Set(sessions)], offered.splice(0).map((message) => message.id)];
+        };
+        try {
+            call.mockImplementation(async () => {
+                throw refusedForBuild("running");
+            });
+            expect(await turn("refused", "typed")).toEqual([["refused"], []]);
+            if (accepts) call.mockImplementation(accepts);
+            expect(await turn("new", "new")).toEqual([["new"], ["new"]]);
+            expect(await turn("refused", "next")).toEqual([["refused"], ["typed", "next"]]);
+        } finally {
+            call.mockRestore();
         }
     });
 

@@ -11,6 +11,8 @@ import {
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
+import { UNCONFIRMED_DAEMON } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
+import { TYPED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { createTestAgentSession, type TestAgentSession } from "./__tests__/agent-session";
 import { createFakePi, fakeContext, fakeKernelResolver } from "./__tests__/test-utils";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
@@ -482,6 +484,31 @@ it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
             },
         );
     }
+});
+
+it("the status beside a daemon of another build has the whole advice, and says what becomes of what is typed", async () => {
+    const refused = { code: "incompatible_daemon", state: "running" };
+    await withDaemon(
+        false,
+        (input) =>
+            input.method === "session.status"
+                ? Object.assign(new Error(UNCONFIRMED_DAEMON), refused)
+                : passes(input),
+        async () => {
+            const { session, sessionManager } = await openSession();
+            await session.prompt("/eidnara-status");
+            const texts = sessionManager
+                .getEntries()
+                .flatMap((entry) =>
+                    entry.type === "custom" && entry.customType === "eidnara-status"
+                        ? (entry.data as { text: string }).text.split("\n")
+                        : [],
+                );
+            expect(texts).toContain(
+                `Session status is unavailable: ${UNCONFIRMED_DAEMON} ${TYPED_SENTENCE}`,
+            );
+        },
+    );
 });
 
 it("a first status that the daemon answers inside the bound opens the dialog, whose own reads have the transport's time", async () => {

@@ -8,6 +8,7 @@ import {
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
+import { unconfirmedInSession } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
@@ -130,6 +131,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
             } catch (error) {
                 statusError = clip(getErrorMessage(error), 500);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
+                statusError = unconfirmedInSession(error) ?? statusError;
                 logFact("error", errorFields(error), sessionId);
                 if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
                     answer(ctx, NOT_UP_STATUS, "info");

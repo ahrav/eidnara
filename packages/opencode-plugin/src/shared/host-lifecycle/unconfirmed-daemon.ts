@@ -19,7 +19,7 @@ export const OTHER_INSTALL_REMEDY =
     "If this comes back and you use two harnesses, install the same release for both.";
 
 /** What is said of a running daemon that is not confirmed as this install's, without a remedy. */
-export const UNCONFIRMED_CAUSE =
+const UNCONFIRMED_CAUSE =
     "The daemon that runs is not confirmed as this install's. It can be from before an upgrade.";
 
 /** The advice on a running daemon, as the start notice, the statuses and a memory read show it. */
@@ -30,7 +30,20 @@ export const UNCONFIRMED_DAEMON = `${UNCONFIRMED_CAUSE} ${OTHER_INSTALL_REMEDY}`
  * a terminal of a later build can ask a server of this one, so a build that words it anew still has to know these words.
  */
 export const SESSION_OUTDATED =
-    "Eidnara was updated while this session was open. Close this harness and open it again to have it back: nothing else is needed, no reinstall and no restart of the daemon.";
+    "Eidnara was updated while this session was open. Close this harness and open this session again to have it back: no reinstall and no restart of the daemon is needed. What you type here until then is read for memory only once you go on in this session again, within 48 hours.";
+
+/** The texts by which a terminal knows that an update left its server behind: that of this build, and that of the builds before it. */
+export const SESSION_OUTDATED_TEXTS: readonly string[] = [
+    SESSION_OUTDATED,
+    "Eidnara was updated while this session was open. Close this harness and open it again to have it back: nothing else is needed, no reinstall and no restart of the daemon.",
+];
+
+/**
+ * Behind a refusal for the build where a plugin prints it into a session. It is no part of {@link UNCONFIRMED_DAEMON},
+ * which the command line prints too, where "this session" names nothing. {@link SESSION_OUTDATED} says it itself.
+ */
+export const TYPED_WHILE_REFUSED =
+    "What you type in this session while this stands is read for memory only once you go on in it again, within 48 hours.";
 
 let isSessionOutdated = false;
 
@@ -39,9 +52,15 @@ export function setSessionOutdated(isUpdated: boolean): void {
     isSessionOutdated = isUpdated;
 }
 
-/** What holds now for a caller that knows of the refusal alone. */
-export function buildRefusalAdvice(): string {
+/** What holds now of a start that was refused for the build. */
+function buildRefusalAdvice(): string {
     return isSessionOutdated ? SESSION_OUTDATED : UNCONFIRMED_DAEMON;
+}
+
+/** The same as a plugin prints it into a session. Under `withoutRemedy` it has {@link UNCONFIRMED_CAUSE} in the place of the advice. */
+export function toldInSession(withoutRemedy?: true): string {
+    const advice = withoutRemedy ? UNCONFIRMED_CAUSE : buildRefusalAdvice();
+    return advice === SESSION_OUTDATED ? advice : `${advice} ${TYPED_WHILE_REFUSED}`;
 }
 
 /** Whether a start was refused for the build: of the package, or of the daemon that runs. */
@@ -77,7 +96,7 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
 
 /**
  * What the memory client says of a call that ended with the check of the daemon ahead of its send, on the error or on the
- * failure in `behind`. Under `withoutRemedy` it says {@link UNCONFIRMED_CAUSE} alone. `daemon_unconfirmed`
+ * failure in `behind`. Under `withoutRemedy` it names no command. `daemon_unconfirmed`
  * is what {@link unconfirmedDaemon} has advice on, and a daemon of another build that was met without a `state`: it is
  * mostly one that `host.connection_file` names, which `eidnara daemon restart` and `stop` do not reach. `daemon_silent` is
  * a daemon that holds the data root and gave a start no answer in time. With another state neither code says that a daemon
@@ -94,4 +113,11 @@ export function startRefusalOf(
         return { reason: "daemon_unconfirmed", withoutRemedy: true };
     if (code !== "startup_timeout" || state !== "running") return undefined;
     return { reason: "daemon_silent" };
+}
+
+/** What a plugin prints into a session of a call that a refusal for the build failed, `undefined` for every other failure. */
+export function unconfirmedInSession(error: unknown): string | undefined {
+    const refusal = startRefusalOf(error);
+    if (refusal?.reason !== "daemon_unconfirmed") return undefined;
+    return toldInSession(refusal.withoutRemedy);
 }

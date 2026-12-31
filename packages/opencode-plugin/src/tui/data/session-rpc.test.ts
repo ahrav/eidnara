@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
 import type { SidebarSnapshot } from "../../shared/rpc-types";
-import { UPDATED_SENTENCE } from "../../testing/updated-package";
+import { EARLIER_UPDATED_SENTENCE, UPDATED_SENTENCE } from "../../testing/updated-package";
 import { closeRpc, initRpcClient, loadSidebarSnapshot, loadStatusDetail } from "./session-rpc";
 
 const originalXdgDataHome = process.env.XDG_DATA_HOME;
@@ -93,7 +93,11 @@ describe("TUI context RPC data", () => {
         expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 0 });
     });
 
-    test("that Eidnara was updated is remembered as the counts are, until a snapshot comes, and no other text passes", async () => {
+    // Rejects a terminal that takes the words of a server of the build before for a status that could not be read.
+    test.each([
+        ["this build", UPDATED_SENTENCE],
+        ["the build before", EARLIER_UPDATED_SENTENCE],
+    ])("that Eidnara was updated is remembered as the counts are, until a snapshot comes, and no other text passes, in the words of %s", async (_name, updated) => {
         const dataHome = makeDataHome();
         const directory = "/repo-updated";
         const sessionId = "ses_updated";
@@ -103,9 +107,10 @@ describe("TUI context RPC data", () => {
         initRpcClient(directory);
         const read = () => loadSidebarSnapshot(sessionId, directory);
         expect(await read()).toEqual(counted);
-        response = { error: UPDATED_SENTENCE };
+        response = { error: updated };
+        // The sidebar draws a row of its own for it. The status shows the server's words.
         expect(await read()).toBe(UPDATED_SENTENCE);
-        expect(await loadStatusDetail(sessionId, directory)).toBe(UPDATED_SENTENCE);
+        expect(await loadStatusDetail(sessionId, directory)).toBe(updated);
         response = { error: "database busy" };
         expect(await read()).toBe(UPDATED_SENTENCE);
         // The server's own words are no text for a user: the window says that the status could not be read.
@@ -115,7 +120,7 @@ describe("TUI context RPC data", () => {
         response = { ...counted, inputTokens: 251 };
         expect(await read()).toMatchObject({ inputTokens: 251 });
         // A peer of another build can answer what is no object. It says nothing, and nothing of it is shown.
-        for (const odd of [null, "a text", UPDATED_SENTENCE, 7]) {
+        for (const odd of [null, "a text", updated, 7]) {
             response = odd as never;
             expect(await read()).toMatchObject({ inputTokens: 251 });
             expect(await loadStatusDetail(sessionId, directory)).toBe(unread);

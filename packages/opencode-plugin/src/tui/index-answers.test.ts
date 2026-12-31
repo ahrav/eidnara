@@ -18,6 +18,7 @@ import {
 } from "../shared/rpc-notifications";
 import { EidnaraRpcServer } from "../shared/rpc-server";
 import { answerOf } from "../testing/command-answer";
+import { TYPED_SENTENCE } from "../testing/updated-package";
 import { _resetNotificationSocketStateForTesting } from "./data/notification-socket";
 import plugin from "./index.tsx";
 import * as resultDialog from "./result-dialog";
@@ -277,7 +278,7 @@ describe("answers in OpenCode's terminal", () => {
             failure = Object.assign(new Error("a text"), { code, state: "running" });
             const [[...lines] = []] = await shown();
             expect(lines.splice(-3)).toEqual([memoryOff, standing, compactionOff]);
-            expect(lines.join("\n\n")).toBe(UNCONFIRMED_DAEMON);
+            expect(lines).toEqual([UNCONFIRMED_DAEMON, TYPED_SENTENCE]);
         } finally {
             ends.abort();
         }

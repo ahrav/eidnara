@@ -20,6 +20,7 @@ import {
     type PluginFoldAuthority,
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
+import { unconfirmedInSession } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import {
     captureStatusText,
@@ -872,7 +873,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
                         reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
-                    statusError = error instanceof Error ? error.message : String(error);
+                    statusError =
+                        unconfirmedInSession(error) ??
+                        (error instanceof Error ? error.message : String(error));
                 }
                 statusRead = rustStatus !== undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);

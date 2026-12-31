@@ -4,6 +4,7 @@
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import {
     SESSION_OUTDATED,
+    SESSION_OUTDATED_TEXTS,
     UNCONFIRMED_DAEMON,
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { EidnaraRpcClient } from "../../shared/rpc-client";
@@ -101,7 +102,8 @@ function recallSidebarSnapshot(
 
 /**
  * Answers `undefined` where no server answers and no answer of the last five minutes is held. Where Eidnara was updated
- * while the session was open it answers the advice on that, and holds it as it holds the counts, until a snapshot comes.
+ * while the session was open it answers the advice on that in the words of this build, whatever build the server is of,
+ * and holds it as it holds the counts, until a snapshot comes.
  */
 export async function loadSidebarSnapshot(
     sessionId: string,
@@ -114,7 +116,7 @@ export async function loadSidebarSnapshot(
             directory,
         });
         if (isRpcError(result)) {
-            if (result?.error === SESSION_OUTDATED)
+            if (SESSION_OUTDATED_TEXTS.some((text) => text === result?.error))
                 rememberSidebarSnapshot(SESSION_OUTDATED, stickyKey(sessionId, directory));
             return recallSidebarSnapshot(sessionId, directory);
         }
@@ -146,7 +148,9 @@ export async function loadStatusDetail(
             { sessionId, directory, modelKey },
         );
         if (!isRpcError(result)) return result;
-        const known = [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result?.error);
+        const known = [UNCONFIRMED_DAEMON, ...SESSION_OUTDATED_TEXTS].find(
+            (text) => text === result?.error,
+        );
         const why = known ?? STATUS_UNREAD;
         return result?.stillHolds ? `${why}\n\n${result.stillHolds}` : why;
     } catch {

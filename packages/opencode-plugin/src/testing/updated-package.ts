@@ -6,8 +6,18 @@ import { shellQuote } from "../shared/shell-quote";
 
 /** Written by hand, so that no test takes it from the module that says it. */
 export const UPDATED_SENTENCE =
+    "Eidnara was updated while this session was open. Close this harness and open this session again to have it back: " +
+    "no reinstall and no restart of the daemon is needed. What you type here until then is read for memory only once " +
+    "you go on in this session again, within 48 hours.";
+
+/** The same in the builds before, whose servers a terminal of this build can ask. */
+export const EARLIER_UPDATED_SENTENCE =
     "Eidnara was updated while this session was open. Close this harness and open it again to have it back: " +
     "nothing else is needed, no reinstall and no restart of the daemon.";
+
+/** What stands behind a daemon of another build in a text that a plugin prints into a session. */
+export const TYPED_SENTENCE =
+    "What you type in this session while this stands is read for memory only once you go on in it again, within 48 hours.";
 
 const MANIFEST = '{"build":"before the update"}';
 /** What `sha256sum` gives for `MANIFEST`. The file ends in a newline beside it, which no digest counts. */

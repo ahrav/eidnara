@@ -608,7 +608,8 @@ describe("automatic startup notices", () => {
         const named = `What it knew of '/srv/${UPDATED_SENTENCE}'.`;
         refuseStart("insufficient_storage", "free_disk_space", {}, "stopped", named);
         const third = toasts(sent).at(-1)?.message;
-        expect(third).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
+        // With that path it has more than 75 words, so the doctor's sentence goes without the harness.
+        expect(third).toStartWith("Run `eidnara doctor` for details.\n");
         expect(third).toEndWith(named);
         await disposeInstance(hooks, directory);
     });
@@ -971,8 +972,12 @@ describe("automatic startup notices", () => {
                     "[profile work]\nrole_arn = r\nsource_profile = base\n[profile base]\ncredential_process = ada\n",
                 );
                 refuseStart("harness_unavailable", null);
+                setSessionOutdated(true);
+                refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "stopped");
                 const messages = toasts(sent).map(({ message }) => String(message));
-                expect(messages).toHaveLength(8);
+                expect(messages).toHaveLength(9);
+                expect(messages[8]).toStartWith(UPDATED_SENTENCE);
+                expect(messages[8]?.includes(said)).toBe(unfolded);
                 for (const message of messages) {
                     const words = wordsIn(message);
                     expect([message, words <= MAX_NOTICE_WORDS]).toEqual([message, true]);
@@ -993,6 +998,7 @@ describe("automatic startup notices", () => {
                         "baseline aside: messages, summaries, prompts, notes; statements stay.",
                 ]);
             } finally {
+                setSessionOutdated(false);
                 disconnect();
                 await disposeInstance(hooks, directory);
             }

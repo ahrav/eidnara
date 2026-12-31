@@ -7,6 +7,10 @@ import { join } from "node:path";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import {
+    setSessionOutdated,
+    UNCONFIRMED_DAEMON,
+} from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
@@ -30,6 +34,7 @@ import {
     aliceScopeId,
     evenBlanks,
 } from "../../testing/named-person";
+import { TYPED_SENTENCE, UPDATED_SENTENCE } from "../../testing/updated-package";
 import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import {
     configurePrincipal,
@@ -1149,6 +1154,34 @@ describe("createEidnaraCommandHandler", () => {
                 ]);
                 expect(message.length).toBeLessThanOrEqual(200);
             }
+        });
+
+        it("says beside a start that is refused for the build what becomes of what is typed", async () => {
+            const CAUSE =
+                "The daemon that runs is not confirmed as this install's. It can be from before an upgrade.";
+            const code = "incompatible_daemon";
+            for (const [state, isUpdated, said] of [
+                ["running", false, `${UNCONFIRMED_DAEMON} ${TYPED_SENTENCE}`],
+                ["running", true, UPDATED_SENTENCE],
+                [undefined, false, `${CAUSE} ${TYPED_SENTENCE}`],
+            ] as const)
+                for (const failure of [
+                    { code, state },
+                    { code: "EIDNARA_HOST_CONNECTION_BACKOFF", behind: { code, state } },
+                ]) {
+                    setSessionOutdated(isUpdated);
+                    try {
+                        const { run } = setup(() => {
+                            throw Object.assign(new Error("a text"), failure);
+                        });
+                        const text = await answerOf(run("eidnara-status", "ses-refused"));
+                        expect(text.split("\n")).toContain(
+                            `Session status is unavailable: ${said}`,
+                        );
+                    } finally {
+                        setSessionOutdated(false);
+                    }
+                }
         });
 
         it("keeps no word of a start for a terminal that comes when it is over", async () => {

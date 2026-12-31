@@ -3,7 +3,7 @@
  * request does not hold any more.
  */
 
-import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
+import { unconfirmedInSession } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../../shared/logger";
 import { estimateTokens } from "../../shared/token-estimator";
 import { boundDynamicField, continueLines, truncateUtf8Bytes } from "./bounds";
@@ -87,7 +87,7 @@ export async function findSummaries(
         return hitsOf(await search(request)).slice(0, request.limit);
     } catch (error) {
         sessionLog(request.sessionId, UNSEARCHED, error);
-        return { hasFailed: true, advice: unconfirmedDaemonOf(error) };
+        return { hasFailed: true, advice: unconfirmedInSession(error) };
     }
 }
 

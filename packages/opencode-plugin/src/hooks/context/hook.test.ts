@@ -1086,6 +1086,35 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
+        // Rejects the ruled words for a line that no later read offers, and a line that keeps them back from the next message.
+        it.each([
+            ["where a terminal has the start notice", true, []],
+            ["where none has it", false, ["Capture incomplete."]],
+        ])("says of a line beside a daemon of another build what it said before, and of the next message that it waits, %s", async (_, isNoticeShown, said) => {
+            useTempDataHome("capture-subtask-other-build-");
+            const refused = { code: "incompatible_daemon", state: "running" };
+            const fake = createFakeModuleClient(() =>
+                Promise.reject(Object.assign(new Error("demand"), refused)),
+            );
+            const { client, hook, submit, idle } = subtaskHook(
+                withNotice(fake.client, () => isNoticeShown),
+            );
+            const showToast = mock(async (_toast: { body: TuiToast }) => ({ data: true }));
+            client.tui.showToast = showToast as never;
+            const told = () =>
+                showToast.mock.calls.map(([{ body }]) => /^.*?[.:]/.exec(body.message)?.[0]);
+            await submit("native-one", ARGUMENTS, [subtask()]);
+            for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
+            expect(told()).toEqual(said);
+            await hook.memoryCaptureDrain.settle();
+            hook.memoryCaptureDrain.schedule({ sessionId: SESSION, projectRoot: "/project" });
+            await hook.memoryCaptureDrain.settle();
+            expect(told()).toEqual(said);
+            await submit("native-two", ARGUMENTS, [body()]);
+            await idle();
+            expect(told()).toEqual([...said, "Not handed in for memory:"]);
+        });
+
         it("the_toast_says_that_the_daemon_is_still_starting_and_leaves_a_refused_start_to_its_notice", async () => {
             const STARTING = "Not handed in for memory: Eidnara's daemon is still starting.";
             const INCOMPLETE =
@@ -2633,6 +2662,33 @@ describe("eidnara hook", () => {
             writeProject(undefined);
             const on = `${ON} ${MEMORY_EXTRACTION_WAITS_NOTICE}`;
             expect(await status()).toBe(named === "other" ? OFF : on);
+        });
+
+        // Rejects a warning that is made ahead of the switch's look.
+        it.each([
+            ["with capture on", undefined, {}, 1],
+            ["with memory.enabled off", undefined, { enabled: false }, 0],
+            ["with memory.auto_promote off", undefined, { auto_promote: false }, 0],
+            ["with memory.auto_capture off", undefined, { auto_capture: false }, 0],
+            [
+                "with memory.enabled off in the project's file",
+                { memory: { enabled: false } },
+                {},
+                0,
+            ],
+            ["with memory.auto_capture off in the project's file", LINE, {}, 0],
+        ])("%s, beside a daemon of another build, warns of what is typed as often as capture would take it", async (_, project, user, warnings) => {
+            const { start, say, endTurn, answer, client } = loadedOver(project, { user });
+            const refused = { code: "incompatible_daemon", state: "running" };
+            answer.take = () => Promise.reject(Object.assign(new Error("demand"), refused));
+            answer.claim = answer.take;
+            await start();
+            await say("native-one");
+            await endTurn();
+            const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
+            expect(calls.map(([{ body }]) => body.message.split(":")[0])).toEqual(
+                Array(warnings).fill("Not handed in for memory"),
+            );
         });
 
         it("offers what was said under the line once it is out and the session goes on, of the last 48 hours", async () => {
@@ -13761,67 +13817,204 @@ function withNotice(client: FakeModuleClient["client"], isRefusalShown = () => t
 
 describe("a capture that met a start refused for good", () => {
     const SESSION = "ses_refused";
-    const refusal = { code: "native_payload_invalid", state: "stopped" };
-    const refused = Object.assign(new Error("demand"), refusal);
-    const pause = { code: "EIDNARA_HOST_CONNECTION_BACKOFF", behind: refused };
-    const paused = Object.assign(new Error("pause"), pause);
+    const title = "Eidnara memory capture";
+    const INCOMPLETE = {
+        title,
+        message: "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+        variant: "warning",
+    };
+    // Written by hand, so that no test takes it from the module that says it.
+    const NOT_HANDED_IN = {
+        title,
+        message:
+            "Not handed in for memory: Eidnara is off in this session. What you typed is read only once Eidnara is back " +
+            "and you go on in this session again, within 48 hours. A new session does not read it.",
+        variant: "warning",
+        duration: 20_000,
+    };
+    const CAUSES = [
+        ["a damaged package", "stopped", "native_payload_invalid", false, INCOMPLETE],
+        ["an update", "stopped", "native_payload_invalid", true, NOT_HANDED_IN],
+        ["a daemon of another build", "running", "incompatible_daemon", false, NOT_HANDED_IN],
+        // `host.connection_file` can name one, and no start looks at that.
+        ["one that was met with no state", undefined, "incompatible_daemon", false, NOT_HANDED_IN],
+    ] as const;
 
     // The warning asks as the capture fails and again at its turn. A terminal has the notice from that ask on.
-    it.each([
-        [
-            "is left to the start notice, also in the pause behind it",
-            0,
-            () => Promise.reject(paused),
-            0,
-        ],
-        [
-            "is left to a notice that a terminal takes ahead of the warning's turn",
-            1,
-            () => ({ state: "ready" }),
-            0,
-        ],
-        ["leaves the warning to a store that fails", 0, () => ({ state: "store_failed" }), 1],
-        [
-            "is told where no terminal has the notice",
-            Number.POSITIVE_INFINITY,
-            () => Promise.reject(paused),
-            1,
-        ],
-    ] as const)("%s, updated or not", async (_name, shownFrom, drained, toasts) => {
-        for (const isUpdated of [false, true]) {
-            setSessionOutdated(isUpdated);
-            try {
-                expect(isBehindUpdate(paused)).toBe(isUpdated);
-                useTempDataHome("capture-start-refused-");
-                let answer: () => unknown = drained;
-                const fake = createFakeModuleClient(({ method }) =>
-                    method === "memory.capture" ? Promise.reject(refused) : answer(),
+    const WHERE = [
+        ["where a terminal has the start notice, also in the pause behind it", 0, "paused", 0],
+        ["where a terminal takes the notice ahead of the warning's turn", 1, "pending", 0],
+        ["where a terminal has the notice and a store fails behind it", 0, "store_failed", 1],
+        ["where no terminal has the notice", Number.POSITIVE_INFINITY, "paused", 1],
+    ] as const;
+    // For a start that is refused for the build, rejects the silence behind the start notice, and a warning at every
+    // message. For a damaged package, rejects the words of that cause.
+    it.each(
+        WHERE.flatMap(([where, shownFrom, drained, whereDamaged]) =>
+            CAUSES.map(
+                (cause) => [cause[0], where, shownFrom, drained, whereDamaged, cause] as const,
+            ),
+        ),
+    )("%s, %s", async (_name, _where, shownFrom, drained, whereDamaged, [
+        ,
+        state,
+        code,
+        isUpdated,
+        warning,
+    ]) => {
+        const refused = Object.assign(new Error("demand"), { code, state });
+        const pause = { code: "EIDNARA_HOST_CONNECTION_BACKOFF", behind: refused };
+        const paused = Object.assign(new Error("pause"), pause);
+        setSessionOutdated(isUpdated);
+        try {
+            expect(isBehindUpdate(paused)).toBe(isUpdated);
+            useTempDataHome("capture-start-refused-");
+            let answer = (): unknown =>
+                drained === "paused" ? Promise.reject(paused) : { state: drained };
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture"
+                    ? Promise.reject(drained === "paused" ? paused : refused)
+                    : answer(),
+            );
+            const client = createClientMock(undefined, "/project");
+            const time = { created: Date.now() };
+            const info = { id: "typed", role: "user", sessionID: SESSION, time };
+            const parts = [{ type: "text", text: "Name each branch by its ticket." }];
+            client.session.messages = mock(async () => ({ data: [{ info, parts }] })) as never;
+            let asks = 0;
+            const isShown = () => asks++ >= shownFrom;
+            const deps = createDeps({ client, ...withNotice(fake.client, isShown) });
+            const hook = requireHook(createEidnaraHook(deps));
+            const told = () =>
+                (client.tui.showToast.mock.calls as unknown as [{ body: unknown }][]).map(
+                    ([{ body }]) => body,
                 );
-                const client = createClientMock(undefined, "/project");
-                const time = { created: Date.now() };
-                const info = { id: "typed", role: "user", sessionID: SESSION, time };
-                const parts = [{ type: "text", text: "Name each branch by its ticket." }];
-                client.session.messages = mock(async () => ({ data: [{ info, parts }] })) as never;
-                let asks = 0;
-                const isShown = () => asks++ >= shownFrom;
-                const deps = createDeps({ client, ...withNotice(fake.client, isShown) });
-                const hook = requireHook(createEidnaraHook(deps));
-                const properties = { sessionID: SESSION };
-                await hook.event({ event: { type: "session.idle", properties } });
-                await hook.memoryCaptureDrain.settle();
-                const asked = fake.calls.map(({ method }) => method);
-                const both = ["memory.capture", "memory.capture.next"];
-                expect(asked).toEqual(expect.arrayContaining(both));
-                expect(asks).toBeGreaterThan(0);
-                expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
-                // A warning that was left to the notice is not used up.
-                answer = () => ({ state: "store_failed" });
-                await hook.event({ event: { type: "session.idle", properties } });
-                await hook.memoryCaptureDrain.settle();
-                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
-            } finally {
-                setSessionOutdated(false);
-            }
+            const properties = { sessionID: SESSION };
+            await hook.event({ event: { type: "session.idle", properties } });
+            await hook.memoryCaptureDrain.settle();
+            const asked = fake.calls.map(({ method }) => method);
+            const both = ["memory.capture", "memory.capture.next"];
+            expect(asked).toEqual(expect.arrayContaining(both));
+            const first = warning === NOT_HANDED_IN ? 1 : whereDamaged;
+            expect(told()).toEqual(Array(first).fill(warning));
+            // A warning that was left to the notice is not used up.
+            answer = () => ({ state: "store_failed" });
+            await hook.event({ event: { type: "session.idle", properties } });
+            await hook.memoryCaptureDrain.settle();
+            expect(told()).toEqual([warning]);
+        } finally {
+            setSessionOutdated(false);
         }
+    });
+
+    const refused = Object.assign(new Error("demand"), {
+        code: "incompatible_daemon",
+        state: "running",
+    });
+
+    // Rejects an earlier warning of another failure that keeps this one back, and one that comes once in a process.
+    it("is told of behind the warning of another failure, once, and again behind a daemon that served", async () => {
+        useTempDataHome("capture-start-refused-behind-");
+        let answer: (method: string) => unknown = () => undefined;
+        const fake = createFakeModuleClient(({ method }) => answer(method));
+        const client = createClientMock(undefined, "/project");
+        const showToast = mock(async (_toast: { body: TuiToast }) => ({ data: true }));
+        client.tui.showToast = showToast as never;
+        const time = { created: Date.now() };
+        const parts = [{ type: "text", text: "Name each branch by its ticket." }];
+        client.session.messages = mock(async ({ path }: { path: { id: string } }) => ({
+            data: [
+                { info: { id: `typed-${path.id}`, role: "user", sessionID: path.id, time }, parts },
+            ],
+        })) as never;
+        const deps = createDeps({ client, ...withNotice(fake.client) });
+        const hook = requireHook(createEidnaraHook(deps));
+        const fails = () => ({ state: "store_failed" });
+        const refuses = () => Promise.reject(refused);
+        const serves = (method: string) => ({
+            state: method === "memory.capture.next" ? "ready" : "accepted",
+        });
+        const told: unknown[] = [];
+        for (const [step, sessionID] of [
+            [fails, SESSION],
+            [refuses, SESSION],
+            [refuses, SESSION],
+            [refuses, "ses_beside"],
+            [fails, SESSION],
+            [serves, SESSION],
+            [refuses, "ses_later"],
+        ] as const) {
+            answer = step;
+            showToast.mockClear();
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+            told.push(showToast.mock.calls.map(([{ body }]) => body));
+        }
+        expect(told).toEqual([[INCOMPLETE], [NOT_HANDED_IN], [], [], [], [], [NOT_HANDED_IN]]);
+
+        // Rejects a warning that waits for its turn and outlives the cure, since it carries an earlier failure with it.
+        const screen = screenHeld(client);
+        for (const [step, sessionID] of [
+            [serves, SESSION],
+            [fails, "ses_third"],
+            [refuses, "ses_beside"],
+            [serves, "ses_beside"],
+        ] as const) {
+            answer = step;
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+        }
+        await screen.move(20_000);
+        expect(screen.said()).toEqual([]);
+    });
+
+    // Rejects an offer under another session's name, and a text that is lost once the daemon is back.
+    it("has what was typed there offered as that session goes on, and a new session offers none of it", async () => {
+        useTempDataHome("capture-start-refused-later-");
+        const stored = new Map<string, unknown[]>();
+        let isCured = false;
+        const fake = createFakeModuleClient(({ method }) => {
+            if (!isCured) throw refused;
+            return { state: method === "memory.capture.next" ? "ready" : "accepted" };
+        });
+        const client = createClientMock(undefined, "/project");
+        client.session.messages = mock(async ({ path }: { path: { id: string } }) => ({
+            data: [...(stored.get(path.id) ?? [])],
+        })) as never;
+        const open = () =>
+            requireHook(createEidnaraHook(createDeps({ client, ...withNotice(fake.client) })));
+        const turn = async (hook: ReturnType<typeof open>, sessionID: string, id: string) => {
+            const info = { id, role: "user", sessionID, time: { created: Date.now() } };
+            const parts = [{ type: "text", text: `Statement ${id}.` }];
+            stored.set(sessionID, [...(stored.get(sessionID) ?? []), { info, parts }]);
+            await hook["chat.message"]({ sessionID }, { message: { id, role: "user" }, parts });
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+        };
+        const offered = () =>
+            fake.calls
+                .splice(0)
+                .filter(({ method }) => method === "memory.capture")
+                .flatMap(({ sessionId, body }) =>
+                    (body as { messages: CaptureMessage[] }).messages.map(({ id }) => [
+                        sessionId,
+                        id,
+                    ]),
+                );
+        await turn(open(), SESSION, "typed");
+        // The offer at the message and that at the end of the turn, both refused.
+        expect(offered()).toEqual([
+            [SESSION, "typed"],
+            [SESSION, "typed"],
+        ]);
+        isCured = true;
+        const behind = open();
+        await turn(behind, "ses_new", "new");
+        expect(offered()).toEqual([["ses_new", "new"]]);
+        await turn(behind, SESSION, "next");
+        expect(offered().sort()).toEqual([
+            [SESSION, "next"],
+            [SESSION, "typed"],
+        ]);
     });
 });

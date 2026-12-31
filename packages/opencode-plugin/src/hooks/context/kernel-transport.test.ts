@@ -24,7 +24,7 @@ import * as logger from "../../shared/logger";
 import { renderMemoryList } from "../../shared/memory-list";
 import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { ALICE } from "../../testing/named-person";
-import { UPDATED_SENTENCE } from "../../testing/updated-package";
+import { TYPED_SENTENCE, UPDATED_SENTENCE } from "../../testing/updated-package";
 import { executeEidnaraMemory } from "../../tools/eidnara-memory/execute";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -541,12 +541,14 @@ describe("a refused start", () => {
             );
             expect(asked).toBe(2);
             if (!isUnconfirmed) return;
+            // Rejects the sentence in the errors above, which are no text of a session.
+            const inSession = isUpdated ? said : `${said} ${TYPED_SENTENCE}`;
             const list = await renderMemoryList({
                 client: kernel,
                 projectRoot: PROJECT,
                 request: { page: 1, words: [] },
             });
-            expect(list?.text).toBe(`${said} (unavailable:daemon_unconfirmed)`);
+            expect(list?.text).toBe(`${inSession} (unavailable:daemon_unconfirmed)`);
             const got = await executeEidnaraMemory({
                 client: kernel,
                 args: { action: "get", objectIds: ["mem_asked"] },
@@ -555,13 +557,13 @@ describe("a refused start", () => {
                 actor: "a test",
                 disputeAdmitted: false,
             });
-            expect(got).toBe(`Error: ${said}`);
+            expect(got).toBe(`Error: ${inSession}`);
             const found = await executeEidnaraSearch(
                 { kernelClient: () => kernel, resolveProjectPath: () => PROJECT },
                 { query: "tabs", sources: ["memory"] },
                 { sessionID: SESSION, directory: "/tmp" },
             );
-            expect(found).toEqual({ status: "invalid", text: `Error: ${said}` });
+            expect(found).toEqual({ status: "invalid", text: `Error: ${inSession}` });
             const summaries = await executeEidnaraSearch(
                 {
                     kernelClient: () => kernel,
@@ -571,7 +573,7 @@ describe("a refused start", () => {
                 { query: "tabs", sources: ["session"] },
                 { sessionID: SESSION, directory: "/tmp" },
             );
-            expect(summaries).toEqual({ status: "invalid", text: `Error: ${said}` });
+            expect(summaries).toEqual({ status: "invalid", text: `Error: ${inSession}` });
 
             // Once the other daemon has ended, the same reason is told by its code again. An update lasts.
             now = "stopped";

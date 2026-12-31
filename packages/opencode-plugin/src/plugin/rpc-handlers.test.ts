@@ -48,7 +48,7 @@ import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { ALICE, ALICE_LINE, evenBlanks } from "../testing/named-person";
-import { UPDATED_SENTENCE } from "../testing/updated-package";
+import { TYPED_SENTENCE, UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -1205,6 +1205,7 @@ describe("registerRpcHandlers", () => {
         const behindAnUpdate = register({}, refused).handlers;
         expect(await behindAnUpdate.get("status-detail")?.({ sessionId })).toEqual({
             error: UNCONFIRMED_DAEMON,
+            stillHolds: TYPED_SENTENCE,
         });
         expect(await behindAnUpdate.get("sidebar-snapshot")?.({ sessionId })).toEqual({
             error: "sidebar snapshot unavailable",

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { TYPED_SENTENCE } from "../../testing/updated-package";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
 import * as logger from "../logger";
@@ -881,7 +882,8 @@ describe("KernelClient transport mapping", () => {
             for (const { state } of [await read, await write]) {
                 expect(stateKey(state)).toBe("unavailable:daemon_unconfirmed");
                 expect(renderToolStateText(state)).toBe(
-                    "The daemon that runs is not confirmed as this install's. It can be from before an upgrade.",
+                    "The daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
+                        TYPED_SENTENCE,
                 );
             }
         }

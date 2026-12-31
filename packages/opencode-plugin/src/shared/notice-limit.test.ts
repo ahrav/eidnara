@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as events from "../hooks/context/event-handler";
+import { NOT_HANDED_IN_NOTICE } from "../hooks/context/hook";
 import {
     NO_HISTORY_ELSEWHERE_NOTICE,
     noHistoryNotice,
@@ -9,6 +10,7 @@ import * as passes from "../hooks/context/transform-session-client";
 import { createRouteNotices } from "./credential-notice";
 import { _resetHarnessForTesting, type HarnessId, setHarness } from "./harness";
 import * as starts from "./host-lifecycle/start-notice";
+import { setSessionOutdated } from "./host-lifecycle/unconfirmed-daemon";
 import * as capture from "./memory-capture";
 import { OTHER_LIBRARY, OTHER_THAN_FIRST, UNSTATED_ADDRESS } from "./moved-address";
 import { networkNotice } from "./network-report";
@@ -225,6 +227,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
             "no history": noHistoryNotice("a prompt of mine ".repeat(40)),
             "no history elsewhere": NO_HISTORY_ELSEWHERE_NOTICE,
+            "not handed in": NOT_HANDED_IN_NOTICE,
         };
         for (const { refusedFor, servedLastApplied } of casesOf({
             refusedFor: ["half", "form", "large", "changed", "failed"],
@@ -292,6 +295,14 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             refusals.refused(reason, remediation, undefined, state);
             expect(texts[refusal]).toBeDefined();
         }
+        refusal = "start behind an update";
+        setSessionOutdated(true);
+        try {
+            refusals.refused("incompatible_daemon", null, undefined, "running");
+        } finally {
+            setSessionOutdated(false);
+        }
+        expect(texts[refusal]).toContain("Eidnara was updated");
         for (const { text } of refusedModelNotices({
             models: [{ named: "openai/gpt", taken: "openai/gpt-mini" }],
             summarizerStopped: true,

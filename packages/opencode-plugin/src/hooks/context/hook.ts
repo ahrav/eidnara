@@ -34,6 +34,7 @@ import {
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
+import { unconfirmedInSession } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
@@ -145,6 +146,10 @@ import {
 } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
+
+/** The capture warning beside a start that is refused for the build. */
+export const NOT_HANDED_IN_NOTICE =
+    "Not handed in for memory: Eidnara is off in this session. What you typed is read only once Eidnara is back and you go on in this session again, within 48 hours. A new session does not read it.";
 
 /** How long a prompt or a checkpoint waits for OpenCode to name its session, and how often it looks.
  * The two reads of a session end within five seconds, and its record comes behind every prompt. */
@@ -485,8 +490,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
      * every eligible retry. Until it is told it stands for each of its `causes`: a session whose
      * messages were not read or offered, till a later checkpoint of that session is taken; a drain
-     * that failed, till one ends with no work left; and a command's line, which is offered once. */
-    const captureWarned = new Map<string, { isTold: boolean; causes: Set<string> }>();
+     * that failed, till one ends with no work left; and a command's line, which is offered once.
+     * One of a start that is refused for the build takes the place of an earlier one of another failure,
+     * which does not say how the text is read later. What that one had not told yet the log has alone. */
+    type CaptureWarned = { isTold: boolean; causes: Set<string>; isRefused: boolean };
+    const captureWarned = new Map<string, CaptureWarned>();
     const [DRAIN, LINE] = ["drain", "line"];
     /** Without `holds` it does not wait for its turn. */
     const showCaptureWarning = (
@@ -508,21 +516,26 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionId: string,
         error: unknown,
     ): void => {
-        if (isToldByNotice(deps.liveSessionState, error)) return;
+        // Only the checkpoint offers what was typed again. A command's line and a drain have nothing to read later.
+        const isRefused = cause === sessionId && unconfirmedInSession(error) !== undefined;
+        if (!isRefused && isToldByNotice(deps.liveSessionState, error)) return;
         const earlier = captureWarned.get(projectRoot);
         earlier?.causes.add(cause);
-        if (earlier) return;
-        const own = { isTold: false, causes: new Set([cause]) };
+        if (earlier && (earlier.isRefused || !isRefused)) return;
+        const own = { isTold: false, causes: new Set([cause]), isRefused };
         captureWarned.set(projectRoot, own);
         const holds = () => captureWarned.get(projectRoot) === own;
         void showCaptureWarning(
-            // The failure is the one that began the outage. Whether the session has a route is asked at the notice's turn.
+            // The failure is the one that began the outage, or a refusal for the build behind it. Whether the session has a route is asked at the notice's turn.
             () =>
                 isCaptureNotUp(moduleClient, sessionId, error)
                     ? "Not handed in for memory: Eidnara's daemon is still starting."
-                    : "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+                    : isRefused
+                      ? NOT_HANDED_IN_NOTICE
+                      : "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
             // At its turn a terminal can have the notice of a refused start, which tells of this one.
-            () => holds() && !isToldByNotice(deps.liveSessionState, error),
+            () => holds() && (isRefused || !isToldByNotice(deps.liveSessionState, error)),
+            isRefused ? 20_000 : undefined,
         ).then((isShown) => {
             own.isTold = isShown;
             if (!isShown && holds()) captureWarned.delete(projectRoot);

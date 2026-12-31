@@ -464,11 +464,17 @@ describe("daemon command contract", () => {
                 remediation: "reinstall_eidnara",
                 checks: [storage],
             });
-            const text = renderDaemonHuman(another);
-            expect(text).toStartWith(
-                `Daemon ${command}: running (native_payload_invalid)\nThe daemon `,
-            );
-            expect(text).toContain("run `eidnara daemon stop`");
+            // Rejects a sentence on "this session" in the advice, which names nothing here.
+            const lines = [
+                `Daemon ${command}: running (native_payload_invalid)`,
+                "The daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
+                    "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
+                    "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+                    "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
+                    "install the same release for both.",
+                "Remediation: reinstall_eidnara",
+            ];
+            expect(renderDaemonHuman(another).split("\n").slice(0, 3)).toEqual(lines);
             const check = await daemonStorageCheck(async () => another);
             expect(check?.status).toBe("fail");
             expect(check?.message).toContain("run `eidnara daemon stop`");

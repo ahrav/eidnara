@@ -91,6 +91,7 @@ import {
     SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { unconfirmedInSession } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
@@ -2116,6 +2117,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * drain has its answer: the daemon is up then, and a checkpoint that failed leaves "unconfirmed". */
     function captureFailure(sessionId: string | undefined, error: unknown): string {
         if (isBehindUpdate(error)) return "off, close and open Pi again";
+        if (unconfirmedInSession(error)) return "off, go on in this session later";
         return sessionId && isCaptureNotUp(moduleClient, sessionId, error)
             ? "daemon still starting"
             : "unconfirmed";

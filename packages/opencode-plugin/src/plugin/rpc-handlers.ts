@@ -56,7 +56,12 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
-import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
+import {
+    SESSION_OUTDATED,
+    TYPED_WHILE_REFUSED,
+    UNCONFIRMED_DAEMON,
+    unconfirmedDaemonOf,
+} from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
     type KernelMemorySnapshot,
@@ -1084,7 +1089,9 @@ export function registerRpcHandlers(
         const isOn = typeof inputs !== "string" && inputs.moduleStatus?.capture === "on";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
-            const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
+            // Apart from the advice, which a terminal knows by its whole text.
+            const typed = inputs === UNCONFIRMED_DAEMON && TYPED_WHILE_REFUSED;
+            const stillHolds = [typed, unread ?? written, standing, unreadLines, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
