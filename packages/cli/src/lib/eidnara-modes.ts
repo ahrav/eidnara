@@ -8,6 +8,10 @@ import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { printableLine } from "./terminal-text";
 
+/** A line of its own behind the warning of both setups, and the line of OpenCode's doctor, that Eidnara is disabled. */
+export const DISABLED_KEEPS_OUT =
+    'What you type while it is disabled is not read into memory when you turn it on again by changing your user file; a removed file does not tell that Eidnara was off. What was stored before stays and is served again then. The README\'s "Turning Eidnara off" says when something typed can still be read.';
+
 export interface EidnaraModes {
     enabled: boolean;
     compactionEnabled: boolean;

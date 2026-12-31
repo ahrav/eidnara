@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
+    CAUTIONED_SOURCE, CaseResult, Caution, Lacked, Memory, Needed, NotServed, Opened, Provider,
     ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
     make_directory, run,
 };
@@ -875,7 +875,9 @@ fn every_case_file_runs_through_the_library() {
     let mismatched: Vec<String> = (report.cases.iter())
         .filter_map(|case| {
             let expected = match lacking(&case.name) {
-                Some(capability) => CaseResult::NotServed { capability },
+                Some(capability) => CaseResult::NotServed {
+                    capability: Lacked::Capability(capability),
+                },
                 None => CaseResult::Pass,
             };
             (case.result != expected).then(|| format!("{}: {:?}", case.name, case.result))
@@ -886,7 +888,10 @@ fn every_case_file_runs_through_the_library() {
         .filter_map(|case| {
             let capability = lacking(&case.name)?;
             let case = case.name.clone();
-            Some(NotServed { case, capability })
+            Some(NotServed {
+                case,
+                capability: Lacked::Capability(capability),
+            })
         })
         .collect();
     assert_eq!(report.not_served, not_served);

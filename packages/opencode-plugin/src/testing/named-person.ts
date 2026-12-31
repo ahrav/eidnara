@@ -11,6 +11,12 @@ export const ALICE: NamedPerson = {
 export const ALICE_LINE =
     "Name: alice (from /home/alice/.config/eidnara/eidnara.jsonc, read at Dec 28, 2026, 8:40 PM)";
 
+/** What each status of OpenCode says behind the line of the session's name, where its memory commands read under `shown`, or under none. */
+export const memoryReadsAs = (shown?: string): string =>
+    shown === undefined
+        ? "The memory commands of this session read under no name; restart the OpenCode server so that the session has one name."
+        : `The memory commands of this session read as "${shown}"; restart the OpenCode server so that the session has one name.`;
+
 /** The time holds a narrow blank ahead of its "PM". */
 export const evenBlanks = (text: string): string => text.replaceAll("\u202f", " ");
 
