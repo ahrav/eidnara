@@ -133,6 +133,9 @@ enum Mutant {
     AnswersUnderAnyHandle,
     /// A `write` that was `denied` spends its `write_id`.
     SpendsOnDenied,
+    /// A `write` that was `unavailable`, at a store that was lost, spends its `write_id`: sent again at a store that
+    /// stands it is refused with `write_id_reused`, which tells its caller that it took effect.
+    SpendsOnUnavailable,
     /// A `write` that was `missing` spends its `write_id` for another pair or form.
     SpendsOnMissing,
     /// A `correct` sent again behind a retirement of its record answers `missing`, as a Read of its pair does.
@@ -144,7 +147,7 @@ enum Mutant {
     ForgetsAtARestart,
 }
 
-const MUTANTS: [Mutant; 19] = [
+const MUTANTS: [Mutant; 20] = [
     Mutant::ErasePutsBack,
     Mutant::DeletePutsBack,
     Mutant::RefusesARetireBehindAnErase,
@@ -159,6 +162,7 @@ const MUTANTS: [Mutant; 19] = [
     Mutant::AnswersAheadOfTheShape,
     Mutant::AnswersUnderAnyHandle,
     Mutant::SpendsOnDenied,
+    Mutant::SpendsOnUnavailable,
     Mutant::SpendsOnMissing,
     Mutant::MissesACorrectBehindARetire,
     Mutant::RefersSpend,
@@ -533,7 +537,7 @@ impl<P: Provider> Shadow<P> {
                 }
                 Route::Under(cut)
             }
-            (Mutant::SpendsOnDenied, Some(identity))
+            (Mutant::SpendsOnDenied | Mutant::SpendsOnUnavailable, Some(identity))
                 if is_first && self.spent.contains(identity) =>
             {
                 reused()
@@ -828,6 +832,9 @@ impl<P: Provider> Provider for Shadow<P> {
             }
             match self.mutant {
                 Some(Mutant::SpendsOnDenied) if said == "denied" && known.is_some() => {
+                    self.spent.insert(identity.clone());
+                }
+                Some(Mutant::SpendsOnUnavailable) if said == "unavailable" && is_memory => {
                     self.spent.insert(identity.clone());
                 }
                 Some(Mutant::SpendsOnMissing) if said == "missing" && is_memory => {

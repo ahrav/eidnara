@@ -3,6 +3,7 @@
 The rig and the records behind the requests `OUTSIDE-explore-bet`, `OUTSIDE-explore-erase-rule-no-case`,
 `OUTSIDE-explore-rules-no-case-holds`, `OUTSIDE-explore-prototype-erase-cases`, `OUTSIDE-explore-text-that-reads-alike`,
 `OUTSIDE-explore-spent-id-ahead-of-the-shape`, `OUTSIDE-explore-spent-id-under-another-handle`,
+`OUTSIDE-explore-unavailable-then-again`,
 `OUTSIDE-explore-result-table` and
 `OUTSIDE-explore-result`, for the source's statement O5.1 (explicit authorized memory writes and corrections work across
 harnesses, and a retried write takes effect once). This directory is a seat's measurement and belongs to no tree that a
@@ -34,7 +35,7 @@ one sentence broken in each, run against the published cases (a specification's 
   - `the_published_cases_by_rule`: the 134 published case files through the same shadow, which names the rule of the
     section that each of their 240 `write`s exercises, beside the rules that the histories reach and the rules that the
     seat's own case files exercise.
-  - `the_wrong_providers_against_the_published_cases`: nineteen wrong providers, each against the 134 cases and against
+  - `the_wrong_providers_against_the_published_cases`: twenty wrong providers, each against the 134 cases and against
     the histories of `H440_MUTANT_DEPTH` steps.
   - `the_new_cases_against_the_wrong_providers`: the seat's case files on the scripted provider and on each wrong one.
   - `the_loader_takes_no_case_of_the_erase_rule`: what the loader says of three cases that send a write again behind
@@ -43,7 +44,7 @@ one sentence broken in each, run against the published cases (a specification's 
     as the tree's own test runs version 2's.
   - `behind_an_erase_the_loader_takes_written_under_a_new_write_id_alone`: with the prototype, what the loader says of
     three writes behind an erase that expect `written`.
-- `cases/`: seven case files that the loader of the default branch takes as they stand.
+- `cases/`: eight case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
 - `results/`: the records at the default branch's loader and scripted provider (commit `cadfe13228` of this branch);
   the two files named `-writers-7` were written by the rig of this branch's head over that commit's `src/`.

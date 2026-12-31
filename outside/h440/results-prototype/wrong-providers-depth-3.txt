@@ -92,6 +92,8 @@ SpendsOnDenied: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 |
     answer: 672 | first.correct anew.after-denied anew.after-missing | section written:its-pair | provider write_id_reused | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
     answer: 1568 | first.correct anew.after-denied anew.after-write_id_reused | section written:its-pair | provider write_id_reused | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
 
+SpendsOnUnavailable: PASSES EVERY PUBLISHED CASE: cases passed 134 of 134, failed 0 | histories 1533561: answers that part 0, effects that part 0
+
 SpendsOnMissing: held by the published cases: cases passed 133 of 134, failed 1 | histories 1533561: answers that part 126432, effects that part 48144
     fails "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record" at step Some(13): expected the `write` to answer Written { memory: "his-too" }, it answers the refusal WriteIdReused
     effect: 672 | first.correct anew.after-denied anew.after-missing | due ~1 "delta x-ray" | moved nothing | gb(bob@a):w1:correct(P@First,x) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(S@First,x)
