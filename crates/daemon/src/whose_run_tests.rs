@@ -211,3 +211,55 @@ async fn whose_work_the_classifiers_lease_and_the_review_of_a_session() {
     rig.drain().await;
     report("the review of the sessions that ended", &desk);
 }
+
+/// A review of a memory that pi/s1 typed, where OpenCode's route is the newest of the project and the host has no
+/// runner for OpenCode. This desk stands in for that host: while OpenCode's route is the newest it refuses every start
+/// of a pass with `harness_unavailable`. Then the sessions of Pi are bound anew, and no start is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn whose_work_a_review_behind_a_harness_without_a_runner() {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    let desk = Desk::open(File::Own("{}"), true).await;
+    let rig = &desk.rig;
+    opencode_joins(&desk).await;
+    rig.flagged(&[RETAIN]);
+    // The starts since the last look, by who asks, without a touch of the answers that wait.
+    let starts = || {
+        let attempts = std::mem::take(&mut *rig.state.attempts.lock().unwrap());
+        let asks = |sent: ProducerAttempt| format!("{:?}", Caller::of(&sent.system, &sent.model));
+        attempts.into_iter().map(asks).collect::<Vec<_>>()
+    };
+    println!(
+        "h421 case: a review of a memory that pi/s1 typed; opencode/o1 is the newest route and its starts are refused with harness_unavailable"
+    );
+    for pass in 1..=3 {
+        // The host has no runner for OpenCode, so it refuses every start of the pass: more refusals than a pass takes.
+        for _ in 0..64 {
+            let refusal = Err(host_terminal_for_test("harness_unavailable"));
+            rig.state.start_errors.lock().unwrap().push_back(refusal);
+        }
+        let settled = rig.drain().await;
+        let unused = rig.state.start_errors.lock().unwrap().len();
+        rig.state.start_errors.lock().unwrap().clear();
+        println!(
+            "h421   pass {pass}: {settled} settled | producers were connected for: {:?} | starts: {:?} | of 64 refusals {unused} left unused",
+            connects(&desk),
+            starts()
+        );
+    }
+    let listed = |page: Value| page.to_string().chars().take(1200).collect::<String>();
+    println!(
+        "h421   review.list behind the three passes: {}",
+        listed(rig.review_list().await)
+    );
+    desk.start_sessions().await;
+    let settled = rig.drain().await;
+    println!(
+        "h421   the sessions of Pi are bound anew, no start is refused: {settled} settled | producers were connected for: {:?} | starts: {:?}",
+        connects(&desk),
+        starts()
+    );
+    println!(
+        "h421   review.list at the end: {}",
+        listed(rig.review_list().await)
+    );
+}
