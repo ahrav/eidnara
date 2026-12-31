@@ -5,10 +5,12 @@
 #
 #   outside/h382/census/run.sh            (from the repository's root; about 10 s with the dependencies built)
 #
+# At a commit that does not hold this directory, copy it elsewhere and name the copy in H382_CENSUS_HOME.
+#
 # Needs bun, jq and cargo. Leaves the tree as it found it.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-here="$root/outside/h382/census"
+here="${H382_CENSUS_HOME:-$root/outside/h382/census}"
 marked=(crates/memory-store/src/lib.rs crates/daemon/src/wire.rs crates/daemon/src/transient.rs crates/daemon/src/tool_outcome.rs)
 cd "$root"
 if ! git diff --quiet -- "${marked[@]}"; then
