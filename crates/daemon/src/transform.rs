@@ -172,6 +172,7 @@ pub struct UserHintTrace {
 pub enum UserHintSkip {
     NoEligibleTail,
     ExemptTail,
+    /// Also where the text is a transient shell line, whose output would choose what is stored.
     NoTextBlock,
     AlreadyDecided,
     BehindFrontier,
@@ -246,7 +247,7 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
     holds_an_answer: bool,
 }
 
@@ -5768,8 +5769,10 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
+            // A shell line of the user's needs no row to be known again, as an answer does.
             if message.ordinal <= newest_end
-                && !req.transient_answers.include(&message.mid)
+                && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
+                    || !req.transient_answers.include(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -7760,7 +7763,8 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 }
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results. A session that the harness folds stores no other.
+/// their results, and those of its transient shell lines, by which none is told. A pass of a session that the harness folds
+/// writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7786,7 +7790,7 @@ fn new_answer_identities(
 }
 
 /// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
-/// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
+/// native-folds session writes those of its transient answers and of its transient shell lines alone ([`new_answer_identities`]).
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
@@ -9813,7 +9817,10 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: block.kept(source).as_bytes().to_vec(),
+            source_bytes: match block.line_without_output() {
+                Some(line) if block.transient => line.into_bytes(),
+                _ => block.kept(source).as_bytes().to_vec(),
+            },
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -10016,7 +10023,10 @@ fn newest_active_tag_block_ids(
                 || if row.source_bytes.is_empty() && row.token_count > 0 {
                     crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
                 } else {
+                    // The row of a shell line that was transient as it came has no output, also once it is durable.
                     row.source_bytes == source.as_bytes()
+                        || (block.line_without_output())
+                            .is_some_and(|line| row.source_bytes == line.as_bytes())
                 };
             row.kind == kind.as_store_kind() && is_of_this_text
         })
@@ -10756,6 +10766,7 @@ fn maybe_decide_live_user_hint(
     let Some(block) = projection.blocks.iter().find(|block| {
         block.mid == message.mid
             && block.role == "user"
+            && !block.transient
             && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
     }) else {
         return Ok(Err(UserHintSkip::NoTextBlock));
@@ -25889,6 +25900,51 @@ pub(crate) mod tests {
         }
     }
 
+    fn listed(name: &str) -> TransientTools {
+        let user = json!({ "retention": { "transient_tools": [name] } });
+        TransientTools::read(Some(&user)).unwrap()
+    }
+
+    /// Pi's row of a shell line that the user runs, as its codec gives it.
+    fn shell_line(mid: &str, ordinal: u64, command: &str, output: &str) -> IngressMessage {
+        let row = json!({ "type": "message", "id": mid, "message": { "role": "bashExecution",
+            "command": command, "output": output, "exitCode": 0, "timestamp": 1 } });
+        let mut line = crate::codec::pi::derive_pi_window(&[Arc::new(row)]).unwrap();
+        line[0].ordinal = ordinal;
+        line.remove(0)
+    }
+
+    /// The row of a shell line that was transient as it came holds the line without its output. It speaks for the whole
+    /// line once `bash` is off the list, and for no line whose output has another size.
+    #[test]
+    fn a_shell_line_holds_its_protected_slot_once_bash_is_off_the_list() {
+        let request = |output: &str| {
+            let line = shell_line("a", 1, "ls", output);
+            req("ses", "cfg0", vec![line])
+        };
+        let (bash, none) = (listed("bash"), TransientTools::none());
+        let core = CoreState::empty();
+        let minted = request("amber maps");
+        let minted = window_projection(&minted).project(&bash).unwrap();
+        let work = tag_mint_inputs(&minted, &core, None, &HashSet::new());
+        let rows = tag_mint_rows(&[], work.inputs, 1);
+        for (output, tools, is_protected) in [
+            ("amber maps", &bash, true),
+            ("amber maps", none, true),
+            ("other maps than these", none, false),
+        ] {
+            let now = request(output);
+            let now = window_projection(&now).project(tools).unwrap();
+            let meta = ModuleMeta::default();
+            let protected = newest_active_tag_block_ids(&core, &meta, &now, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#0"),
+                is_protected,
+                "{output}: {rows:?}"
+            );
+        }
+    }
+
     /// The fingerprint of a window that no stored anchor meets is stored and logged, so it is none of a transient
     /// result's text.
     #[test]
@@ -30698,6 +30754,74 @@ pub(crate) mod tests {
         });
     }
 
+    /// The fingerprint of a window that no stored anchor meets is stored and logged, so it says nothing of a transient shell
+    /// line either.
+    #[test]
+    fn the_shape_of_an_absent_window_says_nothing_of_a_transient_shell_line() {
+        let shape = |output: &str, tools: &TransientTools| {
+            let messages = [Arc::new(shell_line("line", 1, "ls", output))];
+            let projection = wire::MessageProjection::new(&messages)
+                .project(tools)
+                .unwrap();
+            absent_shape_fingerprint(&projection.blocks.iter().collect::<Vec<_>>())
+        };
+        let (bash, vault) = (listed("bash"), listed("vault"));
+        assert_eq!(shape("amber maps", &bash), shape("quiet lanterns", &bash));
+        assert_ne!(shape("amber maps", &vault), shape("quiet lanterns", &vault));
+    }
+
+    /// A place that does not fit the text is a codec's fault. Of such a line no text is kept, and the pass goes on.
+    #[test]
+    fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
+        // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.
+        let reversed = std::ops::Range { start: 20, end: 13 };
+        for place in [40..99, 13..99, 16..20, reversed] {
+            let mut line = shell_line("line", 1, "ls", "größe");
+            line.ck.content_mut()[0].shell_output = Some(place);
+            let messages = [Arc::new(line)];
+            let projection = wire::MessageProjection::new(&messages)
+                .project(&listed("bash"))
+                .unwrap();
+            let work = tag_mint_inputs(&projection, &CoreState::empty(), None, &HashSet::new());
+            assert_eq!(work.inputs[0].source_bytes, b"");
+            let shown = projection.blocks[0].shown_text(&projection.blocks);
+            assert_eq!(shown, "[answer withheld; bytes=24]");
+        }
+    }
+
+    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none.
+    #[test]
+    fn a_transient_shell_line_at_the_end_of_the_window_asks_for_no_hint() {
+        for (tools, hints) in [(listed("vault"), 1), (listed("bash"), 0)] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            // Words that more than half of the folds hold choose none.
+            let folds = [
+                comp(1, 1, 1, "a", "granite whistle umbrella"),
+                comp(2, 2, 2, "b", "copper kettle"),
+                comp(3, 3, 3, "c", "velvet orchard"),
+            ];
+            s.replace_history_segments("ses", &folds).unwrap();
+            let mut messages = vec![
+                item("a", 1, "one"),
+                item("b", 2, "two"),
+                item("c", 3, "three"),
+            ];
+            messages.push(shell_line("line", 4, "ls", "granite whistle umbrella"));
+            let request = active_opencode_req("ses", "cfg0", messages);
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = &tools;
+            transform(&s, &request, &ctx).unwrap();
+            let served = transform(&s, &request, &ctx).unwrap();
+            let stored = s.load_user_hints("ses").unwrap();
+            assert_eq!(stored.len(), hints, "{stored:?}");
+            assert!(stored.iter().all(|hint| hint.hint_text.contains("granite")));
+            let served =
+                first_block_text(&served.messages()[message_index(&served, "line")].content()[0]);
+            assert_eq!(served.unwrap().contains("eidnara-search-hint"), hints > 0);
+        }
+    }
+
     #[test]
     fn a_hint_that_an_older_build_stored_is_sent_on_masked() {
         run_active_surface_test(|| {
@@ -34031,6 +34155,51 @@ pub(crate) mod tests {
             let units =
                 new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
             assert_eq!(units.len(), count, "{min_chars} of {characters}");
+        }
+    }
+
+    /// The shortened text is stored, and the output of a shell line of the user's stands in it word for word, since a code
+    /// fence is left as it is. So where the user lists `bash`, such a line is served whole and no unit of it is stored.
+    #[test]
+    fn terse_text_compression_leaves_a_transient_shell_line_alone() {
+        let output = "granite whistle borrows a slow umbrella";
+        let command = terse_text_compression_test_source("`ls`\n");
+        let mut messages = vec![
+            item("anchor", 1, "covered"),
+            shell_line("line", 2, &command, output),
+        ];
+        messages.extend((3..=6).map(|ordinal| item(&format!("later-{ordinal}"), ordinal, "go on")));
+        let whole = format!("Ran `{command}`\n```\n{output}\n```");
+        for (tools, is_shortened) in [(listed("bash"), false), (listed("vault"), true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let mut request = req("ses", "cfg0", messages.clone());
+            request.terse_text_compression_enabled = true;
+            request.terse_text_compression_min_chars = 100;
+            request.protected_tags = 0;
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = &tools;
+            let served = transform(&store, &request, &ctx).unwrap();
+            let served = &served.messages()[message_index(&served, "line")];
+            let served = first_block_text(&served.content()[0]).unwrap();
+            let units = stored_terse_text_compression_units(&store, "ses");
+            let units: Vec<_> = units
+                .iter()
+                .map(|unit| unit.frozen_payload.as_str())
+                .collect();
+            if is_shortened {
+                assert_eq!(units, [served]);
+                assert!(
+                    served.len() < whole.len() && served.contains(output),
+                    "{served}"
+                );
+            } else {
+                assert_eq!(units, [""; 0]);
+                assert_eq!(served, whole);
+            }
         }
     }
 

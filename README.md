@@ -1962,7 +1962,9 @@ by the name that its result has in your harness, as a rule the one under which t
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
 matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
-unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the cases
+unless you set it otherwise: list `codemode` too, which leaves out what each script prints. In Pi, a
+command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
+ended, and none of its output. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
@@ -1984,8 +1986,8 @@ Some things of a listed tool are still kept in this version. What the agent repe
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
-OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In Pi, the output of
-a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness saves a long result
+OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
+Where the harness saves a long result
 to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
 result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 

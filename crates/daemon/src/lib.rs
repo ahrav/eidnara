@@ -10152,13 +10152,15 @@ impl HandlerCore {
             .filter(|message| initial_end.is_none_or(|end| message.ordinal > end))
             .filter(|message| final_end.is_some_and(|end| message.ordinal <= end))
             .count();
-        // The mark stands on the blocks of the model's own answers too. A to-do pair that a harness plays back without its
+        // The mark stands on the blocks of the model's own answers too, so a result is told by its kind, and a shell line that
+        // the person ran by the codec's mark of its output. A to-do pair that a harness plays back without its
         // synthetic mark has no number, ordinal 0, and is no result among the compacted messages.
         let numbered = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
         let withheld_results = projection
             .blocks
             .iter()
-            .filter(|block| block.transient && block.kind_tag == "tool_result" && !block.synthetic)
+            .filter(|block| block.kind_tag == "tool_result" || block.wire.shell_output.is_some())
+            .filter(|block| block.transient && !block.synthetic)
             .filter(|block| numbered.contains(&block.ordinal))
             .count();
         // Appends take sequences above the newest, so its rise counts the rows created.
