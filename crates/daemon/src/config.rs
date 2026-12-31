@@ -30,7 +30,7 @@
 //! ([`SWITCHES_OFF_IN_ANY_FORM`]) is off where it is no boolean. A tier that gives no object, with no admitted
 //! one of the same file to stand in for it, turns them off in the same way. A route's load takes the file of a held document that
 //! turned memory off, and a user's that listed transient tools ([`KeptList`]), for removed only where two lookups at least [`REMOVAL_WAIT`]
-//! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
+//! apart found none. Where the project's root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory, capture or the review off
 //! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
 //! ([`SummaryWord`]), whatever document stands in for it.
 //!
@@ -172,12 +172,13 @@ impl ReviewScope {
     }
 }
 
-/// Which review reads what a user said from the store of sources, by the settings of the worker.
+/// Which review reads what a user said from the store of sources: by the user's own file, or for one root by the files that decide for it (`memory_reviewer::worker::MemoryByRoot`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReviewReads {
-    /// The user's file gave no answer in time, or holds a key that Eidnara does not know.
+    /// No answer in time, or a key in the user's file that Eidnara does not know, which the reader of that file alone looks for.
     #[default]
     Unanswered,
+    /// The switch is off, no model is named, or the configuration is refused. For a root also where a project says no or its directory is away, and where memory is off under the review of single memories.
     Nothing,
     /// Each session that ended.
     Sessions,
@@ -185,11 +186,13 @@ pub enum ReviewReads {
     Memories,
 }
 
-/// The user tier's MemoryReviewer switch and its settings.
+/// The MemoryReviewer switch, as the tiers together give it, and its settings, which are the user's.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MemoryReviewerConfig {
-    /// User-only consent to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
+    /// The user's consent, which no project gives and a project's `false` takes back for its own root and a checkout's for each root below it, to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
     pub enabled: bool,
+    /// `enabled` as the user has it, also where a project's `false` took it back. The models of the review go on to say which sessions' text is held back for another key ([`DaemonConfig::asks_under_other_keys`]): the project can be reviewed again later, under another session of it.
+    pub by_user: bool,
     /// The `provider/model` every review request names: each session review request under `review: session`, and each proposal request under `review: memory` or `apply: propose`; absent, the first model of the History Summarizer's chain.
     pub model: Option<String>,
     /// The `provider/model` of the small chat model that decides stage 1 of each review: whether later evidence may change the memory. Absent, [`default_stage1_model`] derives it from the review model.
@@ -265,7 +268,7 @@ pub struct DaemonConfig {
     /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
     pub compaction_edits: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. A look that knows too little of the root sets it as well ([`ConfigCache::look`]). An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -454,7 +457,8 @@ impl DaemonConfig {
     }
 
     /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
-    /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on.
+    /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on. A
+    /// project's no to the review takes none of the reviewer's out of this count ([`MemoryReviewerConfig::by_user`]).
     /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
     /// first credential that a session of its harness showed where the daemon has none: the host tells every session with
     /// another one that it differs. While the chain names no model, captured text waits for the one that the user names
@@ -562,10 +566,12 @@ impl DaemonConfig {
         [review, first_stage].into_iter().flatten()
     }
 
-    /// [`SessionKeys::named`] of a session that binds by this configuration.
+    /// [`SessionKeys::named`] of a session that binds by this configuration. The review's models count by the user's own word: a project's no can be gone while the session is still open.
     pub(crate) fn models_at_bind(&self) -> Vec<String> {
         let captures = self.capture_models().map(str::to_owned);
-        captures.chain(self.review_models()).collect()
+        let mut by_user = self.clone();
+        by_user.memory_reviewer.enabled = self.memory_reviewer.by_user;
+        captures.chain(by_user.review_models()).collect()
     }
 
     /// The typed classifier that decides stage 1 while the switch is on, when the user tier names one.
@@ -699,6 +705,11 @@ impl TierConfig {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
 
+    /// Whether the file says `false` for the review itself. A value that is no boolean says nothing.
+    fn turns_review_off(&self) -> bool {
+        (self.value.iter()).any(|tier| tier["memory_reviewer"]["enabled"] == false)
+    }
+
     /// The transient tools of this read as the user's file, or why its list cannot be read. No file lists none.
     fn transient_tools(&self) -> Result<TransientTools, String> {
         if self.is_absent() {
@@ -785,10 +796,14 @@ pub struct ConfigCache {
     unheld_absence: u64,
     /// The file of each opt-out that a load read and gave up, where its last read of the tier found no file there, and when that lookup ended. A save may have moved the file aside, so until [`REMOVAL_WAIT`] is over, every load that misses the file has memory off ([`Self::misses_given_up`]). It holds the file's path and no document, so it admits nothing and no broken file recovers to it.
     given_up: Vec<(PathBuf, Instant)>,
+    /// The same for each project's no to the review, for which a load that misses the file has no review.
+    reviews_off: Vec<(PathBuf, Instant)>,
     kept_list: Option<KeptList>,
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
+    /// The cache of the routes' loads, in the one of the looks that are taken again and again ([`Self::look`]). Those looks leave the line on the user's file to the routes.
+    pub(crate) routes: Option<Arc<Mutex<Self>>>,
 }
 
 /// An admitted tier, and what orders it against the tier another load read. A load's number orders when loads began; they read later, with no lock held, so two loads in flight together can read in either order.
@@ -827,10 +842,10 @@ impl Admitted {
             && (load > self.at || (changed(tier), load) >= (changed(&self.tier), self.load))
     }
 
-    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
+    /// Whether a load whose lookup began and ended at `looked` found no file where this document was read, and the document turns memory or the review off. The document then stands in for what the load read, unless an earlier load missed the file at least [`REMOVAL_WAIT`] before, from the end of its lookup to the beginning of this one: then the absence stays as read, for the load to admit. A miss older than an open's bound and that wait together, from the beginning of its lookup to the end of this one, counts as none, since no open's two lookups lie further apart, and the document stands in again. A load that finds the file behind the earlier miss forgets it. One that found it ahead of that miss leaves the miss, and its read is marked so that it replaces no admission and leaves no memo. What a lookup that began by then misses is no miss behind that sighting, and the document stands in for its load alone.
     fn misses_file(&mut self, read: &mut Arc<TierConfig>, looked: (Instant, Instant)) -> bool {
         let (began, ended) = looked;
-        if !self.tier.turns_memory_off() {
+        if !self.tier.turns_memory_off() && !self.tier.turns_review_off() {
             return false;
         }
         if !read.misses(&self.tier.path) {
@@ -880,7 +895,7 @@ struct KeptList {
     missed: Option<(Instant, Instant)>,
 }
 
-/// How long the file of a held document that turns memory off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
+/// How long the file of a held document that turns memory or the review off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
@@ -1157,7 +1172,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`, with what the checkout that holds it turns off.
-    /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
+    /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then, and without a review where that opt-out was one of the review ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -1179,6 +1194,8 @@ impl ConfigCache {
         // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
         let (mut missing, mut opt_out_gone) = (false, false);
         let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
+        let (mut reviews_off, mut review_off) = (Vec::new(), false);
+        let misses = Self::misses_given_up;
         // The user's list for a file that is missing, and the file that was found where an admitted document stands in.
         let (mut kept_list, mut found) = (None, None);
         let user = loop {
@@ -1201,11 +1218,11 @@ impl ConfigCache {
                     continue;
                 }
                 missing |= missed || missed_before.iter().any(|path| user.misses(path));
-                opt_out_gone |= admitting.misses_given_up(&given_up, user, looked);
+                opt_out_gone |= misses(&mut admitting.given_up, &given_up, user, looked);
             }
             let line = admitting.user_line.clone();
             admitting.admit_user(load, user.as_ref());
-            if admitting.user_line != line {
+            if admitting.user_line != line && admitting.routes.is_none() {
                 host_runtime::stderr_line(admitting.user_line.clone());
             }
             break user;
@@ -1247,13 +1264,20 @@ impl ConfigCache {
             if !ordered {
                 let opt_out = project.1.turns_memory_off();
                 given_up.extend(opt_out.then(|| project.1.path.clone()));
+                reviews_off.extend(project.1.turns_review_off().then(|| project.1.path.clone()));
                 (load, _, held_project) = cache.begin_load();
                 continue;
             }
             missing |= missed_before.iter().any(|path| project.1.misses(path));
-            opt_out_gone |= cache.misses_given_up(&given_up, &project.1, looked);
+            opt_out_gone |= misses(&mut cache.given_up, &given_up, &project.1, looked);
+            review_off |= misses(&mut cache.reviews_off, &reviews_off, &project.1, looked);
             let absent = project.1.is_absent();
-            let merged = cache.merge_load(load, user, Some((project_root, project)), checkout);
+            let mut merged = cache.merge_load(load, user, Some((project_root, project)), checkout);
+            if review_off {
+                let user = (cache.admitted_user.iter()).find_map(|held| held.tier.value.as_ref());
+                let no = serde_json::json!({ "memory_reviewer": { "enabled": false } });
+                narrow_review(Arc::make_mut(&mut merged.0), user, Some(&no));
+            }
             // An absence that the cache holds orders the loads of its root by its own entry.
             let mut admitted = cache.admitted_projects.iter();
             if absent && !admitted.any(|(root, _)| root == project_root) {
@@ -1272,10 +1296,29 @@ impl ConfigCache {
         if let Some(list) = &kept_list {
             Arc::make_mut(&mut effective).transient_tools.add(list);
         }
-        if missing || kept_list.is_some() {
+        if missing || review_off || kept_list.is_some() {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
         (effective, warnings)
+    }
+
+    /// [`Self::load_for_project`] for a look that a yes follows, over a cache beside the routes' one. A save can have the project's file aside at this instant, so the look is asked to come again ([`DaemonConfig::opt_out_missing`]) where `cache` holds nothing of the root to know that by, at its first look or once other projects have pushed it out, and where the routes hold a no of it that `cache` may not have seen. The routes' cache is asked without a wait, and one that is busy counts as one with a no. No lock of it is held while a file is read.
+    pub(crate) fn look(cache: &Mutex<Self>, read: &TierReader, root: &Path) -> Arc<DaemonConfig> {
+        let at = memory_store::canonical_root(root);
+        let holds = |of: &Self, what: fn(&TierConfig) -> bool| {
+            let mut held = of.admitted_projects.iter();
+            held.any(|(root, held)| *root == *at && what(&held.tier))
+        };
+        let no = |tier: &TierConfig| tier.turns_memory_off() || tier.turns_review_off();
+        let looks = cache.lock().expect("config mutex");
+        let (is_known, routes) = (holds(&looks, |_| true), looks.routes.clone());
+        drop(looks);
+        let says_no = |of: Arc<Mutex<Self>>| of.try_lock().map_or(true, |of| holds(&of, no));
+        let (mut config, _) = Self::load_for_project(cache, read, root);
+        if !is_known || routes.is_some_and(says_no) {
+            Arc::make_mut(&mut config).opt_out_missing = true;
+        }
+        config
     }
 
     /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless a later lookup has seen the file or missed it by then.
@@ -1326,22 +1369,22 @@ impl ConfigCache {
         }
     }
 
-    /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file with an object in it ends it. A miss of a file that this load gave up is marked here, for the other loads. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
+    /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before, which `held` has. Later misses do not extend that wait, and a lookup behind the miss that finds the file with an object in it ends it. A miss of a file that this load gave up is marked here, for the other loads. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
     fn misses_given_up(
-        &mut self,
+        held: &mut Vec<(PathBuf, Instant)>,
         given_up: &[PathBuf],
         read: &TierConfig,
         (began, ended): (Instant, Instant),
     ) -> bool {
-        self.given_up.retain(|(path, missed)| {
+        held.retain(|(path, missed)| {
             let whole = read.value.is_some() && !read.gives_no_object();
             let found = began >= *missed && read.path == *path && whole;
             !found
                 && ended.saturating_duration_since(*missed) < crate::OPEN_LOAD_BOUND + REMOVAL_WAIT
         });
         let gone = given_up.iter().filter(|path| read.misses(path));
-        self.given_up.extend(gone.map(|path| (path.clone(), ended)));
-        self.given_up.iter().any(|(path, missed)| {
+        held.extend(gone.map(|path| (path.clone(), ended)));
+        held.iter().any(|(path, missed)| {
             read.misses(path) && began.saturating_duration_since(*missed) < REMOVAL_WAIT
         })
     }
@@ -1414,9 +1457,10 @@ impl ConfigCache {
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
-    /// default, and `false` for a tier that the merge cannot resolve. A project tier cannot set the key, so the merge names no project and its result
-    /// holds for every project. Tier warnings are left to the routes' loads, which report them on
-    /// every bind.
+    /// default, and a yes where the user has the review on; `false` for a tier that the merge cannot
+    /// resolve. No project tier is merged: the result is the daemon's own, and a project's no to the
+    /// review counts in its routes' loads. Tier warnings are left to these loads, which report them
+    /// on every bind.
     pub fn contradiction_candidates_enabled(&mut self) -> bool {
         let user = user_config_base_from(
             std::env::var_os("XDG_CONFIG_HOME").as_deref(),
@@ -1651,6 +1695,7 @@ impl ConfigCache {
             effective.contradiction_candidates_enabled = false;
             effective.source_capture_enabled = false;
             effective.memory_reviewer.enabled = false;
+            effective.memory_reviewer.by_user = false;
         }
         let project_searches = (project.as_ref())
             .and_then(|tier| switch_at(tier, ConfigKey::AutoSearchEnabled.pointer()))
@@ -1744,7 +1789,11 @@ impl ConfigCache {
         if user_path.is_some() {
             self.user.lists_tools_in(&mut effective, &mut warnings);
         }
-        // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
+        // An earlier version stands in for a refused file and does not undo that file's own no.
+        if !project_rejections.is_empty() {
+            narrow_review(&mut effective, user.as_ref(), self.project.value.as_ref());
+        }
+        // The checkout's root turns memory, capture or the review off and sets nothing else. No earlier object stands in for its file.
         if checkout_identity.is_some() {
             let tier = &self.checkout;
             let (says, _) = merge_tiers_with_warnings(None, tier.value.as_ref());
@@ -1757,6 +1806,9 @@ impl ConfigCache {
             };
             effective.memory_enabled &= says.memory_enabled && !tier.gives_no_object();
             effective.memory_auto_capture &= says.memory_auto_capture;
+            // The review is off too where the file gives no object.
+            effective.memory_reviewer.enabled &= !tier.gives_no_object();
+            narrow_review(&mut effective, user.as_ref(), tier.value.as_ref());
             if let Some(what) = turned_off {
                 let file = tier.path.file_name().unwrap_or_default().display();
                 warnings.push(format!(
@@ -2111,7 +2163,7 @@ impl CaptureModels {
             &reviewer.stage1_model,
             &reviewer.classifier,
         ];
-        let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.enabled);
+        let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.by_user);
         Self::Named {
             chain: config.model_chain.clone().into(),
             reading: reading.clone(),
@@ -2791,7 +2843,6 @@ impl ConfigKey {
             | Self::ContradictionCandidatesEnabled
             | Self::RetentionTransientTools
             | Self::VerifierEnabled
-            | Self::MemoryReviewerEnabled
             | Self::MemoryReviewerModel
             | Self::MemoryReviewerStage1Model
             | Self::MemoryReviewerApply
@@ -2823,6 +2874,12 @@ impl ConfigKey {
             },
             Self::MemoryAutoCapture => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            Self::MemoryReviewerEnabled => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    before.memory_reviewer.enabled && !after.memory_reviewer.enabled
+                },
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
             // The compression rewrites what the user said earlier and loses words of it, so a cloned repository may not
@@ -2876,6 +2933,7 @@ pub(crate) fn merge_tiers_with_warnings(
         for key in ConfigKey::ALL {
             apply_key(&mut cfg, user, "user", *key, &mut warnings);
         }
+        cfg.memory_reviewer.by_user = cfg.memory_reviewer.enabled && !turns_summarizer_off(user);
     }
 
     if let Some(project) = project {
@@ -2920,6 +2978,14 @@ pub(crate) fn merge_tiers_with_warnings(
         cfg.contradiction_candidates_enabled = true;
     }
     (cfg, warnings)
+}
+
+/// Takes back what `tier`, in the place of the project's file, takes back of the review and of the two consents that it turned on.
+fn narrow_review(effective: &mut DaemonConfig, user: Option<&Value>, tier: Option<&Value>) {
+    let (by_tier, _) = merge_tiers_with_warnings(user, tier);
+    effective.memory_reviewer.enabled &= by_tier.memory_reviewer.enabled;
+    effective.source_capture_enabled &= by_tier.source_capture_enabled;
+    effective.contradiction_candidates_enabled &= by_tier.contradiction_candidates_enabled;
 }
 
 /// The switches that a tier turns off with anything but a `true`: a form that nobody can read can be a no.
@@ -4952,12 +5018,13 @@ mod tests {
         );
     }
 
-    /// The review switch is one user-tier key. Off, a configuration names no review model and
-    /// leaves source capture and candidates as their own keys set them. On, it names the model
-    /// reviews run under and the model that decides stage 1, carries the two consents a review
-    /// reads from, and contests a changed memory until the user picks another mode.
+    /// The user's file alone turns the review switch on, and a project's file can turn it off for
+    /// its project. Off, a configuration names no review model and leaves source capture and
+    /// candidates as their own keys set them. On, it names the model reviews run under and the model
+    /// that decides stage 1, carries the two consents a review reads from, and contests a changed
+    /// memory until the user picks another mode.
     #[test]
-    fn the_review_switch_is_user_tier_only_and_carries_its_model_and_evidence_consents() {
+    fn the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents() {
         let off = DaemonConfig::default();
         assert!(!off.memory_reviewer.enabled);
         assert_eq!(off.memory_reviewer.apply, ReviewApply::Contest);
@@ -5132,7 +5199,7 @@ mod tests {
             "{warnings:?}"
         );
 
-        // A project tier sets none of the five keys.
+        // A project tier alone sets none of the keys.
         let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&own));
         assert!(!cfg.memory_reviewer.enabled);
         assert_eq!(cfg.memory_reviewer, MemoryReviewerConfig::default());
@@ -5145,6 +5212,69 @@ mod tests {
             assert!(
                 warnings.iter().any(|warning| warning.contains(pointer)),
                 "{warnings:?}"
+            );
+        }
+
+        // Beside the user's yes a project's no counts, and the consents that the review alone turned on go with it.
+        let no = serde_json::json!({ "memory_reviewer": { "enabled": false } });
+        let yes = serde_json::json!({ "memory_reviewer": { "enabled": true } });
+        let mut names_one = summarizer.clone();
+        names_one["source_capture"] = serde_json::json!({ "enabled": true });
+        let mut named = names_one.clone();
+        named["contradiction_candidates"] = serde_json::json!({ "enabled": true });
+        let malformed = serde_json::json!({ "memory_reviewer": { "enabled": "false" } });
+        let number = serde_json::json!({ "memory_reviewer": { "enabled": 0 } });
+        let null = serde_json::json!({ "memory_reviewer": { "enabled": null } });
+        let nothing = serde_json::json!({});
+        for (user, project, is_on, consents) in [
+            (&summarizer, &no, false, [false, false]),
+            (&names_one, &no, false, [true, false]),
+            (&named, &no, false, [true, true]),
+            (&summarizer, &yes, true, [true, true]),
+            (&summarizer, &malformed, true, [true, true]),
+            (&summarizer, &number, true, [true, true]),
+            (&summarizer, &null, true, [true, true]),
+            (&no, &malformed, false, [false, false]),
+            (&nothing, &no, false, [false, false]),
+            (&no, &no, false, [false, false]),
+        ] {
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(user), Some(project));
+            let case = format!("{user} beside {project}");
+            assert_eq!(cfg.memory_reviewer.enabled, is_on, "{case}");
+            let kept = [
+                cfg.source_capture_enabled,
+                cfg.contradiction_candidates_enabled,
+            ];
+            assert_eq!(kept, consents, "{case}");
+            assert!(warnings.is_empty(), "{case}: {warnings:?}");
+        }
+        // A session with another key for the reviewer's provider is held back behind a project's no too: the no can go, and the review would then send its text under the daemon's key.
+        let elsewhere = RouteDifferences {
+            credentials: [("amazon-bedrock", CredentialDifference::Differs)].into(),
+            ..RouteDifferences::default()
+        };
+        for (enabled, counts) in [(true, true), (false, false)] {
+            let user = serde_json::json!({
+                "history_summarizer": { "model": "openai/summarizer" },
+                "memory_reviewer": { "enabled": enabled, "model": "amazon-bedrock/reviewer" },
+            });
+            for project in [None, Some(&no)] {
+                let (cfg, _) = merge_tiers_with_warnings(Some(&user), project);
+                assert_eq!(cfg.asks_under_other_keys("pi", &elsewhere), counts);
+            }
+        }
+        let mut disabled = named.clone();
+        disabled["history_summarizer"] = serde_json::json!({ "disable": true });
+        assert!(!merge_tiers(Some(&disabled), None).memory_reviewer.by_user);
+        for user in [None, Some(&no)] {
+            let (cfg, warnings) = merge_tiers_with_warnings(user, Some(&yes));
+            assert_eq!(cfg.memory_reviewer, MemoryReviewerConfig::default());
+            assert!(!cfg.source_capture_enabled && !cfg.contradiction_candidates_enabled);
+            assert_eq!(
+                warnings,
+                [
+                    "ignoring /memory_reviewer/enabled from project tier; project tier may only turn it off"
+                ]
             );
         }
     }
@@ -9217,7 +9347,7 @@ mod memory_switch {
     const ROOT_TURNS_CAPTURE_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.auto_capture off";
     const ROOT_UNREAD: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project gives no JSON object and may hold an opt-out; memory is off";
 
-    /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. It turns off nothing else and nothing on.
+    /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. Beside the review, it turns off nothing else, and it turns nothing on.
     #[test]
     fn a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it() {
         const ON: &str = r#"{ "memory": { "enabled": true, "auto_capture": true } }"#;
@@ -9340,6 +9470,49 @@ mod memory_switch {
         }
     }
 
+    /// A no to the review at the root of a checkout holds below it, whatever the file there says, and takes back the consents that the review alone turned on. A yes there turns nothing on. A file that gives no object takes the review with memory.
+    #[test]
+    fn a_no_to_the_review_at_the_root_of_a_checkout_holds_below_it() {
+        const YES: &str = r#"{ "memory_reviewer": { "enabled": true } }"#;
+        const NO: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        const ON: &str =
+            r#""history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true }"#;
+        let on = format!("{{ {ON} }}");
+        let named = format!("{{ {ON}, \"source_capture\": {{ \"enabled\": true }} }}");
+        let candidates =
+            format!("{{ {ON}, \"contradiction_candidates\": {{ \"enabled\": true }} }}");
+        const NO_AS_A_STRING: &str = r#"{ "memory_reviewer": { "enabled": "false" } }"#;
+        for (user, at_the_root, below, is_on, consents) in [
+            (&*on, None, None, true, [true, true]),
+            (&*on, Some("{}"), None, true, [true, true]),
+            (&*on, Some("{}"), Some(NO), false, [false, false]),
+            (&*on, Some(YES), None, true, [true, true]),
+            (&*on, Some(NO_AS_A_STRING), None, true, [true, true]),
+            (&*on, Some(NO), None, false, [false, false]),
+            (&*on, Some(NO), Some(YES), false, [false, false]),
+            (&*named, Some(NO), None, false, [true, false]),
+            (&*candidates, Some(NO), None, false, [false, true]),
+            (&*on, Some("{"), None, false, [true, true]),
+            ("{}", Some(YES), None, false, [false, false]),
+        ] {
+            let nested = Nested::new();
+            write_tier(nested.home.join("eidnara"), Some(user), 1_000);
+            write_tier(nested.project.join(".eidnara"), below, 1_000);
+            write_tier(nested.checkout.join(".eidnara"), at_the_root, 1_000);
+            let (config, warnings) = load_of_route(&nested.home, &nested.project);
+            let case = format!("{user}, {at_the_root:?} above {below:?}");
+            let told = (at_the_root == Some("{")).then_some(ROOT_UNREAD);
+            assert_eq!(warnings, Vec::from_iter(told), "{case}");
+            assert_eq!(config.memory_reviewer_model().is_some(), is_on, "{case}");
+            assert_eq!(config.memory_reviewer.by_user, user != "{}", "{case}");
+            let kept = [
+                config.source_capture_enabled,
+                config.contradiction_candidates_enabled,
+            ];
+            assert_eq!(kept, consents, "{case}");
+        }
+    }
+
     /// The merge that the cache keeps is of the file at the checkout's root as well, so the next load reads a change of it, and finds a root that is another one by then. No earlier object stands in for that file, so memory is back with the load behind its removal.
     #[test]
     fn a_change_of_the_file_at_the_checkouts_root_is_read_by_the_next_load() {
@@ -9371,11 +9544,12 @@ mod memory_switch {
         assert!(load().memory_enabled);
     }
 
-    /// A file at the checkout's root that breaks turns memory off below it until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it.
+    /// A file at the checkout's root that breaks turns memory off below it, and the review with it, until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it, and the review is off all the same.
     #[test]
     fn a_file_at_the_checkouts_root_that_breaks_turns_memory_off_below_it_until_it_is_right() {
         let nested = Nested::new();
-        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true } }"#;
+        write_tier(nested.home.join("eidnara"), Some(own), 1_000);
         let (mut below, mut at_the_root) = (ConfigCache::default(), ConfigCache::default());
         for (text, mtime, told) in [
             ("{}", 1_000, None),
@@ -9388,9 +9562,137 @@ mod memory_switch {
             };
             let (config, warnings) = load(&mut below, &nested.project);
             assert_eq!(config.memory_enabled, told.is_none(), "{text}, {mtime}");
+            let is_reviewed = config.memory_reviewer_model().is_some();
+            assert_eq!(is_reviewed, told.is_none(), "{text}, {mtime}");
             assert_eq!(warnings, Vec::from_iter(told), "{text}, {mtime}");
             let (config, _) = load(&mut at_the_root, &nested.checkout);
             assert!(config.memory_enabled, "{text}, {mtime}: at the root");
+            let is_reviewed = config.memory_reviewer_model().is_some();
+            assert_eq!(is_reviewed, told.is_none(), "{text}, {mtime}: at the root");
+        }
+        std::fs::remove_dir_all(nested.checkout.join(".eidnara")).unwrap();
+        std::fs::write(nested.checkout.join(".eidnara"), "").unwrap();
+        let (config, warnings) =
+            below.effective_for_env(nested.home.to_str(), None, &nested.project);
+        assert!(!config.memory_enabled && config.memory_reviewer_model().is_none());
+        assert_eq!(warnings, [ROOT_UNREAD]);
+    }
+
+    /// An earlier version of the user's file stands in for one that the daemon refuses, below a checkout's root as elsewhere. The refused one turns no review on, and a merge of the root's file with that one would take back what the earlier one turned on.
+    #[test]
+    fn a_users_file_that_is_refused_takes_no_consent_back_below_a_checkouts_root() {
+        const REFUSED: &str = r#"{ "history_summarizer": { "disabled": true } }"#;
+        let nested = Nested::new();
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true } }"#;
+        write_tier(nested.checkout.join(".eidnara"), Some("{}"), 1_000);
+        let mut cache = ConfigCache::default();
+        for (user, mtime) in [(own, 1_000), (REFUSED, 2_000)] {
+            write_tier(nested.home.join("eidnara"), Some(user), mtime);
+            let (config, _) = cache.effective_for_env(nested.home.to_str(), None, &nested.project);
+            let is_admitted = config.admission == ConfigAdmission::Admitted;
+            assert_eq!(is_admitted, user == own);
+            assert!(config.source_capture_enabled && config.contradiction_candidates_enabled);
+        }
+    }
+
+    /// The route behind a refused file goes by the version before it, and the no in the refused one still ends what the review alone turned on. Rejects a load that keeps source capture and candidates by the earlier version, and one that takes them from every refused file.
+    #[test]
+    fn a_no_to_the_review_in_a_refused_project_file_takes_the_consents_back() {
+        let nested = Nested::new();
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true } }"#;
+        write_tier(nested.home.join("eidnara"), Some(own), 1_000);
+        for (review, kept) in [("true", true), ("false", false)] {
+            let refused = format!(
+                r#"{{ "history_summarizer": {{ "disabled": true }}, "memory_reviewer": {{ "enabled": {review} }} }}"#
+            );
+            let mut cache = ConfigCache::default();
+            for (project, mtime) in [("{}", 1_000), (&*refused, 2_000)] {
+                write_tier(nested.project.join(".eidnara"), Some(project), mtime);
+                let (config, _) =
+                    cache.effective_for_env(nested.home.to_str(), None, &nested.project);
+                let is_admitted = config.admission == ConfigAdmission::Admitted;
+                assert_eq!(is_admitted, project == "{}");
+                let consents = [
+                    config.source_capture_enabled,
+                    config.contradiction_candidates_enabled,
+                ];
+                assert_eq!(consents, [is_admitted || kept; 2], "{project}");
+            }
+        }
+    }
+
+    /// A held no to the review holds through the first look that misses its file, asks for a second one, and leaves memory on. A `true` and a value that is no boolean say nothing, so their file is missed like any other.
+    #[test]
+    fn a_no_to_the_review_alone_stands_in_for_its_missing_file() {
+        let nested = Nested::new();
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true } }"#;
+        write_tier(nested.home.join("eidnara"), Some(own), 1_000);
+        let reader = reader_of(nested.home.join("eidnara/eidnara"));
+        for value in ["false", "true", r#""false""#, "null"] {
+            let project = format!(r#"{{ "memory_reviewer": {{ "enabled": {value} }} }}"#);
+            let cache = Mutex::new(ConfigCache::default());
+            let load = || ConfigCache::effective_for_project(&cache, &reader, &nested.project);
+            write_tier(nested.project.join(".eidnara"), Some(&project), 1_000);
+            load();
+            std::fs::remove_file(nested.project.join(".eidnara/eidnara.jsonc")).unwrap();
+            let config = load();
+            let is_reviewed = config.memory_reviewer_model().is_some();
+            let read = [is_reviewed, config.opt_out_missing, config.memory_enabled];
+            let is_a_no = value == "false";
+            assert_eq!(read, [!is_a_no, is_a_no, true], "{value}");
+        }
+    }
+
+    /// A look asks the routes' cache what it holds and lets it go again, so a file that does not answer a look holds up no open.
+    #[test]
+    fn a_look_holds_the_cache_of_the_routes_while_it_reads_no_file() {
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        write_tier(nested.project.join(".eidnara"), Some("{}"), 1_000);
+        let routes = Arc::new(Mutex::new(ConfigCache::default()));
+        let (asked, reads) = (Arc::clone(&routes), Arc::new(Mutex::new(0)));
+        let (inner, counted) = (
+            reader_of(nested.home.join("eidnara/eidnara")),
+            Arc::clone(&reads),
+        );
+        let reader = move |root: Option<&Path>, held: &Arc<TierConfig>| {
+            assert!(asked.try_lock().is_ok(), "{root:?}");
+            *counted.lock().unwrap() += 1;
+            inner(root, held)
+        };
+        let cache = Mutex::new(ConfigCache {
+            routes: Some(routes),
+            ..Default::default()
+        });
+        ConfigCache::look(&cache, &reader, &nested.project);
+        assert!(
+            *reads.lock().unwrap() >= 2,
+            "the user's file and the project's"
+        );
+    }
+
+    /// A summarizer that is disabled turns the review off, so its model holds no session back. A refused file is merged without its summarizer block, and with no earlier version to go by it turns no review on either. Rejects a load that keeps the user's word there.
+    #[test]
+    fn a_first_users_file_that_is_refused_holds_no_session_for_its_reviewer() {
+        const REVIEWER: &str = r#""history_summarizer": { "disable": true }, "memory_reviewer": { "enabled": true, "model": "openai/reviewer" }"#;
+        let nested = Nested::new();
+        let differences = host_runtime::RouteDifferences {
+            addresses: [("openai", host_runtime::AddressDifference::AbsentOnRoute)].into(),
+            ..Default::default()
+        };
+        for refused in [false, true] {
+            let compaction = if refused {
+                r#", "compaction": { "nope": 1 }"#
+            } else {
+                ""
+            };
+            let own = format!("{{ {REVIEWER}{compaction} }}");
+            write_tier(nested.home.join("eidnara"), Some(&own), 1_000);
+            let mut cache = ConfigCache::default();
+            let (config, _) = cache.effective_for_env(nested.home.to_str(), None, &nested.project);
+            let is_admitted = config.admission == ConfigAdmission::Admitted;
+            assert_eq!(is_admitted, !refused);
+            assert!(!config.asks_under_other_keys("pi", &differences), "{own}");
         }
     }
 
@@ -11241,6 +11543,24 @@ mod tier_cache_consent {
             std::fs::write(&user, document.replace("REVIEW", review)).unwrap();
             let found = cache.review_reads(home.path().to_str(), None);
             assert_eq!(found, reads, "{document}");
+        }
+    }
+
+    /// The plugins refuse each of these files, and the daemon still reviews sessions by it. `eidnara review status` therefore calls such a switch not certain (`review.test.ts` in `packages/cli/src/commands` reads the same files).
+    #[test]
+    fn sessions_are_reviewed_by_these_files_that_the_plugins_refuse() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/refused-files-the-daemon-reviews-by.json"
+        ))
+        .unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let home = tempfile::tempdir().unwrap();
+            let user = home.path().join("eidnara").join("eidnara.jsonc");
+            std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+            std::fs::write(&user, case["file"].to_string()).unwrap();
+            let reads = ConfigCache::default().review_reads(home.path().to_str(), None);
+            assert_eq!(reads, ReviewReads::Sessions, "{}", case["name"]);
         }
     }
 
@@ -13330,6 +13650,49 @@ mod interleaved_loads {
         }
     }
 
+    /// The same for a project's no to the review: the load beside admits an absence, the reread finds no file, and the no holds for the save gap and no longer, for this root alone, with memory left on. Rejects a load that forgets the no, one that turns memory off with it, one that leaves on what the review alone had turned on, and one that keeps the no once the file is gone for good.
+    #[test]
+    fn a_no_to_the_review_that_a_load_read_ahead_of_its_reread_holds_for_the_save_gap() {
+        const OFF: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        let fixture = Fixture::new();
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true }, "source_capture": { "enabled": true } }"#;
+        std::fs::write(&fixture.user, own).unwrap();
+        let file = fixture.tier_file(false);
+        std::fs::write(&file, OFF).unwrap();
+        let read = |config: &DaemonConfig| {
+            let is_reviewed = config.memory_reviewer_model().is_some();
+            let consents = [
+                config.source_capture_enabled,
+                config.contradiction_candidates_enabled,
+            ];
+            assert_eq!(consents, [true, is_reviewed], "the user's own stays");
+            [is_reviewed, config.opt_out_missing, config.memory_enabled]
+        };
+        let nested = fixture.clone();
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&reads);
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            let found = nested.read(project_root, held);
+            if project_root.is_some()
+                && counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0
+            {
+                std::fs::remove_file(&file).unwrap();
+                assert_eq!(read(&nested.load_discovered()), [true, false, true]);
+            }
+            found
+        };
+        let last = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(read(&last), [false, true, true]);
+        let missed = |at: Instant| fixture.cache.lock().unwrap().reviews_off[0].1 = at;
+        missed(Instant::now() + Duration::from_secs(60));
+        assert_eq!(read(&fixture.load_discovered()), [false, true, true]);
+        let other = fixture.load(&fixture.other_root);
+        assert_eq!(read(&other), [true, false, true], "another root");
+        missed(Instant::now().checked_sub(REMOVAL_WAIT).unwrap());
+        assert_eq!(read(&fixture.load_discovered()), [true, false, true]);
+    }
+
     /// The load reads a list. Its file is then gone, and a load beside it admits the absence, so the load reads again and finds no file. The list holds for it and for the next loads, which come further apart than any open's two lookups, and nothing else that the file set does. The test sets the time of the miss by hand in place of waiting.
     #[test]
     fn a_list_that_a_load_read_ahead_of_its_reread_holds_alone_for_the_save_gap() {
@@ -13476,7 +13839,8 @@ mod interleaved_loads {
                 Vec::new()
             };
             let looked = (start + began, start + ended);
-            assert_eq!(cache.misses_given_up(&own, read, looked), misses, "{row}");
+            let missed = ConfigCache::misses_given_up(&mut cache.given_up, &own, read, looked);
+            assert_eq!(missed, misses, "{row}");
             assert_eq!(cache.given_up.len(), marks, "{row}");
         }
     }
@@ -13741,6 +14105,7 @@ mod interleaved_loads {
                 with(&|config| {
                     reviewer(config);
                     config.memory_reviewer.enabled = true;
+                    config.memory_reviewer.by_user = true;
                 }),
                 "pi",
                 "amazon-bedrock",
@@ -13754,6 +14119,7 @@ mod interleaved_loads {
                     config.model_chain.clear();
                     reviewer(config);
                     config.memory_reviewer.enabled = true;
+                    config.memory_reviewer.by_user = true;
                 }),
                 "pi",
                 "openai",
@@ -13777,6 +14143,7 @@ mod interleaved_loads {
                     config.model_chain.clear();
                     reviewer(config);
                     config.memory_reviewer.enabled = true;
+                    config.memory_reviewer.by_user = true;
                 }),
                 "pi",
                 "amazon-bedrock",

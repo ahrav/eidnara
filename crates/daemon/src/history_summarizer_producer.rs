@@ -15,7 +15,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use host_runtime::model_execution::backend::Harness;
+use host_runtime::model_execution::backend::{self, Harness};
 use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
@@ -463,6 +463,18 @@ impl HistorySummarizerProducerError {
         self.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
             || self.is_credential_refusal()
             || (self.is_host_terminal() && self.code() == Some("host.harness_unavailable"))
+    }
+
+    /// The host says that the run ended ahead of any word to a model: no connection to the provider came to stand, the harness could not run or knows no such model, or its credential source failed.
+    pub(crate) fn ran_no_model(&self) -> bool {
+        let host_says_so = |detail: &str| {
+            backend::is_provider_unreached(detail)
+                || detail.contains(backend::HARNESS_UNAVAILABLE_DETAIL)
+                || detail.starts_with(backend::PI_NO_MODEL_MESSAGE)
+        };
+        matches!(self, Self::RunFailed { detail, .. } if host_says_so(detail))
+            || (self.classification())
+                .is_some_and(|found| found.scope == ErrorScope::CredentialSource)
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {

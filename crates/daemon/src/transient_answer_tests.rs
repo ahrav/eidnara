@@ -1948,7 +1948,7 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture
 /// from it, and with a deletion of the session, a new
-/// bind of the route and a restart. A row of its session in another project's queue keeps it out no more, since the pass
+/// bind of the route and a restart. That row leaves a record in its queue, the one row of the message there, without text. A row of its session in another project's queue keeps it out no more, since the pass
 /// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
 /// last restore at the offer alone stores a message from ahead of that restore.
@@ -1968,7 +1968,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a deletion that has yet to reach the hold", false, false),
         ("a bind", false, false),
         ("a restart", false, false),
-        ("another person's queue", false, false),
+        ("another person's queue", true, true),
         ("another project's queue", true, true),
         ("a full queue", false, true),
         ("no word", false, true),
@@ -2088,7 +2088,44 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         let queued = queued(&dir);
         let times = queued.iter().filter(|id| *id == "m0").count();
         assert_eq!(times, usize::from(later), "{behind}, later");
+        if behind == "another person's queue" {
+            let record =
+                "SELECT project||text||last_error FROM memory_capture_jobs WHERE message_id='m0'";
+            let kept: String = store
+                .with_conn_for_test(|conn| conn.query_row(record, [], |row| row.get(0)))
+                .unwrap();
+            let holding = format!("{}:made", capture_key(&project));
+            assert_eq!(kept, format!("{holding}refused_for_principal"));
+            assert_eq!(held(&handler, 7), [""; 0]);
+        }
     }
+}
+
+/// A session of another person's queue goes on under no name, on a route with a transient tool. What the user types is
+/// refused and leaves its record there. The answer to it is held for a pass, and the route ends ahead of one: it leaves
+/// no row. A record for each message of the request, held or not, would keep a digest of an answer that can be transient.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refusal() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let source = memory_store::memory_capture::CaptureSource {
+        project: &format!("{}:made", capture_key(&project)),
+        harness: "opencode",
+        session_id: SESSION,
+        message_id: "w0",
+        role: "user",
+        text: "ask",
+    };
+    store.enqueue_memory_capture(source, now_ms()).unwrap();
+    let typed = json!({ "id": "u0", "role": "user", "text": "ask" });
+    let request = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed, assistant("m0", "say")] });
+    let refused = handler.handle_memory_capture(test_route(7), &request).await;
+    let mismatch = json!({ "state": "project_mismatch", "accepted": [] });
+    assert_eq!(tool_body(refused), mismatch);
+    assert_eq!(held(&handler, 7), ["m0"]);
+    handler.unbind_route(test_route(7));
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["w0", "u0"]);
+    assert_eq!(text_of(&dir, "u0"), "");
 }
 
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
@@ -2363,6 +2400,41 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     assert_eq!(offer(&handler, json!([part("m1")])).await, 0);
     pass(&handler, shown_as("pi", &[("m0", "ask"), ("m1", "ask")])).await;
     assert_eq!(queued(&dir), [long]);
+}
+
+/// Beside a transient result that no message answers both operations on a host's reference are refused as any write is, and
+/// the reference stands behind the refusals. Rejects a retirement that passes there as an erase does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let mut hers = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    hers.config = keeping(listed(&[VAULT]));
+    hers.principal = Some("alice".to_owned());
+    handler.bind_route(test_route(7), hers);
+    let commit = async |key: &str, operation: &Value| {
+        let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+            "intent": { "producer": "host", "operation_key": key, "request_digest": sha256_hex(key.as_bytes()),
+                "actor": "host", "cause": "made" },
+            "tokens": [], "operations": [operation], "source_kind": "assistant" });
+        tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
+    };
+    let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
+    let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
+    assert_eq!(commit("first", &refer(4)).await["reference"], stands);
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "call vault"),
+        ("m2", "result vault"),
+        ("m3", "say"),
+    ];
+    pass(&handler, shown_as("pi", &shown[..3])).await;
+    let refusal = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
+    for operation in [&refer(5), &retire] {
+        assert_eq!(commit("beside", operation).await, refusal);
+    }
+    pass(&handler, shown_as("pi", &shown)).await;
+    assert_eq!(commit("behind", &refer(4)).await["reference"], stands);
 }
 
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
