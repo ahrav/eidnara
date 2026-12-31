@@ -1211,7 +1211,10 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 `{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
-reaches it. Where your configuration names a `principal`, the rules kept under it are read only with that name and with
+reaches it. Where a unit file or a crontab line starts the example again, give it what its first start had: the state
+file, the directory and `eidnara-host` by their absolute paths, and `XDG_DATA_HOME` where the daemon was started with
+one. The example sends a Bind that finds no daemon ready again up to eight times.
+Where your configuration names a `principal`, the rules kept under it are read only with that name and with
 version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
