@@ -150,3 +150,22 @@ fn a_root_that_is_no_plain_text_leaves_the_line_whole_and_no_root_is_no_member()
     );
     assert_eq!(named(line), [("daemon_unreachable".to_owned(), None)]);
 }
+
+/// A gateway with no `--tools` whose Bind reaches no daemon names, on that Bind's line, the root that it looked under, as
+/// the tool mode's refused launch does: a launch that left the variable out reads there which root was meant. Rejects a
+/// gateway that names a root behind `bound` alone.
+#[test]
+fn a_bind_that_reaches_no_daemon_names_the_root_it_looked_under() {
+    let scratch = private_dir();
+    let root = std::fs::canonicalize(scratch.path()).expect("its real path");
+    let mut line = bind("b-1", "ws-1").to_string();
+    line.push('\n');
+    let output = run(&root, &[], line.as_bytes());
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let log = String::from_utf8(output.stderr).expect("UTF-8 log");
+    let lines = [
+        ("daemon_unreachable".to_owned(), Some(json!(root))),
+        ("input_ended".to_owned(), None),
+    ];
+    assert_eq!(named(&log), lines, "{log}");
+}

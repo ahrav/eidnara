@@ -299,7 +299,7 @@ impl GatewayConfig {
     }
 
     /// The same configuration with `data_root`, the directory whose memory the gateway serves, which its log
-    /// names on the line of a bound Bind and on that of a tool launch, lossily where the path is not UTF-8.
+    /// names on the line of a bound Bind, on that of a Bind that reached no daemon and on that of a tool launch, lossily where the path is not UTF-8.
     pub fn with_data_root(self, data_root: &Path) -> Self {
         let data_root = Some(data_root.to_string_lossy().into_owned());
         Self { data_root, ..self }

@@ -770,8 +770,8 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
-refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
-in the tool mode's launch line.
+refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, of
+a Bind that reached no daemon, or in the tool mode's launch line.
 
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
 alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
@@ -1093,7 +1093,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
-  Bind, `data_root`, the directory whose memory the gateway serves.
+  Bind, `data_root`, the directory whose memory the gateway serves, and on the line of a Bind refused with
+  `daemon_unreachable` the same member, for the directory under which it looked for a daemon.
   `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
   it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
@@ -1109,9 +1110,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
-  - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a
-    daemon and bind again, on a new gateway where you changed the root, or repaired a link on the way or the
-    directory that holds it;
+  - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: read `data_root` on that line
+    where the gateway is built from this checkout's source, and check `XDG_DATA_HOME` against it; where the root is the
+    one you meant, start a daemon and bind again, on a new gateway where you changed the root, or repaired a link on
+    the way or the directory that holds it;
   - `dial_failed`: nothing listens behind the publication of a daemon: start a daemon and bind again;
   - `handshake_timeout`: a daemon is there and did not answer: start none, bind again, and read `host status`;
   - `discovery_insecure`: the data root or a directory above it breaks the rule of owner and mode, and `host status` names

@@ -62,7 +62,8 @@ pub const ANOTHER_BUILD: &str =
 /// sources it searched (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
+/// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound` and of a
+/// Bind or a `reach` refused with `daemon_unreachable`, which is
 /// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
@@ -170,7 +171,9 @@ async fn respond<D: Daemon>(
         let took = (gateway.clock)().saturating_duration_since(received.at);
         let mut line = Note::answered(&answered, took, waited);
         let root = gateway.config.data_root.as_deref();
-        line.data_root = root.filter(|_| answered.outcome == "bound");
+        // A Bind that reached no daemon names where it looked: the root is the usual cause of that refusal.
+        let names_root = matches!(&*answered.outcome, "bound" | "daemon_unreachable");
+        line.data_root = root.filter(|_| names_root);
         note(log, &line);
         note_another_build(gateway, log);
     }

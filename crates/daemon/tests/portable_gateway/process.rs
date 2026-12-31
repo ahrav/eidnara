@@ -1660,8 +1660,9 @@ fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
 /// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
 /// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
 /// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
-/// it. The log names each line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A
-/// decoder that named the member a line holds, or quoted its own error, fails.
+/// it. The log names each line's fault, read off the line by hand, and the Bind's cause, so it was not silent. The
+/// root is the launch's and no caller's: the Bind's line names it once, in `data_root`, and the word stands nowhere
+/// else. A decoder that named the member a line holds, or quoted its own error, fails.
 #[test]
 fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let word = "heliotrope";
@@ -1745,7 +1746,11 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         .chain(["{\"request_id\":\"b-1\",\"refusal\":\"daemon_unreachable\"}\n"])
         .collect();
     assert_eq!(answers, refusals, "an answer is the refusal alone");
-    assert!(!log.contains(word), "{log}");
+    assert_eq!(log.matches(word).count(), 1, "{log}");
+    assert!(
+        log.contains(&format!("\"data_root\":{}", json!(root))),
+        "{log}"
+    );
     let mut faults: Vec<Value> = (log.lines())
         .map(|line| serde_json::from_str(line).expect("a JSON line"))
         .collect();
@@ -2291,7 +2296,7 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
     }
     let noted = |id: &str| {
         json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable",
-            "cause": "discovery_failed"})
+            "cause": "discovery_failed", "data_root": own.fixture.root()})
     };
     assert_eq!(
         log,
