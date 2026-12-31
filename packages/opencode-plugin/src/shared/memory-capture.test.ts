@@ -40,6 +40,7 @@ import {
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
+import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -838,6 +839,102 @@ describe("what a status says of memory", () => {
             own?.replace(/^.*? now\./, () => said ?? ""),
         );
         expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
+    });
+
+    // Rejects the clause in every session, and one that goes by the fold alone.
+    it("says behind capture that is off that a session is still summarized, only where Eidnara folds it and has not stalled", () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = (authority: string) =>
+            `fold authority ${authority}; user config none; session ses: idle`;
+        const folded = summary("eidnara");
+        for (const authority of ["eidnara", "eidnara; fold authority pending eidnara"]) {
+            const status = { capture: "off", summary: summary(authority) };
+            expect(memoryStatusText(status, "A notice.")).toBe(`${off} ${still}`);
+            expect(memoryStatusText(status, undefined, "The project's no.")).toBe(
+                `The project's no. ${still}`,
+            );
+        }
+        for (const other of [
+            summary("eidnara, summarizer stalled (no models at the last pass)"),
+            summary("eidnara, summarizer stalled (Eidnara off at the last pass)"),
+            // The change that waits comes of the user's no to compaction or of no model, and no summary is made under either.
+            summary(
+                "eidnara; fold authority pending native: another binding is open on this session",
+            ),
+            summary("native"),
+            summary("native; fold authority pending eidnara"),
+            summary("unadopted (intent eidnara)"),
+            "",
+            undefined,
+        ])
+            expect([
+                other,
+                memoryStatusText({ capture: "off", summary: other }, undefined),
+            ]).toEqual([other, off]);
+        // Pi has no model of the chain, and the same status says that the session gets no new summary.
+        const refused_models = { models: [], summarizer_stopped: true };
+        const stopped = { capture: "off", summary: folded, refused_models };
+        expect(memoryStatusText(stopped, undefined)).toBe(off);
+        const going = {
+            ...stopped,
+            refused_models: { ...refused_models, summarizer_stopped: false },
+        };
+        expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
+        // By the causes of the last failed run, which the same status says: what waits for the user, and what is tried again.
+        const lasts: Record<string, boolean> = {
+            credential_missing: true,
+            credential_refused: true,
+            aws_login: true,
+            provider_unsupported: true,
+            refused: true,
+            aws_credentials: false,
+            unavailable: false,
+            harness_unavailable: false,
+            too_long: false,
+            unusable_answer: false,
+            unknown: false,
+        };
+        // A further cause has to be judged here as well.
+        expect(Object.keys(lasts).sort()).toEqual([...FAILURE_CAUSES].sort());
+        const saidOf = (...causes: string[]) => {
+            const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+            const history_summarizer = { model_failures };
+            const failed = { capture: "off", summary: folded, history_summarizer };
+            return memoryStatusText(failed, undefined);
+        };
+        for (const [cause, isLasting] of Object.entries(lasts))
+            expect([cause, saidOf(cause)]).toEqual([cause, isLasting ? off : `${off} ${still}`]);
+        // One of the chain is enough: to leave the word out does no harm, and to say it wrongly does.
+        expect(saidOf("unavailable", "refused")).toBe(off);
+        expect(saidOf("a cause of a later daemon")).toBe(`${off} ${still}`);
+        expect(saidOf()).toBe(`${off} ${still}`);
+        // The daemon summarizes no session of a subagent.
+        expect(
+            memoryStatusText(
+                { capture: "off", summary: folded },
+                undefined,
+                undefined,
+                undefined,
+                true,
+            ),
+        ).toBe(off);
+        // A no of this process's own load beside a daemon that says "on": the sentence goes by the same rule.
+        const held = { capture: "on", summary: folded };
+        expect(memoryStatusText(held, "A notice.", undefined, false)).toBe(`${off} ${still}`);
+        // A session that cannot be summarized gets no such word there, by its harness's word or by the status itself.
+        expect(memoryStatusText(held, "A notice.", undefined, false, true)).toBe(off);
+        const native = { ...held, summary: summary("native") };
+        expect(memoryStatusText(native, "A notice.", undefined, false)).toBe(off);
+        for (const capture of ["on", "unanswered", undefined])
+            expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
+        // It stands directly behind the sentence on capture, ahead of what is still stored.
+        const waiting_messages = { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) };
+        expect(
+            memoryStatusText({ capture: "off", summary: folded, waiting_messages }, undefined),
+        ).toStartWith(`${off} ${still} 1 earlier message is still stored for it`);
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {

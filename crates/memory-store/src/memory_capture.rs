@@ -67,7 +67,7 @@ pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
 /// the caller's clock at the prune before that one: a completed source's from its
 /// first enqueue, an abandoned one's from its abandonment, so text dropped late is not
 /// queued anew when its transcript is offered again. The identity stays until such a
-/// prune runs or its session is deleted. A pending source is retained until it
+/// prune runs or a deletion of its session takes it. A pending source is retained until it
 /// finishes or expires.
 pub const CAPTURE_REPLAY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// How long a pending source that holds no frozen plan waits for extraction,
@@ -222,19 +222,6 @@ const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_captu
 /// pairs times the messages of each pair's session behind that row, finished ones among them, and its answer grows
 /// with the messages named: neither grows with the rows of any other session.
 const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
-
-/// Whether a capture row of `session_id` stands under another project value than `project`, also one whose text is gone.
-fn is_captured_elsewhere(
-    conn: &GuardedConn<'_>,
-    session_id: &str,
-    project: &str,
-) -> rusqlite::Result<bool> {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
-        [session_id, project],
-        |row| row.get(0),
-    )
-}
 
 fn pending_capture_counts(
     conn: &storage::GuardedConn<'_>,
@@ -451,7 +438,8 @@ struct ExpiredSource {
 pub struct CaptureSource<'a> {
     /// The key of a project and its principal, as the host makes it, which the pending bound and the status count by
     /// across harnesses; it names a queue together with `harness`. What stands behind a `:` is the principal: the drop of
-    /// what waits in every project keeps to it, and a project's delete takes each. The store reads nothing else out of it.
+    /// what waits in every project keeps to it, and a project's delete takes each. What stands ahead of it is the project
+    /// ([`queue_project`]), which the store holds against a session's lineage. It reads nothing else out of the key.
     pub project: &'a str,
     pub harness: &'a str,
     pub session_id: &'a str,
@@ -468,7 +456,9 @@ pub enum CaptureEnqueue {
         replayed: bool,
     },
     Full,
-    /// A resumed or switched conversation cannot copy earlier text into a new project's memory.
+    /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
+    /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
+    /// switched conversation then copies no new text into this project's memory.
     ProjectMismatch,
 }
 
@@ -806,32 +796,97 @@ fn valid_error_code(code: &str) -> Result<(), MemoryStoreError> {
     Ok(())
 }
 
-/// Capture rows own audits under `project`; retire them before the session
-/// sweep deletes their rows, since that sweep retires only the `session` scope. Returns
-/// how many of the rows are pending sources, which the deletion takes with it.
-pub(crate) fn retire_capture_scans_for_session(
-    tx: &GuardedConn<'_>,
-    session_id: &str,
-) -> rusqlite::Result<u64> {
-    let mut pending = 0;
-    for (project, job, is_pending) in captures_of_session(tx, session_id)? {
-        retire_capture_scans(tx, &project, &job)?;
-        pending += u64::from(is_pending);
-    }
-    Ok(pending)
+/// The project of the queue `key`, a [`CaptureSource::project`], without its principal.
+pub fn queue_project(key: &str) -> &str {
+    key.split_once(':').map_or(key, |(project, _)| project)
 }
 
-/// The capture rows that a deletion of `session_id` takes, each with its project, its job and whether it is a pending
-/// source. [`MemoryStore::abandon_captures_of_session`] chooses its rows here, and [`MemoryStore::delete_session`] those
-/// whose audits it retires and whose sources it counts. The sweep that then deletes the rows takes the same ones by a
-/// condition of its own.
-fn captures_of_session(
+/// The projects on which `session_id` has transform lineage, as [`queue_project`] names them: the host makes a project's
+/// name of its canonical root, by the SHA-256 of the root's bytes, and the lineage table holds that root as text. A root
+/// that is no UTF-8 stands there with other bytes, and a link's spelling can stand there: such lineage counts and is of
+/// none of the queue's projects here. The bytes are hashed as they stand, so that none keeps a session from its deletion.
+/// A person's mark on a root is no root, and is left out.
+fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<BTreeSet<String>> {
+    let mut statement = tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)=0")?;
+    let roots = statement.query_map(params![session_id, super::MARK.to_string()], |row| {
+        Ok(format!("{:x}", Sha256::digest(row.get_ref(0)?.as_bytes()?)))
+    })?;
+    roots.collect()
+}
+
+/// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
+/// the same project under another principal, or none, does. One of another project does where the session has lineage on
+/// that project, or on none: then nothing shows that the two are not one conversation.
+fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusqlite::Result<bool> {
+    let mut statement = tx.prepare_cached(
+        "SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2",
+    )?;
+    let others = statement.query_map([session_id, key], |row| row.get(0))?;
+    let others: Vec<String> = others.collect::<rusqlite::Result<_>>()?;
+    if others.is_empty() {
+        return Ok(false);
+    }
+    let lineage = lineage_projects(tx, session_id)?;
+    let mut others = others.iter().map(|other| queue_project(other));
+    Ok(others.any(|p| p == queue_project(key) || lineage.is_empty() || lineage.contains(p)))
+}
+
+/// What a deletion of a session takes from the queue.
+pub(crate) struct DeletedCaptures {
+    /// The queue and the job of each row, and whether it is a pending source.
+    pub(crate) rows: Vec<(String, String, bool)>,
+    /// How many of them are of the route's own queues, or of the same project and name nobody.
+    pub(crate) own: usize,
+    /// The projects that the deletion is for: the route's own, and where the session is proven each on which it has
+    /// lineage and each whose pending sources it takes.
+    pub(crate) projects: BTreeSet<String>,
+}
+
+/// The one rule of which rows of the queue a deletion of `session_id` takes, sent on a route whose queues are `own`. Where
+/// the host's lineage rule has proven the session on the route's project, `is_proven`, and the store still holds its
+/// lineage, it is every row of the session. Another deletion can have taken the lineage since the host asked. Else
+/// nothing shows that the route's session is the one of another project's rows, and it is the rows of `own`, with those
+/// of the same project that name nobody, which the route's person can have queued ahead of their name.
+/// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
+/// takes the lineage. [`MemoryStore::abandon_captures_of_session`] and [`MemoryStore::delete_session_of`] both ask it.
+pub(crate) fn captures_of_deletion(
     tx: &GuardedConn<'_>,
     session_id: &str,
-) -> rusqlite::Result<Vec<(String, String, bool)>> {
-    tx.prepare_cached("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1")?
+    own: &[String],
+    is_proven: bool,
+) -> rusqlite::Result<DeletedCaptures> {
+    let is_own = |(queue, ..): &(String, String, bool)| {
+        (own.iter()).any(|key| queue == key || queue == queue_project(key))
+    };
+    let mut rows: Vec<_> = tx
+        .prepare_cached("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1")?
         .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect()
+        .collect::<rusqlite::Result<_>>()?;
+    let lineage = is_proven.then(|| lineage_projects(tx, session_id));
+    let mut projects = lineage.transpose()?.unwrap_or_default();
+    rows.retain(|row| !projects.is_empty() || is_own(row));
+    let own_rows = rows.iter().filter(|row| is_own(row)).count();
+    let waiting = rows.iter().filter(|(.., waits)| *waits);
+    let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
+    projects.extend(queues.map(|key| queue_project(key).to_owned()));
+    Ok(DeletedCaptures {
+        rows,
+        own: own_rows,
+        projects,
+    })
+}
+
+/// Deletes the rows of `taken` with the audits that they own under `project`, which the session's sweep does not retire.
+/// A row that an index misses, or that a trigger keeps, still has its text, so it fails the deletion.
+pub(crate) fn delete_taken(tx: &GuardedConn<'_>, taken: &DeletedCaptures) -> rusqlite::Result<()> {
+    for (queue, job, _) in &taken.rows {
+        retire_capture_scans(tx, queue, job)?;
+        let gone = tx.execute_cached("DELETE FROM memory_capture_jobs WHERE job_id=?1", [job])?;
+        if gone != 1 {
+            return Err(rusqlite::Error::StatementChangedRows(gone));
+        }
+    }
+    Ok(())
 }
 
 impl MemoryStore {
@@ -1163,7 +1218,9 @@ impl MemoryStore {
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
             // a source that has its row writes no text.
             if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
-            if is_captured_elsewhere(tx, source.session_id, source.project)? { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
+            if is_held_elsewhere(tx, source.session_id, source.project)? {
+                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
+            }
             let (project_pending, total) = pending_capture_counts(tx, source.project)?;
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
@@ -2011,11 +2068,15 @@ impl MemoryStore {
         Ok(abandoned > 0)
     }
 
-    /// Abandons every pending source of the session, those with a frozen plan too, as the deletion of `session_id` does
-    /// right ahead of the first thing it commits elsewhere: a deletion that then ends partway leaves no source of the
-    /// session to be read or published. The text and the plan go as [`Self::abandon_captures_of_project`] says, with the
-    /// mark of a cleared text. Each counts as ended with its session here, and [`Self::delete_session`], which deletes the
-    /// rows, counts it no second time. A repeat finds none.
+    /// Abandons every pending source that a deletion of `session_id` takes, on a route whose queues are `own` and with the
+    /// lineage rule's answer `is_proven` as [`Self::delete_session_of`] says, those with a frozen plan too. The deletion
+    /// does so right ahead of the first thing it commits elsewhere: one that then ends partway leaves none of these
+    /// sources to be read or published. The text and the plan go as [`Self::abandon_captures_of_project`] says, with the
+    /// mark of a cleared text. Each counts as ended with its session here, and [`Self::delete_session_of`], which deletes
+    /// the rows, counts it no second time. A repeat finds none.
+    ///
+    /// Answers the projects that the deletion is for. The delete behind this call finds these sources waiting no longer,
+    /// so it names no project for them.
     ///
     /// # Errors
     ///
@@ -2023,17 +2084,21 @@ impl MemoryStore {
     pub fn abandon_captures_of_session(
         &self,
         session_id: &str,
+        own: &[String],
+        is_proven: bool,
         now_ms: i64,
-    ) -> Result<(), MemoryStoreError> {
+    ) -> Result<BTreeSet<String>, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
+        let mut projects = BTreeSet::new();
         let ended = self.abandon_captures(None, CAPTURE_DROPPED, now_ms, |tx| {
-            Ok(captures_of_session(tx, session_id)?
-                .into_iter()
+            let taken = captures_of_deletion(tx, session_id, own, is_proven)?;
+            projects = taken.projects;
+            Ok((taken.rows.into_iter())
                 .filter_map(|(project, job, is_pending)| is_pending.then_some((project, job)))
                 .collect())
         })?;
         self.memory_capture_since_open.ended_with_session(ended);
-        Ok(())
+        Ok(projects)
     }
 
     /// Abandons the sources that `pending` finds, each named by its project and job, with `code` in the place of an
@@ -2069,7 +2134,7 @@ impl MemoryStore {
         project: &str,
     ) -> Result<bool, MemoryStoreError> {
         self.inner
-            .with_conn(|conn| is_captured_elsewhere(conn, session_id, project))
+            .with_conn(|conn| is_held_elsewhere(conn, session_id, project))
             .map_err(Into::into)
     }
 
@@ -6713,6 +6778,378 @@ mod tests {
             store.memory_capture_status("/different-project").unwrap(),
             CaptureQueueStatus::default()
         );
+    }
+
+    /// `printf /acme | sha256sum`, and so for the other two: a project's name in the queue, of a root in the lineage table.
+    const ACME: &str = "66082a6210d883cf127aca66183fc5abb906ea41d44ed2cdeefb04d8dc9df463";
+    const GLOBEX: &str = "90653f5ea0e6f36fd3e873424aa9a4a2273a55361d7cc1adf90d2514aec87a1a";
+    const INITECH: &str = "31125e6d2b44c906027cc57a404af6cb5a574a616aeb0373be63573128df2238";
+
+    /// A store whose session `session` has lineage on `roots` and a row in each of `queues`, by its key and whether it
+    /// waits. A row's message id is its key. Another session has lineage on each project, which says nothing of this one.
+    fn session_of(roots: &[&str], queues: &[(&str, bool)]) -> (tempfile::TempDir, MemoryStore) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let own = roots.iter().map(|root| ("session", root));
+        let others = ["/acme", "/globex", "/initech"];
+        let lineage = own.chain(others.iter().map(|root| ("unasked", root)));
+        let lineage = lineage.map(|(session, root)| {
+            format!("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{session}','{root}',1);")
+        });
+        let rows = queues.iter().map(|(key, waits)| {
+            let (text, commit) = if *waits { ("A fact.", "NULL") } else { ("", "7") };
+            format!(
+                "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,commit_seq,created_at_ms)
+                 VALUES ('{key}','{key}','pi','session','{key}','user','{text}',{commit},1);"
+            )
+        });
+        let sql: String = lineage.chain(rows).collect();
+        store.execute_tag_sql_for_test(&sql).unwrap();
+        (dir, store)
+    }
+
+    /// A row of another project keeps a source out where the session has lineage on that project or on none. A rule that
+    /// goes by the lineage of the source's own project alone fails at the session with lineage on both, one by the id
+    /// alone at the first case, one that takes a row for its whole key's project at those that name a principal, and one
+    /// that asks the waiting rows alone at the finished one.
+    #[test]
+    fn a_row_of_another_project_refuses_by_the_sessions_lineage() {
+        let [alice, bob] = ["principal:alice", "principal:bob"];
+        let (acme_alice, acme_bob) = (format!("{ACME}:{alice}"), format!("{ACME}:{bob}"));
+        let globex_bob = format!("{GLOBEX}:{bob}");
+        for (roots, held, offered, is_taken) in [
+            (&["/acme"][..], &[(GLOBEX, true)][..], ACME, true),
+            (&["/acme"], &[(&globex_bob, true)], &acme_alice, true),
+            (&["/initech"], &[(GLOBEX, true)], ACME, true),
+            (&["/globex"], &[(GLOBEX, true)], ACME, false),
+            (&["/globex"], &[(GLOBEX, false)], ACME, false),
+            (&["/globex"], &[(&globex_bob, true)], ACME, false),
+            (&["/acme", "/globex"], &[(GLOBEX, true)], ACME, false),
+            (&[], &[(GLOBEX, true)], ACME, false),
+            // The same project under another principal, or under none, wherever the lineage is.
+            (&["/acme"], &[(&acme_bob, true)], &acme_alice, false),
+            (&["/acme"], &[(ACME, true)], &acme_alice, false),
+            (&["/acme"], &[(&acme_alice, true)], ACME, false),
+            (
+                &["/initech"],
+                &[(GLOBEX, true), (&acme_bob, true)],
+                &acme_alice,
+                false,
+            ),
+            (&["/acme"], &[(ACME, true)], ACME, true),
+        ] {
+            let case = format!("lineage on {roots:?}, rows of {held:?}, a source of {offered}");
+            let (_dir, store) = session_of(roots, held);
+            let offer = CaptureSource {
+                project: offered,
+                ..source("Run the linter before each commit.")
+            };
+            let answer = store.enqueue_memory_capture(offer, 2).unwrap();
+            match answer {
+                CaptureEnqueue::Accepted { replayed, .. } => {
+                    assert!(is_taken && !replayed, "{case}")
+                }
+                refused => {
+                    assert_eq!(
+                        (refused, is_taken),
+                        (CaptureEnqueue::ProjectMismatch, false),
+                        "{case}"
+                    );
+                }
+            }
+            let mut queues: Vec<&str> = held.iter().map(|(key, _)| *key).collect();
+            queues.extend(is_taken.then_some(offered));
+            queues.sort();
+            assert_eq!(
+                queues_of(&store),
+                queues,
+                "{case}: the rows behind the offer"
+            );
+        }
+    }
+
+    /// The queue of each row that the store holds, sorted.
+    fn queues_of(store: &MemoryStore) -> Vec<String> {
+        let read = |conn: &GuardedConn<'_>| {
+            conn.prepare("SELECT project FROM memory_capture_jobs ORDER BY project")?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        };
+        store.with_conn_for_test(read).unwrap()
+    }
+
+    /// A message offered again names its job, also once another project's row refuses each new one of the session. Fails
+    /// for a refusal ahead of the look for the job.
+    #[test]
+    fn a_replay_is_answered_beside_a_row_that_refuses_a_new_source() {
+        let (_dir, store) = session_of(&["/acme", "/globex"], &[]);
+        let offer = |text| {
+            let offered = CaptureSource {
+                project: ACME,
+                ..source(text)
+            };
+            store.enqueue_memory_capture(offered, 2).unwrap()
+        };
+        let first = accepted(offer("Run the linter before each commit."));
+        let row = format!(
+            "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+             VALUES ('theirs','{GLOBEX}','pi','session','theirs','user','A fact.',1);"
+        );
+        store.execute_tag_sql_for_test(&row).unwrap();
+        let again = CaptureEnqueue::Accepted {
+            job_id: first,
+            replayed: true,
+        };
+        assert_eq!(offer("Run the linter before each commit."), again);
+        let new = offer("Run the tests before each commit.");
+        assert_eq!(new, CaptureEnqueue::ProjectMismatch);
+    }
+
+    /// A dropped source has no text and still names its message. It refuses another project's source as a waiting one
+    /// does, a deletion takes it by the same rule, and a deletion is for no project on its account. Fails for a rule that
+    /// asks for waiting or stored rows alone.
+    #[test]
+    fn a_dropped_source_refuses_and_is_deleted_as_a_waiting_one_and_names_no_project() {
+        let (_dir, store) = session_of(&[], &[(ACME, true), (GLOBEX, true)]);
+        let dropped = store.drop_unprepared_captures(ACME, "pi", true, None, 2);
+        assert_eq!(dropped.unwrap().count, 2);
+        let own = [ACME.to_owned()];
+        let deletes = |is_proven| {
+            let deleted = store.delete_session_of("session", "/notes", &own, is_proven);
+            let deleted = deleted.unwrap();
+            (deleted.rows, Vec::from_iter(deleted.projects))
+        };
+        assert_eq!(deletes(false), (1, own.to_vec()));
+        assert_eq!(queues_of(&store), [GLOBEX]);
+        let offer = CaptureSource {
+            project: ACME,
+            ..source("Run the linter before each commit.")
+        };
+        let refused = store.enqueue_memory_capture(offer, 3).unwrap();
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+
+        let lineage = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','/acme',1);";
+        store.execute_tag_sql_for_test(lineage).unwrap();
+        assert_eq!(deletes(true), (1, own.to_vec()), "the lineage's row alone");
+        assert_eq!(queues_of(&store), Vec::<String>::new());
+        let overview = store.memory_capture_overview(4, &HashSet::new()).unwrap();
+        assert_eq!(overview.ended_since_open, 0);
+    }
+
+    /// A person's mark on a root stands beside the root's row and is no root of its own. A proven deletion is for the root's
+    /// project and for no further one on the mark's account, and a mark whose root's row is gone is no lineage: that
+    /// deletion takes the route's own rows alone. Fails for a rule that takes each value of the lineage table for a root.
+    #[test]
+    fn a_persons_mark_on_a_root_is_no_lineage_and_names_no_project() {
+        for (roots, takes_all) in [(&["/acme"][..], true), (&[], false)] {
+            let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
+            let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                        VALUES ('session','/acme'||char(0)||'principal:hers',0);";
+            store.execute_tag_sql_for_test(mark).unwrap();
+            let own = [ACME.to_owned()];
+            let deleted = store.delete_session_of("session", "/notes", &own, true);
+            let (projects, left) = if takes_all {
+                (vec![ACME, GLOBEX], vec![])
+            } else {
+                (vec![ACME], vec![GLOBEX])
+            };
+            assert_eq!(Vec::from_iter(deleted.unwrap().projects), projects);
+            assert_eq!(queues_of(&store), left);
+        }
+    }
+
+    /// A session's deletion takes what each harness queued. Fails for a rule that asks for the route's harness.
+    #[test]
+    fn a_deletion_takes_the_rows_of_each_harness() {
+        for (roots, is_proven) in [(&["/acme"][..], true), (&[], false)] {
+            let (_dir, store) = session_of(roots, &[(ACME, true)]);
+            let row = "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+                       SELECT 'other',project,'opencode',session_id,'other',role,text,1 FROM memory_capture_jobs;";
+            store.execute_tag_sql_for_test(row).unwrap();
+            assert_eq!(queues_of(&store), [ACME, ACME]);
+            let own = [ACME.to_owned()];
+            store
+                .delete_session_of("session", "/notes", &own, is_proven)
+                .unwrap();
+            assert_eq!(queues_of(&store), Vec::<String>::new(), "{is_proven}");
+        }
+    }
+
+    /// A lineage root that is stored as bytes and is no text keeps no session from its deletion or its hand-ins, and it
+    /// counts as lineage that is on neither project: beside it a source is taken, and alone it lets a proven deletion take
+    /// every queue. Fails for a rule that reads the roots as text.
+    #[test]
+    fn a_root_that_is_no_text_keeps_no_session_from_its_deletion() {
+        for roots in [&["/acme"][..], &[]] {
+            let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
+            let root = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session',X'2FFF',1);";
+            store.execute_tag_sql_for_test(root).unwrap();
+            let offer = CaptureSource {
+                project: ACME,
+                ..source("Run the linter before each commit.")
+            };
+            accepted(store.enqueue_memory_capture(offer, 2).unwrap());
+            let deleted = store.delete_session_of("session", "/notes", &[ACME.to_owned()], true);
+            assert_eq!(deleted.unwrap().rows, 3 + roots.len(), "{roots:?}");
+            assert_eq!(queues_of(&store), Vec::<String>::new(), "{roots:?}");
+        }
+    }
+
+    /// A row that its deletion does not remove still holds the message, so the deletion fails and leaves the session whole.
+    /// Fails for a deletion that passes over the count of removed rows.
+    #[test]
+    fn a_deletion_that_leaves_a_row_fails_and_changes_nothing() {
+        let (_dir, store) = session_of(&["/acme"], &[(ACME, true), (GLOBEX, true)]);
+        let keeps = format!(
+            "CREATE TRIGGER keeps BEFORE DELETE ON memory_capture_jobs WHEN OLD.project='{GLOBEX}'
+             BEGIN SELECT RAISE(IGNORE); END;"
+        );
+        store.execute_tag_sql_for_test(&keeps).unwrap();
+        let own = [ACME.to_owned()];
+        let failed = store.delete_session_of("session", "/notes", &own, true);
+        assert!(failed.is_err());
+        assert_eq!(queues_of(&store), [ACME, GLOBEX]);
+        let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
+        assert_eq!((overview.waiting, overview.ended_since_open), (2, 0));
+        let texts = "SELECT COUNT(*) FROM memory_capture_jobs WHERE text='A fact.'";
+        let texts =
+            store.with_conn_for_test(|conn| conn.query_row(texts, [], |row| row.get::<_, i64>(0)));
+        assert_eq!(texts.unwrap(), 2);
+
+        store
+            .execute_tag_sql_for_test("DROP TRIGGER keeps;")
+            .unwrap();
+        let deleted = store.delete_session_of("session", "/notes", &own, true);
+        assert_eq!(deleted.unwrap().rows, 2, "its own row and the lineage's");
+    }
+
+    /// The limit of 8,192 waiting sources is one for the store: eight principals of one project, each at its 1,024, leave
+    /// no room to another project. Fails for a limit that counts by the project.
+    #[test]
+    fn eight_principals_of_one_project_fill_the_queue_for_every_other() {
+        let (_dir, store) = session_of(&[], &[]);
+        let rows = format!(
+            "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<8192)
+             INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+             SELECT 'job-'||at,'{ACME}:principal:'||(at%8),'pi','theirs','m-'||at,'user','A fact.',1 FROM n;"
+        );
+        store.execute_tag_sql_for_test(&rows).unwrap();
+        let offer = |project, session_id| {
+            let offered = CaptureSource {
+                project,
+                session_id,
+                ..source("Run the linter before each commit.")
+            };
+            store.enqueue_memory_capture(offered, 2).unwrap()
+        };
+        assert_eq!(offer(GLOBEX, "session"), CaptureEnqueue::Full);
+        let one_fewer = "DELETE FROM memory_capture_jobs WHERE job_id='job-1';";
+        store.execute_tag_sql_for_test(one_fewer).unwrap();
+        accepted(offer(GLOBEX, "session"));
+        assert_eq!(offer(INITECH, "another"), CaptureEnqueue::Full);
+    }
+
+    /// A deletion on a route where the session is proven takes every row of it, and one where it is not its route's own
+    /// rows, with those of the project that name nobody where the route names a person. It counts these alone, also where
+    /// it takes others. The first is for its own project, each of the lineage and each whose waiting source it took, and
+    /// the row of `/initech` is finished; the second is for its own project alone, also where another project's first
+    /// pass has given the session lineage since the question. One that was proven and finds the lineage gone, as behind
+    /// another deletion, is as the second. Fails for a deletion by the id alone, one of the route's own
+    /// rows alone, one that takes another person's rows, and a count of another person's or another project's.
+    #[test]
+    fn a_deletion_takes_every_queue_of_a_proven_session_and_else_its_own() {
+        let [acme_alice, acme_bob] =
+            ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
+        let queues = [
+            (ACME, true),
+            (&acme_alice, true),
+            (&acme_bob, true),
+            (GLOBEX, true),
+            (INITECH, false),
+        ];
+        for (roots, is_proven, own, counted, kept, projects) in [
+            (
+                &[][..],
+                false,
+                ACME,
+                1,
+                &[INITECH, &acme_alice, &acme_bob, GLOBEX][..],
+                &[ACME][..],
+            ),
+            (
+                &[],
+                false,
+                &acme_alice,
+                2,
+                &[INITECH, &acme_bob, GLOBEX],
+                &[ACME],
+            ),
+            (
+                &[],
+                true,
+                &acme_alice,
+                2,
+                &[INITECH, &acme_bob, GLOBEX],
+                &[ACME],
+            ),
+            (
+                &["/globex"],
+                false,
+                ACME,
+                1,
+                &[INITECH, &acme_alice, &acme_bob, GLOBEX],
+                &[ACME],
+            ),
+            (&["/acme"], true, ACME, 1, &[], &[ACME, GLOBEX]),
+            (&["/acme"], true, &acme_alice, 2, &[], &[ACME, GLOBEX]),
+            (
+                &["/acme", "/initech"],
+                true,
+                ACME,
+                1,
+                &[],
+                &[INITECH, ACME, GLOBEX],
+            ),
+        ] {
+            let case = format!("lineage on {roots:?}, proven {is_proven}, a route of {own}");
+            let (_dir, store) = session_of(roots, &queues);
+            let deleted = store
+                .delete_session_of("session", "/notes", &[own.to_owned()], is_proven)
+                .unwrap();
+            assert_eq!(queues_of(&store), kept, "{case}");
+            assert_eq!(
+                deleted.rows,
+                counted + roots.len(),
+                "{case}: its own rows and the lineage's"
+            );
+            assert!(
+                deleted.projects.iter().eq(projects),
+                "{case}: {:?}",
+                deleted.projects
+            );
+            let waited = queues
+                .iter()
+                .filter(|(key, waits)| *waits && !kept.contains(key))
+                .count();
+            let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
+            assert_eq!(overview.ended_since_open, waited as u64, "{case}");
+        }
+    }
+
+    /// Behind a pass on the project a delete of alice's route takes each row of the session. Her own is counted, and so is
+    /// one that names nobody, which can be hers of before she took a name. Bob's goes and is not told.
+    #[test]
+    fn a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons() {
+        let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
+        for (held, counted) in [(alice.as_str(), 1), (ACME, 1), (bob.as_str(), 0)] {
+            let (_dir, store) = session_of(&["/acme"], &[(held, true)]);
+            let deleted = store
+                .delete_session_of("session", "/notes", std::slice::from_ref(&alice), true)
+                .unwrap();
+            assert_eq!(deleted.rows, 1 + counted, "the lineage's row beside {held}");
+            let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
+            assert_eq!(overview.ended_since_open, 1, "{held} is taken");
+        }
     }
 
     #[test]

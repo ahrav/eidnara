@@ -41,7 +41,7 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 /** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory, or capture alone, as off for this project. That goes by the configuration that the daemon read for this project, which can be another than the one this session loaded. The project's operator may have archived it as well.";
 
 /** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
 function quotedAsItself(): string {
@@ -68,6 +68,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     const clock = () => time.ms;
     const scope = { sessionId: "ses-list", projectRoot };
     const client = new KernelClient({ transport, enabled, clock, ...scope });
+    kernel.memoryOff = !enabled;
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
@@ -873,6 +874,12 @@ describe("renderMemoryList", () => {
             h.capture(1, "User stated: Always run clippy.", false);
             const named = await h.list("", undefined, { projectRoot: tree.plain });
             expect(named).toContain(`\n${today}\n`);
+            // Where memory is off none of it can be given to the agent, and a second worktree is a project of its own still.
+            const off = harness(false, tree.linked);
+            off.capture(1, "User stated: Always run clippy.", false);
+            const page = await off.list();
+            expect(page).toContain(`\n${OWN_PROJECT_SENTENCE}\n`);
+            expect(page).not.toContain("This checkout was made");
         } finally {
             tree.remove();
         }
@@ -1817,21 +1824,29 @@ describe("renderMemoryList", () => {
         }
     });
 
+    // Rejects a hint behind an answer that does not say `off`, and a list that says it nowhere.
     test("nothing_waits_nothing_is_said", async () => {
         const waiting_messages = { count: 3, oldest_at_ms: 7 };
         const h = harness();
         const today = await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE);
-        expect(today).toContain(DAEMON_MAY_READ_OFF);
+        expect(today).toContain(`\n${DAEMON_MAY_READ_OFF}\n`);
         for (const readStatus of [
-            async () => ({}),
-            async () => ({ capture: "on" }),
-            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+            async () => ({ capture: "off" }),
             async () => ({ waiting_messages, capture: "off" }),
             async () => {
                 throw new Error("the daemon is gone");
             },
         ])
             expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(today);
+        for (const readStatus of [
+            async () => ({}),
+            async () => ({ capture: "on" }),
+            async () => ({ capture: "unanswered" }),
+            async () => ({ waiting_messages: { count: 0, oldest_at_ms: 7 } }),
+        ])
+            expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE, { readStatus })).toBe(
+                today.replace(`${DAEMON_MAY_READ_OFF}\n`, ""),
+            );
 
         const readStatus = mock(async () => ({ waiting_messages }));
         // A read that the daemon cut may have left a memory out, so nobody can say that there is none.
@@ -1885,6 +1900,32 @@ describe("renderMemoryList", () => {
         }
     });
 
+    // The daemon fixes the switch for each route as it opens, and the status goes over another one than the rows. Rejects a
+    // list that goes by the status alone, and one that takes each answer without a word on the room for a route that is off.
+    test("says that memory may be off where the rows' own route is off, whatever the status says", async () => {
+        for (const capture of [undefined, "on", "unanswered"]) {
+            const readStatus = async () => ({ ...(capture && { capture }) });
+            const h = harness();
+            expect(await h.list("", undefined, { readStatus })).not.toContain(DAEMON_MAY_READ_OFF);
+            // Such a route answers a page of no row at snapshot 0, and says nothing of the room.
+            h.kernel.blockLeftOut = undefined;
+            expect(await h.list("", undefined, { readStatus })).toContain(DAEMON_MAY_READ_OFF);
+            // So does a store with nothing in it yet where the block is off, and memory is on then.
+            const blockOff = { readStatus, autoInject: false };
+            expect(await h.list("", undefined, blockOff)).not.toContain(DAEMON_MAY_READ_OFF);
+            // Memory is on, and the room is not told for another cause: the store has the memory of another project.
+            h.kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                projectRoot: "/repo/other",
+            });
+            const text = await h.list("", undefined, { readStatus });
+            expect(text).toStartWith("/repo/project has no memory to list.");
+            expect(text).not.toContain(DAEMON_MAY_READ_OFF);
+        }
+    });
+
     test("answers nothing where the session ends while the status is read", async () => {
         const ended = new AbortController();
         const readStatus = async () => {
@@ -1905,7 +1946,7 @@ describe("renderMemoryList", () => {
         });
         const text = await h.list();
         expect(text).toStartWith("/repo/project has no memory to list.");
-        expect(text).not.toContain("may read memory as off");
+        expect(text).not.toContain("The daemon may read memory");
     });
 
     test("says under whose name it looked where a page has no row to count, and nothing under no name", async () => {
@@ -1955,22 +1996,131 @@ describe("renderMemoryList", () => {
         );
     });
 
-    test("answers with the state when memory is off or the daemon is away", async () => {
-        const off = harness(false);
-        off.capture(1, "User stated: Always run clippy.", false);
+    test("answers with the state when the daemon is away, also where memory is off", async () => {
         const title = "Eidnara Memory: Unavailable";
-        expect(await off.answer()).toEqual({
-            title,
-            text: "Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
-        });
-        const away = harness();
-        away.transport.fileExists = false;
-        expect(await away.answer()).toEqual({
-            title,
-            text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
-        });
+        for (const away of [harness(), harness(false)]) {
+            away.transport.fileExists = false;
+            expect(await away.answer()).toEqual({
+                title,
+                text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
+            });
+        }
         // An empty list was read, so its heading says nothing of a failure.
         expect((await harness().answer())?.title).toBe("Eidnara Memory");
+    });
+
+    describe("where the plugin reads memory as off", () => {
+        const FIRST = "Memory is off for this project: memory.enabled = false.";
+        const reads = ({ transport }: ReturnType<typeof harness>) =>
+            transport.calls.map(({ method, body }) => {
+                const { user_list, object_ids } = body as Record<string, unknown>;
+                return { method, user_list, object_ids };
+            });
+        const LIST_READ = { method: "kernel.read", user_list: true, object_ids: undefined };
+
+        test("lists the rows under a line that counts those of the page and says that no session is given them", async () => {
+            const [off, on] = [harness(false), harness()];
+            for (const h of [off, on]) {
+                for (const n of [1, 2, 3, 4]) h.capture(n, `User stated: Rule ${n}.`, false);
+                h.kernel.blockLeftOut = undefined;
+            }
+            const readStatus = mock(async () => ({}));
+            const page = await off.answer("", undefined, { readStatus });
+            expect(page?.title).toBe("Eidnara Memory");
+            const [first, place, ...rest] = (page?.text ?? "").split("\n");
+            expect(first).toBe(`${FIRST} The 3 memories listed here are given to no session.`);
+            expect(place).toBe("4 memories of /repo/project, page 1 of 2.");
+            expect(rest).toContain(`- ${id(4)}`);
+            expect((await off.list("list 2")).split("\n")[0]).toBe(
+                `${FIRST} The 1 memory listed here is given to no session.`,
+            );
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(await off.answer("", undefined, { autoInject: false })).toEqual(page);
+
+            // What the page says of the block with memory on is not so here, and every other line stands.
+            const untold =
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+            const others = (await on.list()).split("\n");
+            expect(others).toContain(untold);
+            expect(others).toContain(CANNOT_TELL);
+            expect([place, ...rest]).toEqual(
+                others.filter((line) => line !== untold && line !== CANNOT_TELL),
+            );
+            expect(on.transport.calls[0]?.body).not.toHaveProperty("user_list");
+        });
+
+        test("says the first sentence alone over an empty list, which asks for no status", async () => {
+            const off = harness(false);
+            const readStatus = mock(async () => ({
+                waiting_messages: { count: 3, oldest_at_ms: 7 },
+            }));
+            const empty = (await off.list("", undefined, { readStatus })).split("\n");
+            const standing = (await harness().list()).split("\n");
+            expect(standing).toContain(DAEMON_MAY_READ_OFF);
+            expect(empty).toEqual([
+                FIRST,
+                ...standing.filter((line) => line !== DAEMON_MAY_READ_OFF),
+            ]);
+            off.capture(1, "User stated: Always run clippy.", false);
+            expect(await off.list("list tabs")).toStartWith(`${FIRST}\nNo memory of /repo/project`);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+        });
+
+        test("in a session that names a person, says whose each row is and whom a mark on the project's reaches", async () => {
+            const off = harness(false);
+            off.transport.person = ALICE;
+            for (const n of [1, 2]) off.capture(n, `User stated: Rule ${n}.`, false);
+            off.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+            const page = await off.list();
+            expect(page).toStartWith(
+                `${FIRST} The 2 memories listed here are given to no session.\n`,
+            );
+            expect(page).toContain(", yours: User stated: Rule 2.");
+            expect(page).toContain(", the project's: User stated: Rule 1.");
+            expect(await projectMemoryReach(off.client, id(1))).toBe(ALICE_REACH);
+            expect(await projectMemoryReach(off.client, id(2))).toBeUndefined();
+            const asked = [1, 2].map((n) => ({ ...LIST_READ, object_ids: [id(n)] }));
+            expect(reads(off)).toEqual([LIST_READ, ...asked]);
+        });
+
+        test("reads what contests a listed statement in the user's name, and asks for no marks", async () => {
+            const off = harness(false);
+            off.capture(1, "Assistant reported: The limit is 500.", true);
+            off.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            off.kernel.readRowCap = 1;
+            const line = "  block, may be contested: User stated: The limit is 300.";
+            expect((await off.list()).split("\n")).toContain(line);
+            const contesting = { ...LIST_READ, object_ids: [id(1)] };
+            expect(reads(off)).toEqual([LIST_READ, contesting]);
+            expect(await listedMemory(off.client, id(2))).toBe(`- ${id(2)}\n${line}`);
+            expect(reads(off).slice(2)).toEqual([
+                { ...LIST_READ, object_ids: [id(2)] },
+                contesting,
+            ]);
+
+            // A labeled row can be a stale one, and no answer on the marks comes here.
+            off.kernel.readRowCap = null;
+            expect((await off.list()).split("\n")).toContain(
+                "Which of these are marked stale could not be read.",
+            );
+
+            off.kernel.readRowCap = 1;
+            off.transport.calls.length = 0;
+            let daemon = 0;
+            Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
+            const call = off.transport.call.bind(off.transport);
+            off.transport.call = async (request) => {
+                const reply = await call(request);
+                if ((request.body as Record<string, unknown>).object_ids) daemon += 1;
+                return reply;
+            };
+            expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
+            expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
+        });
     });
 
     test("lists the stored rows while the search index lags", async () => {

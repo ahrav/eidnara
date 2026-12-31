@@ -1195,8 +1195,8 @@ async fn a_repeat_of_an_old_value_that_changes_a_row_of_her_own_is_stored() {
 }
 
 /// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
-/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
-/// offered no row, and the answer is the same.
+/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the workspace's row,
+/// which she may not replace, leaves the request, and the answer is the same.
 #[tokio::test]
 async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
     for (reads, failures, approved) in [(false, 0, 0), (true, 0, 1), (false, 2, 0), (true, 2, 1)] {
@@ -1250,6 +1250,35 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             "{reads} behind {failures}"
         );
     }
+}
+
+/// Behind two failures her correction is extracted beside her own row, which it
+/// replaces, and without the workspace's, which stays.
+#[tokio::test]
+async fn a_persons_request_behind_two_failures_keeps_her_own_row_and_not_the_workspaces() {
+    const FRIDAY: &str = "Release branches are cut from main every Friday.";
+    let rig = Rig::new().await;
+    for (route, text) in [(NOBODY, THURSDAY), (ALICE, FRIDAY)] {
+        rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+    let (channel, session, _) = ALICE;
+    let messages = [("m2", "user", TUESDAY)];
+    let jobs = enqueue(&rig.handler, channel, session, &messages).await;
+    let key = rig.reader(ALICE).reader_key();
+    let queued = rig.store.capture_row_for_test(&key, &jobs[0]);
+    for _ in 0..2 {
+        let failed = (rig.store).fail_memory_capture(queued, "model_failed", 0, true, now_ms());
+        failed.unwrap();
+    }
+    drain(&rig.handler, channel, session, &messages, |_, rows| {
+        assert_eq!(offered_texts(rows), [stated(FRIDAY)]);
+        assert_eq!(rows[0]["can_replace"], true);
+        vec![replacing(TUESDAY, rows[0]["id"].as_str().unwrap())]
+    })
+    .await;
+    let stored = [THURSDAY, FRIDAY, TUESDAY].map(|text| rig.rows_of(text).len());
+    assert_eq!(stored, [2, 0, 2]);
 }
 
 /// PV2. A row that capture may replace on no route, one written by neither capture nor the memory tool, is no row
@@ -1732,7 +1761,9 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
 /// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
-/// of it opens, and the deletion of its session removes one that stands, on a route that names nobody.
+/// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session had no pass,
+/// so a deletion on a route that names nobody takes the row that names nobody and leaves hers. Fails for a deletion that
+/// takes each person's rows of the project.
 #[tokio::test]
 async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_one_does_or_their_session_goes() {
     for comes_back in [true, false] {
@@ -1805,15 +1836,42 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         }
         return;
     }
-    let deleting = (43, ALICE.1, None);
-    rig.open(deleting);
-    let request = json!({"method": "session.delete", "session_id": ALICE.1});
-    let core = &rig.handler.core;
-    let deleted = core
-        .handle_session_delete_value(test_route(deleting.0), &request)
-        .await;
-    assert_eq!(body(deleted)["ok"], true);
-    assert_eq!(counts(), (0, 0, 0, 0));
+    let nobodys = rig.reader(NOBODY).reader_key();
+    // No hand-in puts it beside hers: a row of the project under another name refuses one.
+    let row = format!(
+        "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+         VALUES ('unnamed','{nobodys}','pi','{}','m0','user','{PNPM}',1);",
+        ALICE.1
+    );
+    rig.store.execute_tag_sql_for_test(&row).unwrap();
+    let unnamed = || {
+        let status = rig.store.memory_capture_status(&nobodys);
+        status.unwrap().pending
+    };
+    assert_eq!(unnamed(), 1);
+    for (route, left) in [((43, ALICE.1, None), (1, 1, 1, 0)), (ALICE, (0, 0, 0, 0))] {
+        rig.open(route);
+        let request = json!({"method": "session.delete", "session_id": ALICE.1});
+        let core = &rig.handler.core;
+        let deleted = core
+            .handle_session_delete_value(test_route(route.0), &request)
+            .await;
+        assert_eq!(body(deleted)["ok"], true);
+        assert_eq!((counts(), unnamed()), (left, 0), "{route:?}");
+        // The list goes by the project, so neither what waits of hers nor what expired is named to her, and nobody else of
+        // the project is captured under the id.
+        let bob = (44, ALICE.1, BOB.2);
+        rig.open(ALICE);
+        rig.open(bob);
+        let held = rig.store.memory_capture_status(&bobs).unwrap();
+        for (person, id, text) in [(ALICE, "m1", RULE), (ALICE, "m2", PNPM), (bob, "m1", RULE)] {
+            let again = rig.offer(person, id, text).await;
+            let nothing = json!({"state": "accepted", "jobs": []});
+            assert_eq!(again, nothing, "{route:?}: {person:?} {id}");
+        }
+        assert_eq!((counts(), unnamed()), (left, 0), "{route:?}: offered again");
+        assert_eq!(rig.store.memory_capture_status(&bobs).unwrap(), held);
+    }
     assert_eq!(rig.rows_of(RULE), []);
 }
 
