@@ -295,7 +295,9 @@ interface LivingArm {
  * that the turn left the product, which is 0 in a run that is `paced`. `at_ms` is the prompt's start on the driver's
  * clock, and `queued` says whether the product's capture took the turn's message. `waiting` is how many messages that
  * capture still held when the turn began, in an arm with Eidnara's memory on: one that the plugin had not handed over
- * by then is not among them.
+ * by then is not among them. `product_ms` is how long behind the turn's end the last call of the product's own ended
+ * that the driver heard by the end of its wait, by the gateways' records, and 0 where it ended ahead of the turn: the
+ * driver's own wait is a count of its polls, and this is the product's time.
  */
 export interface TurnWait {
     turn: string;
@@ -305,6 +307,7 @@ export interface TurnWait {
     at_ms: number;
     prompt_ms: number;
     wait_ms: number;
+    product_ms?: number;
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -396,6 +399,7 @@ async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: numb
     const began = performance.now();
     const result = await arm.prompt(turn.user, deadlineMs);
     const ended = performance.now();
+    const endedAt = Date.now();
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
@@ -405,6 +409,10 @@ async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: numb
         await settled(living, isQueued ? done + 1 : 0);
         if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     }
+    // A call's record states its start by the wall clock and how long it took.
+    const ends = calls
+        .filter(({ caller }) => PRODUCT_CALLERS.includes(caller))
+        .map(({ ts, ms }) => ts + ms);
     waits.push({
         turn: key,
         kind: turn.kind,
@@ -413,6 +421,9 @@ async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: numb
         at_ms: Math.round(performance.timeOrigin + began),
         prompt_ms: Math.round(ended - began),
         wait_ms: Math.round(performance.now() - ended),
+        ...(ends.length > 0 && {
+            product_ms: Math.max(0, Math.round(Math.max(...ends) - endedAt)),
+        }),
     });
     return result;
 }
