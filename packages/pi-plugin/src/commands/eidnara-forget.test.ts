@@ -320,6 +320,17 @@ describe("/eidnara-forget", () => {
         expect(named((await forgetting().run()).asked)).toBe(place.sessionFile);
     });
 
+    it("notes a session through a link in the place of its record, and offers it from there", async () => {
+        const record = join(getEidnaraStorageDir(), "opened-pi");
+        const moved = join(root, "disk");
+        renameSync(record, moved);
+        symlinkSync(moved, record);
+        const before = readdirSync(moved);
+        const place = gone("behind-a-link");
+        expect(readdirSync(moved)).toHaveLength(before.length + 1);
+        expect(named((await forgetting().run()).asked)).toBe(place.sessionFile);
+    });
+
     it("leaves out a session with a place or a note that it cannot look at", async () => {
         const unmounted = folder("unmounted");
         opened("on-a-disk", { sessionFile: fileIn(unmounted, "on-a-disk") });
