@@ -1166,3 +1166,144 @@ fn the_shipped_binary_of_a_release_keeps_the_law() {
     let shipped = Shipped::named().expect("the package named above");
     permitted_sets(shipped.provider(), &shipped.place());
 }
+
+/// The document's second exception, counted on a real build beside a host's records: a memory among the results of the
+/// state a Find searched that is corrected while the Find runs "is left out with no record in its place", and its
+/// source reports `partial` with `read_interrupted`. A second gateway of the workspace corrects eight memories in turn,
+/// without a pause, while the first asks one Find of both sources again and again. The eight hold all three words of
+/// the query and no candidate holds more than two, so the one list is the eight and the best 24 candidates, of at least
+/// 32 that hold a word. Each answer is sorted by its reports and its form; one that fits no form fails the test. The
+/// writer needs the gateway's `write`, which the release of 29 December does not serve, so the shipped binary does not
+/// run this test.
+#[test]
+fn a_memory_corrected_under_a_find_leaves_its_place_empty_and_no_candidate_takes_it() {
+    let build = Build::new();
+    corrected_under_a_find(build.provider(), &Place::of(&build));
+}
+
+/// The body of the test above, over the build that `provider` starts and whose gateways start at `place`.
+fn corrected_under_a_find(provider: BuildProvider, place: &Place) {
+    let words = vocabulary();
+    let mut draw = Draw(4_750_475);
+    let (mut provider, mut host, _) = hosted(provider, place, "ws-race", 0, &mut draw, &words);
+    let terms: Vec<String> = words[..3].to_vec();
+    let owned = records(&mut draw, MAX_CANDIDATES, &words, false);
+    let set: Vec<&Record> = (owned.iter())
+        .filter(|record| held(record, &terms) < terms.len())
+        .collect();
+    let alone = oracle(&set, &[], &terms, LIMIT);
+    assert_eq!(
+        alone.len(),
+        LIMIT,
+        "fewer candidates than the limit hold a word"
+    );
+
+    // The writer: a gateway of version 2 for the same principal, which puts the eight memories and then corrects them.
+    let mut command = Command::new(&place.program);
+    command
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", &place.root);
+    let mut writer = GatewayProcess::spawn(command);
+    let mut request = bind("b-w", "ws-race");
+    request["bind"]["versions"] = json!([2]);
+    request["bind"]["operations"] = json!(["find", "write"]);
+    let handle = handle_of(&writer.exchange(&request), "b-w");
+    let mut written = 0_u64;
+    let mut write = |writer: &mut GatewayProcess, form: Value| -> (String, u64) {
+        written += 1;
+        let mut request = json!({"write": {"request_id": format!("w-{written}"), "handle": handle,
+            "source": "memory", "write_id": format!("id-{written}"), "deadline_ms": 5000}});
+        let (name, body) = form
+            .as_object()
+            .expect("a form")
+            .iter()
+            .next()
+            .expect("one form");
+        request["write"][name] = body.clone();
+        let answer = writer.exchange(&request);
+        assert_eq!(answer["outcome"], "written", "{answer}");
+        let key = answer["key"].as_str().expect("a key").to_owned();
+        (key, answer["revision"].as_u64().expect("a revision"))
+    };
+    let content = |turn: u64| {
+        json!({"category": "FACT", "rationale": "",
+        "summary": format!("{} turn {turn}", terms.join(" "))})
+    };
+    let mut pairs: Vec<(String, u64)> = (0..8)
+        .map(|at| write(&mut writer, json!({"put": {"content": content(at)}})))
+        .collect();
+    let keys: HashSet<String> = pairs.iter().map(|(key, _)| key.clone()).collect();
+
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let mut forms: BTreeMap<(String, &'static str), u64> = BTreeMap::new();
+    let corrections = std::thread::scope(|scope| {
+        let correcting = scope.spawn(|| {
+            let mut turn = 8;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                for pair in &mut pairs {
+                    turn += 1;
+                    let form = json!({"correct": {"key": pair.0, "revision": pair.1, "content": content(turn)}});
+                    pair.1 = write(&mut writer, form).1;
+                }
+            }
+            turn - 8
+        });
+        for _ in 0..500 * cases() {
+            let (got, reports) = host.asked(&terms, LIMIT, &["memory", HOSTED], &set, 5000);
+            let memories: Vec<&Hit> = got
+                .iter()
+                .filter(|(source, ..)| source == "memory")
+                .collect();
+            let candidates: Vec<Hit> =
+                (got.iter().filter(|(source, ..)| source == HOSTED).cloned()).collect();
+            let own = memories.iter().all(|(_, key, _)| keys.contains(key));
+            let ahead = got
+                .iter()
+                .take(memories.len())
+                .all(|(source, ..)| source == "memory");
+            let cut = candidates == alone[..LIMIT - 8];
+            let form = match (reports[0].as_str(), reports[1].as_str(), memories.len()) {
+                ("complete", "complete", 8) if own && ahead && cut => {
+                    "the one list: 8 memories, 24 candidates"
+                }
+                ("partial read_interrupted", "complete", 7) if own && ahead && cut => {
+                    "1 place empty: 7 memories, the same 24 candidates"
+                }
+                ("partial read_interrupted", "complete", 0..=6) if own && ahead && cut => {
+                    "2 or more places empty, the same 24 candidates"
+                }
+                _ => "OUTSIDE the document",
+            };
+            *forms.entry((reports.join(", "), form)).or_default() += 1;
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        correcting.join().expect("the writer's thread")
+    });
+    host.spent();
+    let mut text = format!(
+        "\n### A memory corrected under a Find of both sources ({corrections} corrections meanwhile; limit 32)\n\n"
+    );
+    text.push_str(
+        "| reports of memory, host_records | form of the results | Finds |\n| --- | --- | --- |\n",
+    );
+    for ((reports, form), count) in &forms {
+        writeln!(text, "| {reports} | {form} | {count} |").expect("a line");
+    }
+    println!("{text}");
+    if let Some(path) = std::env::var_os("OUTSIDE_H475_TABLE") {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path);
+        file.and_then(|mut file| file.write_all(text.as_bytes()))
+            .expect("the table's file");
+    }
+    drop(host);
+    provider.stop().expect("the daemon stops");
+    let outside: Vec<_> = forms
+        .keys()
+        .filter(|seen| seen.1.starts_with("OUTSIDE"))
+        .collect();
+    assert_eq!(outside, Vec::<&(String, &str)>::new());
+}
