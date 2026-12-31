@@ -30,6 +30,7 @@ import {
     ALICE_REACH,
     aliceScopeId,
     evenBlanks,
+    memoryReadsAs,
 } from "../../testing/named-person";
 import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -843,6 +844,39 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
+        // Rejects a status that reads one route, a line where both agree or where the memory commands refuse the session, no
+        // line where memory is off, where the user's list and three marks still go out under the other name, and a name that is
+        // shown otherwise than in the status's own line.
+        it("says behind the session's name whom its memory commands read as, where that is another", async () => {
+            const transport = new FakeKernelTransport();
+            const scopes: unknown[] = [];
+            const odd = { ...ALICE, name: "al\nice" };
+            for (const [reader, said, isEnabled = true, isNamed = true] of [
+                [odd, `\n${memoryReadsAs("al\\u000aice")}`],
+                [undefined, `\n${memoryReadsAs()}`],
+                [{ ...ALICE }, ""],
+                [odd, `\n${memoryReadsAs("al\\u000aice")}`, false],
+                [odd, "", true, false],
+            ] as const) {
+                transport.person = reader;
+                const more = {
+                    resolveProjectRoot: () => "/repo/project",
+                    namedProjectRoot: async () => (isNamed ? "/repo/project" : undefined),
+                    kernelClient: (scope: { sessionId: string; projectRoot: string }) => {
+                        scopes.push(scope);
+                        return new KernelClient({ transport, enabled: isEnabled, ...scope });
+                    },
+                };
+                const { run } = setup(() => STATUS_RESPONSE, more, { personOf: () => ALICE });
+                const text = evenBlanks(await answerOf(run("eidnara-status", "ses-names")));
+                expect(text).toContain(`\n\n${ALICE_LINE}${said}\n\n### Memory Project\n`);
+            }
+            const scope = { sessionId: "ses-names", projectRoot: "/repo/project" };
+            expect(scopes).toEqual([scope, scope, scope, scope]);
+            // The status asks nothing of the memory commands' route.
+            expect(transport.calls).toEqual([]);
+        });
+
         it("says how many messages wait for a model, and since when", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,
@@ -1542,7 +1576,8 @@ describe("createEidnaraCommandHandler", () => {
                     actor: "user:opencode",
                     cause: `/eidnara-memory-mark mark_stale ${RULE}`,
                 });
-                expect(JSON.stringify(transport.calls)).not.toContain("alice");
+                const bodies = transport.calls.map(({ body }) => body);
+                expect(JSON.stringify(bodies)).not.toContain("alice");
             }
             // The session's route named nobody, and the preview opens it anew under the name of now.
             for (const [args, end] of [

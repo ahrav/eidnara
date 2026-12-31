@@ -59,7 +59,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
-import { personLine } from "../../shared/named-person";
+import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -960,13 +960,19 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const person = deps.moduleClient.personOf?.(sessionId, projectRoot);
+                // As the memory commands do, which refuse a session whose directory OpenCode did not name.
+                const client = named
+                    ? deps.kernelClient?.({ sessionId, projectRoot: named })
+                    : undefined;
+                lines.push("", sessionNameLines(person, client));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
-                const isRootKnown = (await deps.namedProjectRoot?.(sessionId)) === projectRoot;
+                const isRootKnown = named === projectRoot;
                 const counted = statusOfRoot(rustStatus, isRootKnown);
                 const noFold =
                     isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);

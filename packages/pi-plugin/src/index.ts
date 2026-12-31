@@ -109,6 +109,7 @@ import {
     memoryExtractionNotice,
     memoryExtractionStatus,
     memoryOffNotice,
+    memoryToolLeftOut,
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
@@ -183,6 +184,7 @@ import {
     hostKeepsTool,
     isTodowriteTaken,
     keepsOwnTodowrite,
+    markMemoryToolLeftOut,
     registerEidnaraTools,
 } from "./tools";
 import {
@@ -708,6 +710,8 @@ export default async function (pi: ExtensionAPI): Promise<void> {
 
 /** As `PI_HOME_NOTICE_SHOWN`, for the notice that a session has its tools again. */
 const PI_TOOLS_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
+/** The same for `eidnara_memory` behind an opening with memory off. */
+const PI_MEMORY_TOOL_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.memory-tool-back-notice-shown");
 
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
 async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
@@ -842,7 +846,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const dir = resolveProjectRootDirectory(rawDir);
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
-        const switchedLoad = loadPiConfig({ cwd: dir });
+        const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
         logPiConfigLoad({
             dir,
             loadedFromPaths: switchedLoad.loadedFromPaths,
@@ -887,12 +891,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const todowriteOverlayEnabled =
         todowriteEnabled && bootProjectDeps.config.todowrite.overlay !== false;
 
+    const memoryLeftOut = memoryToolLeftOut(config);
+    if (memoryLeftOut) info(memoryLeftOut);
     // Pi registers tools and slash commands once per process.
     registerEidnaraTools(pi, {
         kernelClient,
         rustToolBackends,
-        // Pi registers tools once per process even though /cd can change projects.
-        memoryToolEnabled: true,
+        // By the user's own file, which holds for each project that /cd can go to.
+        memoryToolEnabled: !memoryLeftOut,
         resolveProjectIdentity: (ctx) => resolveCurrentProjectDeps(ctx).projectIdentity,
         sessionScopedToolsDisabled: false,
         isLoading: true,
@@ -914,39 +920,53 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         },
         namesPerson: loaded.person !== undefined,
     });
+    const always = `eidnara_search,${memoryLeftOut ? "" : " eidnara_memory,"} eidnara_note`;
     info(
         reduceOff
             ? todowriteEnabled
-                ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
-                : "registered tools: eidnara_search, eidnara_memory, eidnara_note (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)"
+                ? `registered tools: ${always}, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)`
+                : `registered tools: ${always} (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)`
             : todowriteEnabled
-              ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos"
-              : "registered tools: eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce (todowrite disabled)",
+              ? `registered tools: ${always}, todowrite, eidnara_reduce; registered /todos`
+              : `registered tools: ${always}, eidnara_reduce (todowrite disabled)`,
     );
 
     // Behind the handler that registers todowrite, by which the name is Eidnara's or taken. A step in the tree restores the
     // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
     // step, and a notice of it would be gone.
-    const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
+    const giveBack = (event: { type: string }, ctx: ExtensionContext, isLeftOut = false): void => {
         const isStart = event.type === "session_start";
         try {
-            const names = giveBackTools(pi, ctx, { isStart, compactionOff: reduceOff }).join(", ");
+            const back = isLeftOut ? "leftOut" : "lost";
+            const names = giveBackTools(pi, ctx, back, { isStart, compactionOff: reduceOff }).join(
+                ", ",
+            );
             if (names === "") return;
-            info(`gave back tools: ${names} (they were off in this session)`);
+            const [cause, notice, mark] = isLeftOut
+                ? [
+                      "left out at an opening with memory off",
+                      "This session was opened once with memory off in your own settings file and was not offered eidnara_memory. It is on again.",
+                      PI_MEMORY_TOOL_BACK_NOTICE_SHOWN,
+                  ]
+                : [
+                      "they were off in this session",
+                      `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
+                      PI_TOOLS_BACK_NOTICE_SHOWN,
+                  ];
+            info(`gave back tools: ${names} (${cause})`);
             const shown = globalThis as Record<symbol, unknown>;
             const isRedrawn = !isStart && ctx.mode === "tui";
-            if (isRedrawn || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN]) return;
-            ctx.ui.notify(
-                `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
-                "warning",
-            );
-            shown[PI_TOOLS_BACK_NOTICE_SHOWN] = true;
+            if (isRedrawn || !ctx.hasUI || shown[mark]) return;
+            ctx.ui.notify(notice, "warning");
+            shown[mark] = true;
         } catch (error) {
             warnFailed(readableSessionId(ctx), "tools not given back, or not said:", error);
         }
     };
     pi.on("session_start", giveBack);
     pi.on("session_tree", giveBack);
+    pi.on("session_start", (event, ctx) => giveBack(event, ctx, true));
+    pi.on("session_tree", (event, ctx) => giveBack(event, ctx, true));
 
     pi.on("session_start", async (event, ctx) => {
         await handlePiCloneSessionStart(event, ctx, {});
@@ -1522,6 +1542,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         contextInUse = ctx;
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
+        if (memoryLeftOut) markMemoryToolLeftOut(pi, ctx);
         // Last, so that an interface that fails costs the prompt nothing.
         paintMemoryNotice(ctx);
     });
@@ -2305,7 +2326,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
-            const reviewer = activeReviewer(deps.config);
+            // At a later root the daemon reads the file that this run's start could not, and would hand out work there.
+            const isHeldOff = loaded.unreadUserFile && !deps.config.memory.enabled;
+            const reviewer = isHeldOff ? undefined : activeReviewer(deps.config);
             const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
             const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
