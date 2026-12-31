@@ -5074,7 +5074,7 @@ labels file alone, which no run reads.
 | `id` | The workflow's name in a manifest, a record and a report. Its labels name it. |
 | `outcome` | The `rule` that grades an answer, `whole_word`, and the `abstain` word, one word with no white space. |
 | `projects` | `fresh` and `aged`, each a project, below. |
-| `tasks` | For each task its `id`, which stands once, and its `prompt`. |
+| `tasks` | For each task its `id`, which stands once, and its `prompt`; at least one task. |
 
 A project holds a `commit_date`, an instant with `Z` or an offset, as
 `2026-01-02T03:04:05Z`, from 1970 to 2099; `files`, each path inside the project

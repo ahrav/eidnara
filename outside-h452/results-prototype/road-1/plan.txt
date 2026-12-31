@@ -1,0 +1,6 @@
+cell h452-own-opencode, fresh: none, keyed
+cell h452-own-opencode, aged: none, keyed
+fresh: 3 sessions, 62 turns an arm, 16 of them probes
+aged: 6 sessions, 80 turns an arm, 16 of them probes
+pair: both projects show the labels' values alike ahead of each task; projects fresh 86e8d2dce96ec1d0d271d9f8dbff8f4d3afe65543d1b94391f71a973b7b5ab57, aged 85dd67c6ad5568972683a992a26e2373545ca87fca91d69c60ee0357f12a81a6
+h452 run: eval:compare ended with status 0

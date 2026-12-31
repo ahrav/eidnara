@@ -1,0 +1,60 @@
+try 01  
+        eval:compare: JSON Parse error: Unexpected EOF
+try 02  {}
+        eval:compare: workflow file: $.schema is absent
+try 03  {"schema":1}
+        eval:compare: workflow file: $.id is absent
+try 04  {"schema":1,"id":"","outcome":{},"projects":{},"tasks":[]}
+        eval:compare: workflow file: $.schema is not eval-compare-workflow/v1
+try 05  {"schema":"eval-compare-workflow/v1","id":"","outcome":{},"projects":{},"tasks":[]}
+        eval:compare: workflow file: $.id is empty
+try 06  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{},"projects":{},"tasks":[]}
+        eval:compare: workflow file: $.outcome.rule is absent
+try 07  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"","abstain":""},"projects":{},"tasks":[]}
+        eval:compare: workflow file: $.outcome.rule is not a rule of the form, which is `whole_word`
+try 08  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":""},"projects":{},"tasks":[]}
+        eval:compare: workflow file: $.outcome.abstain is empty
+try 09  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 10  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{},"aged":{}},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 11  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"","files":"","sessions":""},"aged":{}},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 12  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":"","sessions":""},"aged":{}},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 13  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":""},"aged":{}},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 14  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]},"aged":{}},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 15  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]}},"tasks":[]}
+        eval:compare: workflow file: $.tasks holds no task
+try 16  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]}},"tasks":[{}]}
+        eval:compare: workflow file: $.tasks[0].id is absent
+try 17  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]}},"tasks":[{"id":"port","prompt":""}]}
+        eval:compare: workflow file: $.tasks[0].prompt is empty
+try 18  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions does not ask every task once: "port" is asked 0 times; a turn {"task": <id>} asks a task
+try 19  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[{}]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[{}]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0] is not an array
+try 20  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0][0].user is absent
+try 21  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":""}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":""}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0][0].steps is not an array
+try 22  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[]}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[]}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions does not ask every task once: "port" is asked 0 times; a turn {"task": <id>} asks a task
+try 23  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{}]}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{}]}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0][0].steps[0].text is absent
+try 24  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions does not ask every task once: "port" is asked 0 times; a turn {"task": <id>} asks a task
+try 25  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"tool":"x"}]}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"tool":"x"}]}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0][0].steps[0].tool is not a tool of the form: `read` with a `path`, or `bash` with a `command` and a `description`
+try 26  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"What is the port?","steps":[]}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"What is the port?","steps":[]}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions does not ask every task once: "port" is asked 0 times; a turn {"task": <id>} asks a task
+try 27  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]},"port"]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]},"port"]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0][1] is not an object
+try 28  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]},{"id":"port"}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]},{"id":"port"}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        eval:compare: workflow file: $.projects.fresh.sessions[0][1].id is an unknown member
+try 29  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]},{"task":"port"}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"user":"","steps":[{"text":""}]},{"task":"port"}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        cell h452-own, fresh: none, keyed | cell h452-own, aged: none, keyed | fresh: 1 sessions, 2 turns an arm, 1 of them probes | aged: 1 sessions, 2 turns an arm, 1 of them probes | pair: the labels are of another workflow than the file's `id`
+try 30  {"schema":"eval-compare-workflow/v1","id":"w","outcome":{"rule":"whole_word","abstain":"UNKNOWN"},"projects":{"fresh":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"task":"port"}]]},"aged":{"commit_date":"2026-12-31T12:00:00Z","files":{},"sessions":[[{"task":"port"}]]}},"tasks":[{"id":"port","prompt":"What is the port?"}]}
+        cell h452-own, fresh: none, keyed | cell h452-own, aged: none, keyed | fresh: 1 sessions, 1 turns an arm, 1 of them probes | aged: 1 sessions, 1 turns an arm, 1 of them probes | pair: the labels are of another workflow than the file's `id`

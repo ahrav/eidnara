@@ -98,7 +98,10 @@ function checkStep(value: unknown, at: string, last: boolean): void {
     let names = ["text"];
     if (tool === "read") names = ["tool", "path"];
     else if (tool === "bash") names = ["tool", "command", "description"];
-    else if (tool !== undefined) refuse(`${at}.tool`, "is not a tool of the form");
+    else if (tool !== undefined) {
+        const tools = "`read` with a `path`, or `bash` with a `command` and a `description`";
+        refuse(`${at}.tool`, `is not a tool of the form: ${tools}`);
+    }
     const step = members(value, at, names);
     for (const name of names) string(step[name], `${at}.${name}`);
     if (!last && tool === undefined) refuse(at, "is a text ahead of another step");
@@ -154,7 +157,9 @@ export function readWorkflow(text: string): Workflow {
     if (file.schema !== WORKFLOW_SCHEMA) refuse("$.schema", `is not ${WORKFLOW_SCHEMA}`);
     word(file.id, "$.id");
     const outcome = members(file.outcome, "$.outcome", ["rule", "abstain"]);
-    if (outcome.rule !== "whole_word") refuse("$.outcome.rule", "is not a rule of the form");
+    if (outcome.rule !== "whole_word") {
+        refuse("$.outcome.rule", "is not a rule of the form, which is `whole_word`");
+    }
     const abstain = word(outcome.abstain, "$.outcome.abstain");
     if (/\s/.test(abstain)) refuse("$.outcome.abstain", "is not one word");
     const tasks = array(file.tasks, "$.tasks").map((value, i) => {
@@ -163,11 +168,21 @@ export function readWorkflow(text: string): Workflow {
         return word(task.id, `$.tasks[${i}].id`);
     });
     if (new Set(tasks).size < tasks.length) refuse("$.tasks", "holds one id twice");
+    // No labels file is of a workflow with no task, so a run of one could not be scored.
+    if (tasks.length === 0) refuse("$.tasks", "holds no task");
     const projects = members(file.projects, "$.projects", ["fresh", "aged"]);
     for (const age of ["fresh", "aged"]) {
         const asked = checkProject(projects[age], `$.projects.${age}`);
-        if (asked.length !== tasks.length || tasks.some((id) => !asked.includes(id))) {
-            refuse(`$.projects.${age}.sessions`, "does not ask every task once");
+        const times = (id: string) => asked.filter((one) => one === id).length;
+        const stray = asked.find((id) => !tasks.includes(id));
+        const uneven = tasks.find((id) => times(id) !== 1);
+        if (stray !== undefined || uneven !== undefined) {
+            const said =
+                stray !== undefined
+                    ? `it asks ${JSON.stringify(stray)}, which $.tasks lacks`
+                    : `${JSON.stringify(uneven)} is asked ${times(uneven as string)} times`;
+            const how = 'a turn {"task": <id>} asks a task';
+            refuse(`$.projects.${age}.sessions`, `does not ask every task once: ${said}; ${how}`);
         }
     }
     return value as Workflow;
