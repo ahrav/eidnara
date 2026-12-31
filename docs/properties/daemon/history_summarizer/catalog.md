@@ -1315,7 +1315,11 @@ records are about what durable rows hold rather than what one renderer shows.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: not yet - no fixture contains a control character.
+Exercised: partial -
+`crates/daemon/src/history_summarizer.rs#a_summary_that_copied_a_marker_is_published_with_its_words`
+sends a `p1` that holds a carriage return through validation and publication and
+asserts that the stored `content` and `p1` keep it, which is the present behavior
+and the opposite of what this guarantee asks for.
 Guarantee: Model-authored text admitted by the gate cannot carry control
 characters or line/paragraph separators into durable history_segment rows.
 Check: `always` - for every accepted history_segment, no character of `title`,
