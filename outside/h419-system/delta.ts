@@ -4,11 +4,11 @@
 //   bun outside/h419-system/delta.ts <directory of the runs> <plan>
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PLANS } from "./attribute";
+import { PLANS, planOf } from "./attribute";
 import { cellsOf } from "./table";
 
 const [root = "", planName = ""] = process.argv.slice(2);
-const plan = PLANS[planName];
+const plan = planOf(planName);
 if (!plan) throw new Error(`usage: delta.ts <runs> <${Object.keys(PLANS).join(" | ")}>`);
 
 function figures(run: string, age: string) {

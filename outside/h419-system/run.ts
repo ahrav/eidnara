@@ -4,7 +4,7 @@
 //
 //   bun outside/h419-system/run.ts --out <dir> [--harness opencode|pi] [--means none,keyed,eidnara,eidnara_off]
 //       [--policy tip|earn] [--reads 32] [--read-bytes 3200] [--window 96000] [--without tool,tool] [--no-write]
-//       [--project-file <path>=<text>]
+//       [--project-file <path>=<text>] [--world <seed>]
 //
 // `--policy tip` is the scripted model as the default branch has it, which calls the search of a keyed arm and no tool
 // of Eidnara's; `earn` lets it search Eidnara's memory once where a task's request shows none of the task's values.
@@ -16,6 +16,7 @@ import { compare, type Means } from "../../packages/e2e-tests/src/ab-eval/compar
 import { readHarness } from "../../packages/e2e-tests/src/ab-eval/harness-file";
 import { scriptedModel } from "../../packages/e2e-tests/src/ab-eval/scripted-model";
 import { makeDay } from "./day";
+import { makeWorldDay } from "./world-day";
 
 const REPO = resolve(import.meta.dir, "../..");
 const args = process.argv.slice(2);
@@ -45,7 +46,12 @@ const day = {
     noWrite: args.includes("--no-write"),
     projectFiles,
 };
-const { workflow, labels, truth, inputs } = makeDay(day);
+// `--world <seed>` takes a pair of the repository's own generator in place of the seat's day.
+const world = option("world");
+const { workflow, labels, truth, inputs } =
+    world === undefined
+        ? makeDay(day)
+        : makeWorldDay(Number(world), harness, day.window, day.without);
 
 const started = Date.now();
 const fixtureBin = join(REPO, "target/debug/examples/direct_host_fixture");
@@ -86,7 +92,10 @@ if (failure === undefined) {
 rmSync(join(out, "arms"), { recursive: true, force: true });
 const run = {
     seat: "h419",
-    day,
+    day:
+        world === undefined
+            ? day
+            : { world: Number(world), harness, window: day.window, without: day.without },
     means,
     policy,
     overlay: process.env.H419_OVERLAY ?? "",

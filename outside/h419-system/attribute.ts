@@ -55,7 +55,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
                 name: "history editing off (compaction.enabled)",
                 run: "a-fold-off",
                 second: "b-fold-off",
-                closes: ({ road }) => road === "summary",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
             },
             {
                 name: "the block off (memory.auto_inject)",
@@ -87,7 +88,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
             {
                 name: "history editing off (compaction.enabled)",
                 run: "t-fold-off",
-                closes: ({ road }) => road === "summary",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
             },
             {
                 name: "the block off (memory.auto_inject)",
@@ -118,7 +120,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
             {
                 name: "history editing off (compaction.enabled)",
                 run: "q-fold-off",
-                closes: ({ road }) => road === "summary",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
             },
             {
                 name: "the block off (memory.auto_inject)",
@@ -140,7 +143,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
                 name: "history editing off (compaction.enabled)",
                 run: "y-foff-64p",
                 second: "y-foff-64q",
-                closes: ({ road }) => road === "summary",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
             },
             {
                 name: "the search hint off (memory.auto_search)",
@@ -156,7 +160,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
             {
                 name: "history editing off (compaction.enabled)",
                 run: "z-foff-64p",
-                closes: ({ road }) => road === "summary",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
             },
             {
                 name: "the search hint off (memory.auto_search)",
@@ -173,7 +178,8 @@ export const PLANS: Record<string, { control: string; second?: string; arms: Off
                 name: "history editing off (compaction.enabled)",
                 run: "x-foff-64_",
                 second: "x-foff-64b",
-                closes: ({ road }) => road === "summary",
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
             },
             {
                 name: "the search hint off (memory.auto_search)",
@@ -200,6 +206,8 @@ const jsonl = (path: string) =>
         .filter(Boolean)
         .map((line) => JSON.parse(line));
 
+const HINT_OF_FOLD = process.argv.includes("--hint-of-fold");
+
 /** Where a search's answer says a result came from: the head of a memory that the agent wrote, or capture's record. */
 function searchSource(result: string): string {
     if (/^\[\d+\] \[[^\]]*\] .*\bsource=eidnara_memory\b/m.test(result)) return "write";
@@ -219,6 +227,10 @@ function heldBy(dir: string, { harness, age, means, task }: Cell, value: string)
         if (carrier === "block") return [{ road: carrier, source: "capture" }];
         if (carrier === "summary") return [{ road: carrier, source: "fold" }];
         if (carrier === "history") return [{ road: carrier, source: "harness" }];
+        // README.md:1931 says of the hint that it "matches this session's own folded history"; the hint's own text
+        // names no source. `--hint-of-fold` reads it by that sentence.
+        if (carrier === "hint")
+            return [{ road: carrier, source: HINT_OF_FOLD ? "fold" : "unknown" }];
         if (carrier !== "tool:eidnara_search") return [{ road: carrier, source: "unknown" }];
         const results = text.split(/^(?=\[\d+\] \[)/m).filter((result) => shows(result, value));
         return [...new Set(results.map(searchSource))].map((source) => ({ road: carrier, source }));
@@ -228,11 +240,45 @@ function heldBy(dir: string, { harness, age, means, task }: Cell, value: string)
 const said = (held: Held[]) =>
     held.map(({ road, source }) => `${road} (${source})`).join(" + ") || "none";
 
+/**
+ * The plan of a name: one of `PLANS`, or for a name like `w07oe` the runs of a generated day that begin with it
+ * (`w07oe-ctrl`, and `-capt`, `-blk_`, `-fold`, `-hint` with one switch off each).
+ */
+export function planOf(name: string): (typeof PLANS)[string] | undefined {
+    if (!/^w\d\d[op][et]$/.test(name)) return PLANS[name];
+    return {
+        control: `${name}-ctrl`,
+        arms: [
+            {
+                name: "automatic capture off (memory.auto_capture)",
+                run: `${name}-capt`,
+                closes: ({ source }) => source === "capture",
+            },
+            {
+                name: "history editing off (compaction.enabled)",
+                run: `${name}-fold`,
+                closes: ({ road, source }) =>
+                    road === "summary" || (road === "hint" && source === "fold"),
+            },
+            {
+                name: "the block off (memory.auto_inject)",
+                run: `${name}-blk_`,
+                closes: ({ road }) => road === "block",
+            },
+            {
+                name: "the search hint off (memory.auto_search)",
+                run: `${name}-hint`,
+                closes: ({ road }) => road === "hint",
+            },
+        ],
+    };
+}
+
 if (import.meta.main) main();
 
 function main() {
     const [root = "", planName = ""] = process.argv.slice(2);
-    const plan = PLANS[planName];
+    const plan = planOf(planName);
     if (!plan) throw new Error(`usage: attribute.ts <runs> <${Object.keys(PLANS).join(" | ")}>`);
     const labelsOf = (dir: string) =>
         JSON.parse(readFileSync(join(dir, "labels.json"), "utf8")).tasks as Record<

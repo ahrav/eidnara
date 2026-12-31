@@ -213,6 +213,16 @@ export function makeDay(options: DayOptions): {
         tasks: facts.map((fact, i) => ({ prompt: tasks[i]?.prompt as string, ...fact })),
         captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
     };
+    const inputs = inputsOf(harness, window, without);
+    return { workflow, labels, truth, inputs };
+}
+
+/** The fixed inputs of a run in one harness: its window, and the tools that each means offers there. */
+export function inputsOf(
+    harness: "opencode" | "pi",
+    window: number,
+    without: string[],
+): GivenInputs {
     const own =
         harness === "opencode"
             ? "bash edit glob grep question read skill task todowrite webfetch write".split(" ")
@@ -251,5 +261,5 @@ export function makeDay(options: DayOptions): {
             context_window_tokens: window,
         },
     };
-    return { workflow, labels, truth, inputs };
+    return inputs;
 }
