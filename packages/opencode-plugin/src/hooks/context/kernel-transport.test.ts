@@ -22,6 +22,8 @@ import {
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import { renderMemoryList } from "../../shared/memory-list";
+import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
+import { ALICE } from "../../testing/named-person";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { executeEidnaraMemory } from "../../tools/eidnara-memory/execute";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
@@ -735,8 +737,20 @@ describe("shared transport eviction", () => {
                 lifetime,
             });
         const late = resolve(AbortSignal.abort());
+        expect(late.connectionIdentity()).toBe("ended");
         const { state } = await late.read({ surface: "explicit_search" });
         expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
+
+        const instance = new AbortController();
+        const off = createKernelClient({
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+            config: { ...config(last), memory: { enabled: false } },
+            lifetime: instance.signal,
+        }).forUserList();
+        instance.abort();
+        off.connectionIdentity();
         expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
 
         // One of a live instance takes the place of the oldest.
@@ -807,6 +821,84 @@ describe("shared transport eviction", () => {
         });
         const result = await disabled.read({ surface: "auto_inject" });
         expect(result.state).toEqual({ kind: "disabled" });
+        expect(disabled.connectionIdentity()).toBeUndefined();
+        expect(sharedConnectionFilesForTest()).toEqual([keyOf(files[0] as string)]);
+
+        // The list that a user asks for goes out over the shared state of the file, which it takes at that call.
+        const listed = await disabled.forUserList().read({ surface: "explicit_search" });
+        expect(listed.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, 2).map(keyOf));
+    });
+
+    test("a client that reads memory as off names the directory that its root led to when it was made", async () => {
+        const base = realpathSync(mkdtempSync(join(tmpdir(), "off-root-")));
+        try {
+            const [first, second, link] = ["first/in", "second/in", "link"].map((name) =>
+                join(base, name),
+            ) as [string, string, string];
+            for (const directory of [first, second]) mkdirSync(directory, { recursive: true });
+            symlinkSync(first, link);
+            const tokens = new TokenCache();
+            tokens.rememberTokens(first, [{ object_id: "mem_a", known_as_of: 7 }], 7);
+            const make = (projectRoot: string, enabled = false) =>
+                createKernelClient({
+                    sessionId: SESSION,
+                    projectRoot,
+                    config: { ...config(files[0] as string), memory: { enabled } },
+                    tokens,
+                });
+            const off = make(link);
+            for (const root of [link, `${link}/..`, join(base, "none")]) {
+                expect(make(root).projectRoot).toBe(make(root, true).projectRoot);
+            }
+            expect(off.tokens.get(first, "mem_a")).toBeUndefined();
+            const answer = { state: { kind: "available" }, known_as_of: 1, tip: 1, gated: false };
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async () => ({ ...answer, truncated: false, rows: [] }),
+            );
+            const reaches = spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(
+                true,
+            );
+            try {
+                const read = { surface: "explicit_search" } as const;
+                await off.forUserList().read(read);
+                rmSync(link);
+                symlinkSync(second, link);
+                await off.forUserList().read(read);
+                expect(call.mock.calls.map(([sent]) => sent.projectRoot)).toEqual([first, first]);
+
+                const kernel = new FakeKernel();
+                kernel.memoryOff = true;
+                kernel.seedDecision({
+                    object_id: "mem_a",
+                    decision_kind: "PROJECT_RULES",
+                    summary: "a",
+                });
+                let isLost = true;
+                call.mockImplementation(async (sent) => {
+                    const reply = kernel.reply(sent);
+                    if (!isLost || (sent.body as Record<string, unknown>).preview) return reply;
+                    throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+                });
+                const mark = (client: KernelClient) =>
+                    runMemoryMarkCommand({
+                        client,
+                        operationId: "mark-1",
+                        repeats: true,
+                        actor: "user:opencode",
+                        args: { event: "mark_stale", objectId: "mem_a", confirmed: true },
+                    });
+                expect(await mark(make(second))).toMatchObject({ kind: "refused", open: "sent" });
+                isLost = false;
+                expect(await mark(make(link))).toMatchObject({ kind: "applied", replayed: true });
+                expect(kernel.receipts.size).toBe(1);
+            } finally {
+                call.mockRestore();
+                reaches.mockRestore();
+            }
+        } finally {
+            rmSync(base, { recursive: true });
+        }
     });
 
     test("buckets a retained client fills in a replacement state stay under the project cap", () => {
@@ -1024,6 +1116,27 @@ describe("shared-path connection identity", () => {
         expect(sharedStateForTest(config)).toBeUndefined();
         expect(sharedConnectionFilesForTest()).toHaveLength(MAX_CONNECTION_FILE_STATES);
         expect(module.generation).toBe(1);
+    });
+
+    test("a client says whose name its session's route on the shared transport was opened with", () => {
+        const config = { host: { connection_file: connectionFile } };
+        const identity = { sessionId: SESSION, projectRoot: PROJECT, config };
+        const lifetime = new AbortController().signal;
+        const clients = [
+            createKernelClient(identity),
+            createKernelClient({ ...identity, lifetime }),
+        ];
+        const personOf = spyOn(
+            sharedStateForTest(config)?.module as HostModuleTransport,
+            "personOf",
+        ).mockReturnValue(ALICE);
+        try {
+            expect(clients.map((client) => client.person())).toEqual([ALICE, ALICE]);
+            const session = [SESSION, clients[0]?.projectRoot];
+            expect(personOf.mock.calls as unknown[]).toEqual([session, session]);
+        } finally {
+            personOf.mockRestore();
+        }
     });
 
     test("a token write that names a superseded connection identity is dropped", () => {

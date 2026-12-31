@@ -419,7 +419,7 @@ pub fn build_reference_blocks_from_stored(
 }
 
 /// Project memory uses the row and category format of the m0 `<project-memory>` block, without
-/// the closing sentence the delivered block ends with. The summarizer reads the block for the
+/// the closing line the delivered block ends with. The summarizer reads the block for the
 /// project's stated facts, so the `NAMED_FILES` rows, which list paths, are left out.
 #[cfg(test)]
 pub fn render_history_summarizer_memory_block(memories: &[CanonicalMemory]) -> String {
@@ -558,6 +558,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let rows = [
@@ -612,6 +613,7 @@ mod tests {
         let memory = render_history_summarizer_memory_block(&[CanonicalMemory {
             object_id: "mem_1".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: of("rule"),
         }]);
         assert!(memory.contains(&older("rule").1), "{memory}");
@@ -626,6 +628,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let fact = row("mem_1", "PROJECT_RULES", "Use pnpm for installs.");
@@ -643,6 +646,7 @@ mod tests {
         rows.push(CanonicalMemory {
             object_id: "mem_1".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "Use pnpm for installs.".to_string(),
         });
         let block = render_history_summarizer_memory_block(&rows);
@@ -668,6 +672,7 @@ mod tests {
         CanonicalMemory {
             object_id: format!("mem_{:032x}", row.id),
             category: row.category.clone(),
+            mark: String::new(),
             content: row.content.clone(),
         }
     }
