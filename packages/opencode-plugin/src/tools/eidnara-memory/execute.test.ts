@@ -443,6 +443,11 @@ describe("executeEidnaraMemory", () => {
                 outcome: "applied",
                 disposition: "disputed",
             });
+            // As the dispute's answer says where its own delivery is in doubt.
+            const got = await run(client, "get", { objectIds: ["mem_a"] }, "call-got");
+            expect(JSON.parse(got).memories).toMatchObject([
+                { objectId: "mem_a", marked: "disputed" },
+            ]);
         });
     });
 
@@ -1559,10 +1564,14 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         JSON.parse(await run(client, "get", { objectIds: digits.map(id) }, "call-get-newest"));
     const idsOf = (reply: { memories: { objectId: string }[] }) =>
         reply.memories.map((memory) => memory.objectId);
-    const beforeEachLookup = (kernel: FakeKernel, act: () => void) => {
+    /** Acts ahead of the first `kernel.chain`: the lookup of the newest versions, and the question for the marks where each id is served. */
+    const beforeFirstChain = (kernel: FakeKernel, act: () => void) => {
         const reply = kernel.reply.bind(kernel);
         kernel.reply = (call) => {
-            if (call.method === "kernel.chain") act();
+            if (call.method === "kernel.chain") {
+                kernel.reply = reply;
+                act();
+            }
             return reply(call);
         };
     };
@@ -1625,7 +1634,7 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         const { kernel, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));
-        beforeEachLookup(kernel, () => kernel.seedCorrection(id("2"), seed("3")));
+        beforeFirstChain(kernel, () => kernel.seedCorrection(id("2"), seed("3")));
         const reply = await get(client, "1", "2");
         expect(idsOf(reply)).toEqual([id("2")]);
         expect(reply.memories[0].knownAsOf).toBe(reply.knownAsOf);
@@ -1645,7 +1654,7 @@ describe("executeEidnaraMemory get of an earlier version", () => {
                 summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
             });
             expect((await get(client, "1")).notes).toEqual([note("1", "2")]);
-            beforeEachLookup(kernel, () => setSystemTime(expiresAt));
+            beforeFirstChain(kernel, () => setSystemTime(expiresAt));
             const reply = await get(client, "1");
             expect(reply.memories).toEqual([]);
             expect(reply.missingObjectIds).toEqual([id("1")]);
@@ -1654,7 +1663,11 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         }
     });
 
-    test("a memory of the first read that expires behind it is missing", async () => {
+    test.each([
+        ["a lookup", ["3", "9"], "active"],
+        ["the question for its mark", ["3"], "active"],
+        ["the question for its mark, which it has,", ["3"], "disputed"],
+    ] as const)("a memory of the first read that expires behind it, during %s, is missing with no note", async (_what, asked, disposition) => {
         const { kernel, client } = harness();
         try {
             setSystemTime(new Date("2026-03-01T12:00:00Z"));
@@ -1663,12 +1676,14 @@ describe("executeEidnaraMemory get of an earlier version", () => {
                 object_id: id("3"),
                 decision_kind: "REJECTED_APPROACH",
                 summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
+                disposition,
             });
-            expect(idsOf(await get(client, "3", "9"))).toEqual([id("3")]);
-            beforeEachLookup(kernel, () => setSystemTime(expiresAt));
-            const reply = await get(client, "3", "9");
+            expect(idsOf(await get(client, ...asked))).toEqual([id("3")]);
+            beforeFirstChain(kernel, () => setSystemTime(expiresAt));
+            const reply = await get(client, ...asked);
             expect(reply.memories).toEqual([]);
-            expect(reply.missingObjectIds).toEqual([id("3"), id("9")]);
+            expect(reply.missingObjectIds).toEqual(asked.map(id));
+            expect(reply).not.toHaveProperty("notes");
         } finally {
             setSystemTime();
         }
@@ -1676,8 +1691,8 @@ describe("executeEidnaraMemory get of an earlier version", () => {
 
     test.each([
         [1, [note("1", "2")], []],
-        // The lookup went to another daemon than the one that served the head.
-        [2, undefined, [id("1")]],
+        // The lookup went to another daemon than the one that served the head, and so did the question for the marks.
+        [2, ["Which of these memories are marked stale or disputed could not be read."], [id("1")]],
     ])("a connection that changes with reply %i decides whether a lookup counts", async (changesAt, notes, missing) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision(seed("1"));
@@ -1699,6 +1714,8 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         const args = { objectIds: [id("1")] };
         const text = await run(client, "get", args, "call-get-served", controller.signal);
         expect(idsOf(JSON.parse(text))).toEqual([id("1")]);
+        // The question for its mark is cancelled with the call.
+        expect(transport.methods()).toEqual(["kernel.read"]);
     });
 
     test.each([2, 3])("a caller that cancels at reply %i is told so", async (endsAt) => {
@@ -1737,7 +1754,14 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         ]);
         expect(reply.notes).toEqual([note("1", "3"), note("2", "3"), note("6", "7")]);
         expect(reply.missingObjectIds).toEqual([id("4"), id("9")]);
-        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
+        // The question for the marks of the two labeled memories goes out behind the reads.
+        expect(transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.chain",
+            "kernel.read",
+            "kernel.chain",
+        ]);
+        expect(transport.calls[3]?.body).toMatchObject({ ids: [id("7"), id("3")] });
         expect(transport.calls[1]?.body).toMatchObject({ ids: ["1", "2", "4", "6", "9"].map(id) });
         expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("3"), id("5")] });
     });
@@ -1764,6 +1788,140 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         expect(Buffer.byteLength(text, "utf8")).toBeLessThan(
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES + 512 + elided,
         );
+    });
+});
+
+describe("executeEidnaraMemory get of a marked memory", () => {
+    const MARKED =
+        "`marked` stale says that the memory is marked stale: it no longer holds, and it stands here as history; disputed says that the daemon holds it as disputed: check it before you rely on it.";
+    const UNREAD = "Which of these memories are marked stale or disputed could not be read.";
+    const id = (letter: string) => `mem_${letter.repeat(32)}`;
+    type Seeded = readonly [string, boolean, "active" | "stale" | "disputed"];
+    const seeded = (...rows: Seeded[]) => {
+        const h = harness();
+        for (const [letter, labeled, disposition] of rows)
+            h.kernel.seedDecision({
+                object_id: id(letter),
+                decision_kind: "ARCHITECTURE",
+                summary: `Text ${letter}.`,
+                labeled,
+                disposition,
+            });
+        const get = async () => {
+            const objectIds = rows.map(([letter]) => id(letter));
+            return JSON.parse(await run(h.client, "get", { objectIds }, "call-get-marked"));
+        };
+        return { ...h, get };
+    };
+    const view = (letter: string, labeled: boolean, marked?: string) => ({
+        objectId: id(letter),
+        category: "ARCHITECTURE",
+        content: `Text ${letter}.`,
+        labeled,
+        ...(marked === undefined ? {} : { marked }),
+        sensitivity: "normal",
+        knownAsOf: expect.any(Number),
+    });
+
+    test("says which is marked stale and which is disputed, with one note, and nothing more of a labeled one", async () => {
+        const { transport, get } = seeded(
+            ["a", false, "active"],
+            ["b", true, "active"],
+            ["c", true, "stale"],
+            ["d", true, "disputed"],
+            ["e", false, "stale"],
+        );
+        const reply = await get();
+        expect(new Set(reply.memories)).toStrictEqual(
+            new Set([
+                view("a", false),
+                view("b", true),
+                view("c", true, "stale"),
+                view("d", true, "disputed"),
+                view("e", true, "stale"),
+            ]),
+        );
+        expect(reply.notes).toEqual([MARKED]);
+        // One question behind the read, and none about the memory that is not labeled.
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        const { ids } = transport.calls[1]?.body as { ids: string[] };
+        expect([...ids].sort()).toEqual(["b", "c", "d", "e"].map(id));
+    });
+
+    test.each<[string, Seeded, string[]]>([
+        ["labeled", ["b", true, "active"], ["kernel.read", "kernel.chain"]],
+        ["not labeled", ["a", false, "active"], ["kernel.read"]],
+    ])("a memory that is %s and that nobody marked has no word and no note", async (_what, row, methods) => {
+        const { transport, get } = seeded(row);
+        const reply = await get();
+        expect(reply.memories).toStrictEqual([view(row[0], row[1])]);
+        expect(reply).not.toHaveProperty("notes");
+        expect(transport.methods()).toEqual(methods);
+    });
+
+    test("an id of an earlier answer leads to the newest version with its word, and both notes stand", async () => {
+        const { kernel, client } = harness();
+        const version = (letter: string) => ({
+            object_id: id(letter),
+            decision_kind: "ARCHITECTURE",
+            summary: `Text ${letter}.`,
+        });
+        kernel.seedDecision(version("a"));
+        kernel.seedCorrection(id("a"), { ...version("d"), disposition: "disputed" });
+        const args = { objectIds: [id("a")] };
+        const reply = JSON.parse(await run(client, "get", args, "call-get-marked-newest"));
+        expect(reply.memories).toStrictEqual([view("d", true, "disputed")]);
+        expect(reply.notes).toEqual([
+            `${id("a")} is an earlier version of ${id("d")}; this answer is for the newest.`,
+            MARKED,
+        ]);
+    });
+
+    test("says that the marks could not be read, and marks no memory, where they got no answer", async () => {
+        const { kernel, client, get } = seeded(["c", true, "stale"], ["d", true, "disputed"]);
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) =>
+            call.method === "kernel.chain"
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        const { memories, notes } = await get();
+        expect(new Set(memories)).toStrictEqual(new Set([view("c", true), view("d", true)]));
+        expect(notes).toEqual([UNREAD]);
+
+        // One that has expired is not returned, so nothing is said of it.
+        kernel.seedDecision({
+            object_id: id("f"),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 }),
+        });
+        const args = { objectIds: [id("f")] };
+        const expired = JSON.parse(await run(client, "get", args, "call-get-expired"));
+        expect(expired).toMatchObject({ memories: [], missingObjectIds: args.objectIds });
+        expect(expired).not.toHaveProperty("notes");
+    });
+
+    test("the word stands on a memory whose text is cut, and its note counts toward the response budget", async () => {
+        const { kernel, client } = harness();
+        const seed = (n: number, summary: string) =>
+            kernel.seedDecision({
+                object_id: `mem_${String(n).padStart(32, "0")}`,
+                decision_kind: "ARCHITECTURE",
+                summary,
+                disposition: "stale",
+            }).object_id;
+        const get = async (objectIds: string[]) =>
+            JSON.parse(await run(client, "get", { objectIds }, "call-get-budget"));
+        const cut = (await get([seed(99, "x".repeat(20_000))])).memories[0];
+        expect(cut.content).toEndWith("… [truncated]");
+        expect(cut.marked).toBe("stale");
+
+        // Twenty views of this length fill the budget to its last 20 bytes, so with the note one of them finds no room.
+        const bytes = (value: object) => Buffer.byteLength(JSON.stringify(value), "utf8");
+        const [empty] = (await get([seed(98, "")])).memories;
+        const room = Math.floor(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES / 20) - bytes(empty) - 1;
+        const reply = await get(Array.from({ length: 20 }, (_, n) => seed(n, "x".repeat(room))));
+        expect(reply.memories).toHaveLength(19);
+        expect(reply.elidedObjectIds).toHaveLength(1);
     });
 });
 
@@ -2559,7 +2717,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         [
             "get",
             { objectIds: ["mem_a", "mem_b"] },
-            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}]]',
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}],["kernel.chain",{"method":"kernel.chain","session_id":"ses-exec","project_root":"/tmp/exec","ids":["mem_b","mem_a"]}]]',
             '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
         ],
     ];

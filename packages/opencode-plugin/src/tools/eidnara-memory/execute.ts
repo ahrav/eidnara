@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -79,7 +80,33 @@ function uniqueIds(ids: readonly string[] | undefined): string[] {
     return [...new Set((ids ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
 }
 
-function memoryView(row: ReadRow): Record<string, unknown> {
+type MemoryMark = "stale" | "disputed";
+/** A row as `get` returns it: with the mark that the daemon holds for it. */
+type MarkedRow = ReadRow & { marked?: MemoryMark | undefined };
+
+/** What `marked` says of a memory that `get` returns. */
+const MARKED_NOTE =
+    "`marked` stale says that the memory is marked stale: it no longer holds, and it stands here as history; disputed says that the daemon holds it as disputed: check it before you rely on it.";
+const MARKS_UNREAD_NOTE = "Which of these memories are marked stale or disputed could not be read.";
+
+/** The mark of each of `rows` that the daemon holds as marked stale or disputed, by its id. A row says that it is labeled and not why, so the daemon is asked about the labeled ones, and where none is labeled nothing is asked. `undefined` where the daemon of `connection`, which served the rows, did not say it of all of them. */
+async function readMarks(
+    client: KernelClient,
+    rows: readonly ReadRow[],
+    connection: string | undefined,
+    signal: AbortSignal | undefined,
+): Promise<ReadonlyMap<string, MemoryMark> | undefined> {
+    const marks = new Map<string, MemoryMark>();
+    if (!rows.some((row) => row.labeled)) return marks;
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, rows, signal, undefined, disputed);
+    if (stale === undefined || client.connectionIdentity() !== connection) return undefined;
+    for (const id of disputed) marks.set(id, "disputed");
+    for (const id of stale) marks.set(id, "stale");
+    return marks;
+}
+
+function memoryView(row: MarkedRow): Record<string, unknown> {
     const decision = row.decision;
     const category = decision?.decision_kind ?? row.object.object_kind;
     const content = decision?.payload.summary ?? "";
@@ -98,6 +125,7 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         ...(antiMemory ? { antiMemory } : {}),
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         labeled: row.labeled,
+        ...(row.marked ? { marked: row.marked } : {}),
         sensitivity: row.object.sensitivity,
         knownAsOf: row.token.known_as_of,
     };
@@ -108,7 +136,7 @@ function boundedText(text: string, fieldBytes: number): string {
     return `${truncateUtf8Bytes(text, fieldBytes)}${TRUNCATION_MARKER}`;
 }
 
-function boundedMemoryView(row: ReadRow, fieldBytes: number): Record<string, unknown> {
+function boundedMemoryView(row: MarkedRow, fieldBytes: number): Record<string, unknown> {
     const view = memoryView(row);
     const bounded: Record<string, unknown> = { ...view };
     if (typeof view.content === "string") bounded.content = boundedText(view.content, fieldBytes);
@@ -133,7 +161,7 @@ function serializedBytes(view: Record<string, unknown>): number {
 
 /** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. */
 function boundedMemoryViewWithinBudget(
-    row: ReadRow,
+    row: MarkedRow,
     budgetBytes: number,
 ): Record<string, unknown> | null {
     for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
@@ -145,7 +173,7 @@ function boundedMemoryViewWithinBudget(
 
 /** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */
 function packMemoryViews(
-    rows: readonly ReadRow[],
+    rows: readonly MarkedRow[],
     viewOf: (row: ReadRow) => Record<string, unknown>,
     budgetBytes: number,
 ): { views: Record<string, unknown>[]; elidedRows: ReadRow[] } {
@@ -945,16 +973,24 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
-        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
-        const nowMs = Date.now();
-        const found = [
+        const rows = [
             ...read.rows.filter((row) => wanted.includes(row.object.object_id)),
             ...newest.rows,
-        ].filter((row) => isServedMemoryDecisionRow(row, nowMs));
+        ];
+        const marks = await readMarks(client, rows, connection, signal);
+        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
+        const nowMs = Date.now();
+        const found = rows
+            .filter((row) => isServedMemoryDecisionRow(row, nowMs))
+            .map((row) => ({ ...row, marked: marks?.get(row.object.object_id) }));
         const foundIds = new Set(found.map((row) => row.object.object_id));
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
-        const notes = heads.map(([id, head]) => earlierVersionText(id, head));
+        const notes = [
+            ...heads.map(([id, head]) => earlierVersionText(id, head)),
+            ...(found.some((row) => row.marked) ? [MARKED_NOTE] : []),
+            ...(!marks && found.some((row) => row.labeled) ? [MARKS_UNREAD_NOTE] : []),
+        ];
         const budgetBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);

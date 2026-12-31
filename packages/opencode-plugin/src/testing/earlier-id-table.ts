@@ -133,12 +133,13 @@ interface Sent {
     headReads: number;
 }
 type SentByDoor = Record<Door, Partial<Sent>>;
+/** An object of its own for each door: `toMatchObject` compares an object that stands at several places at the first of them alone. */
 const each = (sent: Partial<Sent>): SentByDoor => ({
-    list: sent,
-    show: sent,
-    mark: sent,
-    search: sent,
-    get: sent,
+    list: { ...sent },
+    show: { ...sent },
+    mark: { ...sent },
+    search: { ...sent },
+    get: { ...sent },
 });
 const READ_BY_EACH = each({ lookups: 1, headReads: 1 });
 const NO_HEAD = each({ lookups: 1, headReads: 0 });
@@ -274,16 +275,14 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
             TYPED_ANSWERS,
             READ_BY_EACH,
         ],
-        // The list's row of such a memory asks `kernel.chain` once more, whether it is marked stale.
+        // The list's row of such a memory and the `get` ask `kernel.chain` once more, whether it is marked.
         [
             "a served head that the memory tool wrote",
             () => revisedOnce({ labeled: true }),
             BY_TOOL,
             {
-                ...READ_BY_EACH,
-                list: { lookups: 2, headReads: 1 },
-                show: { lookups: 2, headReads: 1 },
-                mark: { lookups: 2, headReads: 1 },
+                ...each({ lookups: 2, headReads: 1 }),
+                search: { lookups: 1, headReads: 1 },
             },
         ],
         [

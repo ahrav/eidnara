@@ -1708,7 +1708,7 @@ describe("eidnara_memory dispute", () => {
         const h = disputeHarness();
         const contradict = { ...byId, objectId: "mem_verified", event: "contradict" };
         const disputes = [
-            [byId, "mem_labeled", "No read names that mark, and a dispute"],
+            [byId, "mem_labeled", "A `get` names that mark, and a dispute"],
             [contradict, "mem_verified", "A dispute"],
         ] as const;
         const send = h.transport.call.bind(h.transport);
