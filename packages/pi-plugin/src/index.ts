@@ -29,6 +29,7 @@ import {
     type ConfigAdmission,
     compactionOffText,
     foldAuthorityOf,
+    normalizeSummarizerChain,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
@@ -2262,6 +2263,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         noteLossTold(loss);
                     } else if (mode === "print" || mode === "json")
                         console.error(`[eidnara] ${givenUpNotice(...given)}`);
+                },
+                // Seat h446's prototype: where the user's list has a further model, a message's next try follows by itself.
+                againBehindNoAnswerMs: () => {
+                    try {
+                        const { config } = resolveCurrentProjectDeps(latest.ctx);
+                        const chain = normalizeSummarizerChain(config.history_summarizer);
+                        return chain.length > 1 ? 2_500 : undefined;
+                    } catch {
+                        return undefined;
+                    }
                 },
             },
         );

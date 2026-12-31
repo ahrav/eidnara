@@ -1104,3 +1104,70 @@ describe("memory capture drain", () => {
         ]);
     });
 });
+
+// Seat h446 (outside, use), for its prototype in `createMemoryCaptureDrain`. A list of two models whose first gives no
+// answer: the daemon names the list's next model at the message's next try, and a drain that ends at the failure leaves
+// that try to the user's next typed line (the cell `pi-X-noaccess-idle660`: 674 s). With the option the same drain makes
+// it. The wrong implementations that these reject: no second pass; a second pass that repeats without end; a failure
+// told though the second model read the message; a second pass where the plugin gave no time.
+describe("a drain behind a model that gave no answer", () => {
+    const models = ["first/model", "second/model"];
+    /** The daemon's side of a list: a message's first try names the first model, its second try the next one. */
+    function daemonWithAList(tries: number) {
+        let leases = 0;
+        return {
+            call: async ({ body }: { body: unknown }) => {
+                const request = body as Record<string, unknown>;
+                if (request.method === "memory.capture.submit")
+                    return { state: request.error ? "pending" : "processed" };
+                if (leases < tries) return { ...work, model: models[leases++ % models.length] };
+                return { state: "ready" };
+            },
+        };
+    }
+    function drainOf(tries: number, isAnswered: (model: string) => boolean, againMs?: number) {
+        const asked: string[] = [];
+        const failed: unknown[] = [];
+        const settled: unknown[] = [];
+        const drain = createMemoryCaptureDrain(
+            daemonWithAList(tries),
+            async (request) => {
+                asked.push(request.model);
+                if (!isAnswered(request.model)) throw new Error("the provider said 403");
+                return { model: request.model, text: '{"version":1}' };
+            },
+            {
+                onSettled: (_scope, result) => settled.push(result),
+                onFailed: (_scope, error) => failed.push((error as NativeCaptureError).code),
+                onGivenUp: () => undefined,
+                ...(againMs === undefined ? {} : { againBehindNoAnswerMs: () => againMs }),
+            },
+        );
+        return { drain, asked, failed, settled };
+    }
+
+    it("runs the pass once more by itself where the plugin gives a time, and tells no failure where the next model answers", async () => {
+        const { drain, asked, failed, settled } = drainOf(2, (model) => model === models[1], 5);
+        drain.schedule(scope);
+        await drain.settle();
+        expect(asked).toEqual(models);
+        expect(failed).toEqual([]);
+        expect(settled).toEqual(["ready"]);
+    });
+
+    it("runs it once alone, and tells one failure where the second pass gets no answer either", async () => {
+        const { drain, asked, failed } = drainOf(9, () => false, 5);
+        drain.schedule(scope);
+        await drain.settle();
+        expect(asked).toEqual(models);
+        expect(failed).toEqual(["provider_unavailable"]);
+    });
+
+    it("ends at the first failure where the plugin gives no time", async () => {
+        const { drain, asked, failed } = drainOf(9, () => false);
+        drain.schedule(scope);
+        await drain.settle();
+        expect(asked).toEqual([models[0]]);
+        expect(failed).toEqual(["provider_unavailable"]);
+    });
+});

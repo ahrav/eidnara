@@ -1918,6 +1918,14 @@ export interface MemoryCaptureDrainHooks {
     ): void;
     /** Receives what became of the corrections that the user of `scope.sessionId` made. */
     onCorrection?(scope: MemoryCaptureScope, told: CorrectionNotice, isUnattended: boolean): void;
+    /**
+     * Seat h446's prototype. A pass that ends with no answer of a model's provider leaves its message in the queue, and
+     * the daemon names the next model of the user's list at the message's next try; without this that try waits for the
+     * next drain, which a typed line or an opened session starts. Answers how long behind such a pass the drain runs the
+     * pass once more by itself, or `undefined` for never. A plugin gives a time where the user's list has a further
+     * model: with one model the second try would ask the same one. Once a drain.
+     */
+    againBehindNoAnswerMs?(scope: MemoryCaptureScope): number | undefined;
 }
 
 export interface MemoryCaptureDrain {
@@ -1969,6 +1977,7 @@ export function createMemoryCaptureDrain(
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
+        let hasAskedAgain = false;
         try {
             for (;;) {
                 let result: MemoryCaptureFlushResult | undefined;
@@ -1988,6 +1997,30 @@ export function createMemoryCaptureDrain(
                         (...told) => notify(() => hooks.onCorrection?.(scope, ...told)),
                     );
                 } catch (error) {
+                    // Seat h446's prototype: the same pass once more, for the list's next model. The failure is told
+                    // only where that pass fails as well.
+                    const isNoAnswer =
+                        error instanceof NativeCaptureError &&
+                        error.code === "provider_unavailable";
+                    const againMs =
+                        isNoAnswer && !hasAskedAgain && !closing.signal.aborted
+                            ? hooks.againBehindNoAnswerMs?.(scope)
+                            : undefined;
+                    if (againMs !== undefined) {
+                        hasAskedAgain = true;
+                        await new Promise<void>((resolve) => {
+                            const timer = setTimeout(resolve, againMs);
+                            closing.signal.addEventListener(
+                                "abort",
+                                () => {
+                                    clearTimeout(timer);
+                                    resolve();
+                                },
+                                { once: true },
+                            );
+                        });
+                        if (!closing.signal.aborted && !scope.isOver?.()) continue;
+                    }
                     notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));

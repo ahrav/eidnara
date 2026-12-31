@@ -1,0 +1,1 @@
+{"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"context_researcher":{"disable":false,"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"}}

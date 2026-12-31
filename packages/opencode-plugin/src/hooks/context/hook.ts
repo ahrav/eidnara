@@ -6,7 +6,11 @@ import {
     isContextResearcherRunnable,
     isReduceOffered,
 } from "../../config/agent-disable";
-import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
+import {
+    type ConfigAdmission,
+    compactionOffText,
+    normalizeSummarizerChain,
+} from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -727,6 +731,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 failed.isUnreadTold = isShown;
                 return isShown;
             }),
+        // Seat h446's prototype: where the user's list has a further model, a message's next try follows by itself.
+        againBehindNoAnswerMs: () =>
+            normalizeSummarizerChain(deps.config.history_summarizer).length > 1 ? 2_500 : undefined,
     });
     const liveModelKey = (sessionId: string): string | undefined => {
         const model = resolveLiveModel(sessionId);
