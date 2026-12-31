@@ -503,6 +503,7 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         (&[1], "contract_versions", json!([2]), "[1]"),
         (&[1], "contract_versions", json!([]), "[1]"),
         (&[1, 2], "contract_versions", json!([1]), "[1,2]"),
+        (&[1, 2], "contract_versions", json!([2]), "[1,2]"),
         (&[1], "program_sha256", json!("another"), "\"a digest\""),
     ] {
         let mut build = json!({"contract_versions": versions, "program_sha256": "a digest"});
@@ -512,6 +513,12 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
             [format!("build {member} is not {right}")]
         );
     }
+    // Both faults of a build that holds neither member stand in one answer.
+    let both = [
+        "build contract_versions is not [1]",
+        "build program_sha256 is not \"a digest\"",
+    ];
+    assert_eq!(build_faults(&json!({}), &[1], "a digest"), both);
     let refused = refused.expect("no daemon under that parent").to_string();
     let insecure = r#", "unavailable", "data_dir_insecure""#;
     assert!(refused.ends_with(insecure), "{refused}");
