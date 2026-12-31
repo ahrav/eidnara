@@ -1,0 +1,10 @@
+(fail) parseMemoryListArgs > reads the bare command, a page and words, and leaves the mark form alone [0.24ms]
+(fail) renderMemoryList > finds rows by every word of their text or by id, and not by the rationale [0.72ms]
+(fail) renderMemoryList > looks for a number typed alone past the last page as a word of a text, and says so [0.33ms]
+(fail) renderMemoryList > looks for a short word of an id's own characters in the text alone [0.39ms]
+(fail) parseMemoryListArgs > reads the bare command, a page and words, and leaves the mark form alone [0.24ms]
+(fail) renderMemoryList > finds rows by every word of their text or by id, and not by the rationale [0.72ms]
+(fail) renderMemoryList > looks for a number typed alone past the last page as a word of a text, and says so [0.33ms]
+(fail) renderMemoryList > looks for a short word of an id's own characters in the text alone [0.39ms]
+ 87 pass
+ 4 fail

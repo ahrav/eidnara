@@ -1,0 +1,89 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tmp-h395-explore3.test.ts:
+
+=== opencode run "--command" "eidnara-memory-mark" "list" "tests"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory
+
+4 of 5 memories of /data/tsw/tmp/opencode-e2e-myaymum0wmun/work with "tests", page 1 of 2.
+
+- mem_3646714f328c10685814ea0fe25f850c
+  not in block (written with the memory tool; a search finds it): Golden tests are regenerated.
+- mem_284db4922cdc3bc340055975282b1aad
+  not in block (written with the memory tool; a search finds it): Load tests run nightly.
+- mem_cbdb2280f024cfa0a38755966d5c4a5f
+  not in block (written with the memory tool; a search finds it): Slow tests are tagged.
+
+Next page:
+/eidnara-memory-mark list tests --page=2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the mem
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list" "tests" "--page=2"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory
+
+4 of 5 memories of /data/tsw/tmp/opencode-e2e-myaymum0wmun/work with "tests", page 2 of 2.
+
+- mem_41055aed1b0c11048073a1290ab4efbc
+  not in block (written with the memory tool; a search finds it): Unit tests run first.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark
+
+=== opencode run "--command" "eidnara-memory-mark" "list" "tests" "--page=2"
+exit=1
+stdout: 
+stderr: opencode run [message..]
+
+run opencode with a message
+
+Positionals:
+  message  message to send                                                     [array] [default: []]
+
+Options:
+  -h, --help         show help                                                             [boolean]
+  -v, --version      show version number                                                   [boolean]
+      --print-logs   print logs to stderr                                                  [boolean]
+      --log-level    log level                  [string] [choices: "DEBUG", "INFO", "WARN", "ERROR"]
+      --pure         run without external plugins                                          [boolean]
+      --command 
+
+=== opencode run "--command" "eidnara-memory-mark" "list" "8080"
+exit=1
+stdout: 
+stderr: Error: Eidnara Memory
+
+The list has 2 pages, so "8080" was looked for as a word.
+1 of 5 memories of /data/tsw/tmp/opencode-e2e-myaymum0wmun/work with "8080".
+
+- mem_29d0375c10f341e7bcf3807b6ea1c65f
+  not in block (written with the memory tool; a search finds it): The service listens on port 8080.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it fi
+
+=== opencode run "--command" "eidnara-memory-mark" "--" "list" "--page=1" "8080"
+exit=1
+stdout: 
+stderr: Error: Unexpected error
+
+t.includes is not a function. (In 't.includes(" ")', 't.includes' is undefined)
+
+(pass) opencode run --command with the page flag > prints each variant [5365.74ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [12.89s]
+END status=0
