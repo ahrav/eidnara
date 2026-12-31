@@ -34,7 +34,10 @@ report() { # dir [run-dir-for-report] [scores]
 both() { score "$1"; if [ "$(cat "$RES/$STATE/score.status")" = 0 ]; then report "$1"; else echo "not run: the scoring step refused" > "$RES/$STATE/report.err"; echo - > "$RES/$STATE/report.status"; : > "$RES/$STATE/report.out"; fi; }
 
 begin() { STATE="$1"; D="$WORK/$STATE"; rm -rf "$D" "$RES/$STATE"; mkdir -p "$RES/$STATE"; cp -r "$WORK/base" "$D"; echo "$2" > "$RES/$STATE/what.txt"; REC="$D/records"; }
-finish() { rm -rf "$D"; }
+finish() { # keeps the arms whose record stands in the state, for the check of what the report names
+    for f in "$REC"/*.jsonl; do head -1 "$f" 2>/dev/null | jq -r 'select(.schema=="eval-compare-record/v1")|[.harness,.workflow,.age,.means]|@tsv' 2>/dev/null; done | sort > "$RES/$STATE/records-that-stand.tsv"
+    rm -rf "$D"
+}
 
 # ---- the control -------------------------------------------------------------------------------
 begin 01-whole "control: the seat's base run, 24 of 24 arms"; both "$D"; finish
@@ -167,4 +170,9 @@ edit_json "$REC/manifest.json" '.workflows += [{id:"h436-second-workflow",outcom
 sed 's/h436-own-workflow/h436-second-workflow/' "$REC/a-fresh-none.jsonl" > "$REC/w2-a-fresh-none.jsonl"
 sed 's/h436-own-workflow/h436-second-workflow/' "$REC/a-fresh-keyed.jsonl" > "$REC/w2-a-fresh-keyed.jsonl"; both "$D"; finish
 
+echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
+
+# ---- added 12:42 UTC: every arm but those of the harness alone left nothing ---------------------------------
+begin 50-records-of-one-means-alone "every record but those of the means none is removed, as a run in which each arm with a tool broke"
+find "$REC" -name '*.jsonl' ! -name '*-none.jsonl' -delete; both "$D"; finish
 echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
