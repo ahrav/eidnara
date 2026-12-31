@@ -2380,6 +2380,41 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     assert_eq!(queued(&dir), [long]);
 }
 
+/// Beside a transient result that no message answers both operations on a host's reference are refused as any write is, and
+/// the reference stands behind the refusals. Rejects a retirement that passes there as an erase does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let mut hers = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    hers.config = keeping(listed(&[VAULT]));
+    hers.principal = Some("alice".to_owned());
+    handler.bind_route(test_route(7), hers);
+    let commit = async |key: &str, operation: &Value| {
+        let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+            "intent": { "producer": "host", "operation_key": key, "request_digest": sha256_hex(key.as_bytes()),
+                "actor": "host", "cause": "made" },
+            "tokens": [], "operations": [operation], "source_kind": "assistant" });
+        tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
+    };
+    let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
+    let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
+    assert_eq!(commit("first", &refer(4)).await["reference"], stands);
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "call vault"),
+        ("m2", "result vault"),
+        ("m3", "say"),
+    ];
+    pass(&handler, shown_as("pi", &shown[..3])).await;
+    let refusal = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
+    for operation in [&refer(5), &retire] {
+        assert_eq!(commit("beside", operation).await, refusal);
+    }
+    pass(&handler, shown_as("pi", &shown)).await;
+    assert_eq!(commit("behind", &refer(4)).await["reference"], stands);
+}
+
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
 /// refused in the same bytes for any content, also for one that no check would pass, and when sent again, also one that
 /// was applied earlier. Nothing is written. The user's own mark, an erase and a read pass. A step that the provider
