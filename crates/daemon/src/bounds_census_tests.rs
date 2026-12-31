@@ -582,3 +582,103 @@ async fn bounds_census_a_foreign_seed_batch_is_refused_ahead_of_the_collector() 
         );
     }
 }
+
+/// The gate's record of deleted sessions names four projects an id, and a project with no person. `roots` projects
+/// make a session `ses`, each behind the delete of the one before, and delete it; then one more project, or the
+/// `next` person at the last project, makes `ses` anew and hands in a typed rule.
+async fn a_session_id_made_anew(roots: usize, next: Option<&str>) {
+    let bound = format!(
+        "deleted-session record/{roots} deletes, then {}",
+        next.map_or("a further project".to_owned(), |person| format!(
+            "{person} at the last project"
+        ))
+    );
+    let (handler, store, dir, _first) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let named = |root: &Path, person: Option<&str>| SessionBinding {
+        principal: person.map(str::to_owned),
+        ..capture_binding(root, "pi")
+    };
+    let capture = |id: &str, text: &str| json!({ "method": "memory.capture", "session_id": "ses", "messages": [{ "id": id, "role": "user", "text": text }] });
+    let status = json!({ "method": "memory.capture.status", "session_id": "ses" });
+    let mut last_root = dir.path().join("project");
+    for index in 0..roots {
+        let root = dir.path().join(format!("project-{index}"));
+        std::fs::create_dir_all(&root).unwrap();
+        let owner = next.map(|_| "alice");
+        handler.bind_route(test_route(50 + index as u16), named(&root, owner));
+        let made = said(&handler, 50 + index as u16, pass_of("ses", "m1", 1, "a")).await;
+        assert!(made.contains("\"committed\":true"), "{index}: {made}");
+        let kept = said(
+            &handler,
+            50 + index as u16,
+            capture("u1", &format!("Always tag release {index} in June.")),
+        )
+        .await;
+        let deleted = said(&handler, 50 + index as u16, delete_ses()).await;
+        if index + 1 == roots {
+            out(
+                &bound,
+                &format!("1 project {index}: a typed rule, ahead of its delete"),
+                &kept,
+            );
+            out(
+                &bound,
+                &format!("2 project {index}: session.delete"),
+                &deleted,
+            );
+        }
+        handler.unbind_route(test_route(50 + index as u16));
+        last_root = root;
+    }
+    let further = dir.path().join("project-further");
+    std::fs::create_dir_all(&further).unwrap();
+    let (root, person) = match next {
+        Some(person) => (last_root, Some(person)),
+        None => (further, None),
+    };
+    handler.bind_route(test_route(90), named(&root, person));
+    out(
+        &bound,
+        "3 the next holder's first pass under the id",
+        &said(&handler, 90, pass_of("ses", "n1", 1, "n")).await,
+    );
+    out(
+        &bound,
+        "4 the next holder's typed rule",
+        &said(
+            &handler,
+            90,
+            capture("u9", "Always run the heron suite before a release."),
+        )
+        .await,
+    );
+    out(
+        &bound,
+        "5 the next holder's status",
+        &said(&handler, 90, status).await,
+    );
+    let rows: Vec<String> = store
+        .with_conn_for_test(|conn| {
+            conn.prepare("SELECT message_id, abandoned_at_ms IS NOT NULL FROM memory_capture_jobs ORDER BY rowid")?
+                .query_map([], |row| Ok(format!("{}|{}", row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap();
+    println!("BOUND\t{bound}\t6 rows of memory_capture_jobs (message|abandoned)\t{rows:?}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_a_session_id_deleted_in_four_projects_and_made_anew_in_a_fifth() {
+    a_session_id_made_anew(4, None).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_a_session_id_deleted_in_five_projects_and_made_anew_in_a_sixth() {
+    a_session_id_made_anew(5, None).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_a_session_id_deleted_by_one_person_and_made_anew_by_another() {
+    a_session_id_made_anew(1, Some("bob")).await;
+}
