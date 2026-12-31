@@ -1,0 +1,4 @@
+/home/tsw/.local/lib/node_modules/opencode-ai/bin/opencode.exe
+/data/tsw/checkout/target/release/examples/direct_host_fixture
+/data/tsw/checkout/target/debug/deps/portable_isolation-3ddd378f77009c52
+/data/tsw/checkout/target/debug/eidnara-host

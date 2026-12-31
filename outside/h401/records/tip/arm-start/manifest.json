@@ -1,0 +1,103 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "build": {
+    "kind": "present",
+    "sha256": "6fe70b50723b01ae1d80803d1f9b3f9dd7579e822674f27a150b18214c21158e"
+  },
+  "fixed": {
+    "time": {
+      "digest": "4037476e649024d31afd925663ce6c0be6be87b1dbcdbef7786650e56282e257",
+      "value": {
+        "commit_date": {
+          "aged": "2026-01-02T03:04:05Z",
+          "fresh": "2026-01-02T03:04:05Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 600000
+      }
+    },
+    "permissions": {
+      "digest": "f42b6f252f08264e1ef772afd0c8980945cbd80dc5dbec076681ac48311d77e5",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "pi": {
+            "eidnara": [
+              "bash"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "338efbc611acbc0cb4803775385136fc23e48297c69886e6aeae94bdb6912eb0",
+      "value": {
+        "project": {
+          "aged": "622ab7480ade024880d8eee552e44feb6b324023931ec7da3d23e1f64f6656a9",
+          "fresh": "622ab7480ade024880d8eee552e44feb6b324023931ec7da3d23e1f64f6656a9"
+        },
+        "workflow": "4f9e92ea01f98fb60858506491099fcf7a34b22f92de2b4afa03a64726bc5248"
+      }
+    },
+    "model": {
+      "digest": "7d1dbc6828c211804d231a567358ce850b6ab93781607c4bcf148d8f802ee03f",
+      "value": {
+        "harness": {
+          "identifier": "invented.scripted-model-v1",
+          "output_tokens": 1024
+        },
+        "product": {
+          "identifier": "invented.scripted-model-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 100000,
+        "max_tokens_out": 1024,
+        "hard_deadline_ms": 600000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 100000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "pi",
+      "version": "1.10.0"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "invented-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "pi",
+      "workflow": "invented-workflow",
+      "age": "fresh",
+      "means": [
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "pi",
+      "workflow": "invented-workflow",
+      "age": "aged",
+      "means": [
+        "eidnara"
+      ]
+    }
+  ]
+}

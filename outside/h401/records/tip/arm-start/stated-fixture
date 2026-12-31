@@ -1,0 +1,3 @@
+#!/bin/sh
+printf '%s\n' "$@" > /data/tsw/tmp/h401.NHOxON/arm/line
+exit 1

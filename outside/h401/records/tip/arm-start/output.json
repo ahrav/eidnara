@@ -1,0 +1,11 @@
+{
+ "ended": "the arm pi-fresh-eidnara: Error: direct host fixture exited before readiness (code=1 signal=null)",
+ "stated_build": "6fe70b50723b01ae1d80803d1f9b3f9dd7579e822674f27a150b18214c21158e",
+ "digest_of_the_file": "6fe70b50723b01ae1d80803d1f9b3f9dd7579e822674f27a150b18214c21158e",
+ "command_line_of_the_started_file": [
+  "--state-root",
+  "/data/tsw/tmp/h401.NHOxON/arm/run/arms/0-afc5e70e/host-data",
+  "--harness-runtime",
+  "/data/tsw/tmp/h401.NHOxON/arm/run/arms/0-afc5e70e/runtime/harness-runtime.json"
+ ]
+}
