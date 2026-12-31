@@ -107,6 +107,7 @@ mod build_provider;
 mod case;
 #[cfg(unix)]
 mod decoded;
+mod drawn;
 mod provider;
 mod scripted;
 mod suite;

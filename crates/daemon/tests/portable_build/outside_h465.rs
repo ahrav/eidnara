@@ -1179,6 +1179,8 @@ struct Shown {
     passed: Vec<bool>,
     /// Whether the case was not served.
     not_served: Vec<bool>,
+    /// The words that the run's report lists, each as its operation, its kind and the word.
+    listed: std::collections::BTreeSet<String>,
     /// The words that the case's answers held.
     words: Vec<std::collections::BTreeSet<Word>>,
     /// The case's statements, store states and answers in their order, with names in the place of what a provider chose.
@@ -1200,6 +1202,7 @@ fn shown<P: Provider>(provider: P, cases: &[portable_conformance::Case]) -> (Sho
     let mut shown = Shown {
         passed: passed.collect(),
         not_served: report.cases.iter().map(not_served).collect(),
+        listed: report.drawn.keys().cloned().collect(),
         words: vec![std::collections::BTreeSet::new(); cases.len()],
         answers: vec![Vec::new(); cases.len()],
     };
@@ -1245,6 +1248,7 @@ fn outside_h465_both_runners_answer_each_shared_file_alike_and_each_word_is_draw
     use std::collections::BTreeSet;
     let (mut joint, mut drawn) = (BTreeSet::new(), BTreeSet::new());
     let (mut alike, mut parted) = (0, Vec::new());
+    let mut listed_by_reports = Vec::new();
     for (dir, model) in directories() {
         let cases = load_cases(&dir).expect("the cases load");
         let (model, _) = shown(model(), &cases);
@@ -1254,6 +1258,14 @@ fn outside_h465_both_runners_answer_each_shared_file_alike_and_each_word_is_draw
             .stop()
             .expect("the last case's gateways close and the daemon stops");
         assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        // The report's own list of words, `Report::drawn`, names the words that the recorder kept of the run's every case.
+        let mut reports = Vec::new();
+        for shown in [&model, &real] {
+            let kept = shown.words.iter().flatten().map(|word| word.join(" "));
+            assert_eq!(shown.listed, kept.collect::<BTreeSet<String>>());
+            reports.push(shown.listed.len());
+        }
+        listed_by_reports.push(reports);
         for (at, case) in cases.iter().enumerate() {
             drawn.extend(model.words[at].iter().cloned());
             drawn.extend(real.words[at].iter().cloned());
@@ -1268,6 +1280,8 @@ fn outside_h465_both_runners_answer_each_shared_file_alike_and_each_word_is_draw
         }
     }
     assert!(parted.is_empty(), "{parted:#?}");
+    // The words that each report lists: the scripted provider's and the real build's, under each directory.
+    assert_eq!(listed_by_reports, [[27, 22], [50, 36]]);
     assert_eq!(alike, 83, "the case files that both runners pass");
     let word = |word: &[&str; 3]| word.map(str::to_owned);
     let defined: BTreeSet<Word> = DEFINED.iter().map(word).collect();

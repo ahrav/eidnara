@@ -29,6 +29,7 @@ use crate::case::{
     WriteExpect, WriteStep, holds_alike, load_cases, may_name, named_by_version_2, one_report,
     source_name, takes_form,
 };
+use crate::drawn::Drawn;
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
     Statement, StoreState, Stored,
@@ -91,6 +92,12 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// The words of the contract that the run's answers held, each by its operation and its kind with the count of the
+    /// places that held it, as `find outcome complete` or `read label inferred`: a refusal, an outcome, a gap, a freshness,
+    /// a label, a scope, a retention class, the reason of an operation that a binding does not serve. The report says by
+    /// it which words of the contract the run drew from its provider: two runs of one case set that list other words
+    /// stand for other parts of the contract. A word that this crate never encodes is not listed.
+    pub drawn: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -168,8 +175,9 @@ fn report(
     host_revision: &str,
     needs: fn(&Case) -> Result<Vec<Needed>, String>,
 ) -> Report {
+    let mut drawn = Drawn::new(provider);
     let mut run = Run {
-        provider,
+        provider: &mut drawn,
         sent: 0,
         bound: BTreeSet::new(),
         listed: HashSet::new(),
@@ -224,16 +232,18 @@ fn report(
         && !cases
             .iter()
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
+    let (build, passed_over) = (run.provider.build_identity(), run.provider.passed_over());
     Report {
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
-        build: run.provider.build_identity(),
+        build,
         host_revision: host_revision.to_owned(),
         cases,
         not_served,
         listed_but_not_served,
         passed,
-        passed_over: run.provider.passed_over(),
+        passed_over,
+        drawn: drawn.words,
     }
 }
 
