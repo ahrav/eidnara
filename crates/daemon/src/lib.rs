@@ -7196,8 +7196,7 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
-        // A drop of user text is refused, so it frees no space. The next transform takes it out of the
-        // queue.
+        // A refused drop frees no space. The next transform takes it out of the queue.
         let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
         // them. One that came since the pass is judged by the same blocks.

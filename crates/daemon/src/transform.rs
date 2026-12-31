@@ -2199,6 +2199,7 @@ struct ActiveTagForNudge {
     tag_number: i64,
     kind: String,
     token_count: i64,
+    refuses_drop: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -8924,13 +8925,25 @@ fn first_applied_pending_command_ids(
         .collect()
 }
 
-/// Splits off the requests to drop text of a message that is not the assistant's, which the daemon
-/// refuses. What a harness wrote beside a user's words reads the same here, so it stays with them.
-/// A result of [`crate::tool_vocabulary::QUESTION_TOOL`] is refused too: the answer that a person typed
-/// is in it. The block holds the tool's name and its output and no metadata that tells a typed answer
-/// from a chosen option, so every result of a tool of that name is held.
+/// Whether the daemon refuses an agent's request to drop `block`: text of a message that is not the
+/// assistant's, and a result of [`crate::tool_vocabulary::QUESTION_TOOL`], which the answer that a
+/// person typed is in. What a harness wrote beside a user's words reads the same here, so it stays
+/// with them. The block of a result holds the tool's name and its output and no metadata that tells a
+/// typed answer from a chosen option, so each result of a tool of that name is refused.
+fn refuses_agent_drop(block: &FlatBlock) -> bool {
+    match block.wire.kind() {
+        wire::BlockKind::Text { .. } => block.role != "assistant",
+        wire::BlockKind::ToolResult { tool_name, .. } => {
+            tool_name == crate::tool_vocabulary::QUESTION_TOOL
+        }
+        _ => false,
+    }
+}
+
+/// Splits off the requests that the daemon refuses ([`refuses_agent_drop`]).
 /// The refusal is about an agent's request alone: the strip of host reminders, terse text compression
-/// where it is on, and a seed can still change the text a user's message is served with. A transform
+/// where it is on, and a seed can still change the text a user's message is served with, and the
+/// selection by age and at an emergency can still take a result of the question tool. A transform
 /// that commits takes a refused request out of the queue, and the request never reaches the selector,
 /// where it would let a held drop ride along.
 pub(crate) fn split_user_text_drops(
@@ -8940,21 +8953,15 @@ pub(crate) fn split_user_text_drops(
     if pending.is_empty() {
         return (Vec::new(), pending);
     }
-    let users_words = projection
+    let refused = projection
         .blocks
         .iter()
-        .filter(|block| match block.wire.kind() {
-            wire::BlockKind::Text { .. } => block.role != "assistant",
-            wire::BlockKind::ToolResult { tool_name, .. } => {
-                tool_name == crate::tool_vocabulary::QUESTION_TOOL
-            }
-            _ => false,
-        })
+        .filter(|block| refuses_agent_drop(block))
         .map(FlatBlock::id)
         .collect::<HashSet<_>>();
     pending
         .into_iter()
-        .partition(|drop| users_words.contains(drop.target_id.as_str()))
+        .partition(|drop| refused.contains(drop.target_id.as_str()))
 }
 
 fn consumed_pending_drop_ids(
@@ -12085,6 +12092,7 @@ fn active_tags_for_nudge(
                 tag_number: row.tag_number,
                 kind: row.kind.clone(),
                 token_count: count_as_it_stands(block, row),
+                refuses_drop: refuses_agent_drop(block),
             });
         }
     }
@@ -12119,6 +12127,7 @@ fn active_tags_for_channel2(
             tag_number: next_tag,
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
+            refuses_drop: refuses_agent_drop(block),
         });
         next_tag = next_tag.saturating_add(1);
     }
@@ -12349,7 +12358,7 @@ fn oldest_channel2_hint(
     let protected_cutoff = protected_tag_cutoff(active_tags, protected_tags);
     active_tags
         .iter()
-        .filter(|tag| tag.kind == "tool_result")
+        .filter(|tag| tag.kind == "tool_result" && !tag.refuses_drop)
         .filter(|tag| protected_cutoff.is_none_or(|cutoff| tag.tag_number < cutoff))
         .filter(|tag| tag.token_count >= 100)
         .take(4)
@@ -12643,6 +12652,7 @@ fn oldest_reclaimable_hint(
         .iter()
         .filter(|tag| {
             tag.kind == "tool_result"
+                && !tag.refuses_drop
                 && configured_cutoff.is_none_or(|cutoff| tag.tag_number < cutoff)
         })
         .take(4)
@@ -32458,30 +32468,45 @@ pub(crate) mod tests {
         }
     }
 
-    /// A typed message, an answered call of `question` and one of `read`, and 20 more messages, as `profile`'s window
-    /// holds them, and the blocks of the first three texts. OpenCode's window has a call and its result in one message of
-    /// the assistant's, and Pi's has the result in a message of its own.
+    fn answered_call(call: &str, result: &str, name: &str, text: &str) -> [IngressMessage; 2] {
+        let mut asked = assistant_tool_call(call, 0, call);
+        let mut answered = tool_result(result, 0, call, text);
+        for message in [&mut asked, &mut answered] {
+            match message.ck.content_mut()[0].kind_mut() {
+                wire::BlockKind::ToolCall { name: tool, .. }
+                | wire::BlockKind::ToolResult {
+                    tool_name: tool, ..
+                } => *tool = name.to_string(),
+                other => unreachable!("{other:?}"),
+            }
+        }
+        [asked, answered]
+    }
+
+    /// A typed message, answered calls of `question`, `read` and `todowrite`, and 20 more messages, as `profile`'s window
+    /// holds them, and the blocks of the first four texts. OpenCode's window has a call and its result in one message of
+    /// the assistant's, and Pi's has the result in a message of its own. Under Pi a tool named `question` is an
+    /// extension's, so its result is without OpenCode's sentence.
     pub(crate) fn window_with_a_typed_answer(
         profile: SerializerProfile,
-    ) -> (Vec<IngressMessage>, [&'static str; 3]) {
-        let answer = "User has answered your questions: \"What comes before a merge?\"=\"Rebase onto wallaby-1013.\". You can now continue with the user's answers in mind.";
+    ) -> (Vec<IngressMessage>, [&'static str; 4]) {
+        let (answer, blocks) = match profile {
+            SerializerProfile::OpencodeAiSdk => (
+                "User has answered your questions: \"What comes before a merge?\"=\"Rebase onto wallaby-1013.\". You can now continue with the user's answers in mind.",
+                ["typed#0", "ask#1", "look#1", "list#1"],
+            ),
+            _ => (
+                "Rebase onto wallaby-1013.",
+                ["typed#0", "answer#0", "output#0", "listed#0"],
+            ),
+        };
         let mut messages = vec![item("typed", 0, "Squash with the taipan-1012 template.")];
         for (call, result, name, text) in [
             ("ask", "answer", "question", answer),
             ("look", "output", "read", "old tool output"),
+            ("list", "listed", "todowrite", "old to-do list"),
         ] {
-            let mut asked = assistant_tool_call(call, 0, call);
-            let mut answered = tool_result(result, 0, call, text);
-            if let wire::BlockKind::ToolCall { name: tool, .. } =
-                asked.ck.content_mut()[0].kind_mut()
-            {
-                *tool = name.to_string();
-            }
-            if let wire::BlockKind::ToolResult { tool_name, .. } =
-                answered.ck.content_mut()[0].kind_mut()
-            {
-                *tool_name = name.to_string();
-            }
+            let [mut asked, mut answered] = answered_call(call, result, name, text);
             if profile == SerializerProfile::OpencodeAiSdk {
                 asked.ck.content_mut().append(answered.ck.content_mut());
                 messages.push(asked);
@@ -32493,16 +32518,12 @@ pub(crate) mod tests {
         for (ordinal, message) in (1..).zip(&mut messages) {
             message.ordinal = ordinal;
         }
-        let blocks = match profile {
-            SerializerProfile::OpencodeAiSdk => ["typed#0", "ask#1", "look#1"],
-            _ => ["typed#0", "answer#0", "output#0"],
-        };
         (messages, blocks)
     }
 
     /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
-    /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses every tool's
-    /// result. Under Pi a tool of that name is an extension's.
+    /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses the result of
+    /// another tool or that goes by OpenCode's sentence.
     #[test]
     fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
         for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
@@ -32533,16 +32554,50 @@ pub(crate) mod tests {
                 wire.contains("wallaby-1013"),
                 "the typed answer is served: {profile}"
             );
-            assert!(
-                !wire.contains("old tool output"),
-                "the other tool's result is dropped: {profile}"
-            );
+            for other in ["old tool output", "old to-do list"] {
+                assert!(
+                    !wire.contains(other),
+                    "the other tool's result is dropped: {profile}: {other}"
+                );
+            }
             let frozen = frozen_red_targets(&store.load("answered").unwrap().core);
-            for (target, dropped) in targets.iter().zip([false, false, true]) {
+            for (target, dropped) in targets.iter().zip([false, false, true, true]) {
                 assert_eq!(frozen.contains(*target), dropped, "{profile}: {target}");
             }
             let pending = store.load_pending_agent_drops("answered").unwrap();
             assert!(pending.is_empty(), "{profile}: {pending:?}");
+        }
+    }
+
+    /// A daemon that names the oldest results as reclaimable by their kind alone fails here: it asks for the drop of
+    /// four answers that it refuses.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_asked_for_by_no_reminder() {
+        let mut messages = Vec::new();
+        for (n, name) in (1..).zip([["question"; 4].as_slice(), &["read"; 6]].concat()) {
+            let text = format!("{name} {n} {}", "word ".repeat(150));
+            messages.extend(answered_call(
+                &format!("c{n}"),
+                &format!("r{n}"),
+                name,
+                &text,
+            ));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("reminded", "cfg0", messages).messages).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let minted = tag_mint_inputs(&projection, &core, None, &HashSet::new());
+        let rows = tag_mint_rows(&[], minted.inputs, 100);
+        let named =
+            |hint: Vec<(i64, String)>| hint.into_iter().map(|(tag, _)| tag).collect::<Vec<_>>();
+
+        let tags = active_tags_for_nudge(&core, &meta, &projection, &rows, None);
+        assert_eq!(named(oldest_reclaimable_hint(&tags, 1)), [5, 6, 7, 8]);
+        for rows in [&rows[..], &[]] {
+            let tags = active_tags_for_channel2(&core, &meta, &projection, rows, None);
+            assert_eq!(named(oldest_channel2_hint(&tags, 1)), [5, 6, 7, 8]);
         }
     }
 
