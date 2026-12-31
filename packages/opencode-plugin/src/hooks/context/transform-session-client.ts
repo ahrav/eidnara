@@ -448,6 +448,12 @@ export interface TransformSessionState {
      * `undefined` is not yet discovered.
      */
     boundary: TransformBoundary | null | undefined;
+    /**
+     * Prototype (outside seat h406): the revision of the newest answer that this process applied for the session.
+     * Each request names it, also where the output itself is no longer held, so that the daemon can tell an
+     * answer that was applied from one that was not.
+     */
+    appliedRevision?: string | undefined;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
     /** Whether the user's own file kept the daemon from a new summary at the latest transformed response. */
@@ -839,6 +845,8 @@ export interface TransformRequestCore {
     boundary: TransformBoundary | null;
     baseRevision: string;
     previousOutputRevision?: string;
+    /** Prototype (outside seat h406): the newest answer of the session that this client applied, held or not. */
+    appliedOutputRevision?: string;
     serializerProfile: string;
     /** The native window; the daemon derives the pass's CK from it. */
     nativeMessages: readonly unknown[];
@@ -865,6 +873,9 @@ export function buildTransformRequest(
         base_revision: core.baseRevision,
         ...(core.previousOutputRevision
             ? { previous_output_revision: core.previousOutputRevision }
+            : {}),
+        ...(core.appliedOutputRevision
+            ? { applied_output_revision: core.appliedOutputRevision }
             : {}),
         ...(core.suffixFollows ? { suffix_follows: true } : {}),
         native_messages: core.nativeMessages,
@@ -2753,6 +2764,7 @@ export function createTransformSessionClient(
                     boundary,
                     baseRevision,
                     previousOutputRevision: previousApplied?.revision,
+                    appliedOutputRevision: state.appliedRevision,
                     serializerProfile: source.serializerProfile,
                     nativeMessages: messages,
                     suffixFollows: end < hostLength,
@@ -3188,6 +3200,7 @@ export function createTransformSessionClient(
                 retainedOutputs.retain(sessionId, record);
                 timings.retainedBytes = record.charge;
                 state.boundary = nextBoundary;
+                state.appliedRevision = application.outputRevision;
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;

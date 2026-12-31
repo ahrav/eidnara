@@ -1099,6 +1099,10 @@ pub struct TransformRequest {
     /// The caller's retained, validated, successfully applied output, when it has one to offer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_output_revision: Option<crate::edit_recipe::Revision>,
+    /// Prototype (outside seat h406): the newest answer of this session that the caller applied, whether or
+    /// not it still holds that output. The daemon counts by it and serves nothing by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_output_revision: Option<crate::edit_recipe::Revision>,
     pub messages: wire::IngressMessages,
     #[serde(default)]
     pub usage: Option<ModuleUsage>,
@@ -1295,6 +1299,8 @@ struct TransformRequestWire {
     #[serde(default)]
     previous_output_revision: Option<crate::edit_recipe::Revision>,
     #[serde(default)]
+    applied_output_revision: Option<crate::edit_recipe::Revision>,
+    #[serde(default)]
     messages: wire::IngressMessages,
     #[serde(default)]
     usage: Option<ModuleUsage>,
@@ -1395,6 +1401,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             native_messages: wire.native_messages,
             base_revision: wire.base_revision,
             previous_output_revision: wire.previous_output_revision,
+            applied_output_revision: wire.applied_output_revision,
             messages,
             usage: wire.usage,
             prev_response_cache_usage: wire.prev_response_cache_usage,
@@ -16637,6 +16644,7 @@ pub(crate) mod tests {
             native_messages: None,
             base_revision: None,
             previous_output_revision: None,
+            applied_output_revision: None,
             messages: messages.into_iter().collect(),
             usage: None,
             geometry: None,

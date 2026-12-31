@@ -25,6 +25,7 @@ mod derived_state;
 pub mod descriptor_table;
 pub mod dispatch;
 pub(crate) mod divergence;
+mod edit_confirmation;
 pub mod edit_receipts;
 pub mod edit_recipe;
 pub mod fold_authority;
@@ -2219,11 +2220,15 @@ impl TransformRequest {
             // `Revision` hides its `String`; `Revision::parse` builds it with `to_owned`, so its
             // capacity equals its length.
             .saturating_add(
-                [&self.base_revision, &self.previous_output_revision]
-                    .into_iter()
-                    .flatten()
-                    .map(|revision| revision.as_str().len())
-                    .sum::<usize>(),
+                [
+                    &self.base_revision,
+                    &self.previous_output_revision,
+                    &self.applied_output_revision,
+                ]
+                .into_iter()
+                .flatten()
+                .map(|revision| revision.as_str().len())
+                .sum::<usize>(),
             )
             .saturating_add(
                 self.geometry
@@ -3253,6 +3258,8 @@ pub struct HandlerCore {
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     last_user_hint: Mutex<Option<transform::UserHintPass>>,
     output_revisions: RevisionAllocator,
+    /// Prototype (outside seat h406): the revision issued last for each session against what the next request names.
+    edit_confirmations: Mutex<edit_confirmation::Ledger>,
     boundary_tokens: Mutex<BoundaryTokenCache>,
     scheduler_observations: Mutex<HashMap<String, SchedulerObservation>>,
     guidance_dates: Mutex<HashMap<String, String>>,
@@ -4557,6 +4564,7 @@ impl Handler {
             #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
             last_user_hint: Mutex::new(None),
             output_revisions: RevisionAllocator::default(),
+            edit_confirmations: Mutex::new(edit_confirmation::Ledger::default()),
             boundary_tokens: Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES)),
             scheduler_observations: Mutex::new(HashMap::new()),
             guidance_dates: Mutex::new(HashMap::new()),
@@ -5269,6 +5277,7 @@ impl Handler {
             #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
             last_user_hint: Mutex::new(None),
             output_revisions: RevisionAllocator::default(),
+            edit_confirmations: Mutex::new(edit_confirmation::Ledger::default()),
             boundary_tokens: Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES)),
             scheduler_observations: Mutex::new(HashMap::new()),
             guidance_dates: Mutex::new(HashMap::new()),
@@ -8972,6 +8981,34 @@ impl HandlerCore {
         }
     }
 
+    /// Prototype (outside seat h406): holds the revision this answer issues against what its request names, and logs the line.
+    fn note_edit_confirmation(
+        &self,
+        request: &TransformRequest,
+        response: &transform::TransformResponse,
+        issued: &edit_recipe::Revision,
+    ) {
+        let line = self
+            .edit_confirmations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .observe(
+                &request.session_id,
+                request
+                    .applied_output_revision
+                    .as_ref()
+                    .map(edit_recipe::Revision::as_str),
+                request
+                    .previous_output_revision
+                    .as_ref()
+                    .map(edit_recipe::Revision::as_str),
+                issued.as_str(),
+                &response.boundary_id,
+                &response.action,
+            );
+        reportln!("{line}");
+    }
+
     /// The models the configuration names and Pi does not have, for a Pi session's pass and status. The configuration is read as it stands now, so a name the user has changed is gone while the Pi backend still remembers it.
     fn refused_models_report(&self, binding: &SessionBinding) -> Option<transform::RefusedModels> {
         let refused = self
@@ -9327,6 +9364,14 @@ impl HandlerCore {
         }
         if let Some(refused) = self.refused_models_report(&binding) {
             response["refused_models"] = json!(refused);
+        }
+        if let Some(counts) = self
+            .edit_confirmations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .status(&session_id)
+        {
+            response["edit_confirmation"] = counts;
         }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
@@ -12589,6 +12634,7 @@ impl HandlerCore {
                 parsed,
             ));
         }
+        self.note_edit_confirmation(&env.parsed, &response, recipe.output_revision());
         respond_transform(parsed, response, Some(recipe))
     }
 
@@ -12627,6 +12673,7 @@ impl HandlerCore {
                 retain: None,
             }
         };
+        self.note_edit_confirmation(request, &response, recipe.output_revision());
         respond_transform(request, response, Some(recipe))
     }
 
@@ -18567,6 +18614,20 @@ enum RecipeInputs<'a> {
         /// The owner that retains this pass's ordered output for the next request's `previous`.
         retain: Option<(&'a Mutex<SerializedOutputCache>, u64)>,
     },
+}
+
+impl RecipeInputs<'_> {
+    /// The revision that this answer's output is issued under.
+    fn output_revision(&self) -> &Revision {
+        match self {
+            Self::Native {
+                output_revision, ..
+            }
+            | Self::Ck {
+                output_revision, ..
+            } => output_revision,
+        }
+    }
 }
 
 /// Keys each served message by its harness id, borrowed from the message.
