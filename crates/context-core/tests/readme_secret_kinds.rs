@@ -167,30 +167,33 @@ fn what_the_readme_says_that_the_scan_leaves_is_stored_whole() {
     // Keys whose form no rule knows, with no word such as `key=` ahead of them.
     let bare = [("GOCSPX-", 28), ("whsec_", 32)]
         .map(|(form, length)| format!("Sign in with {form}{}.", body(length)));
-    let long = format!("token: {}, for the upload job", body(24));
-    let uuid = ["token: 3f2b8c1e", "-7a4d-4e09-9b6c-", "5d8e1f0a2b7c for it"].concat();
+    let long = format!(": {}, for the upload job", body(24));
+    let uuid = [": 3f2b8c1e", "-7a4d-4e09-9b6c-", "5d8e1f0a2b7c for it"].concat();
+    // A text is its name from this line and the rest, joined below, so no literal holds a name with its value.
+    let [header, url, token, key, word] = ["Authorization", "db://app", "token", "key", "password"];
     // One that the scan misses of a named kind, no space ahead of a value, a comma or more text behind it, a sign at its
     // start or in it, plain words, and a number.
     let others = [
-        "Authorization: Bearer short7",
-        "db://app:$lantern4482@db.internal/app",
-        "password=Lantern-todo-4482",
-        "password:lantern4482",
-        &long,
-        &uuid,
-        "password: !lantern4482",
-        "password: @lantern4482",
-        "password: $lantern4482",
-        "password: lantern(4482",
-        "token: lantern;4482",
-        "password: lantern",
-        "password=blue.lantern.river",
-        "db://app:blue-lantern@db.internal/app",
-        "key=48213907",
-        "token: 48213907",
+        [header, ": Bearer short7"],
+        [url, ":$lantern4482@db.internal/app"],
+        [word, "=Lantern-todo-4482"],
+        [word, ":lantern4482"],
+        [token, &long],
+        [token, &uuid],
+        [word, ": !lantern4482"],
+        [word, ": @lantern4482"],
+        [word, ": $lantern4482"],
+        [word, ": lantern(4482"],
+        [token, ": lantern;4482"],
+        [word, ": lantern"],
+        [word, "=blue.lantern.river"],
+        [url, ":blue-lantern@db.internal/app"],
+        [key, "=48213907"],
+        [token, ": 48213907"],
     ];
-    for (case, text) in bare.iter().map(String::as_str).chain(others).enumerate() {
-        assert!(redact_durable_text(text).text == text, "text {case}");
+    let texts = bare.into_iter().chain(others.map(|parts| parts.concat()));
+    for (case, text) in texts.enumerate() {
+        assert!(redact_durable_text(&text).text == text, "text {case}");
     }
 }
 

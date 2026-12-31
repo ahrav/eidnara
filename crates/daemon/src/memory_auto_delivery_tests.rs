@@ -474,6 +474,48 @@ async fn a_folding_subagent_starts_with_what_its_parent_stored() {
     assert_eq!(project_memory_block(&early), None, "{early}");
 }
 
+/// A session with `compaction.edits` alone gets its block and a subagent's documents as one that Eidnara folds: the block
+/// is built anew behind another session's statement, and a subagent starts without the documents.
+#[tokio::test]
+async fn a_session_with_the_agents_drops_alone_gets_its_block_and_documents_as_a_folding_one() {
+    const DOCUMENT: &str = "The build runs on two machines.";
+    for edits in [false, true] {
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            compaction_edits: edits,
+            ..capture_config()
+        };
+        let (handler, _store, _dir, project) = delivery_handler(config.clone()).await;
+        std::fs::write(project.join("ARCHITECTURE.md"), DOCUMENT).unwrap();
+        bind(&handler, CHILD, &project, "child", config);
+        let state = async |channel, session, text| {
+            let said = [("m1", "user", text)];
+            capture(&handler, channel, session, &said, |_, _| vec![fact(text)]).await;
+        };
+        // The block of an open session is held for the harnesses alone.
+        let served = async |channel, session: &str, is_subagent: bool| {
+            let mut request = request_with_usage(vec![ck("m1", 1, "Go on.")], 1_000, 200_000);
+            request["session_id"] = json!(session);
+            request["is_subagent"] = json!(is_subagent);
+            request["serializer_profile"] = json!("opencode-aisdk");
+            let response = call_transform_request_on_channel(&handler, channel, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+            response["native_messages"].to_string()
+        };
+        state(FIRST, "s1", THURSDAY).await;
+        let first = served(THIRD, "s3", false).await;
+        assert!(first.contains(&stated(THURSDAY)), "{first}");
+
+        state(SECOND, "s2", PNPM).await;
+        let later = served(THIRD, "s3", false).await;
+        assert!(later.contains(&stated(THURSDAY)), "{later}");
+        assert_eq!(later.contains(&stated(PNPM)), edits, "{later}");
+
+        let child = served(CHILD, "child", true).await;
+        assert_eq!(child.contains(DOCUMENT), !edits, "{child}");
+    }
+}
+
 /// A statement that the user corrects, marks stale or rejects while a subagent is open is in no later
 /// request of that subagent. The statement beside it stays in its block.
 #[tokio::test]

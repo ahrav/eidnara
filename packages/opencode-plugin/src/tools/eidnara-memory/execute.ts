@@ -494,6 +494,26 @@ function refuseCapturedRewrite(
     );
 }
 
+/** Refuses a change of the whole project's memory that a person's session asks for without `forProject: true`. It asks about the rows of this tool's own lineage alone: the daemon refuses a rewrite of any other row of the project's on such a route, whatever the call says. A row whose scope tells no reader goes to the daemon too. Called behind the read, which can have opened the route, and behind the replay probes. */
+function refuseUnaskedProjectChange(
+    client: KernelClient,
+    args: EidnaraMemoryArgs,
+    targetRows: readonly ReadRow[],
+): void {
+    if (client.person() === undefined || args.forProject === true) return;
+    const ids = targetRows
+        .filter(
+            (row) =>
+                keptFor(row) === "project" && row.object.source_id === EIDNARA_MEMORY_SOURCE_ID,
+        )
+        .map((row) => markableId(row.object.object_id));
+    if (ids.length === 0) return;
+    const are = ids.length === 1 ? "is a memory" : "are memories";
+    throw new MemoryInputError(
+        `${ids.join(" and ")} ${are} of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.`,
+    );
+}
+
 /** `written` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. A lost answer names the written object as well: the write stands under it, if it stands. */
 function renderCommit(
     action: EidnaraMemoryAction,
@@ -992,6 +1012,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `memory not found or not visible from this project: ${target}`,
             );
         }
+        refuseUnaskedProjectChange(client, args, [row]);
         return renderCommit(action, await client.archive(target, archiveMutation), [row]);
     }
 
@@ -1030,6 +1051,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         refuseCapturedRewrite(action, args, predecessors);
+        refuseUnaskedProjectChange(client, args, predecessors);
         const merged = revisionArgs(args, predecessors);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
@@ -1145,6 +1167,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             `merge targets are kept for different readers (for ${shownPersonName(person)} alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.`,
         );
     }
+    // Behind the refusals of two lineages and of two readers, which the word does not lift.
+    refuseUnaskedProjectChange(client, args, predecessors);
     const spec: DecisionSpecInput = {
         ...decisionSpec(merged, category, identity, {
             sourceId: lineage.sourceId,

@@ -791,6 +791,8 @@ impl BuildProvider {
                 .map(|said| String::from_utf8_lossy(said).trim().to_owned());
             let now = clock();
             let line = said.lines().next().filter(|_| answer.is_empty());
+            // The line can end with the data root, whose path can hold the words looked for.
+            let line = line.and_then(|line| line.split("; data root: ").next());
             let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
             unknown_runs += usize::from(unknown);
             if pending || unknown {
@@ -1699,6 +1701,9 @@ exit 1
         let pending = r#"{"state":"pending","cause":"claim_artifacts"}"#;
         let unknown = "delete outcome unknown (deadline_expired: reason_withheld); run it again";
         let busy = "delete refused with daemon_busy; nothing was written";
+        // A refusal that is no reason to send again, under a root whose name reads as one.
+        let refused =
+            "delete rejected (conflict: reason_withheld); nothing was written; data root: /srv/a";
         let ended = [
             (vec![0, 60], pending.to_owned()),
             (vec![0, 60], unknown.to_owned()),
@@ -1706,6 +1711,10 @@ exit 1
             (vec![0, 30], unknown.to_owned()),
             (vec![0, 30, 31], format!("{unknown}\n{busy}")),
             (vec![0, 30, 31], format!("{pending}\n{busy}")),
+            (vec![0, 1], format!("{refused} outcome unknown (b)")),
+            (vec![0, 1], format!("{refused} refused with daemon_busy; b")),
+            (vec![0, 30], format!("{unknown}; data root: /srv/a")),
+            (vec![0, 1], format!("{busy}; data root: /srv/a")),
         ]
         .map(|(seconds, answers)| {
             let data = base.join("data");
@@ -1728,7 +1737,18 @@ exit 1
         std::fs::remove_dir_all(&base).expect("the directory goes");
         assert_eq!(
             ended,
-            [Err(true), Err(true), Err(true), Ok(()), Ok(()), Ok(())]
+            [
+                Err(true),
+                Err(true),
+                Err(true),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Err(true),
+                Err(true),
+                Ok(()),
+                Ok(())
+            ]
         );
     }
 
