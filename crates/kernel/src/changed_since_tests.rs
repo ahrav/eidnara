@@ -645,9 +645,13 @@ const TIGHTEN_NO_LIVE: &str = "a replayed ingest that tightens evidence none of 
 /// evidence, and one overwrites a retired row's address. A staged candidate, a serve, its deletion and an empty commit
 /// write nothing that they read.
 ///
-/// Two writes that no step makes append no event, so the test holds that no statement reads their columns: a review hold
-/// moves `evidence_meta.retain_until`, and the end of an old staging run empties `admission_decisions.candidate_id`. In a
-/// build for tests alone, `insert_admission_observation_for_test` writes an observation with no event of its own.
+/// Three writes that no step makes append no event. For two of them the test holds that no statement reads their columns:
+/// a review hold moves `evidence_meta.retain_until`, and the end of an old staging run empties
+/// `admission_decisions.candidate_id`. The third is of a column that the statements read: a forget overwrites the address
+/// in `observations.observation_payload` of each source descriptor that cites its row, in the commit that overwrites the
+/// row's own. That commit moves the generation, which the test holds of the forget that a step makes, so a kept list ends
+/// on it all the same. In a build for tests alone, `insert_admission_observation_for_test` writes an observation with no
+/// event of its own.
 #[test]
 fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event() {
     let history = history();
@@ -694,6 +698,11 @@ fn a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event(
             ("an empty commit", false, false),
         ]
     );
+    // The statements read the payload that a forget overwrites where a descriptor cites its row, and behind the commit
+    // of a forget the generation has moved.
+    let payload = (text("observations"), text("observation_payload"));
+    let forget = history.steps.iter().find(|step| step.name == FORGET);
+    assert!(read.contains(&payload) && forget.unwrap().generation_moved);
 
     // Each table that the statements read is written in some step, so none is compared with itself alone.
     let tables: BTreeSet<&str> = read.iter().map(|(table, _)| table.as_str()).collect();
