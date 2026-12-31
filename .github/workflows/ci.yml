@@ -1252,7 +1252,8 @@ jobs:
         # dials the echo host example as a separate process and fails if it
         # cannot. `test:native` runs the plugins' test files that ask for the
         # addon, by `native-tests.txt`; `gates` runs every file, and its preload
-        # fails for one that calls the addon and is missing in the list.
+        # fails for one that makes one of three watched calls in the test
+        # process and is missing in the list.
         env:
           EIDNARA_REAL_HOST_BIN: "${{ github.workspace }}\
             /target/debug/examples/local_embeddings_host"
