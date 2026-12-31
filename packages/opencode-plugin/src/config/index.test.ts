@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
 import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
-import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
+import { isCompactionEnabled, isContextResearcherRunnable, isEditsAlone } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
     type ConfigAdmission,
@@ -1222,14 +1222,18 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
-    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest.
-    it("a text with a block comment that nothing closes gives no object, and a closed one is dropped", () => {
+    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest, and one that
+    // reads the switches behind the replacement of a token.
+    it("a text with a block comment that nothing closes, or a token in a switch's place, gives no object, and a closed comment is dropped", () => {
         withTierDir((dir) => {
             const path = join(dir, "eidnara.jsonc");
+            writeFileSync(join(dir, "on"), "true");
             for (const [text, on] of [
                 ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
                 ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
                 ['{ "memory": { "enabled": true } } // "/*', true],
+                // The daemon replaces no token, so it reads no object in what parses behind the replacement alone.
+                ['{ "memory": { "enabled": {file:./on} } }', false],
             ] as const) {
                 writeFileSync(path, text);
                 for (const { config, admission } of [
@@ -1681,6 +1685,22 @@ describe("loadPluginConfig — user-only settings", () => {
 });
 
 describe("loadPluginConfig — project compaction trust boundary", () => {
+    it("takes compaction.edits from the user's file alone and names a project's", () => {
+        for (const [user, project] of [
+            [true, false],
+            [false, true],
+        ]) {
+            const result = loadWithUserAndProjectConfig(
+                JSON.stringify({ compaction: { edits: user } }),
+                JSON.stringify({ compaction: { edits: project } }),
+            );
+            expect(result.compaction.edits).toBe(user);
+            expect(result.configWarnings?.join("\n")).toContain(
+                "Ignoring compaction.edits from project config",
+            );
+        }
+    });
+
     it.each([
         ["below 80", 60, 50],
         ["schema-valid above 80", 90, 85],
@@ -1758,7 +1778,7 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
             `{"compaction": ${projectBlock}}`,
         );
 
-        expect(result.config.compaction).toEqual({ enabled: false });
+        expect(result.config.compaction).toEqual({ enabled: false, edits: false });
         expect(result.recoveredTopLevelKeys).toEqual([]);
         expect(result.config.configWarnings?.join("\n")).toContain(
             "Ignoring compaction from project config",
@@ -2434,6 +2454,7 @@ describe("fold-authority parity fixture", () => {
         expected_chain: string[] | null;
         expected_admission: "admitted" | "unresolved";
         expected_eidnara_folds: boolean;
+        expected_edits_alone?: boolean;
     }
     const fixture = JSON.parse(
         readFileSync(join(import.meta.dir, "__fixtures__", "fold-authority-parity.json"), "utf-8"),
@@ -2443,6 +2464,7 @@ describe("fold-authority parity fixture", () => {
         chain: string[] | null;
         admission: string;
         folds: boolean;
+        editsAlone: boolean;
     }
 
     function outcome(load: () => { config: unknown; admission: ConfigAdmission }): Outcome {
@@ -2452,17 +2474,19 @@ describe("fold-authority parity fixture", () => {
         } catch (error) {
             // The throw is the plugin's startup refusal, so no Eidnara fold runs.
             expect(String(error)).toContain("Unknown Eidnara configuration key");
-            return { chain: null, admission: "unresolved", folds: false };
+            return { chain: null, admission: "unresolved", folds: false, editsAlone: false };
         }
         const config = loaded.config as Parameters<typeof isCompactionEnabled>[0];
         const folds = isCompactionEnabled(config);
+        const editsAlone = isEditsAlone(config);
         if (loaded.admission.status === "unresolved") {
-            return { chain: null, admission: "unresolved", folds };
+            return { chain: null, admission: "unresolved", folds, editsAlone };
         }
         return {
             chain: normalizeSummarizerChain(config.history_summarizer),
             admission: "admitted",
             folds,
+            editsAlone,
         };
     }
 
@@ -2470,6 +2494,7 @@ describe("fold-authority parity fixture", () => {
         chain: row.expected_chain,
         admission: row.expected_admission,
         folds: row.expected_eidnara_folds,
+        editsAlone: row.expected_edits_alone === true,
     });
 
     it("every row matches through the production loader", () => {
@@ -2549,7 +2574,12 @@ describe("fold-authority parity fixture", () => {
             });
             const { config, admission } = loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {});
             const actual = outcome(() => ({ config, admission }));
-            expect(actual).toEqual({ chain: ["a/fallback"], admission: "admitted", folds: true });
+            expect(actual).toEqual({
+                chain: ["a/fallback"],
+                admission: "admitted",
+                folds: true,
+                editsAlone: false,
+            });
             // A loader that substitutes the value asks for the target, and says that it reads as empty.
             expect(config.configWarnings?.join()).not.toContain("Failed to read file");
         } finally {
@@ -2792,6 +2822,7 @@ describe("transient-tools fixture", () => {
     interface TransientToolsRow {
         name: string;
         user: string;
+        transient?: string[];
         cause?: string;
         plugins_refuse?: true;
     }
@@ -2814,7 +2845,10 @@ describe("transient-tools fixture", () => {
                 expect(load, row.name).toThrow(/transient_tool/);
                 continue;
             }
-            const { config } = load();
+            const { config, withholdsResults } = load();
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
+            // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            expect(withholdsResults, row.name).toBe(isWithheld);
             const warnings = config.configWarnings ?? [];
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
@@ -2844,13 +2878,19 @@ describe("transient-tools fixture", () => {
     it("a project's list draws the project's warning alone, also where it cannot be read", () => {
         for (const list of ['["vault"]', '"vault"']) {
             const project = `{ "retention": { "transient_tools": ${list} } }`;
-            const { config } = loadDetailedWithTierFiles(
+            const { config, withholdsResults } = loadDetailedWithTierFiles(
                 { "eidnara.jsonc": "{}" },
                 { "eidnara.jsonc": project },
             );
+            expect(withholdsResults, list).toBe(false);
             expect(config.configWarnings, list).toEqual([
                 "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
             ]);
         }
+        const list = (names: string) => ({
+            "eidnara.jsonc": `{ "retention": { "transient_tools": ${names} } }`,
+        });
+        const both = loadDetailedWithTierFiles(list('["vault"]'), list("[]"));
+        expect(both.withholdsResults).toBe(true);
     });
 });

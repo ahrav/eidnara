@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HostCallError } from "./host-client/errors";
 import {
+    type DispositionOperation,
     type DispositionPreview,
     deriveRequestDigest,
     KernelClient,
@@ -67,6 +68,20 @@ const NAMED_FILE_STAYS =
 const TEXT_STAYS =
     "The memory's text stays in the store and is hidden from every read while the memory is";
 
+/** What a rejection or a quarantine of a memory without a valid approval says, before it and behind it. */
+const NO_WAY_BACK =
+    "This cannot be taken back: the memory has no valid approval, so no mark brings it back.";
+/** The lines that one with a way back prints for `mem_labeled`. */
+const wayBackLines = (disposition: string) =>
+    [
+        `${TEXT_STAYS} ${disposition}.`,
+        "To take it back, run:",
+        `/${MEMORY_MARK_COMMAND} mark_stale mem_labeled`,
+        "Once that is applied, state the rule again. A rule stored again has a new id.",
+        "The command is refused when this memory has no valid approval.",
+        "Another copy of the same words that you took out can still hold them back.",
+    ].join("\n");
+
 /** A dispute cites a repository file, the evidence `mark_disputed` and `contradict` must carry. */
 function args(event: MemoryMarkArgs["event"], objectId: string, confirmed = false): MemoryMarkArgs {
     return event === "mark_disputed" || event === "contradict"
@@ -98,7 +113,9 @@ const UNEXPECTED_CONFIRMATION = async (): Promise<boolean> => {
 async function run(
     h: ReturnType<typeof harness>,
     input: MemoryMarkArgs,
-    confirm: ((preview: DispositionPreview) => Promise<boolean>) | "none" = UNEXPECTED_CONFIRMATION,
+    confirm:
+        | NonNullable<Parameters<typeof runMemoryMarkCommand>[0]["confirm"]>
+        | "none" = UNEXPECTED_CONFIRMATION,
     actor = "user:test",
 ) {
     return runMemoryMarkCommand({
@@ -299,7 +316,7 @@ describe("parseMemoryMarkArgs evidence", () => {
             "mark_disputed and contradict cite evidence",
             "invalid_input",
             "not_found",
-            "admission_policy (also where the daemon has memory off for this project)",
+            "admission_policy",
             "class_over_declared",
             "operation_key_reused",
             "visibility only",
@@ -562,25 +579,26 @@ describe("runMemoryMarkCommand", () => {
             throw new Error("the read broke");
         };
         expect((await mark(asked, fails)).reply).toBe(byId);
-        const questions: (string | undefined)[] = [];
+        const questions: string[] = [];
         const accepted = await mark(asked, fails, {
-            confirm: async (_preview, listed) => {
-                questions.push(listed);
+            confirm: async (_preview, question) => {
+                questions.push(question);
                 return true;
             },
         });
-        expect(questions).toEqual([undefined]);
+        expect(questions).toEqual([expect.stringMatching(/^mark_stale on mem_verified changes/)]);
         expect(accepted.outcome.kind).toBe("applied");
         expect(accepted.kernel.receipts.size).toBe(1);
 
-        const shown: (string | undefined)[] = [];
+        const shown: string[] = [];
         const declined = await mark(asked, async () => row, {
-            confirm: async (_preview, listed) => {
-                shown.push(listed);
+            confirm: async (_preview, question) => {
+                shown.push(question);
                 return false;
             },
         });
-        expect(shown).toEqual([row]);
+        const read = `The memory, as the list shows it:\n${row}\n\n`;
+        expect(shown).toEqual([read + questions[0]]);
         // Pi keeps the outcome of a command in the session, which is no place for the memory's text.
         expect(JSON.stringify(declined.outcome)).not.toContain("block: verified");
 
@@ -911,7 +929,7 @@ describe("runMemoryMarkCommand", () => {
             visibilityChanged: false,
         });
         expect(formatMemoryMarkOutcome(applied, mark)).toContain(
-            `\n${TEXT_STAYS} quarantined.\nTo take it back, run:\n/`,
+            `\nThe memory's text stays in the store and is hidden from every read.\n${NO_WAY_BACK}\n`,
         );
     });
 
@@ -968,8 +986,9 @@ describe("runMemoryMarkCommand", () => {
                     result: { disposition },
                 });
                 expect(rule?.disposition).toBe(disposition);
-                // A first mark asks once, a repeat twice, and then each commits.
-                expect(h.transport.calls.length - before).toBe(round === 0 ? 2 : 3);
+                // A first mark asks once, a repeat twice, a rejection once more for its way back, and then each commits.
+                const asked = (round === 0 ? 1 : 2) + (input === reject ? 1 : 0);
+                expect(h.transport.calls.length - before).toBe(asked + 1);
             }
         }
         expect(h.kernel.receipts.size).toBe(80);
@@ -1103,6 +1122,20 @@ describe("runMemoryMarkCommand", () => {
         });
     }
 
+    test("the line of a rejection whose answer was lost says that no mark takes it back", async () => {
+        const h = harness();
+        const reject = args("explicit_reject", "mem_labeled", true);
+        const answersCome = loseCommitAnswers(h, "answer");
+        expect(await wish(h, reject)).toMatchObject({ kind: "refused", open: "sent" });
+        answersCome();
+        const settled = await wish(h, reject);
+        expect(settled).toMatchObject({ kind: "applied", replayed: true });
+        const reply = formatMemoryMarkOutcome(settled, reject);
+        expect(reply).toContain(`\n${NO_WAY_BACK}\nReceipt #`);
+        expect(reply).not.toContain("mark_stale");
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
     test("a refusal that is known keeps its heading, and the line is judged anew", async () => {
         const h = harness();
         const stale = args("mark_stale", "mem_labeled", true);
@@ -1127,19 +1160,267 @@ describe("runMemoryMarkCommand", () => {
         expect(h.transport.calls.length - before).toBe(2);
     });
 
-    test("a rejection repeated without an approval says that its way back can be refused", async () => {
+    test.each([
+        "explicit_reject",
+        "quarantine",
+    ] as const)("%s of a memory without an approval says before it and behind it that no mark takes it back", async (event) => {
         const h = harness();
-        const reject = args("explicit_reject", "mem_labeled", true);
-        await wish(h, reject);
-        const again = await wish(h, reject);
+        const mark = args(event, "mem_labeled");
+        const asked = await run(h, mark, "none");
+        const question = formatMemoryMarkOutcome(asked, mark);
+        expect(question).toEndWith(`\n- explicit_search: labeled -> hidden\n\n${NO_WAY_BACK}`);
+
+        h.transport.calls.length = 0;
+        const questions: string[] = [];
+        const applied = await run(h, mark, async (_preview, question) => {
+            questions.push(question);
+            return true;
+        });
+        expect(questions).toEqual([expect.stringMatching(/brings it back\.$/)]);
+        expect(applied).toMatchObject({ kind: "applied" });
+        const operation = { op: "disposition", object_id: "mem_labeled", event };
+        const back = { ...operation, event: "mark_stale" };
+        const sent = h.transport.calls.map(({ body }) => body as Record<string, unknown>);
+        expect(sent.map(({ preview, operations }) => [preview, operations])).toEqual([
+            [true, [operation]],
+            [true, [operation, back]],
+            [undefined, [operation]],
+        ]);
+        const keys = sent.map(({ intent }) => (intent as { operation_key: string }).operation_key);
+        expect(keys[2]).toBe(keys[0]);
+        expect(keys[1]).not.toBe(keys[0]);
+        expect(sent[1]).toMatchObject({
+            source_kind: "user",
+            intent: {
+                request_digest: deriveRequestDigest({
+                    operations: [operation, back] as DispositionOperation[],
+                    sourceKind: "user",
+                }),
+            },
+        });
+        expect(h.kernel.receipts.size).toBe(1);
+
+        const again = await wish(h, { ...mark, confirmed: true });
         expect(again).toMatchObject({ kind: "unchanged" });
-        const reply = formatMemoryMarkOutcome(again, reject);
-        expect(reply).toContain("\nThe command is refused when this memory has no valid approval.");
-        const back = parseMemoryMarkArgs(commandsIn(reply)[0] ?? "");
+        for (const outcome of [applied, again]) {
+            const reply = formatMemoryMarkOutcome(outcome, mark);
+            expect(reply).toContain(
+                `\nThe memory's text stays in the store and is hidden from every read.\n${NO_WAY_BACK}`,
+            );
+            expect(reply).not.toContain("mark_stale");
+        }
+        // It is true: the mark that the answer leaves out is denied.
+        expect(await wish(h, args("mark_stale", "mem_labeled"))).toMatchObject({ kind: "denied" });
+    });
+
+    /** `mem_labeled` with a valid approval, as capture leaves a user's own rule. */
+    function approved() {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (rule) rule.approval_object_id = "approval-1";
+        return h;
+    }
+
+    test.each([
+        ["explicit_reject", "rejected"],
+        ["quarantine", "quarantined"],
+    ] as const)("%s of a memory whose approval stands names the command that takes it back", async (event, disposition) => {
+        const h = approved();
+        const mark = args(event, "mem_labeled");
+        const questions: string[] = [];
+        const applied = await run(h, mark, async (_preview, question) => {
+            questions.push(question);
+            return true;
+        });
+        expect(questions).toEqual([expect.stringMatching(/labeled -> hidden$/)]);
+        const again = await wish(h, { ...mark, confirmed: true });
+        expect(again).toMatchObject({ kind: "unchanged" });
+        for (const outcome of [applied, again])
+            expect(formatMemoryMarkOutcome(outcome, mark)).toContain(
+                `\n${wayBackLines(disposition)}`,
+            );
+        const back = parseMemoryMarkArgs(
+            commandsIn(formatMemoryMarkOutcome(applied, mark))[0] ?? "",
+        );
+        if (!back.ok) throw new Error(back.message);
+        expect(await wish(h, back.args)).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: disposition, disposition: "stale" },
+        });
+    });
+
+    test("the line of a rejection whose answer was lost names the way back of a memory that was brought back since", async () => {
+        const h = approved();
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (!rule) throw new Error("mem_labeled was not seeded");
+        const reject = args("explicit_reject", "mem_labeled", true);
+        const answersCome = loseCommitAnswers(h, "answer");
+        expect(await wish(h, reject)).toMatchObject({ kind: "refused", open: "sent" });
+        answersCome();
+        await run(h, args("mark_stale", "mem_labeled", true));
+        rule.approval_object_id = null;
+        const receipts = h.kernel.receipts.size;
+
+        const settled = await wish(h, reject);
+        expect(settled).toMatchObject({ kind: "applied", replayed: true });
+        const reply = formatMemoryMarkOutcome(settled, reject);
+        expect(reply).toContain(`\n${wayBackLines("rejected")}\n`);
+        expect(reply).not.toContain(NO_WAY_BACK);
+        expect(rule.disposition).toBe("stale");
+        expect(h.kernel.receipts.size).toBe(receipts);
+    });
+
+    test("a rejection that is denied asks nothing of its way back", async () => {
+        const h = harness();
+        await run(h, args("quarantine", "mem_labeled", true));
+        h.transport.calls.length = 0;
+        const outcome = await run(h, args("explicit_reject", "mem_labeled"));
+        expect(outcome).toMatchObject({ kind: "denied" });
+        expect(h.transport.calls).toHaveLength(1);
+    });
+
+    type Verdict = Record<
+        "object_id" | "event" | "previous_disposition" | "disposition",
+        string
+    > & { denied: boolean };
+    type Previews = { previews: Verdict[] };
+    const changed =
+        (which: 0 | 1, change: Partial<Verdict>) =>
+        ({ previews, ...reply }: Previews) => ({
+            ...reply,
+            previews: previews.map((verdict, at) =>
+                at === which ? { ...verdict, ...change } : verdict,
+            ),
+        });
+    test.each<[string, (reply: Previews) => unknown]>([
+        [
+            "no answer",
+            () => {
+                throw new HostCallError("outcome_unknown", "gone", "route_gone");
+            },
+        ],
+        ["a refusal", () => ({ state: { kind: "unavailable", reason: "store_unavailable" } })],
+        [
+            "a receipt",
+            (reply) => ({ ...reply, receipt: { commit_seq: 1, replayed: true }, previews: [] }),
+        ],
+        ["a verdict for another object", changed(1, { object_id: "mem_verified" })],
+        ["a verdict for another object ahead of it", changed(0, { object_id: "mem_verified" })],
+        ["a verdict for another mark", changed(1, { event: "mark_disputed" })],
+        ["a verdict for another mark ahead of it", changed(0, { event: "quarantine" })],
+        ["a denial that brings it back", changed(1, { disposition: "stale" })],
+        [
+            "a verdict from another state than the mark leaves",
+            changed(1, { previous_disposition: "quarantined", disposition: "quarantined" }),
+        ],
+        [
+            "a mark that hides nothing",
+            ({ previews: [mark, back], ...reply }) => ({
+                ...reply,
+                previews: [
+                    { ...mark, disposition: "stale" },
+                    { ...back, previous_disposition: "stale", disposition: "stale" },
+                ],
+            }),
+        ],
+        [
+            "verdicts from another state than the mark's own",
+            changed(0, { previous_disposition: "stale" }),
+        ],
+        [
+            "the verdicts in another order",
+            ({ previews, ...reply }) => ({ ...reply, previews: previews.toReversed() }),
+        ],
+        [
+            "one verdict alone",
+            ({ previews, ...reply }) => ({ ...reply, previews: previews.slice(1) }),
+        ],
+    ])("a rejection whose way back got %s reads as one that has it, and is applied once", async (what, answer) => {
+        const h = harness();
+        const call = h.transport.call.bind(h.transport);
+        const asked: unknown[] = [];
+        h.transport.call = async (request) => {
+            const reply = await call(request);
+            const { operations, intent, preview } = request.body as Record<string, unknown>;
+            if ((operations as unknown[]).length !== 2) return reply;
+            asked.push({ operations, intent, preview });
+            return answer(reply as Previews);
+        };
+        const mark = args("explicit_reject", "mem_labeled");
+        const questions: string[] = [];
+        const applied = await run(h, mark, async (_preview, question) => {
+            expect(h.kernel.receipts.size).toBe(0);
+            questions.push(question);
+            return true;
+        });
+        expect(questions).toEqual([expect.stringMatching(/labeled -> hidden$/)]);
+        // The client sends a preview whose answer was lost once more, as it was.
+        expect(asked).toHaveLength(what === "no answer" ? 2 : 1);
+        expect(asked.at(-1)).toEqual(asked[0]);
+        expect(applied).toMatchObject({ kind: "applied", replayed: false });
+        expect(formatMemoryMarkOutcome(applied, mark)).toContain(`\n${wayBackLines("rejected")}\n`);
+        expect(h.kernel.receipts.size).toBe(1);
+        expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("rejected");
+        // The command that the answer names is refused, as the answer says it can be.
+        const back = parseMemoryMarkArgs(commandsIn(formatMemoryMarkOutcome(applied, mark))[0]);
         if (!back.ok) throw new Error(back.message);
         expect(await wish(h, back.args)).toMatchObject({ kind: "denied" });
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("rejected");
     });
+
+    test("a rejection asks nothing of its way back once the session is gone", async () => {
+        const h = harness();
+        const mark = args("explicit_reject", "mem_labeled", true);
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, mark),
+            actor: "user:test",
+            args: mark,
+            isCancelled: () => h.transport.calls.length > 0,
+        });
+        expect(outcome).toMatchObject({ kind: "refused", state: { kind: "cancelled" } });
+        expect(h.transport.calls).toHaveLength(1);
+    });
+
+    for (const ended of ["session", "signal"] as const)
+        for (const during of ["the preview of the way back", "the read of the list"] as const)
+            test(`a ${ended} that ends during ${during} leads to no question`, async () => {
+                const h = harness();
+                const controller = new AbortController();
+                let isOver = false;
+                const end = () => {
+                    if (ended === "signal") controller.abort();
+                    else isOver = true;
+                };
+                const call = h.transport.call.bind(h.transport);
+                h.transport.call = async (request) => {
+                    const reply = await call(request);
+                    const { operations } = request.body as { operations: unknown[] };
+                    if (operations.length === 2 && during === "the preview of the way back") end();
+                    return reply;
+                };
+                let reads = 0;
+                const mark = args("explicit_reject", "mem_labeled");
+                const outcome = await runMemoryMarkCommand({
+                    client: h.client,
+                    operationId: memoryMarkOperationId(SESSION, mark),
+                    actor: "user:test",
+                    args: mark,
+                    confirm: UNEXPECTED_CONFIRMATION,
+                    readListed: async () => {
+                        reads += 1;
+                        end();
+                        return undefined;
+                    },
+                    ...(ended === "signal"
+                        ? { signal: controller.signal }
+                        : { isCancelled: () => isOver }),
+                });
+                expect(outcome).toMatchObject({ kind: "refused", state: { kind: "cancelled" } });
+                expect(reads).toBe(during === "the read of the list" ? 1 : 0);
+                expect(h.kernel.receipts.size).toBe(0);
+            });
 
     test("no punctuation touches an id that a reply shows", async () => {
         for (const objectId of ["mem_rule", "my rule"]) {
@@ -1259,7 +1540,7 @@ describe("runMemoryMarkCommand", () => {
         );
     });
 
-    test("a verdict for another object or event never decides the one the user named", async () => {
+    test("a verdict for another object or event, or one that contradicts itself, never decides the one the user named", async () => {
         // A well-typed reply whose verdict names a different object would otherwise skip the prompt and commit the requested operation blind.
         const available = { kind: "available" } as const;
         const verdict = (object_id: string, event: MemoryMarkArgs["event"]) => ({
@@ -1284,6 +1565,7 @@ describe("runMemoryMarkCommand", () => {
         let commits = 0;
         const stub = (previews: unknown[], dispositions: unknown[]) =>
             ({
+                person: () => undefined,
                 previewDispositions: async () => ({ state: available, known_as_of: 1, previews }),
                 commit: async () => {
                     commits += 1;
@@ -1313,31 +1595,38 @@ describe("runMemoryMarkCommand", () => {
             [preview("mem_b", "mark_stale")],
             [preview("mem_a", "quarantine")],
             [preview("mem_a", "mark_stale"), preview("mem_b", "mark_stale")],
+            [{ ...preview("mem_a", "mark_stale"), denied: true }],
         ]) {
             const outcome = await runMemoryMarkCommand({ ...base, client: stub(previews, []) });
             expect(outcome).toEqual(refused);
         }
         expect(commits).toBe(0);
 
-        const unknown = await runMemoryMarkCommand({
-            ...base,
-            client: stub([preview("mem_a", "mark_stale")], [verdict("mem_b", "mark_stale")]),
-        });
-        expect(unknown).toEqual({
-            kind: "refused",
-            step: "commit",
-            state: { kind: "unavailable", reason: "outcome_unknown" },
-            open: "sent",
-        });
-        expect(commits).toBe(1);
+        for (const committed of [
+            verdict("mem_b", "mark_stale"),
+            { ...verdict("mem_a", "mark_stale"), denied: true },
+        ]) {
+            const unknown = await runMemoryMarkCommand({
+                ...base,
+                client: stub([preview("mem_a", "mark_stale")], [committed]),
+            });
+            expect(unknown).toEqual({
+                kind: "refused",
+                step: "commit",
+                state: { kind: "unavailable", reason: "outcome_unknown" },
+                open: "sent",
+            });
+        }
+        expect(commits).toBe(2);
     });
 });
 
 describe("runMemoryMarkCommand cancellation", () => {
-    test("the caller's signal reaches the preview and the commit", async () => {
+    test("the caller's signal reaches each preview and the commit", async () => {
         const h = harness();
         const controller = new AbortController();
-        const input = args("contradict", "mem_verified", true);
+        // A rejection asks for its way back too.
+        const input = args("quarantine", "mem_verified", true);
         const outcome = await runMemoryMarkCommand({
             client: h.client,
             operationId: memoryMarkOperationId(SESSION, input),
@@ -1346,7 +1635,7 @@ describe("runMemoryMarkCommand cancellation", () => {
             signal: controller.signal,
         });
         expect(outcome).toMatchObject({ kind: "applied", replayed: false });
-        expect(h.transport.calls).toHaveLength(2);
+        expect(h.transport.calls).toHaveLength(3);
         for (const call of h.transport.calls) expect(call.signal).toBe(controller.signal);
     });
 });
@@ -1965,6 +2254,9 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             "unavailable:store_starting",
             "unavailable:store_unavailable",
             "unavailable:daemon_absent",
+            "unavailable:daemon_silent",
+            "unavailable:deadline_passed",
+            "unavailable:lane_full",
             "unavailable:outcome_unknown",
             "invalid:internal",
             "cancelled",
@@ -2034,6 +2326,102 @@ test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () =>
     expect(h.kernel.receipts.size).toBe(1);
 });
 
+// Rejects an answer that names no way back, one by a command, and a verdict on it that is asked of the daemon.
+test("an applied contradiction says that stating the rule again brings it back", async () => {
+    const back = [
+        "The memory's text stays in the store and is hidden from every read while the memory is contradicted.",
+        "To have it back, state the rule again. A rule stored again has a new id.",
+        "Another copy of the same words that you took out can still hold them back.",
+    ];
+    const h = harness();
+    const mark = args("contradict", "mem_verified", true);
+    const applied = await run(h, mark);
+    const reply = formatMemoryMarkOutcome(applied, mark);
+    expect(reply.split("\n").slice(3)).toEqual([
+        "Disposition active -> contradicted, by contradict on mem_verified",
+        ...back,
+        "Receipt #3.",
+    ]);
+    const previews = h.transport.calls.map(({ body }) => (body as { preview?: true }).preview);
+    expect(previews).toEqual([true, undefined]);
+    // A session that names a person has the same way back, for her own name alone.
+    if (applied.kind !== "applied") throw new Error(applied.kind);
+    expect(formatMemoryMarkOutcome({ ...applied, reach: ALICE_REACH }, mark)).toBe(
+        `${reply}\n${ALICE_REACH}\n${ALICE_BACK}`,
+    );
+    const again = await runMemoryMarkCommand({
+        client: h.client,
+        operationId: memoryMarkOperationId(SESSION, mark),
+        repeats: true,
+        actor: "user:test",
+        args: mark,
+    });
+    expect(formatMemoryMarkOutcome(again, mark).split("\n").slice(3)).toEqual(back);
+    expect(h.kernel.receipts.size).toBe(1);
+});
+
+import { ALICE, ALICE_BACK, ALICE_REACH } from "../testing/named-person";
+
+test("an applied mark says under its reach that it holds back no rule that a person states again, where it took the rule out", async () => {
+    for (const [event, back] of [
+        [
+            "mark_stale",
+            ["To have it back, state the rule again. A rule stored again has a new id."],
+        ],
+        ["explicit_reject", wayBackLines("rejected").split("\n")],
+        ["quarantine", wayBackLines("quarantined").split("\n")],
+        ["mark_disputed", []],
+    ] as const) {
+        const mark = args(event, "mem_labeled", true);
+        // The harness's memory has no approval, so the daemon would deny the way back of a hidden one.
+        const { noWayBack, ...open } = await run(harness(), mark);
+        expect(noWayBack, event).toBe(back.length > 1 ? true : undefined);
+        const plain = formatMemoryMarkOutcome(open, mark);
+        expect(plain.split("\n").slice(4), event).toEqual([...back, "Receipt #3."]);
+        // The usage's line says of a rejecting mark that it keeps the same words out, which is not so of hers.
+        const keptOut =
+            ", and the same words of a rule that was approved for the block are normally kept out when you state them again";
+        expect(plain.includes(keptOut), event).toBe(back.length > 1);
+        const reached = (outcome: typeof open & { noWayBack?: true }) =>
+            formatMemoryMarkOutcome({ ...outcome, reach: ALICE_REACH }, mark);
+        const lines = [plain.replace(keptOut, ""), ALICE_REACH];
+        expect(reached(open)).toBe([...lines, ...(back.length ? [ALICE_BACK] : [])].join("\n"));
+        if (!noWayBack) continue;
+        const closed = { ...open, noWayBack };
+        const plainly = formatMemoryMarkOutcome(closed, mark).replace(keptOut, "");
+        expect(reached(closed)).toBe(`${plainly}\n${ALICE_REACH}\n${ALICE_BACK}`);
+    }
+});
+
+test("a mark is not sent under another name than the one that its question was asked under", async () => {
+    const mark = args("mark_stale", "mem_verified");
+    const bob = { ...ALICE, name: "bob" };
+    // A name that comes to a session of none is another name too, and no name stays the same.
+    for (const [asked, later] of [
+        [ALICE, undefined],
+        [ALICE, bob],
+        [ALICE, ALICE],
+        [undefined, ALICE],
+        [undefined, undefined],
+    ] as const) {
+        const h = harness();
+        h.transport.person = asked;
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, mark),
+            actor: "user:test",
+            args: mark,
+            confirm: async () => {
+                h.transport.person = later;
+                return true;
+            },
+        });
+        const isSame = later === asked;
+        expect(outcome.kind).toBe(isSame ? "applied" : "refused");
+        expect(h.kernel.receipts.size).toBe(isSame ? 1 : 0);
+    }
+});
+
 test("the answer to any applied mark says what that mark did, in the usage's own line", async () => {
     for (const event of ["mark_disputed", "explicit_reject", "contradict", "quarantine"] as const) {
         const mark = args(event, "mem_labeled", true);
@@ -2042,8 +2430,9 @@ test("the answer to any applied mark says what that mark did, in the usage's own
         expect(title).toBe("## Eidnara Memory: Applied");
         expect(meaning).toStartWith(`${event}: `);
         expect(MEMORY_MARK_USAGE.split("\n")).toContain(meaning);
-        // The way back by stating the rule again is a stale rule's alone: each of these is found or hidden otherwise.
-        expect(reply).not.toContain("To have it back");
+        // The way back by stating the rule again is a stale rule's and a contradicted rule's: a rejected and a quarantined
+        // one stay out when stated again, and a disputed one was never taken out.
+        expect(reply.includes("To have it back"), event).toBe(event === "contradict");
     }
 });
 
@@ -2082,4 +2471,17 @@ test("the answer to a mark that brought a memory back to the list says that, and
         expect(line).toStartWith(`${event}: `);
         expect(usage).toContain(line);
     }
+});
+
+test("a preview that a silent start refused says that a daemon holds the data root", async () => {
+    const h = harness();
+    h.transport.failWith = Object.assign(new Error("refused"), {
+        code: "startup_timeout",
+        state: "running",
+    });
+    const refused = await run(h, args("mark_stale", "mem_labeled"));
+    expect(formatMemoryMarkOutcome(refused, args("mark_stale", "mem_labeled"))).toBe(
+        "## Eidnara Memory: Preview Refused\n\nMemory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more. (unavailable:daemon_silent)",
+    );
+    expect(h.transport.methods()).toEqual(["kernel.commit"]);
 });

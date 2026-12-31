@@ -1,5 +1,7 @@
 # fa-n14-module-meta-is-message-independent
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Proposed record FA-N14 of specification #834 (constraint C3, decisions D4a
@@ -50,7 +52,8 @@ All references are verified at `0ff62b29a`.
   (`transform_meta_bound.rs:674`, added
   by `fd0b52aa5` in #859 PR A). The sum with key overhead (`object`,
   `:734`) is under 128 KiB, and the sum plus `SELECTED_IDENTITY_BUDGET_BYTES`
-  is at most 384 KiB (`:734-743`).
+  is at most 384 KiB (`:734-743`). Since the member `carried_message` they are
+  under 129 KiB and at most 385 KiB.
 - Composite witness (`e02b22383`):
   `composition_witness_a_meta_with_every_field_near_its_bound_commits_and_reloads_within_the_total`
   (`:978-1072`) commits `worst_case_module_meta` (`:822-975`) with its

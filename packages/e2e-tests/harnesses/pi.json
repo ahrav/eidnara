@@ -1,0 +1,31 @@
+{
+    "note": "Pi with the plugin of this repository, `@eidnara/pi`, at the release that the plugin's manifest pins.",
+    "name": "pi",
+    "version": "1.10.0",
+    "driver": "pi-rpc",
+    "memory": ["none", "keyed", "eidnara", "eidnara_off"],
+    "eidnara": "plugin",
+    "tools": {
+        "name": "mcp__{server}__{tool}"
+    },
+    "capabilities": {
+        "tool_access": {
+            "state": "yes",
+            "reason": "with memory off, `eidnara_search` answers the session's summaries alone"
+        },
+        "memory_writes": {
+            "state": "yes",
+            "reason": "through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered"
+        },
+        "automatic_capture": {
+            "state": "yes",
+            "reason": "once a summarizer model is named at `eidnara setup`",
+            "default": "memory.auto_capture"
+        },
+        "history_editing": {
+            "state": "yes",
+            "reason": "once a summarizer model is named at `eidnara setup`, or with `compaction.edits`",
+            "default": "compaction.enabled"
+        }
+    }
+}

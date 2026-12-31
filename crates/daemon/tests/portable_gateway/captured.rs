@@ -35,13 +35,13 @@ async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
 const SESSION: &str = "violetquay-7";
 const MODEL: &str = "glasshouse/teallantern";
 const LISTED: &str = "Please fix the retry test. House rules:\n- never push straight to main";
-const STATED: &str = "Rotate the signing key every ninety days.";
+pub(super) const STATED: &str = "Rotate the signing key every ninety days.";
 const REPORTED: &str = "The gateway listens on port 4321.";
 const LEDGER: &str = "Ledger rules:\n\u{3a3}5 sums the ledger.\n- never post a ledger twice";
 
 /// Has the daemon capture the four messages at `ws-alpha`'s root, as Pi's plugin offers them, with [`extracted`] in
 /// the model's place. Only a statement reading names a lead, so the user tier turns it on.
-async fn capture(daemon: &Daemon) {
+pub(super) async fn capture(daemon: &Daemon) {
     let tier = daemon.scratch.path().join("config-home/eidnara");
     std::fs::create_dir(&tier).expect("the user tier's directory");
     let settings = json!({
@@ -187,6 +187,7 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
         let answer = answer(&gateway, &handle, key).await;
         let content = json!({"category": category, "summary": summary, "rationale": rationale});
         assert_eq!(answer["content"], content);
+        assert_eq!(answer["provenance"]["source_kind"], "assistant");
         let bytes = answer.to_string();
         for id in planted {
             assert!(!bytes.contains(id), "{id:?} stands in {bytes}");

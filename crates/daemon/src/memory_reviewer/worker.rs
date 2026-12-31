@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
-use crate::kernel_routes::{KernelOpenCoordinator, KernelState, ProjectBinding};
+use crate::kernel_routes::{KernelOpenCoordinator, KernelState, ProjectBinding, archive};
 use crate::{MemoriesAuthority, RouteBindings, SessionBinding, memories_authority_for_route};
 
 use super::activation::{self, Activation, Closed, LiveIdentity};
@@ -42,7 +42,7 @@ use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
@@ -139,12 +139,14 @@ pub struct SwitchedReview {
     /// Whether the search lifecycle owner runs the claim consumer; this worker runs it otherwise.
     pub claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     claims: Mutex<ClaimProgress>,
-    /// One pass runs at a time, whether the loop or a caller of [`Worker::drain`] started it.
-    serial: tokio::sync::Mutex<()>,
+    /// One pass runs at a time, whether the loop or a caller of [`Worker::drain`] started it. A listing gives a switched root its authority in several writes, so a caller of [`Worker::projects`] outside a pass holds this too.
+    pub(crate) serial: tokio::sync::Mutex<()>,
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
-    capture_consent: UserConsent<CaptureWord>,
+    pub(crate) capture_consent: UserConsent<CaptureWord>,
+    /// The daemon's routes, which hold when each project was restored last from an archive.
+    bindings: Arc<Mutex<RouteBindings>>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
@@ -172,6 +174,7 @@ impl SwitchedReview {
     pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,
+        bindings: Arc<Mutex<RouteBindings>>,
         review_reads: UserConsent<ReviewReads>,
         memory_by_root: MemoryByRoot,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
@@ -180,6 +183,7 @@ impl SwitchedReview {
         Self {
             producers: Some(producers),
             capture_consent,
+            bindings,
             review_reads,
             memory_by_root: Some(memory_by_root),
             claims_published,
@@ -335,6 +339,7 @@ pub(crate) fn module_projects(
                 .values()
                 .map(|found| (true, found))
                 .chain(unreviewed.map(|(_, found)| (false, found)))
+                .filter(|(_, (_, binding))| !binding.config.is_archived())
                 .map(|(reviews, (seq, binding))| (reviews, *seq, (*binding).clone()))
                 .collect(),
             latest.keys().copied().map(Path::to_path_buf).collect(),
@@ -425,7 +430,8 @@ pub(crate) fn open_routes(
     // Each route's root as it was spelled, its directory, and what it states where its harness has a say.
     let bound_now = move || {
         let bindings = (bindings.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-        let routes = bindings.participating().map(|(_, route)| {
+        let open = (bindings.participating()).filter(|(_, route)| !route.config.is_archived());
+        let routes = open.map(|(_, route)| {
             let stated = STATING_HARNESSES.contains(&route.harness.as_str());
             let stated = stated.then(|| route.provider_addresses.clone());
             let directory = route.kernel_project.root().to_path_buf();
@@ -852,6 +858,10 @@ impl Worker {
                 // A session review waits on up to four requests and a pass reviews one project after another, so the pass outlasts one evaluation's lifetime: each review restates that a switched project is under review and evaluates the owner's record again, which is what admits fact sets meanwhile.
                 self.status.set_switched_review(true);
                 let _ = self.recorded_gate(&kernel).await;
+                let last_restore = LastRestore {
+                    bindings: Arc::clone(&self.switched.bindings),
+                    digest: root.project_digest.clone(),
+                };
                 let detected = super::change_detection::pass(
                     &kernel,
                     &self.store,
@@ -861,6 +871,7 @@ impl Worker {
                     super::change_detection::PassSettings {
                         moment,
                         consent: &self.switched.capture_consent,
+                        last_restore: &last_restore,
                         review_reads: &self.switched.review_reads,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
@@ -880,8 +891,11 @@ impl Worker {
                 continue;
             }
             // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no. What is
-            // stored stays as it is, and its reviews wait.
-            let is_on = || self.switched.reviews_memories_of(&root.project_root);
+            // stored stays as it is, and its reviews wait. An archive that came behind the listing is a no too.
+            let is_on = || {
+                archive::refuse(&kernel, &root.project_digest).is_ok()
+                    && self.switched.reviews_memories_of(&root.project_root)
+            };
             if !tokio::task::block_in_place(is_on) {
                 continue;
             }
@@ -1294,6 +1308,8 @@ impl Worker {
                     }
                     Err(InvestigationError::Cancelled) => return settled,
                     Err(InvestigationError::Withdrawn) => say_waits(),
+                    // The run said which of the two holds it, and the open routes are no cause of it.
+                    Err(InvestigationError::Archive) => {}
                     Err(error) => {
                         reportln!("daemon: memory_reviewer run ended without settlement: {error}");
                     }
@@ -1355,7 +1371,7 @@ impl Worker {
             )
             .await;
         // The project's switched reviews take the same slot, and a later pass runs this job again.
-        if matches!(settled, Err(InvestigationError::Withdrawn)) {
+        if let Err(InvestigationError::Withdrawn | InvestigationError::Archive) = settled {
             let (store, claim) = (&self.store, &prepared.claim.claim_id);
             let (project, instance) = (&route.project, &self.host.worker_instance);
             tokio::task::block_in_place(|| {
@@ -1384,6 +1400,11 @@ impl Worker {
             );
             return Ok(None);
         };
+        // The pass listed its roots once, and an open route of another root keeps the project admitted behind an archive of this one.
+        if let Err(why) = archive::refuse(kernel, &root.project_digest) {
+            super::disclosure::say_archive_holds(project, &job.causal_identity, why);
+            return Ok(None);
+        }
         let store_error =
             |error: &dyn std::fmt::Display| InvestigationError::Store(error.to_string());
         // The pass snapshotted routes once; the root's live mapping is read again here, before the claim, so a root rebound to another project since is not read or staged under the stale one. The lease fences the project's authority, not this mapping.

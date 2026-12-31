@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 
 use super::candidate_pass_tests::find_file;
-use super::memory_auto_delivery_tests::{body, capture, classed, offered_id, replacing};
+use super::memory_auto_delivery_tests::{
+    body, capture, classed, kernel_backup, offered_id, replacing,
+};
 use super::named_files_tests::{record_use, store_statement};
 use super::*;
 use crate::block_order::{self, Mark};
@@ -256,7 +258,7 @@ fn delivered(handler: &Handler, project: &Path, budget: f64) -> Vec<CanonicalMem
 }
 
 fn contents(rows: &[CanonicalMemory]) -> Vec<String> {
-    let mut contents: Vec<String> = rows.iter().map(|row| row.content.clone()).collect();
+    let mut contents: Vec<String> = rows.iter().map(CanonicalMemory::text_and_mark).collect();
     contents.sort_unstable();
     contents
 }
@@ -283,8 +285,9 @@ fn facts_and_element(rows: &[CanonicalMemory]) -> (Vec<String>, Vec<String>) {
 
 fn id_of(rows: &[CanonicalMemory], quote: &str) -> String {
     let content = stated(quote);
+    let own = format!("(for this user alone) {content}");
     rows.iter()
-        .find(|row| row.content == content)
+        .find(|row| row.content == content || row.content == own)
         .unwrap_or_else(|| panic!("{quote}: {rows:?}"))
         .object_id
         .clone()
@@ -3425,4 +3428,362 @@ async fn a_row_withdrawn_after_a_refused_call_is_in_no_later_prompt() {
         .into()
     );
     assert_eq!(handler.block_order.failed(), ["model_failed"]);
+}
+
+/// What a pass of `reader` reads of the project's memory.
+fn pass(
+    handler: &Handler,
+    reader: &kernel_routes::ProjectBinding,
+) -> canonical_memory::CanonicalMemorySnapshot {
+    let read = canonical_memory::read_project_memory(&handler.kernel, reader, "reader", UNBOUNDED);
+    let canonical_memory::CanonicalMemoryRead::Available(snapshot) = read else {
+        panic!("the read was withheld");
+    };
+    snapshot
+}
+
+/// The ids of the memories in `snapshot`, in the order of its rows.
+fn memory_ids(snapshot: &canonical_memory::CanonicalMemorySnapshot) -> Vec<String> {
+    let rows = snapshot.rows().iter();
+    let memories = rows.filter(|row| memory_render::delivers_an_object(&row.category));
+    memories.map(|row| row.object_id.clone()).collect()
+}
+
+/// [`memory_ids`] of a pass of `reader`, which stands at the tip and delivers the rows of a read that takes no kept list.
+fn passed(handler: &Handler, reader: &kernel_routes::ProjectBinding) -> Vec<String> {
+    let snapshot = pass(handler, reader);
+    let handle = RowHandle::ObjectId;
+    let anew =
+        canonical_memory::read_project_facts(&handler.kernel, reader, "reader", UNBOUNDED, handle);
+    let canonical_memory::CanonicalMemoryRead::Available(anew) = anew else {
+        panic!("the read was withheld");
+    };
+    let memories = |rows: &[CanonicalMemory]| -> Vec<CanonicalMemory> {
+        let rows = rows.iter();
+        let memories = rows.filter(|row| memory_render::delivers_an_object(&row.category));
+        memories.cloned().collect()
+    };
+    assert_eq!(memories(snapshot.rows()), memories(anew.rows()));
+    let tip = handler.kernel.kernel_store().unwrap().tip().unwrap();
+    assert_eq!((snapshot.known_as_of(), anew.known_as_of()), (tip, tip));
+    memory_ids(&snapshot)
+}
+
+fn convention_ids(indexes: impl IntoIterator<Item = usize>) -> Vec<String> {
+    indexes.into_iter().map(convention_id).collect()
+}
+
+/// A pass behind no change of memory takes the list that the pass before it read, and a commit that writes a row or
+/// withdraws one ends that list. It rejects a list that outlives a change, a memo that keeps none, and a replay that
+/// selects the rows again. A read of the facts alone, which a summarizer's prompt makes, takes no kept list and leaves
+/// none, and the page of memories without room takes none.
+#[tokio::test]
+async fn a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it() {
+    let (handler, _producer, _dir, project) = project().await;
+    handler.kernel.disable_background_sampler();
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.kept_lists().replays();
+    let readers_of_a_pass = || {
+        let before = store.plain_reader_acquisitions_for_test();
+        let ids = memory_ids(&pass(&handler, &reader));
+        (ids, store.plain_reader_acquisitions_for_test() - before)
+    };
+    seed(&handler, &project, 0..3);
+    let facts = || {
+        let handle = RowHandle::ObjectId;
+        canonical_memory::read_project_facts(&handler.kernel, &reader, "reader", UNBOUNDED, handle)
+    };
+    assert_eq!(facts().rows().len(), 3);
+    let (first, readers_of_the_first) = readers_of_a_pass();
+    assert_eq!((first, replays()), (convention_ids(0..3), 0));
+    let (second, readers_of_the_second) = readers_of_a_pass();
+    assert_eq!((second, replays()), (convention_ids(0..3), 1));
+    assert!(readers_of_the_second < readers_of_the_first);
+    assert_eq!((facts().rows().len(), replays()), (3, 1));
+    let handle = RowHandle::ObjectId;
+    let left_out = canonical_memory::without_room(&handler.kernel, &reader, UNBOUNDED, handle);
+    assert_eq!((left_out.unwrap().1, replays()), (Vec::new(), 1));
+
+    seed(&handler, &project, 3..4);
+    assert_eq!(passed(&handler, &reader), convention_ids([3, 0, 1, 2]));
+    withdraw(&handler, &convention_id(0));
+    assert_eq!(passed(&handler, &reader), convention_ids([3, 1, 2]));
+    assert_eq!(replays(), 1, "each read behind a change is a fresh one");
+    assert_eq!(passed(&handler, &reader), convention_ids([3, 1, 2]));
+    assert_eq!(replays(), 2);
+
+    // The documents that the block lists cost two more reads of the search surface.
+    std::fs::write(project.join("README.md"), "# Demo\n").unwrap();
+    assert_eq!(passed(&handler, &reader), convention_ids([3, 1, 2]));
+    assert_eq!(replays(), 3);
+    assert_eq!(passed(&handler, &reader), convention_ids([3, 1, 2]));
+    assert_eq!(replays(), 6);
+    seed(&handler, &project, 4..5);
+    assert_eq!(passed(&handler, &reader), convention_ids([4, 3, 1, 2]));
+    assert_eq!(replays(), 6, "a change ends each of the three");
+}
+
+/// A list read for one principal answers no other reader of the project: the route that names nobody reads none of her
+/// rows, and each reader that comes back reads its own. It rejects a key of the project alone. A withdrawal ends the
+/// list of each reader, also behind another's fresh read of it.
+#[tokio::test]
+async fn a_list_read_for_one_principal_answers_no_other_reader_of_the_project() {
+    let (handler, _producer, _dir, project) = project().await;
+    let nobody = scope(&project);
+    let store = handler.kernel.kernel_store().unwrap();
+    let text = "A convention of the project.";
+    kernel_routes::project::tests::lay_shared_and_hers(&store, &nobody, text);
+    let alice = nobody.clone().read_by(Some("alice"));
+    let bob = nobody.clone().read_by(Some("bob"));
+    for _ in 0..2 {
+        assert_eq!(passed(&handler, &alice), ["object-hers", "object-shared"]);
+        assert_eq!(passed(&handler, &nobody), ["object-shared"]);
+        assert_eq!(passed(&handler, &bob), ["object-shared"]);
+    }
+    assert_eq!(handler.kernel.kept_lists().replays(), 3);
+    withdraw(&handler, "object-shared");
+    assert_eq!(passed(&handler, &alice), ["object-hers"]);
+    assert!(passed(&handler, &nobody).is_empty());
+    assert!(passed(&handler, &bob).is_empty());
+    assert_eq!(handler.kernel.kept_lists().replays(), 3);
+}
+
+/// A list read for one project answers no route of another, also where the two roots have one directory name and hold rows
+/// of equal text in one store. It rejects a key without the project's root.
+#[tokio::test]
+async fn a_list_read_for_one_project_answers_no_other_project() {
+    let (handler, _producer, dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let beside = dir.path().join("beside").join(project.file_name().unwrap());
+    std::fs::create_dir_all(&beside).unwrap();
+    let projects = [
+        (scope(&project), "object-one"),
+        (scope(&beside), "object-two"),
+    ];
+    for (project, id) in &projects {
+        let rows = [(*id, None, "A convention of the project.")];
+        kernel_routes::project::tests::lay(&store, project, &rows);
+    }
+    let at = store.capture_commit_read_target().unwrap();
+    for _ in 0..2 {
+        for (project, id) in &projects {
+            assert_eq!(passed(&handler, project), [*id]);
+            let (kept, surface) = (handler.kernel.kept_lists(), kernel::Surface::AutoInject);
+            let listed = kernel_routes::kept_lists::decisions(
+                Some(kept),
+                &store,
+                project,
+                surface,
+                at,
+                "memory",
+            );
+            let scopes: Vec<_> = listed
+                .unwrap()
+                .iter()
+                .map(|row| row.scope_id.clone())
+                .collect();
+            assert_eq!(scopes, [Some(project.scope_id())]);
+        }
+    }
+    assert_eq!(handler.kernel.kept_lists().replays(), 6);
+}
+
+/// A list outlives neither a store put back nor a restart. The second history has another commit at the number of the
+/// first one's, and its read delivers its own rows.
+#[tokio::test]
+async fn a_kept_list_answers_for_no_other_history_of_the_store() {
+    let (handler, _producer, dir, project) = project().await;
+    let reader = scope(&project);
+    let store = handler.kernel.kernel_store().unwrap();
+    let replays = || handler.kernel.kept_lists().replays();
+    seed(&handler, &project, 0..3);
+    let (_backups, backup) = kernel_backup(&store);
+    withdraw(&handler, &convention_id(0));
+    let first_tip = store.tip().unwrap();
+    assert_eq!(passed(&handler, &reader), convention_ids(1..3));
+    assert_eq!(passed(&handler, &reader), convention_ids(1..3));
+    assert_eq!(replays(), 1);
+
+    store.restore(&backup).unwrap();
+    withdraw(&handler, &convention_id(2));
+    assert_eq!(store.tip().unwrap(), first_tip);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..2));
+    assert_eq!(replays(), 1);
+    drop(store);
+    drop(handler);
+
+    let kernel = kernel_routes::KernelOpenCoordinator::new();
+    let cancel = CancellationToken::new();
+    let root = dir.path().join("kernel");
+    kernel.open(root, StoreOpenPolicy::default(), cancel).await;
+    let read = canonical_memory::read_project_memory(&kernel, &reader, "reader", UNBOUNDED);
+    assert_eq!(contents(read.rows()), [convention(0), convention(1)]);
+    assert_eq!(kernel.kept_lists().replays(), 0);
+}
+
+/// The record of a serve ends no kept list, and neither does an empty commit of the capture. A commit that writes a
+/// served fact ends it under any name, also under the serve record's, and directly behind such a record. So does the end
+/// of the approval that a row was admitted on. It rejects a carry by the name of the writer, a range that leaves its last
+/// commit out, and a look at one table alone.
+#[tokio::test]
+async fn a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_name() {
+    use crate::use_outcome_writer::{Serve, UseOutcomeWrite, record_serve};
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.kept_lists().replays();
+    let serve = |session_id: &str| {
+        let snapshot = pass(&handler, &reader);
+        let tip = store.tip().unwrap();
+        let serve = Serve {
+            project: &reader,
+            harness: "pi",
+            session_id,
+            is_subagent: false,
+            served: &snapshot.served_set(),
+            recorded_at: 1,
+        };
+        // The production budget of 250 ms is a time that a loaded host can spend.
+        let written = record_serve(&handler.kernel, &serve, Duration::from_secs(120));
+        assert_eq!(written, Some(UseOutcomeWrite::Written));
+        assert_eq!(store.tip().unwrap(), tip + 1, "a serve record is a commit");
+    };
+    seed(&handler, &project, 0..3);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    serve("one");
+    assert_eq!(replays(), 1);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    assert_eq!(replays(), 2, "the read behind a serve record is a replay");
+
+    let log = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    let sql = "SELECT producer FROM commit_log ORDER BY commit_seq DESC LIMIT 1";
+    let recorder: String = log.query_row(sql, [], |row| row.get(0)).unwrap();
+    type Write<'a> = &'a dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>;
+    let commit = |producer: &str, key: &str, write: Write<'_>| {
+        let intent = kernel::CommitIntent {
+            producer: producer.to_owned(),
+            ..kernel_route_fixtures::intent(key)
+        };
+        let commit = store.commit(intent, |envelope| write(envelope).map(|()| String::new()));
+        commit.unwrap();
+    };
+    commit("memory_capture", "empty", &|_| Ok(()));
+    commit("memory_capture", "empty again", &|_| Ok(()));
+    assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    assert_eq!(replays(), 3);
+
+    let withdrawal = |envelope: &mut kernel::Envelope<'_>| {
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let kind = kernel::EventKind::Quarantine;
+        let request = kernel_route_fixtures::admission(&convention_id(0), kind, None, classes);
+        envelope.record_admission(request).map(drop)
+    };
+    let row = |envelope: &mut kernel::Envelope<'_>| {
+        let (id, scope) = (convention_id(3), reader.scope_id());
+        let spec =
+            kernel_route_fixtures::memory_decision_spec(&id, &scope, "PROJECT_RULES", "New.");
+        envelope.insert_decision(spec)?;
+        kernel_route_fixtures::verify_decision(envelope, &id)
+    };
+    let retirement =
+        |envelope: &mut kernel::Envelope<'_>| envelope.retire_decision(&convention_id(1)).map(drop);
+    let approved_row = |envelope: &mut kernel::Envelope<'_>| {
+        use kernel::{EventKind, SourceClass, TaintClass};
+        kernel_route_fixtures::ensure_domain(envelope, "user-statements")?;
+        let (id, scope) = (convention_id(4), reader.scope_id());
+        let spec = |id: &str, kind: &str| {
+            kernel_route_fixtures::memory_decision_spec(id, &scope, kind, "Stated.")
+        };
+        let mut statement = spec("statement", "adr_accepted");
+        statement.domain_id = "user-statements".to_owned();
+        envelope.insert_decision(statement)?;
+        envelope.insert_decision(spec(&id, "PROJECT_RULES"))?;
+        let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
+        let admission = kernel_route_fixtures::admission;
+        envelope.record_admission(admission("statement", EventKind::AcceptedAdr, None, user))?;
+        let mut approved = admission(&id, EventKind::Approve, None, model);
+        approved.event.approval_object_id = Some("statement".to_owned());
+        envelope.record_admission(approved).map(drop)
+    };
+    let revocation = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.revoke_approval("statement", "withdrawn").map(drop)
+    };
+    let writes: [(&str, Write<'_>, &[usize]); 5] = [
+        ("withdrawal", &withdrawal, &[1, 2]),
+        ("row", &row, &[3, 1, 2]),
+        ("retirement", &retirement, &[3, 2]),
+        ("approved row", &approved_row, &[4, 3, 2]),
+        ("revocation", &revocation, &[3, 2]),
+    ];
+    for (name, write, left) in writes {
+        serve(name);
+        let before = replays();
+        commit(&recorder, name, write);
+        assert_eq!(
+            passed(&handler, &reader),
+            convention_ids(left.iter().copied()),
+            "{name}"
+        );
+        assert_eq!(replays(), before, "{name}");
+    }
+}
+
+/// A change commits behind the tip that a pass captured, behind its fresh read of a list and ahead of its lookup of one.
+/// The pass delivers the rows of the captured tip and says that tip. It rejects a pass that says the tip behind its read.
+#[tokio::test]
+async fn a_pass_says_the_tip_it_captured_where_a_change_commits_behind_it() {
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    seed(&handler, &project, 0..3);
+    for (retired, point) in ["listed", "kept"].into_iter().enumerate() {
+        let (tip, writer) = (store.tip().unwrap(), std::sync::Arc::clone(&store));
+        canonical_memory::cut_read_for_test(point, move || {
+            let commit = writer.commit(kernel_route_fixtures::intent(point), |envelope| {
+                envelope.retire_decision(&convention_id(retired))?;
+                Ok(String::new())
+            });
+            commit.unwrap();
+        });
+        let snapshot = pass(&handler, &reader);
+        assert_eq!(store.tip().unwrap(), tip + 1, "{point}");
+        assert_eq!(snapshot.known_as_of(), tip, "{point}");
+        assert_eq!(memory_ids(&snapshot), convention_ids(retired..3), "{point}");
+        assert_eq!(
+            passed(&handler, &reader),
+            convention_ids(retired + 1..3),
+            "{point}"
+        );
+    }
+}
+
+/// A read inside a classification change keeps nothing and takes no kept list, and the next read is a fresh one, though
+/// the tip stands. It rejects a key without the generation.
+#[tokio::test]
+async fn a_classification_change_ends_a_kept_list_at_an_unmoved_tip() {
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.kept_lists().replays();
+    let read = || assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    seed(&handler, &project, 0..3);
+    let tip = store.tip().unwrap();
+    read();
+    read();
+    assert_eq!(replays(), 1);
+    let change = store.hold_classification_change_for_test();
+    read();
+    read();
+    assert_eq!(replays(), 1);
+    drop(change);
+    read();
+    assert_eq!(replays(), 1);
+    read();
+    assert_eq!(replays(), 2);
+    assert_eq!(store.tip().unwrap(), tip);
 }

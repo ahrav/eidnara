@@ -1,12 +1,15 @@
-//! What the loader takes of a `reach`, an `end` or a `write` step and of the calls behind one. The words each may be answered with
-//! are written out from the contract's text, and a case that loads with the word the scripted provider answers passes
-//! there.
+//! What the loader takes of a `reach`, an `end`, a `write` or a `capture` step and of the calls behind one. The words each may
+//! be answered with are written out from the contract's text, and a case that loads with the word the scripted
+//! provider answers passes there.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use portable_conformance::{
-    Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
+    Case, CaseResult, DERIVED_SOURCE, Needed, Provider as _, ScriptedProvider, Sent, Step,
+    ThroughClient, run,
 };
 use portable_contract::{
-    Client, EndRequest, Operation, ReachRequest, ReachSource, Request, decode_request,
+    Client, EndRequest, LeasedWork, Operation, ReachRequest, ReachSource, Request, decode_request,
 };
 use serde_json::{Map, Value, json};
 
@@ -102,33 +105,29 @@ fn ahead(of: &str) -> Vec<Value> {
             return [ahead("writes"), vec![retired]].concat();
         }
         "writes, sent" => {
-            let mut put = write("unavailable");
+            let mut put = write("written");
             put["write"]["form"] =
                 json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+            put["write"]["expect"] = json!({"written": {"memory": "sent"}});
             return [ahead("writes"), vec![put]].concat();
         }
-        "writes, moved" => {
-            let mut moved = write("unavailable");
-            moved["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
-            return [ahead("writes"), vec![moved]].concat();
-        }
-        "writes, moved, retired" => {
-            let retired = json!({"retire": {"memory": "in-a"}});
-            return [ahead("writes, moved"), vec![retired]].concat();
-        }
-        "writes, sent afar" => {
-            let mut afar = write("unavailable");
-            afar["write"]["form"]["retire"]["key"] = json!({"latest": "in-b"});
-            return [ahead("writes"), vec![afar]].concat();
-        }
         "writes, sent in vain" => return [ahead("writes"), vec![write("missing")]].concat(),
-        "writes, written" | "writes, sent under another id" => {
+        "writes, sent under another id" => {
             let mut steps = ahead("writes, sent");
-            let put = &mut steps.last_mut().expect("the `put`")["write"];
-            match of {
-                "writes, written" => put["expect"] = "written".into(),
-                _ => put["write_id"] = "another-lamp".into(),
-            }
+            steps.last_mut().expect("the `put`")["write"]["write_id"] = "another-lamp".into();
+            return steps;
+        }
+        "writes, retired by one" => {
+            let mut retire = write("written");
+            retire["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
+            retire["write"]["expect"] = json!({"written": {"memory": "in-a"}});
+            return [ahead("writes"), vec![retire]].concat();
+        }
+        "writes, corrected by one" => {
+            let mut steps = ahead("writes, retired by one");
+            let form = &mut steps.last_mut().expect("the `retire`")["write"]["form"];
+            let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
+            *form = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
             return steps;
         }
         // The `write_id` of `g`'s row spent on `h`: under another principal, in another workspace, or under `g`'s own two.
@@ -466,7 +465,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (
             ("mapped", with_candidate),
-            Some("asks aliases alone, is refused"),
+            Some("asks these alone, is refused"),
         ),
         (
             ("undecided, shown", vec![reach("north b", "reached")]),
@@ -545,7 +544,7 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
     };
     refused(
         joined("mapped", "north", lost, "north"),
-        "behind the loss of the store",
+        "to which the store is lost",
     );
     refused(
         joined("mapped", "north", correct.clone(), "north"),
@@ -564,16 +563,33 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
 /// A `retire` of the key no provider wrote on `g`, by a `write` of `memory`.
 fn write(word: &str) -> Value {
     json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
-        "form": {"retire": {"key": "unwritten"}}, "expect": word}})
+        "form": {"retire": {"key": "unwritten"}}, "expect": expect_of(word, "")}})
 }
 
-/// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
+/// What a `write` that names the memory expects, for the word it is answered with.
+fn expect_of(word: &str, memory: &str) -> Value {
+    match word {
+        "written" | "changed" => json!({word: {"memory": memory}}),
+        "missing" => json!({"missing": {}}),
+        "denied" | "unavailable" => json!(word),
+        refusal => json!({ "refused": refusal }),
+    }
+}
+
+/// An `offer` of one part on `g`.
+fn offer(expect: Value) -> Value {
+    json!({"capture": {"gateway": "g", "deadline_ms": 1000,
+        "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}})
+}
+
+/// The adapter in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
-fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() {
+fn each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none() {
     for (call, words) in [
         (reach("north b", "denied"), "carries no `reach`"),
         (end("north", "denied"), "carries no `end`"),
         (write("denied"), "carries no `write`"),
+        (offer(json!("denied")), "carries no `capture`"),
     ] {
         let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
         let case = case([ahead("version 1"), vec![call]].concat());
@@ -584,6 +600,16 @@ fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() 
             "{result:?}"
         );
     }
+    // Nor does it stand in for a model, whose empty output would pass for one that left no statement.
+    let work = LeasedWork {
+        work_id: "w".into(),
+        system: String::new(),
+        prompt: String::new(),
+        max_output_tokens: 1,
+        lease_ms: 1,
+    };
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
+    assert!(provider.infer(&work, &[]).is_err());
 }
 
 /// The words that the Bind states under `unsupported`, beside whether the case loads; one that loads passes on the
@@ -811,22 +837,25 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
     let retire = json!({"retire": {"key": {"latest": "in-a"}}});
     let unwritten = json!({"retire": {"key": "unwritten"}});
-    let of_moved = "changed unavailable";
-    let of_spent = "written unavailable write_id_reused";
+    let of_moved = "changed";
+    let of_spent = "write_id_reused";
+    let sent = json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+    let correct_first = json!({"correct": {"key": {"first": "in-a"}, "content": content}});
     let later = json!({"retire": {"key": {"ahead": "in-a"}}});
     let first = json!({"retire": {"key": {"first": "in-a"}}});
     let foreign = json!({"retire": {"key": {"latest": "in-b"}}});
-    let of_later = "written changed unavailable write_id_reused";
-    let of_gone = "written missing unavailable write_id_reused";
-    let of_put = "written unavailable";
-    let of_nobody = "missing unavailable";
-    let of_pair = "written unavailable record_protected";
+    let of_put = "written";
+    let of_nobody = "missing";
+    let of_pair = "written record_protected";
     let own = "written changed missing unavailable write_id_reused record_protected";
     let step = |source: &str, form: &Value, deadline: u32, word: &str| {
-        let expect = match word {
-            "written" | "changed" | "missing" | "denied" | "unavailable" => json!(word),
-            refusal => json!({ "refused": refusal }),
-        };
+        let key = form
+            .as_object()
+            .and_then(|form| form.values().next()?.get("key"));
+        let named = key.map_or(Some("new"), |key| {
+            key.as_object()?.values().next()?.as_str()
+        });
+        let expect = expect_of(word, named.unwrap_or("in-a"));
         json!({"write": {"gateway": "g", "source": source, "write_id": "a-lamp", "deadline_ms": deadline,
             "form": form, "expect": expect}})
     };
@@ -841,17 +870,32 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes, retired", "memory", &correct, 1000, of_nobody),
         ("writes", "memory", &later, 1000, of_moved),
         ("writes, sent", "memory", &put, 1000, of_spent),
-        ("writes, sent", "memory", &later, 1000, of_later),
-        ("writes, moved", "memory", &correct, 1000, own),
-        ("writes, moved, retired", "memory", &correct, 1000, of_gone),
-        ("writes, sent afar", "memory", &foreign, 1000, of_nobody),
+        ("writes, sent", "memory", &later, 1000, of_spent),
         ("writes, sent in vain", "memory", &put, 1000, of_put),
         ("writes, sent in vain", "memory", &retire, 1000, of_pair),
-        // A `write` that the case holds as `written` spends its `write_id` as one whose answer was lost does: another `put`
-        // under it is refused with `write_id_reused`. The loader keeps no content of the first, so it takes `written` for
-        // this one too, which the contract gives the same `put` alone; that word leaves the row with the rule of #2079.
-        // One under another `write_id` is judged anew.
-        ("writes, written", "memory", &put, 1000, of_spent),
+        // A `write` that is `written` spends its `write_id`: one of another form, pair or content under it is refused, and
+        // the same one sent again answers the first pair, which no plain step expects. `first` names the pair that `latest`
+        // named ahead of the correction. One under another `write_id` is judged anew.
+        ("writes, sent", "memory", &retire, 1000, of_spent),
+        ("writes, sent", "memory", &unwritten, 1000, of_spent),
+        ("writes, sent", "memory", &sent, 1000, ""),
+        ("writes, retired by one", "memory", &retire, 1000, ""),
+        ("writes, retired by one", "memory", &correct, 1000, of_spent),
+        (
+            "writes, corrected by one",
+            "memory",
+            &correct_first,
+            1000,
+            "",
+        ),
+        (
+            "writes, corrected by one",
+            "memory",
+            &correct,
+            1000,
+            of_spent,
+        ),
+        ("writes, corrected by one", "memory", &first, 1000, of_spent),
         (
             "writes, sent under another id",
             "memory",
@@ -892,8 +936,8 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
             let loads = case.check().is_ok();
             let is_met = answers.split(' ').any(|answer| answer == word);
             assert_eq!(loads, is_met, "row {number}, {word}");
-            if loads && ["denied", "malformed_request"].contains(&word) {
-                let passed = passes(ScriptedProvider::both_versions(), case);
+            if loads && word != "record_protected" {
+                let passed = passes(ScriptedProvider::both_versions().with_write(), case);
                 assert!(passed, "row {number}");
             }
         }
@@ -912,6 +956,439 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
     ] {
         let refused = case(vec![named]).check().expect_err("none declares it");
         assert!(refused.contains(words), "{refused}");
+    }
+}
+
+/// A `put`, a `correct` or a `retire` of `memory` on `g`, by the pair that the reference names, which expects `expect`.
+fn write_of(form: &str, key: Value, content: [&str; 2], expect: Value) -> Value {
+    let [category, summary] = content;
+    let content = json!({"category": category, "summary": summary, "rationale": ""});
+    let members = match form {
+        "put" => json!({"content": content}),
+        "correct" => json!({"key": key, "content": content}),
+        _ => json!({"key": key}),
+    };
+    static SENT: AtomicUsize = AtomicUsize::new(0);
+    let write_id = format!("lamp-{}", SENT.fetch_add(1, Ordering::Relaxed));
+    json!({"write": {"gateway": "g", "source": "memory", "write_id": write_id, "deadline_ms": 1000,
+        "form": {form: members}, "expect": expect}})
+}
+
+/// A `write` that is to be `written` or `changed` names its memory, and neither that name nor an earlier `write` stands
+/// beside a refusal.
+#[test]
+fn a_write_that_names_no_memory_or_names_one_beside_a_refusal_does_not_decode() {
+    let decodes = |expect: Value| {
+        let step = write_of("put", Value::Null, ["c", "s"], expect);
+        serde_json::from_value::<Step>(step).is_ok()
+    };
+    for expect in [
+        json!({"written": {"memory": "new"}}),
+        json!({"refused": "record_protected"}),
+        json!({"missing": {}}),
+        json!({"missing": {"equal_to": "w"}}),
+    ] {
+        assert!(decodes(expect.clone()), "{expect}");
+    }
+    for expect in [
+        json!("written"),
+        json!("changed"),
+        json!({"written": {}}),
+        json!({"changed": {}}),
+        json!({"written": {"memory": "new", "refused": "record_protected"}}),
+        json!({"refused": "record_protected", "memory": "new"}),
+        json!({"refused": "record_protected", "equal_to": "w"}),
+    ] {
+        assert!(!decodes(expect.clone()), "{expect}");
+    }
+}
+
+/// The loader refuses a name that a `write` cannot give or move, and it holds each step behind a `write` that is `written`
+/// to the record as that `write` left it, and no Find ahead of a `put` to the record it starts. Each row that loads passes
+/// on the provider that serves a `write`.
+#[test]
+fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
+    let text = ["DECISION", "delta"];
+    let written = |memory: &str| json!({"written": {"memory": memory}});
+    let missing = |earlier: &str| json!({"missing": {"equal_to": earlier}});
+    let put = |memory: &str| write_of("put", Value::Null, text, written(memory));
+    let correct = |key, expect| write_of("correct", key, text, expect);
+    let retire = |key, expect| write_of("retire", key, text, expect);
+    let latest = |memory: &str| json!({"latest": memory});
+    let first = |memory: &str| json!({"first": memory});
+    let corrected = |memory: &str| correct(latest(memory), written(memory));
+    let nobody = || named_w(retire(json!("unwritten"), json!({"missing": {}})));
+    let malformed = || {
+        let mut write = nobody();
+        write["write"]["deadline_ms"] = json!(0);
+        write["write"]["expect"] = json!({"refused": "malformed_request"});
+        write
+    };
+    let denied = || {
+        let mut other = write("denied");
+        other["write"]["source"] = "north".into();
+        named_w(other)
+    };
+    let mut joined = read("memory", "in-a", "content");
+    joined.push(joined[0].clone());
+    joined[0]["read"]["name"] = "r".into();
+    joined[1]["read"]["expect"] = json!({"equal_to": "r"});
+    let around = |write| vec![joined[0].clone(), write, joined[1].clone()];
+    let mut stale = read("memory", "in-a", "content");
+    stale[0]["read"]["key"] = first("in-a");
+    let summary = "Trigger: delta\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1000000000000";
+    let lapsed = ["REJECTED_APPROACH", summary];
+    let lapses = || write_of("put", Value::Null, lapsed, written("new"));
+    let revives = || {
+        write_of(
+            "correct",
+            latest("new"),
+            ["DECISION", summary],
+            written("new"),
+        )
+    };
+    let lapsing = || write_of("correct", latest("in-a"), lapsed, written("in-a"));
+    let finds = |memories: Value| {
+        let count = memories.as_array().unwrap().len();
+        let expect = json!({"count": count, "includes": memories});
+        find("memory", &expect.to_string())
+    };
+    let then = |write: Value, behind: Vec<Value>| [vec![write], behind].concat();
+    // A Find ahead of the `write`, one behind it that holds both memories, and one that equals the first and is a prefix of
+    // the second, so that the first holds what the second does.
+    let held_ahead = |write: Value| {
+        let both = r#"{"count": 2, "includes": ["in-a", "new"]}"#;
+        let joined = r#"{"equal_to": "x", "prefix_of": "all"}"#;
+        let [mut x, mut all, mut short] =
+            ["{}", both, joined].map(|expect| find("memory", expect).remove(0));
+        x["find"]["name"] = "x".into();
+        all["find"]["name"] = "all".into();
+        short["find"]["limit"] = 2.into();
+        vec![x, write, all, short]
+    };
+    let mut held_behind = held_ahead(put("new"));
+    held_behind.swap(0, 1);
+    let known = corrected("in-a");
+    let mut again = retire(latest("in-a"), written("in-a"));
+    again["write"]["write_id"] = known["write"]["write_id"].clone();
+    let seeding = Some("seeding holds no pair of it");
+    let rows = [
+        (vec![put("in-a")], Some("\"in-a\" is declared twice")),
+        (
+            vec![put("new"), put("new")],
+            Some("\"new\" is declared twice"),
+        ),
+        (
+            vec![corrected("nobody")],
+            Some("\"nobody\" is not declared"),
+        ),
+        (
+            vec![retire(first("nobody"), written("nobody"))],
+            Some("\"nobody\" is not declared"),
+        ),
+        (
+            vec![correct(latest("in-a"), written("in-b"))],
+            Some("another memory than \"in-b\""),
+        ),
+        (
+            vec![retire(
+                json!({"ahead": "in-a"}),
+                json!({"changed": {"memory": "in-b"}}),
+            )],
+            Some("another memory than \"in-b\""),
+        ),
+        (
+            vec![retire(json!("unwritten"), missing("w"))],
+            Some("\"w\" is not declared"),
+        ),
+        (
+            vec![denied(), retire(json!("unwritten"), missing("w"))],
+            Some("another answer than the earlier"),
+        ),
+        (vec![nobody(), nobody()], Some("\"w\" is declared twice")),
+        (vec![malformed(), nobody()], Some("\"w\" is declared twice")),
+        (vec![nobody(), malformed()], Some("\"w\" is declared twice")),
+        (
+            vec![malformed(), retire(json!("unwritten"), missing("w"))],
+            Some("another answer than the earlier"),
+        ),
+        (vec![nobody(), retire(latest("in-b"), missing("w"))], None),
+        (then(put("new"), finds(json!(["in-a", "new"]))), None),
+        (
+            then(lapses(), finds(json!(["in-a", "new"]))),
+            Some("\"new\" has expired"),
+        ),
+        (then(lapses(), finds(json!(["in-a"]))), None),
+        (
+            [vec![lapses(), revives()], finds(json!(["in-a", "new"]))].concat(),
+            None,
+        ),
+        (then(lapsing(), finds(json!([]))), None),
+        (
+            then(lapsing(), finds(json!(["in-a"]))),
+            Some("\"in-a\" has expired"),
+        ),
+        (
+            vec![
+                corrected("in-a"),
+                retire(latest("in-a"), json!({"missing": {}})),
+            ],
+            Some("no answer to this `write`"),
+        ),
+        (then(corrected("in-a"), stale), Some("at its latest pair")),
+        (around(corrected("in-a")), Some("at another revision")),
+        (around(put("new")), None),
+        // A `put` by a `write` starts its record at its own step, as a statement's does.
+        (held_behind, None),
+        (
+            held_ahead(put("new")),
+            Some("\"new\" is put after a Find that holds it"),
+        ),
+        (
+            then(
+                retire(latest("in-a"), written("in-a")),
+                read("memory", "in-a", "content"),
+            ),
+            Some("is retired"),
+        ),
+        (
+            around(retire(latest("in-a"), written("in-a"))),
+            Some("is retired"),
+        ),
+        // A Find behind a `retire` counts no record of its memory, which the Find names by no word.
+        (
+            then(
+                retire(latest("in-a"), written("in-a")),
+                find("memory", r#"{"count": 1}"#),
+            ),
+            Some("count passes the memories its pool holds"),
+        ),
+        (
+            then(
+                retire(latest("in-a"), written("in-a")),
+                find("memory", r#"{"count": 0}"#),
+            ),
+            None,
+        ),
+        (
+            vec![known.clone(), again],
+            Some("`again` alone sends the same one"),
+        ),
+        // Whether a `write` over a store that stands was lost would stay open.
+        (
+            vec![retire(latest("in-a"), json!("unavailable"))],
+            Some("no answer to this `write`"),
+        ),
+        // A provider seeds by the pairs of its own seeding, so no statement moves what a `write` put or moved.
+        (
+            vec![corrected("in-a"), json!({"retire": {"memory": "in-a"}})],
+            seeding,
+        ),
+        (
+            vec![
+                put("new"),
+                json!({"correct": {"memory": "new", "summary": "s", "rationale": ""}}),
+            ],
+            seeding,
+        ),
+        (
+            vec![
+                put("new"),
+                json!({"caution": {"memory": "new", "label": "outdated"}}),
+            ],
+            seeding,
+        ),
+    ];
+    for (number, (steps, refusal)) in rows.into_iter().enumerate() {
+        let case = case([ahead("writes"), steps].concat());
+        match (case.check(), refusal) {
+            (Ok(()), None) => {
+                let provider = ScriptedProvider::both_versions().with_write();
+                let report = run(&mut { provider }, &[case], "t");
+                assert!(report.passed, "row {number}: {report:?}");
+            }
+            (Err(reason), Some(words)) if reason.contains(words) => {}
+            (loaded, _) => panic!("row {number}, {refusal:?}: {loaded:?}"),
+        }
+    }
+}
+
+/// The `write` of `step` under a name, and the step that sends it again on `gateway`, which expects `expect`.
+fn named_w(mut step: Value) -> Value {
+    step["write"]["name"] = "w".into();
+    step
+}
+
+fn again_on(gateway: &str, expect: Value) -> Value {
+    json!({"write": {"gateway": gateway, "again": "w", "expect": expect}})
+}
+
+/// A step sends its own `write` or an earlier one again: `again` stands beside no other member of the first, and the refusal
+/// of either form names the member at fault.
+#[test]
+fn a_write_step_holds_its_own_members_or_again_and_never_both() {
+    let written = json!({"written": {"memory": "new"}});
+    let own = write_of("put", Value::Null, ["c", "s"], written.clone());
+    let again = again_on("g", written);
+    let refusal = |step: Value| {
+        let step = serde_json::from_value::<Step>(step);
+        step.err().map(|error| error.to_string())
+    };
+    assert_eq!((refusal(own.clone()), refusal(again.clone())), (None, None));
+    for member in "form source write_id deadline_ms name handle_of".split(' ') {
+        let mut more = again.clone();
+        more["write"][member] = own["write"].get(member).cloned().unwrap_or("w".into());
+        let said = refusal(more).expect(member);
+        assert!(
+            said.contains(&format!("unknown field `{member}`")),
+            "{said}"
+        );
+    }
+    let mut neither = own;
+    neither["write"].as_object_mut().unwrap().remove("form");
+    let said = refusal(neither).expect("no form");
+    assert!(said.contains("missing field `form`"), "{said}");
+}
+
+/// The loader takes `again` of an earlier `write` that was `written`, and for it the first answer alone where the binding is
+/// of the same workspace identity and principal and allows it. The step moves no memory. Each row that loads passes on the
+/// provider that serves a `write`.
+#[test]
+fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
+    let text = ["DECISION", "delta"];
+    let written = |memory: &str| json!({"written": {"memory": memory}});
+    let latest = json!({"latest": "in-a"});
+    let first = || named_w(write_of("put", Value::Null, text, written("new")));
+    let other = || write_of("put", Value::Null, text, written("other"));
+    let correct = || write_of("correct", latest.clone(), text, written("in-a"));
+    let retire = || write_of("retire", latest.clone(), text, written("in-a"));
+    let again = |word: &str| again_on("g", expect_of(word, "new"));
+    let lost = || json!({"store": "unavailable"});
+    // A Bind on `h` that lists `write`, with one member changed.
+    let on_h = |member: &str, value: Value| {
+        let mut bind = bind("h", &[2], "find write", json!({"bound": {}}));
+        bind["bind"][member] = value;
+        bind
+    };
+    let then_on_h = |bind: Value, word: &str| {
+        let again = again_on("h", expect_of(word, "new"));
+        vec![first(), bind, again]
+    };
+    let on_p = |workspace: &str| {
+        let mut steps = then_on_h(on_h("workspace", workspace.into()), "written");
+        let g = json!({"close": {"gateway": "g"}});
+        let mut p = on_h("workspace", "p".into());
+        p["bind"]["gateway"] = "g".into();
+        steps.splice(0..0, [g, p]);
+        steps
+    };
+    let of_a = json!({"workspace": {"name": "of-a", "directory": "a", "existing_project": true}});
+    let bind = on_h("workspace", "of-a".into());
+    let named_a = vec![first(), of_a, bind, again_on("h", written("new"))];
+    let mut undecided = on_h("versions", json!([2, 3]));
+    undecided["bind"]["sources"] = json!(["memory"]);
+    let mut joined = read("memory", "in-a", "content");
+    joined.push(joined[0].clone());
+    joined[0]["read"]["name"] = "r".into();
+    joined[1]["read"]["expect"] = json!({"equal_to": "r"});
+    let in_a = || again_on("g", written("in-a"));
+    let around = vec![
+        named_w(correct()),
+        joined[0].clone(),
+        in_a(),
+        joined[1].clone(),
+    ];
+    let later = vec![named_w(correct()), correct(), in_a(), joined[0].clone()];
+    let mut nobody = write("missing");
+    nobody["write"]["name"] = "nobody".into();
+    let equals_it = again_on("g", json!({"missing": {"equal_to": "nobody"}}));
+    let unnamed = Some("names no earlier `write` of `memory` that was written");
+    let mut under_its_name = named_w(other());
+    under_its_name["write"]["write_id"] = "another-write".into();
+    let unmet = Some("no answer to the `write` \"w\" sent again");
+    let rows = [
+        (vec![first(), again("written"), again("written")], None),
+        (around, None),
+        (later, None),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "b"}}),
+                again("written"),
+            ],
+            None,
+        ),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "a"}}),
+                again("written"),
+            ],
+            unnamed,
+        ),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "a"}}),
+                under_its_name,
+            ],
+            Some("is declared twice"),
+        ),
+        (vec![named_w(retire()), in_a()], None),
+        (vec![again("written"), first()], unnamed),
+        (
+            vec![
+                named_w(write("missing")),
+                again_on("g", json!({"missing": {}})),
+            ],
+            unnamed,
+        ),
+        (
+            vec![first(), other(), again_on("g", written("other"))],
+            unmet,
+        ),
+        (vec![first(), again("changed")], unmet),
+        (vec![first(), again("missing")], unmet),
+        (vec![first(), nobody, equals_it], unmet),
+        (vec![first(), again("denied")], unmet),
+        (vec![first(), again("unavailable")], unmet),
+        (vec![first(), again("write_id_reused")], unmet),
+        (then_on_h(on_h("host_session", "t".into()), "written"), None),
+        (then_on_h(on_h("principal", "q".into()), "written"), unmet),
+        (then_on_h(on_h("workspace", "b".into()), "written"), unmet),
+        (
+            then_on_h(on_h("operations", json!(["find"])), "denied"),
+            None,
+        ),
+        (
+            then_on_h(on_h("operations", json!(["find"])), "written"),
+            unmet,
+        ),
+        // Two names of one existing project are one workspace identity.
+        (on_p("p-again"), None),
+        (on_p("a"), unmet),
+        (named_a, unmet),
+        (
+            then_on_h(undecided, "written"),
+            Some("turns on the version of its binding"),
+        ),
+        (vec![first(), lost(), again("unavailable")], None),
+        (vec![first(), lost(), again("written")], unmet),
+        (
+            vec![first(), lost(), again("unavailable"), again("unavailable")],
+            Some("gives this call no answer"),
+        ),
+    ];
+    for (number, (steps, refusal)) in rows.into_iter().enumerate() {
+        let case = case([ahead("writes"), steps].concat());
+        match (case.check(), refusal) {
+            (Ok(()), None) => {
+                let passed = passes(ScriptedProvider::both_versions().with_write(), case);
+                assert!(passed, "row {number}");
+            }
+            (Err(reason), Some(words)) if reason.contains(words) => {}
+            (loaded, _) => panic!("row {number}, {refusal:?}: {loaded:?}"),
+        }
     }
 }
 
@@ -1085,6 +1562,32 @@ fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
     }
 }
 
+/// A `capture` step takes no member that it does not know, but for one inside a part, which goes on the line as written.
+#[test]
+fn a_capture_step_is_closed_but_for_its_parts() {
+    let is_step = |step: &Value| serde_json::from_value::<Step>(step.clone()).is_ok();
+    let of = |form: Value| {
+        let mut step = offer(json!("denied"));
+        step["capture"]["form"] = form;
+        step
+    };
+    let entry = json!({"id": "a-kite", "quote": "delta", "speaker": "user"});
+    let result = of(json!({"result": {"piece": "kite", "answer": [entry]}}));
+    for (mut step, place, stands) in [
+        (offer(json!("denied")), "/capture", false),
+        (offer(json!("denied")), "/capture/form", false),
+        (offer(json!("denied")), "/capture/form/offer", false),
+        (offer(json!("denied")), "/capture/form/offer/parts/0", true),
+        (of(json!({"work": {}})), "/capture/form/work", false),
+        (result.clone(), "/capture/form/result", false),
+        (result, "/capture/form/result/answer/0", false),
+    ] {
+        assert!(is_step(&step), "{step}");
+        step.pointer_mut(place).expect("an object")["free"] = json!({});
+        assert_eq!(is_step(&step), stands, "{step}");
+    }
+}
+
 /// `host_records` is the contract's own source under version 2 too: a build lists it there, a Find asks it beside an
 /// alias and carries its candidates, and a case may need it of a Bind of version 2.
 #[test]
@@ -1178,4 +1681,281 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
             ),
         }
     }
+}
+
+/// A `work` and a `result` take the words of their own form alone. Each row is the steps between a Bind and the last step,
+/// that step's form, and the words it may expect: a `result` is `taken` exactly where the lease of the piece it names stands
+/// for its binding's three names. Each case that loads passes on the scripted provider, but one that expects
+/// `unavailable` of a store that stands.
+#[test]
+fn a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with() {
+    let words = "find capture infer";
+    let bound = |gateway: &str, session: &str, principal: &str| {
+        let mut bind = bind(gateway, &[2], words, json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory"]);
+        bind["bind"]["host_session"] = json!(session);
+        bind["bind"]["principal"] = json!(principal);
+        bind
+    };
+    let on = |gateway: &str, form: &Value, word: &str| json!({"capture": {"gateway": gateway, "deadline_ms": 1000, "form": form, "expect": word}});
+    let (work, named) = (json!({"work": {}}), json!({"work": {"piece": "kite"}}));
+    let result = json!({"result": {"piece": "kite"}});
+    let quote = json!([{"id": "a-kite", "quote": "delta", "speaker": "user"}]);
+    let quoting = json!({"result": {"piece": "kite", "answer": quote}});
+    let leased = [offer(json!("accepted")), on("g", &named, "work")];
+    let and = |steps: &[Value]| [&leased[..], steps].concat();
+    let close = json!({"close": {"gateway": "g"}});
+    let restarted = [close.clone(), json!({"store": "restarted"})];
+    let restarted = [&restarted[..], &[bound("g", "s", "p")]].concat();
+    let lost = json!({"store": "unavailable"});
+    let rows = [
+        (vec![], "g", &work, "idle unavailable"),
+        (leased[..1].to_vec(), "g", &named, "work unavailable"),
+        (leased.to_vec(), "g", &result, "taken unavailable"),
+        (leased.to_vec(), "g", &quoting, "taken unavailable"),
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {}}),
+            "expired unavailable",
+        ),
+        (
+            and(&[on("g", &result, "taken")]),
+            "g",
+            &result,
+            "expired unavailable",
+        ),
+        (and(&restarted), "g", &result, "expired unavailable"),
+        (
+            and(&[close, bound("h", "s", "p")]),
+            "h",
+            &result,
+            "taken unavailable",
+        ),
+        (
+            and(&[bound("h", "t", "p")]),
+            "h",
+            &result,
+            "expired unavailable",
+        ),
+        (
+            and(&[bound("h", "s", "q")]),
+            "h",
+            &result,
+            "expired unavailable",
+        ),
+        (
+            and(&[bind("h", &[2], "find", json!({"bound": {}}))]),
+            "h",
+            &result,
+            "denied",
+        ),
+        (
+            and(std::slice::from_ref(&lost)),
+            "g",
+            &result,
+            "unavailable",
+        ),
+        // A piece is named once, by a `work` that is answered one, and ahead of the `result` that names it.
+        (leased.to_vec(), "g", &named, ""),
+        (vec![], "g", &result, ""),
+        (vec![], "g", &json!({"result": {"answer": quote}}), ""),
+    ];
+    for (number, (steps, gateway, form, answers)) in rows.into_iter().enumerate() {
+        for word in [
+            "accepted",
+            "idle",
+            "work",
+            "taken",
+            "expired",
+            "denied",
+            "unavailable",
+        ] {
+            // A `work` that names no piece may be answered one, which this store has none of.
+            if form == &work && word == "work" {
+                continue;
+            }
+            let last = on(gateway, form, word);
+            let case = case([vec![bound("g", "s", "p")], steps.clone(), vec![last]].concat());
+            let is_met = answers.split(' ').any(|answer| answer == word);
+            let loaded = case.check();
+            assert_eq!(loaded.is_ok(), is_met, "row {number}, {word}: {loaded:?}");
+            if is_met && (word != "unavailable" || steps.contains(&lost)) {
+                let passed = passes(ScriptedProvider::optional_operations(), case);
+                assert!(passed, "row {number}, {word}");
+            }
+        }
+    }
+}
+
+/// `user_stated` counts results of a Find of `memory` alone on a binding of version 2 that allows Read, and no more than
+/// the answer can hold. A Find that states it is held to no count of the memories that the case put. Rejects a loader that
+/// takes one where the Find finds nothing, where it is refused, or beside another count of an equal Find.
+#[test]
+fn user_stated_stands_where_each_result_can_be_read() {
+    let steps = |version, operations: &str, sources: &str, expect: &Value| {
+        let mut bind = bind("g", &[version], operations, json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory", "host_records"]);
+        let mut find = find(sources, "{}");
+        find[0]["find"]["expect"] = expect.clone();
+        [vec![bind], find].concat()
+    };
+    let loads = |steps: Vec<Value>| case(steps).check().is_ok();
+    let reads = "find read";
+    let many = json!({"count": 4, "user_stated": 4});
+    for (version, operations, sources, expect, stands) in [
+        (2, reads, "memory", many.clone(), true),
+        (2, reads, "memory", json!({"count": 4}), false),
+        (2, "find", "memory", many.clone(), false),
+        (1, reads, "memory", many.clone(), false),
+        (
+            2,
+            reads,
+            "memory",
+            json!({"count": 1, "user_stated": 2}),
+            false,
+        ),
+        (2, reads, "memory", json!({"user_stated": 5}), true),
+        (2, reads, "memory", json!({"user_stated": 6}), false),
+        (
+            2,
+            reads,
+            "memory host_records",
+            json!({"user_stated": 0}),
+            false,
+        ),
+    ] {
+        let steps = steps(version, operations, sources, &expect);
+        assert_eq!(
+            loads(steps),
+            stands,
+            "{version} {operations} {sources} {expect}"
+        );
+    }
+    for (stated, stands) in [(0, true), (1, false)] {
+        let mut empty = steps(2, reads, "memory", &json!({"user_stated": stated}));
+        empty[1]["find"]["query"] = json!("");
+        assert_eq!(loads(empty), stands, "{stated}");
+        let mut lost = steps(2, reads, "memory", &json!({"user_stated": stated}));
+        lost.insert(1, json!({"store": "unavailable"}));
+        assert_eq!(loads(lost), stands, "{stated}");
+        let mut equal = steps(2, reads, "memory", &json!({"user_stated": 0}));
+        equal[1]["find"]["name"] = json!("first");
+        let mut second = equal[1].clone();
+        second["find"]["name"] = json!("second");
+        second["find"]["expect"] = json!({"equal_to": "first", "user_stated": stated});
+        let mut through = equal.clone();
+        for (name, expect) in [
+            ("silent", json!({"equal_to": "first"})),
+            (
+                "third",
+                json!({"equal_to": "silent", "user_stated": stated}),
+            ),
+        ] {
+            second["find"]["name"] = json!(name);
+            through.push(second.clone());
+            through.last_mut().unwrap()["find"]["expect"] = expect;
+        }
+        second["find"]["name"] = json!("second");
+        equal.push(second);
+        assert_eq!(loads(equal), stands, "{stated}");
+        assert_eq!(loads(through), stands, "{stated}");
+    }
+    // An equal Find that states nothing of its own is not read, so its binding may lack Read.
+    let mut equal = steps(2, reads, "memory", &json!({"user_stated": 0}));
+    equal[1]["find"]["name"] = json!("first");
+    let mut second = steps(2, "find", "memory", &json!({"equal_to": "first"}));
+    second[0]["bind"]["gateway"] = json!("h");
+    second[1]["find"]["gateway"] = json!("h");
+    assert!(loads([equal, second].concat()));
+    // A malformed line is refused, so the answer holds no result to count.
+    let refused = json!({"refused": "malformed_request"});
+    let mut malformed = steps(2, reads, "memory", &refused);
+    malformed[1]["find"]["limit"] = json!(0);
+    assert!(loads(malformed.clone()));
+    malformed[1]["find"]["expect"]["user_stated"] = json!(0);
+    assert!(!loads(malformed));
+}
+
+/// Each row is the steps ahead of an `offer`, whether its part states its author, and the words that some build may answer
+/// it with. The loader takes those and refuses every other: `denied` alone where the binding does not allow it, and never
+/// there where it does. The scripted provider that serves `capture` answers each word that the row's store leaves it.
+#[test]
+fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
+    let on = |versions: &[u32], operations: &str| {
+        let mut bind = bind("g", versions, operations, json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory"]);
+        vec![bind]
+    };
+    let lost = json!({"store": "unavailable"});
+    let captures = on(&[2], "find end capture infer");
+    let behind = |steps: &[Value]| [&captures[..], steps].concat();
+    let mut alias = captures.clone();
+    alias[0]["bind"]["sources"] = json!(["north"]);
+    let mut lacking = on(&[2], "find capture");
+    lacking[0]["bind"]["expect"]["bound"] =
+        json!({"unsupported": [{"operation": "capture", "reason": "needs_inference"}]});
+    let taken = "accepted unavailable";
+    let rows = [
+        (captures.clone(), true, taken),
+        (behind(&[offer(json!("accepted"))]), true, taken),
+        (captures.clone(), false, "malformed_request"),
+        (Vec::new(), true, "denied"),
+        (Vec::new(), false, "malformed_request"),
+        (on(&[2], "find infer summarize"), true, "denied"),
+        (on(&[1], "find capture infer"), true, "denied"),
+        (on(&[1, 3], "find capture infer"), true, "denied"),
+        (alias, true, "denied"),
+        (lacking, true, "denied"),
+        (behind(&[end("", "ended")]), true, "denied"),
+        // A close gives the name to another gateway, which is unbound: the closed handle hands nothing in there.
+        (
+            behind(&[json!({"close": {"gateway": "g"}})]),
+            true,
+            "denied",
+        ),
+        (behind(std::slice::from_ref(&lost)), true, "unavailable"),
+        (
+            [on(&[2], "find"), vec![lost.clone()]].concat(),
+            true,
+            "denied",
+        ),
+        // The gateway may have ended at the first of the two, which then gives the second no answer.
+        (behind(&[lost, offer(json!("unavailable"))]), true, ""),
+        // Every answer but `malformed_request` shows version 2 served, as that of a `write` does.
+        (on(&[1, 2], "find capture infer"), true, taken),
+        (on(&[2, 3], "find capture infer"), true, ""),
+    ];
+    for (number, (steps, is_whole, answers)) in rows.into_iter().enumerate() {
+        let loses = steps.iter().any(|step| step.get("store").is_some());
+        for word in ["accepted", "unavailable"].iter().chain(&WORDS[1..]) {
+            let expect = match *word {
+                "accepted" | "denied" | "unavailable" => json!(word),
+                refusal => json!({ "refused": refusal }),
+            };
+            let mut offer = offer(expect);
+            if !is_whole {
+                let part = &mut offer["capture"]["form"]["offer"]["parts"][0];
+                part.as_object_mut().expect("a part").remove("by");
+            }
+            let case = case([steps.clone(), vec![offer]].concat());
+            let loads = case.check().is_ok();
+            let is_met = answers.split(' ').any(|answer| answer == *word);
+            assert_eq!(loads, is_met, "row {number}, {word}");
+            // It cuts no work at a deadline, so it answers `unavailable` behind the loss of the store alone.
+            if loads && (*word != "unavailable" || loses) {
+                let passed = passes(ScriptedProvider::optional_operations(), case);
+                assert!(passed, "row {number}, {word}");
+            }
+        }
+    }
+    // Under another gateway's handle it is denied though both bindings allow it, and that gateway is one of the case's.
+    let mut elsewhere = offer(json!("denied"));
+    elsewhere["capture"]["handle_of"] = json!("h");
+    let refused = case(behind(&[elsewhere.clone()])).check();
+    assert!(refused.expect_err("none declares it").contains("\"h\""));
+    let mut other = captures.clone();
+    other[0]["bind"]["gateway"] = json!("h");
+    let both = case(behind(&[other, vec![elsewhere]].concat()));
+    assert!(passes(ScriptedProvider::optional_operations(), both));
 }

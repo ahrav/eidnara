@@ -76,6 +76,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -124,8 +125,8 @@ Object.assign(managedDemandStart, lazyDemandStart);
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
  * connection and the private capture projects, which the last one to end closes. An instance counts
- * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
- * last as long as the process.
+ * from the return of its hooks until its capture has closed and its wait for its deletions has ended.
+ * Where OpenCode disposes none, both last as long as the process.
  */
 let liveInstances = 0;
 
@@ -249,7 +250,7 @@ const server: Plugin = async (ctx) => {
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
-        configurePrincipal(pluginConfig.principal);
+        configurePrincipal(loadedPluginConfig.person);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
@@ -381,12 +382,15 @@ const server: Plugin = async (ctx) => {
     const eidnara = hooks.eidnara;
 
     const tools = createToolRegistry({
+        directory: ctx.directory,
+        named: liveSessionState.namedDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
+        withholdsResults: loadedPluginConfig.withholdsResults,
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
@@ -413,7 +417,8 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
         rpcServer.onSocketClosed = liveSessionState.isRefusalShown;
-        rpcServer.setHelloHandoff((send) => {
+        rpcServer.setHelloHandoff((send, sessionId) => {
+            if (sessionId !== undefined) eidnara.drainForOpening(sessionId);
             const show = (toast: TuiToast) =>
                 send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
             // It comes at once here too, and what a route was answered with leaves it its time.
@@ -499,8 +504,12 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            // OpenCode deletes a session at a shell and ends at once, so this end waits for the daemon's answer. The wait
+            // runs beside the capture's close, which takes most of the time that a quit has.
+            const deletionsSettled = settleDeletions(moduleClient);
             endTurns(ctx.client);
             endModelLimits(liveSessionState.modelLimits);
+            addresses.end();
             try {
                 rpcServer?.stop();
             } catch {
@@ -523,6 +532,7 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
+            const areDeletionsOver = await deletionsSettled;
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder. The waits end before
             // the transport does, so a pass that is paused places no call on a client that has ended.
@@ -543,8 +553,9 @@ const server: Plugin = async (ctx) => {
             }
             await projectsEnded;
             // The next instance can need the place that this process has at the daemon, so it begins behind the close,
-            // which has bounds of its own and does not fail.
-            await closed;
+            // which has bounds of its own and does not fail. A daemon that left a deletion unanswered can use these up
+            // as well, so that close goes on by itself.
+            if (areDeletionsOver) await closed;
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();

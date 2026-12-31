@@ -48,6 +48,7 @@ use host_runtime::model_execution::backend::{
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
+use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
@@ -78,6 +79,44 @@ pub(crate) fn paused_backoff_until(
         .map(|until| until.saturating_add(pause_ms))
         .filter(|until| *until > now_ms)
 }
+
+/// The extra pause limits repeat charges when any attempt in the latest run has an unexplained failure. The first [`UNEXPLAINED_AT_A_MINUTE`] consecutive runs on the same model chain add zero to the stored cooldown. Each later run doubles the total wait until the extra pause reaches [`EXHAUSTED_CHUNK_PAUSE_MS`]. A successful summary or a model chain change resets the extra pause to zero.
+///
+/// [`EXHAUSTED_CHUNK_PAUSE_MS`]: crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
+pub(crate) fn unexplained_pause_ms(
+    summarizer: &HistorySummarizerDurableState,
+    model_chain: &[String],
+) -> i64 {
+    let Some(ended) = summarizer.model_failures.as_ref() else {
+        return 0;
+    };
+    if !ended.unexplained || ended.model_chain_digest != model_chain_digest(model_chain) {
+        return 0;
+    }
+    let doublings = ended.runs.saturating_sub(UNEXPLAINED_AT_A_MINUTE);
+    let wait =
+        HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS.saturating_mul(2_i64.saturating_pow(doublings));
+    let longer = wait - HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS;
+    longer.min(crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS)
+}
+
+/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it. It is `false` where every model of the chain failed for what the harness has told already.
+pub(crate) fn keeps_failing(
+    summarizer: &HistorySummarizerDurableState,
+    model_chain: &[String],
+) -> bool {
+    summarizer.model_failures.as_ref().is_some_and(|ended| {
+        ended.runs >= crate::history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
+            && ended.model_chain_digest == model_chain_digest(model_chain)
+            && ended
+                .models
+                .iter()
+                .any(|model| !model.cause.is_told_at_the_route())
+    })
+}
+
+/// The failed firings in a row behind which [`unexplained_pause_ms`] adds nothing yet.
+const UNEXPLAINED_AT_A_MINUTE: u32 = 3;
 
 const CHAIN_EXHAUSTED_PERMANENT_PREFIX: &str = "chain-exhausted-permanent:";
 const AUTH_REQUIRED_PREFIX: &str = "auth-required:";
@@ -1565,8 +1604,10 @@ pub enum HistorySummarizerDriveError {
     Validation(HistorySummarizerValidationError),
     /// The MemoryReviewer reservation exists but staging or sealing failed; nothing was published and the reservation is retained.
     MemoryReviewerHandoff(HandoffError),
-    /// The session was deleted while the firing ran; the producer was dropped mid-chain and
-    /// nothing was published.
+    /// The session was deleted, or its window archived, while its firing or the reattach of its run was at work. A run
+    /// that had a name by then was sent one cancel within `CANCELLED_RUN_BOUND`, which can fail or go unanswered; a run
+    /// without one was not. Nothing is written from then on. A summary that was stored just ahead of it is not taken back
+    /// by this end: behind an archive it stays stored, and a delete has removed it with the session's rows.
     Cancelled,
 }
 
@@ -1864,6 +1905,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
     /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
     pub retired: Option<&'a CancellationToken>,
+    /// Cancelled once the session is deleted or its window archived, so that the run ends there and nothing more is written.
+    pub cancelled: Option<&'a CancellationToken>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` records the candidates as not admitted for an unavailable MemoryReviewer.
     pub memory_reviewer_handoff: Option<&'a HandoffTarget>,
     /// Set to true once a producer run starts.
@@ -1891,6 +1934,8 @@ pub struct HistorySummarizerReattachRequest<'a> {
     pub completion_now_ms: fn() -> i64,
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
     pub memory_reviewer_handoff: Option<&'a HandoffTarget>,
+    /// As [`HistorySummarizerFireRequest::cancelled`].
+    pub cancelled: Option<&'a CancellationToken>,
     /// Told of a model's summary once it is published.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
 }
@@ -2222,6 +2267,7 @@ struct FailedAttempts {
     model_chain_digest: String,
     /// The place, from 1, and what the session's row keeps.
     models: Vec<(u64, ModelFailure)>,
+    unexplained: bool,
 }
 
 impl FailedAttempts {
@@ -2229,6 +2275,7 @@ impl FailedAttempts {
         FailedAttempts {
             model_chain_digest: model_chain_digest(model_chain),
             models: Vec::new(),
+            unexplained: false,
         }
     }
 
@@ -2240,9 +2287,13 @@ impl FailedAttempts {
         cause: ModelFailureCause,
         err: Option<&HistorySummarizerProducerError>,
     ) {
+        let content_filter = err.is_some_and(ended_by_content_filter);
+        let is_unnamed_stop =
+            cause == ModelFailureCause::UnusableAnswer && err.is_some() && !content_filter;
+        self.unexplained |= cause.is_unexplained() || is_unnamed_stop;
         if self.models.len() < MODEL_FAILURES_CAPACITY {
             let failure = ModelFailure {
-                content_filter: err.is_some_and(ended_by_content_filter),
+                content_filter,
                 over_host_bound: err.is_some_and(is_over_host_bound),
                 ..ModelFailure::new(model, cause)
             };
@@ -2250,10 +2301,16 @@ impl FailedAttempts {
         }
     }
 
-    fn record(&self) -> ModelFailures {
+    /// What the end of this firing leaves in the row that held `before`.
+    fn record(&self, before: Option<&ModelFailures>) -> ModelFailures {
+        let runs = before
+            .filter(|before| before.model_chain_digest == self.model_chain_digest)
+            .map_or(0, |before| before.runs);
         ModelFailures {
             model_chain_digest: self.model_chain_digest.clone(),
             models: self.models.iter().map(|(_, model)| model.clone()).collect(),
+            runs: runs.saturating_add(1),
+            unexplained: self.unexplained,
         }
     }
 
@@ -2285,7 +2342,7 @@ fn with_model_failures(
 ) -> HistorySummarizerDurableState {
     let mut next = state.clone();
     if ends {
-        next.model_failures = Some(failures.record());
+        next.model_failures = Some(failures.record(state.model_failures.as_ref()));
     }
     next
 }
@@ -2452,7 +2509,7 @@ pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
     }
 }
 
-/// Resolves once `retired` is cancelled, and never without one.
+/// Resolves once `retired`, or another token of the request, is cancelled, and never without one.
 async fn retirement(retired: Option<&CancellationToken>) {
     match retired {
         Some(retired) => retired.cancelled().await,
@@ -2469,12 +2526,14 @@ async fn end_retired_run<P>(
     session_id: &str,
     run_id: &str,
     awaiting: &HistorySummarizerDurableState,
+    live_run: &Mutex<Option<String>>,
 ) -> HistorySummarizerDriveError
 where
     P: HistorySummarizerProducerDriver + ?Sized,
 {
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
+    live_run.lock().await.take_if(|_| cancelled.is_ok());
     let refusal = HistorySummarizerStateError::from(retired_snapshot());
     let written = publish_predicate(awaiting).and_then(|predicate| {
         Ok(store.abandon_history_summarizer_run_if_matching(
@@ -2487,6 +2546,31 @@ where
     });
     close_and_log(producer, session_id).await;
     written.err().unwrap_or(refusal).into()
+}
+
+/// How long the end of a cancelled run is waited for: by its firing for the producer, whose own limit for a request is
+/// thirty seconds, and by `session.delete` for the firing. The runner answers a cancel once the run's child is gone, and
+/// gives one that does not leave at once five seconds, so a run can be ending there when this runs out.
+pub(crate) const CANCELLED_RUN_BOUND: Duration = Duration::from_secs(2);
+
+/// Ends `live_run` at the producer, where there is one, for a firing whose session is deleted or archived. It writes no
+/// row. The log names a run whose cancel failed, or was not answered in time.
+async fn end_cancelled_run<P: HistorySummarizerProducerDriver + ?Sized>(
+    producer: &mut P,
+    session_id: &str,
+    live_run: Option<String>,
+) -> HistorySummarizerDriveError {
+    if let Some(run_id) = live_run {
+        let operation = format!("cancel of run {run_id}");
+        match tokio::time::timeout(CANCELLED_RUN_BOUND, producer.cancel(&run_id)).await {
+            Ok(cancelled) => log_cleanup_failure(session_id, &operation, &cancelled),
+            Err(_) => {
+                reportln!("daemon: history_summarizer {operation} unanswered for {session_id}")
+            }
+        }
+        close_and_log(producer, session_id).await;
+    }
+    HistorySummarizerDriveError::Cancelled
 }
 
 /// Returns true only when cancellation proves the provider run stopped.
@@ -2515,9 +2599,39 @@ pub(crate) fn start_effect_proven(err: &HistorySummarizerProducerError) -> bool 
     }
 }
 
+/// Drives one firing to its end, or to the cancellation of `request.cancelled`: the firing is then dropped where it
+/// waits, and a run that it has at the producer is cancelled there. A start under way is waited for first, for at most
+/// `CANCELLED_RUN_BOUND`, since its answer names the run.
 pub async fn run_history_summarizer_firing<P>(
     producer: &mut P,
     request: HistorySummarizerFireRequest<'_>,
+) -> Result<HistorySummarizerDriveOutcome, HistorySummarizerDriveError>
+where
+    P: HistorySummarizerProducerDriver + ?Sized,
+{
+    let (cancelled, session_id) = (request.cancelled, request.session_id);
+    let live_run = Mutex::default();
+    let stop = async {
+        retirement(cancelled).await;
+        let answered = tokio::time::timeout(CANCELLED_RUN_BOUND, live_run.lock()).await;
+        if answered.is_err() {
+            reportln!("daemon: history_summarizer start left unanswered for {session_id}");
+        }
+    };
+    tokio::select! { biased;
+        () = stop => Err(end_cancelled_run(producer, session_id, live_run.into_inner()).await),
+        outcome = drive_firing(&mut *producer, request, &live_run) => outcome,
+    }
+}
+
+/// The firing of [`run_history_summarizer_firing`]. `live_run` names the run that is at the producer, and is held while a
+/// start is under way: that run has no name yet. A run that is over, or whose cancel succeeded, loses its name. One whose
+/// cancel failed keeps it, so a deletion that comes while the producer closes tries once more. That reaches the runner only
+/// while the producer still has its connection, and the log names the run where it fails too.
+async fn drive_firing<P>(
+    producer: &mut P,
+    request: HistorySummarizerFireRequest<'_>,
+    live_run: &Mutex<Option<String>>,
 ) -> Result<HistorySummarizerDriveOutcome, HistorySummarizerDriveError>
 where
     P: HistorySummarizerProducerDriver + ?Sized,
@@ -2625,8 +2739,23 @@ where
         let pending_usage = request
             .usage_scope
             .and_then(crate::model_usage::PendingCall::fork);
+        let mut starting = live_run.lock().await;
+        let is_ended = || {
+            let cancelled = request.cancelled;
+            cancelled.is_some_and(CancellationToken::is_cancelled)
+        };
+        // No first send is handed to the connection where this gate, asked just ahead of it, finds the session deleted or
+        // cannot tell: by the cancel, or by the row, which goes a moment ahead of the cancel, and a read of the row that
+        // fails shows none. A delete that commits behind this look is left to the cancel. A start whose first send is out
+        // can have begun a run, and its second send is what names that run for the cancel.
+        let is_out = AtomicBool::new(false);
+        let has_row = |id| request.store.has_cache_state(id).unwrap_or(false);
+        let is_gone = || is_ended() || !has_row(request.session_id);
+        let gate = || is_out.swap(true, Ordering::Relaxed) || !is_gone();
+        let (session, system, prompt) = (&producer_session_id, request.system, request.prompt);
+        let max_tokens = crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
         let started = match producer
-            .start(&producer_session_id, request.system, request.prompt, model)
+            .start_with_generation_gated(session, system, prompt, model, max_tokens, &gate)
             .await
         {
             Ok(handle)
@@ -2642,6 +2771,12 @@ where
             }
             started => started,
         };
+        *starting = started.as_ref().ok().map(|run| run.run_id.clone());
+        drop(starting);
+        // The arm of the cancel ends a firing that is cancelled by now here, ahead of any write.
+        if is_ended() {
+            std::future::pending::<()>().await;
+        }
         let handle = match started {
             Ok(handle) => {
                 if let Some(started) = request.producer_started {
@@ -2726,6 +2861,7 @@ where
         if let Err(error) = written {
             // The row does not name the run, so no later pass finds it again.
             let cancelled = producer.cancel(&handle.run_id).await;
+            live_run.lock().await.take_if(|_| cancelled.is_ok());
             return Err(leave_unwritten_run(
                 producer,
                 request.session_id,
@@ -2746,7 +2882,7 @@ where
             () = retirement(request.retired) => {
                 let (store, session_id) = (request.store, request.session_id);
                 return Err(
-                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting).await,
+                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting, live_run).await,
                 );
             }
             awaited = producer.await_output(&handle.run_id) => awaited,
@@ -2758,6 +2894,7 @@ where
                     Ok(output) => output,
                     Err(recovery_err) => {
                         let cancel_result = producer.cancel(&handle.run_id).await;
+                        live_run.lock().await.take_if(|_| cancel_result.is_ok());
                         let detail = format!(
                             "producer output ({model}): timed out; recovery re-drain also failed: {recovery_err}"
                         );
@@ -2817,6 +2954,7 @@ where
             }
             Err(err) => {
                 let cancel_result = producer.cancel(&handle.run_id).await;
+                live_run.lock().await.take_if(|_| cancel_result.is_ok());
                 let completed_at_ms = (request.completion_now_ms)();
                 let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                     request.now_ms,
@@ -2890,19 +3028,22 @@ where
             }
         };
 
+        *live_run.lock().await = None;
         // Counts only if validation refuses the answer.
         model_failures.note(index, model, ModelFailureCause::UnusableAnswer, None);
         let behind = PassesBehindAttempt::read(request.store, request.session_id);
         let falls_back = has_eligible_model(&request.model_chain[index + 1..], &blocked_providers)
             && !behind.is_message_gone;
         passes_behind = Some(behind);
+        let failures_if_refused = (by_a_model && !falls_back)
+            .then(|| model_failures.record(awaiting.model_failures.as_ref()));
         let publish_result = publish_output_from_awaiting(PublishOutputRequest {
             store: request.store,
             session_id: request.session_id,
             project_path: request.project_path,
             awaiting,
             output,
-            failures_if_refused: (by_a_model && !falls_back).then(|| model_failures.record()),
+            failures_if_refused,
             falls_back,
             observed_chunk_fingerprint: request.observed_chunk_fingerprint,
             validation_chunk: request.validation_chunk,
@@ -2965,9 +3106,28 @@ where
     Err(HistorySummarizerDriveError::NoModels)
 }
 
+/// Follows the run of an earlier process to its end, or to the cancellation of `request.cancelled`, as
+/// [`run_history_summarizer_firing`] does its own.
 pub async fn reattach_history_summarizer_producer<P>(
     producer: &mut P,
     request: HistorySummarizerReattachRequest<'_>,
+) -> Result<HistorySummarizerReattachOutcome, HistorySummarizerDriveError>
+where
+    P: HistorySummarizerProducerDriver + ?Sized,
+{
+    let (cancelled, session_id) = (request.cancelled, request.session_id);
+    let mut live_run = None;
+    tokio::select! { biased;
+        () = retirement(cancelled) => Err(end_cancelled_run(producer, session_id, live_run).await),
+        outcome = drive_reattach(&mut *producer, request, &mut live_run) => outcome,
+    }
+}
+
+/// `live_run` names the run from the first call that the producer answers for it.
+async fn drive_reattach<P>(
+    producer: &mut P,
+    request: HistorySummarizerReattachRequest<'_>,
+    live_run: &mut Option<String>,
 ) -> Result<HistorySummarizerReattachOutcome, HistorySummarizerDriveError>
 where
     P: HistorySummarizerProducerDriver + ?Sized,
@@ -3009,6 +3169,7 @@ where
     };
 
     producer.bind_session(&producer_session_id).await?;
+    *live_run = Some(producer_run_id.clone());
     let state = match producer.status(&producer_run_id).await {
         Ok(state) => state,
         Err(err) => {
@@ -3024,6 +3185,7 @@ where
     match state {
         RunState::Terminal | RunState::Active => {}
         RunState::Missing { .. } => {
+            *live_run = None;
             let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                 request.now_ms,
                 request.failure_backoff_at_ms,
@@ -3053,6 +3215,7 @@ where
         Ok(output) => output,
         Err(err) => {
             let cancel_result = producer.cancel(&producer_run_id).await;
+            live_run.take_if(|_| cancel_result.is_ok());
             let detail_prefix = match err
                 .classification()
                 .map(|classification| classification.class)
@@ -3105,6 +3268,7 @@ where
         }
     };
 
+    *live_run = None;
     let source_retry_at_ms = awaiting.source_retry_at_ms;
     let publish_result = publish_output_from_awaiting(PublishOutputRequest {
         store: request.store,
@@ -4495,6 +4659,7 @@ mod tests {
             completion_now_ms: || 123,
             publication_fence: None,
             retired: None,
+            cancelled: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             summarizer_run: None,
@@ -4523,6 +4688,7 @@ mod tests {
             completion_now_ms: || 123,
             publication_fence: None,
             memory_reviewer_handoff: None,
+            cancelled: None,
             summarizer_run: None,
         }
     }
@@ -4592,6 +4758,8 @@ mod tests {
                 .zip(causes)
                 .map(|(model, cause)| ModelFailure::new(model, *cause))
                 .collect(),
+            runs: 1,
+            unexplained: causes.contains(&ModelFailureCause::Unknown),
         }
     }
 
@@ -5010,6 +5178,44 @@ mod tests {
         TICK_MS.fetch_add(10, std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// The connection is lost behind the start's first send, and the cancel comes before the second one goes out over a new
+    /// connection. The first can have begun a run, so the second is sent all the same, and its run is cancelled once.
+    #[tokio::test]
+    async fn a_start_that_is_sent_again_is_cancelled_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_string()];
+        let cancelled = CancellationToken::new();
+        let (mut producer, asked) =
+            crate::history_summarizer_producer::tests::a_producer_that_sends_its_start_again(
+                cancelled.clone(),
+            )
+            .await;
+        let mut request = fire_request(&store, "prompt", &models, &chunk, &prior);
+        request.cancelled = Some(&cancelled);
+
+        let ended = run_history_summarizer_firing(&mut producer, request).await;
+
+        assert!(
+            matches!(ended, Err(HistorySummarizerDriveError::Cancelled)),
+            "{ended:?}"
+        );
+        assert_eq!(
+            asked(),
+            [
+                vec!["session.send no run"],
+                vec!["session.send no run", "run.cancel run-2"]
+            ]
+        );
+        // The row is the one from ahead of the start: the run that is cancelled was never written.
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.state, HistorySummarizerPhase::Firing);
+        assert_eq!(state.producer_run_id, None);
+    }
+
     #[tokio::test]
     async fn two_model_attempts_leave_two_ordered_independently_ended_entries() {
         let dir = tempfile::tempdir().unwrap();
@@ -5134,6 +5340,43 @@ mod tests {
         assert_eq!(c2.end_message_id, "m3#0");
         assert_eq!(c2.p1.as_deref(), Some("second arc full and exact"));
         assert_eq!(c2.created_at, 123);
+    }
+
+    /// Rejects a change of the sign, or a refusal, where a summary is published: the history alone shows it with `(`.
+    #[tokio::test]
+    async fn a_summary_that_copied_a_marker_is_published_with_its_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let (chunk, prior) = (history_summarizer_chunk(), prior_ranges());
+        let models = vec!["prov/model-a".to_string()];
+        let (title, body) = (
+            "[retracted @51: lamp.hue]",
+            "Read [corrected @47: lamp.hue = teal].\r## 31-40 · Paint",
+        );
+        let text = history_summarizer_xml(body)
+            .replace("title=\"second arc\"", &format!("title=\"{title}\""));
+        let mut producer = ScriptedProducer::default()
+            .with_start(Ok(run_handle("run-1")))
+            .with_output(Ok(producer_output(text)));
+        let outcome = run_history_summarizer_firing(
+            &mut producer,
+            fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+        )
+        .await;
+        assert!(
+            matches!(outcome, Ok(HistorySummarizerDriveOutcome::Completed(_))),
+            "{outcome:?}"
+        );
+        let rows = store.load_history_segments("ses").unwrap();
+        let [_, published] = rows.as_slice() else {
+            panic!("two rows: {rows:?}");
+        };
+        assert_eq!(published.title, title);
+        assert_eq!(
+            (published.content.as_str(), published.p1.as_deref()),
+            (body, Some(body))
+        );
     }
 
     #[tokio::test]
@@ -7519,15 +7762,17 @@ mod tests {
             Some(10_000 + 120_000),
             "the re-drained source failure holds its typed retry-after"
         );
-        let first_failed = |cause| {
+        let first_failed = |cause, runs| {
             Some(ModelFailures {
                 model_chain_digest: model_chain_digest(&models),
                 models: vec![ModelFailure::new(&models[0], cause)],
+                runs,
+                unexplained: false,
             })
         };
         assert_eq!(
             state.model_failures,
-            first_failed(ModelFailureCause::AwsCredentials),
+            first_failed(ModelFailureCause::AwsCredentials, 1),
             "the second look knows more than that the first one timed out"
         );
 
@@ -7544,7 +7789,7 @@ mod tests {
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(
             state.model_failures,
-            first_failed(ModelFailureCause::Unavailable)
+            first_failed(ModelFailureCause::Unavailable, 2)
         );
     }
 
@@ -7609,6 +7854,110 @@ mod tests {
         let hour = now + MAX_BACKOFF_MS;
         assert_eq!(until(hour, 50), Some(hour + 50));
         assert_eq!(until(hour + 1, 50), None);
+    }
+
+    /// A cause that nobody has named is bounded like one that has a name, and an outage that the provider answers itself waits no longer than before.
+    #[test]
+    fn runs_that_end_without_a_named_cause_come_again_less_and_less() {
+        let chain = ["prov/model-a".to_string(), "prov/model-b".to_string()];
+        let minutes = |runs: u32, causes: &[ModelFailureCause], chain: &[String]| {
+            let state = HistorySummarizerDurableState {
+                model_failures: Some(ModelFailures {
+                    runs,
+                    ..failed_models(&["prov/model-a", "prov/model-b"], causes)
+                }),
+                ..Default::default()
+            };
+            (HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS + unexplained_pause_ms(&state, chain)) / 60_000
+        };
+        let unknown = [ModelFailureCause::Unknown];
+        let waits: Vec<i64> = (1..=10).map(|n| minutes(n, &unknown, &chain)).collect();
+        assert_eq!(waits, [1, 1, 1, 2, 4, 8, 15, 15, 15, 15]);
+        assert_eq!(minutes(0, &unknown, &chain), 1, "an earlier release's row");
+        assert_eq!(minutes(u32::MAX, &unknown, &chain), 15);
+
+        let busy = [ModelFailureCause::Unavailable; 2];
+        assert_eq!(minutes(10, &busy, &chain), 1, "the provider said it");
+        assert_eq!(minutes(10, &unknown, &chain[..1]), 1, "another chain");
+    }
+
+    /// Rejects a wait by the last attempt alone, and one by the models that the record has room for.
+    #[tokio::test]
+    async fn a_run_waits_longer_where_any_of_its_attempts_ended_without_a_named_cause() {
+        use host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE;
+        type Attempt = fn() -> RunEnds;
+        let stopped: Attempt = || vec![Err(provider_stop(PI_PROVIDER_STOP_MESSAGE))];
+        let killed: Attempt = || vec![Err(provider_stop("pi backend was terminated by a signal"))];
+        let named: Attempt = refused_by_the_provider;
+        let cases: [(&[Attempt], i64); 7] = [
+            (&[stopped], 60_000),
+            (&[stopped, refused_by_validation], 60_000),
+            (&[killed, named], 60_000),
+            (&[named, named, named, named, killed], 60_000),
+            (&[named, timed_out_twice], 0),
+            (&[refused_by_validation], 0),
+            (&[stopped_by_the_content_filter, refused_by_validation], 0),
+        ];
+        for (case, (ends, pause)) in cases.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models: Vec<String> = (1..=ends.len()).map(|n| format!("prov/{n}")).collect();
+            let mut producer = ScriptedProducer::default();
+            for (model, end) in models.iter().zip(ends) {
+                producer = producer.with_start(Ok(run_handle(model)));
+                for output in end() {
+                    producer = producer.with_output(output);
+                }
+            }
+            let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err();
+            assert_eq!(producer.observed_starts.len(), ends.len(), "case {case}");
+            let mut state = store.load("ses").unwrap().meta.history_summarizer;
+            state.model_failures.as_mut().unwrap().runs = 4;
+            assert_eq!(unexplained_pause_ms(&state, &models), pause, "case {case}");
+        }
+    }
+
+    #[test]
+    fn a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row() {
+        let chain = ["prov/model-a".to_string(), "prov/model-b".to_string()];
+        let keeps_on = |chain: &[String], runs: u32, causes: &[ModelFailureCause]| {
+            let state = HistorySummarizerDurableState {
+                model_failures: Some(ModelFailures {
+                    runs,
+                    ..failed_models(&["prov/model-a", "prov/model-b"], causes)
+                }),
+                ..Default::default()
+            };
+            keeps_failing(&state, chain)
+        };
+        let keeps = |runs: u32, causes: &[ModelFailureCause]| keeps_on(&chain, runs, causes);
+        let busy = [ModelFailureCause::Unavailable; 2];
+        assert!(!keeps(7, &busy), "two models a run, and seven runs");
+        assert!(keeps(8, &busy));
+        assert!(keeps(9, &busy));
+        assert!(!keeps_on(&chain[..1], 8, &busy), "another chain");
+        assert!(!keeps_failing(&Default::default(), &chain));
+
+        // The harness has told of the first two by the route, and of no other.
+        let told = [
+            ModelFailureCause::CredentialMissing,
+            ModelFailureCause::HarnessUnavailable,
+        ];
+        assert!(!keeps(8, &told));
+        assert!(keeps(8, &[told[0], ModelFailureCause::TooLong]));
+        for cause in [
+            ModelFailureCause::Unknown,
+            ModelFailureCause::UnusableAnswer,
+            ModelFailureCause::CredentialRefused,
+        ] {
+            assert!(keeps(8, &[cause]), "{cause:?}");
+        }
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the
@@ -8026,24 +8375,31 @@ mod tests {
             ))
         };
 
-        let mut producer = ScriptedProducer::default()
-            .with_start(refused_key())
-            .with_start(Ok(run_handle("run-2")))
-            .with_output(Ok(producer_output(flat_history_summarizer_xml("flat"))));
-        run_history_summarizer_firing(
-            &mut producer,
-            fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
-        )
-        .await
-        .expect_err("no model gave a summary");
-        let both = Some(failed_models(
-            &["openai/model-a", "prov/model-b"],
-            &[
-                ModelFailureCause::CredentialRefused,
-                ModelFailureCause::UnusableAnswer,
-            ],
-        ));
-        assert_eq!(failures(), both);
+        let both = |runs| {
+            Some(ModelFailures {
+                runs,
+                ..failed_models(
+                    &["openai/model-a", "prov/model-b"],
+                    &[
+                        ModelFailureCause::CredentialRefused,
+                        ModelFailureCause::UnusableAnswer,
+                    ],
+                )
+            })
+        };
+        for runs in 1..=2 {
+            let mut producer = ScriptedProducer::default()
+                .with_start(refused_key())
+                .with_start(Ok(run_handle("run-2")))
+                .with_output(Ok(producer_output(flat_history_summarizer_xml("flat"))));
+            run_history_summarizer_firing(
+                &mut producer,
+                fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+            )
+            .await
+            .expect_err("no model gave a summary");
+            assert_eq!(failures(), both(runs), "two models, and one more run");
+        }
 
         // The first model fails again. While the second one runs, the last firing's failures stand.
         let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -8062,7 +8418,7 @@ mod tests {
         )
         .await
         .expect("the second model answers");
-        assert_eq!(*seen.lock().unwrap(), both);
+        assert_eq!(*seen.lock().unwrap(), both(2));
         assert_eq!(failures(), None, "a model that answers clears them");
     }
 
@@ -8704,6 +9060,7 @@ mod tests {
             completion_now_ms: || 123,
             publication_fence: None,
             memory_reviewer_handoff: None,
+            cancelled: None,
             summarizer_run: None,
         };
         let right_request = HistorySummarizerReattachRequest {
@@ -8721,6 +9078,7 @@ mod tests {
             completion_now_ms: || 123,
             publication_fence: None,
             memory_reviewer_handoff: None,
+            cancelled: None,
             summarizer_run: None,
         };
 
@@ -9335,6 +9693,7 @@ mod tests {
             completion_now_ms: || 500_000,
             publication_fence: None,
             memory_reviewer_handoff: None,
+            cancelled: None,
             summarizer_run: None,
         };
         let err = reattach_history_summarizer_producer(&mut producer, request)

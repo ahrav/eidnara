@@ -7,48 +7,53 @@ const CONFIG_FILE_BASENAME = "eidnara";
 
 export const MAX_CONFIG_TIER_BYTES = 1 << 20;
 
-// Only an absolute home prevents user-tier paths from resolving relative to the process CWD.
-function absoluteOrUndefined(value: string | undefined): string | undefined {
-    return value && isAbsolute(value) ? followParents(value) : undefined;
-}
-
-/** Only an absolute home from the environment yields a user tier; an unset or empty home does not fall back to the passwd entry. */
-function homeDir(): string | undefined {
-    const candidates =
-        process.platform === "win32"
-            ? [process.env.USERPROFILE, process.env.HOME]
-            : [process.env.HOME];
-    for (const candidate of candidates) {
-        const absolute = absoluteOrUndefined(candidate);
-        if (absolute) return absolute;
+/**
+ * The variable that names the configuration home, and its value as the environment holds it. Only an absolute one yields a
+ * user tier: a relative one would resolve against the process CWD, and an unset or empty home does not fall back to the
+ * passwd entry.
+ */
+function givenHome(): { variable: string; path: string } | undefined {
+    const homes = process.platform === "win32" ? ["USERPROFILE", "HOME"] : ["HOME"];
+    for (const variable of ["XDG_CONFIG_HOME", ...homes]) {
+        const path = process.env[variable];
+        if (path && isAbsolute(path)) return { variable, path };
     }
     return undefined;
 }
 
-function configHome(): string | undefined {
-    const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
-    if (xdg) return xdg;
-    const home = homeDir();
-    return home === undefined ? undefined : join(home, ".config");
+/** The user's file below the home that `variable` names, without its extension. */
+function below(variable: string): string {
+    return join(variable === "XDG_CONFIG_HOME" ? "" : ".config", "eidnara", CONFIG_FILE_BASENAME);
 }
 
 export function eidnaraUserConfigBasePath(): string | undefined {
-    const home = configHome();
-    return home === undefined ? undefined : join(home, "eidnara", CONFIG_FILE_BASENAME);
+    const home = givenHome();
+    return home && join(followParents(home.path), below(home.variable));
 }
 
 /**
- * What a loader that found no user's file says where the name of the home can be the cause. A name that is no UTF-8
- * reaches a process with U+FFFD in the place of its bytes, which spells another directory. That one can be there:
- * OpenCode makes its own configuration directory under the name it is handed, ahead of the plugins. A name in UTF-8 is
- * no cause, also where nothing stands there yet; one that itself spells U+FFFD cannot be told from the others.
+ * Why no user's file is read under the home, also where one stands at the path that {@link eidnaraUserConfigBasePath}
+ * gives; `undefined` where one is. A name that is no UTF-8 reaches a process with U+FFFD in the place of its bytes, which
+ * spells another directory, and a name that itself spells U+FFFD cannot be told from it. A `..` from a directory that is
+ * not there, from a link that leads nowhere, or from one that cannot be searched is no path to the operating system, and
+ * {@link followParents} folds it. The daemon reads no file there either (`home_fault` in `crates/daemon/src/config.rs`,
+ * or the open that fails). `file` names the user's file by the variable, since the path would name another.
  */
-export function homeFault(verb: "read" | "load"): string | undefined {
-    const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
-    const home = xdg ?? homeDir();
-    if (!home?.includes("\uFFFD")) return undefined;
-    const [variable, directory] = xdg ? ["XDG_CONFIG_HOME", ""] : ["HOME", "/.config"];
-    return `$${variable}${directory}/eidnara/eidnara.jsonc: failed to ${verb} config: ${variable} cannot be followed here: its name is not UTF-8`;
+export function homeFault(): { file: string; sentence: string } | undefined {
+    const home = givenHome();
+    if (home === undefined) return undefined;
+    const { variable, path } = home;
+    const upwards = /^.*\/\.\.(?=\/|$)/s.exec(path)?.[0];
+    let why: string;
+    if (path.includes("\uFFFD"))
+        why = `the name of the directory that \`${variable}\` gives is not UTF-8. Memory is off until it is.`;
+    else if (upwards !== undefined && !existsSync(upwards))
+        why = `the path that \`${variable}\` gives goes up with \`..\` from a directory that is not there. Memory is off until that directory exists or the \`..\` is gone.`;
+    else return undefined;
+    return {
+        file: `$${variable}/${below(variable)}.jsonc`,
+        sentence: `Eidnara did not read your configuration: ${why}`,
+    };
 }
 
 export function eidnaraProjectConfigBasePath(directory: string): string {

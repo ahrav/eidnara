@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { userEidnaraConfigPath } from "../opencode-runner/spawn";
 import { isSensitiveEnvKey } from "../secret-env-keys";
+import { writeUserFile } from "../user-file";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
@@ -219,8 +220,14 @@ export interface PiRunnerOptions {
         env: Record<string, string>;
         anthropicSentinelUrl?: string;
     };
+    /** What the user types behind `pi` beside the arguments that the runner gives. */
+    extraArgs?: readonly string[];
     /** The file of the session that Pi goes on with; a new session when unset. */
     sessionFile?: string;
+    /** Pi begins a fork of `sessionFile` (`pi --fork`) and leaves that session as it is. */
+    isFork?: boolean;
+    /** Starts Pi over the files that `writeConfigs` and a step since have left, and writes none. */
+    keepsConfigs?: boolean;
 }
 
 export function createPiIsolatedEnv(): PiIsolatedEnv {
@@ -335,7 +342,7 @@ export function writeConfigs(env: PiIsolatedEnv, opts: PiRunnerOptions): void {
     };
     const userConfigPath = userEidnaraConfigPath(env);
     mkdirSync(dirname(userConfigPath), { recursive: true });
-    writeFileSync(userConfigPath, JSON.stringify(eidnara, null, 2));
+    writeUserFile(userConfigPath, JSON.stringify(eidnara, null, 2));
 }
 
 /**

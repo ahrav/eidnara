@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -5,7 +6,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { getLocation, type JSONPath } from "jsonc-parser";
 
 import { stripJsoncComments } from "../shared/jsonc-parser";
-import { readRegularFileSync } from "../shared/regular-file";
+import { readRegularFileBytesSync } from "../shared/regular-file";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 
 /**
@@ -22,14 +23,15 @@ function homeDir(): string {
  * `path` without its `..` segments. One that stands behind a link leads to the parent of the link's target, as for the
  * operating system and so for the daemon; `join`, `resolve` and Bun's `realpathSync` fold it ahead of the link, and the path
  * then names another directory. Any other is folded, and so is one that cannot be followed: nothing stands there, or the
- * name behind the link is no UTF-8.
+ * name behind the link is no UTF-8, so that no string names it. No user's file is read under a configuration home with a
+ * `..` that leads nowhere (`homeFault` in `config-paths.ts`).
  */
 export function followParents(path: string): string {
-    const followed = path.split(/\/\.\.(?=\/|$)/).reduce((at, below) => {
+    return path.split(/\/\.\.(?=\/|$)/).reduce((at, below) => {
         const [folded, real] = [resolve(`${at}/..`), resolve(realPathOrSelf(`${at}/`), "..")];
-        return resolve(realPathOrSelf(folded) === real ? folded : real, `.${below}`);
+        const isFolded = realPathOrSelf(folded) === real || !existsSync(real);
+        return resolve(isFolded ? folded : real, `.${below}`);
     });
-    return followed.includes("\uFFFD") ? path : followed;
 }
 
 export interface SubstituteInput {
@@ -53,9 +55,11 @@ export interface SubstituteFailure {
     message: string;
     /**
      * The JSONC path of the value or key that held the token, read from the document before the
-     * token was replaced. `undefined` when the failure is not tied to one token.
+     * token was replaced, a file token in a key masked. `undefined` when the failure is not tied to one token.
      */
     path: JSONPath | undefined;
+    /** Whether the token gives the `principal` by a file that was refused since its bytes are not UTF-8. */
+    isNotUtf8?: boolean;
 }
 
 export interface SubstituteResult {
@@ -85,7 +89,7 @@ function isWithinDirectory(dir: string, candidate: string): boolean {
     return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-function realPathOrSelf(path: string): string {
+export function realPathOrSelf(path: string): string {
     try {
         return realpathSync.native(path);
     } catch {
@@ -117,8 +121,9 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
  * `{file:./rel}` and `{file:rel}` resolve against `dirname(configPath)`, or `cwd` when `configPath` is undefined.
  *   - `{file:/abs}` → resolved as absolute
  *
- * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES`. One that cannot be read as such a file reads as an
- * empty string, also outside a string of the tier. A missing file or variable leaves nothing in its token's place.
+ * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES`, and for `principal` one that holds UTF-8. One that
+ * cannot be read as such a file reads as an empty string, also outside a string of the tier. A missing file or variable
+ * leaves nothing in its token's place.
  *
  * Missing values produce warnings instead of errors.
  *
@@ -126,12 +131,12 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
 export function substituteConfigVariables(input: SubstituteInput): SubstituteResult {
     const warnings: string[] = [];
     const failures: SubstituteFailure[] = [];
-    // A token's path is read from the text being scanned; placeholders from an earlier pass are
-    // ordinary string tokens, so the structure is unchanged.
+    // A token's path is read from the text being scanned, a file token's with no file token's braces in it; placeholders from an
+    // earlier pass are ordinary string tokens, so the structure is unchanged.
     let tokenPath: JSONPath | undefined;
-    const fail = (message: string): void => {
+    const fail = (message: string, isNotUtf8?: boolean): void => {
         warnings.push(message);
-        failures.push({ message, path: tokenPath });
+        failures.push({ message, path: tokenPath, isNotUtf8 });
     };
     let text = input.text;
 
@@ -182,6 +187,9 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
 
     const configDir = input.configPath ? dirname(input.configPath) : process.cwd();
 
+    // The reader of a token's place would take the braces of an earlier token for the object's own, so it reads none of them.
+    const places = text.replace(NESTED_FILE_PATTERN, (token) => "1".repeat(token.length));
+
     // A file token's path may embed `{env:...}` groups, and each group's value is a raw path fragment that may itself contain `}`; matching the groups as units keeps such a value from ending the token early.
     text = text.replace(
         NESTED_FILE_PATTERN,
@@ -189,7 +197,7 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
             const lineStart = source.lastIndexOf("\n", index - 1) + 1;
             const prefix = source.slice(lineStart, index).trimStart();
             if (prefix.startsWith("//")) return token;
-            tokenPath = getLocation(source, index).path;
+            tokenPath = getLocation(places, index).path;
 
             // A missing fragment must not leave a shorter path that names some other existing file (`{file:{env:DIR}/secret}` with `DIR` unset would read `/secret`), so the whole token yields the empty string the env warning already announced.
             let nestedEnvMissing = false;
@@ -242,11 +250,17 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
             }
 
             let contents: string;
+            let isNotUtf8: boolean | undefined;
             try {
-                contents = readRegularFileSync(filePath, MAX_CONFIG_TIER_BYTES).trim();
+                const bytes = readRegularFileBytesSync(filePath, MAX_CONFIG_TIER_BYTES);
+                // A byte that is not UTF-8 reads as U+FFFD, and two names that differ in such bytes as one: such a file gives no
+                // name. Another member keeps the text, since with none a model, a daemon or a rule of its own would stand there.
+                isNotUtf8 = tokenPath[0] === "principal" && !isUtf8(bytes);
+                if (isNotUtf8) throw new Error(`the file is not UTF-8: ${filePath}`);
+                contents = bytes.toString("utf8").trim();
             } catch (error) {
                 const { code, message } = error as NodeJS.ErrnoException;
-                // The reader ends its own messages with the path. Node embeds the path in `message`; an expanded token keeps only `code` of such an error.
+                // The reader and the check above end their own messages with the path. Node embeds the path in `message`; an expanded token keeps only `code` of such an error.
                 const own = `: ${filePath}`;
                 const reason = message.endsWith(own)
                     ? message.slice(0, -own.length)
@@ -255,10 +269,10 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
                       : message;
                 fail(
                     `Failed to read file for ${token} (${shownPath}): ${reason}; using empty string`,
+                    isNotUtf8,
                 );
                 // Outside a string nothing would stand in the token's place, and the whole tier would be refused as no JSONC. A
-                // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one. The
-                // parser cannot tell: the braces of a token before it can close the tier's object for it.
+                // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one.
                 return prefix.replace(/\\./g, "").split('"').length % 2 === 0 ? "" : '""';
             }
 

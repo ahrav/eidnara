@@ -10,7 +10,8 @@ use crate::json::{self, Reader, Text};
 use crate::request::{present, word_ok};
 use crate::{
     CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, MAX_WORK_SYSTEM_BYTES,
+    NAME_BYTES, Operation, WORD_BYTES, WORK_ID_BYTES,
 };
 
 /// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
@@ -81,8 +82,8 @@ pub(crate) fn decode_noted<T: Answer>(line: &[u8]) -> Option<(T, u32)> {
     Some((answer, unsearched))
 }
 
-/// One of the six answer types, `BindAnswer`, `FindAnswer`, `ReadAnswer`, `ReachAnswer`, `EndAnswer` and
-/// `WriteAnswer`; no other crate implements it.
+/// One of the seven answer types, `BindAnswer`, `FindAnswer`, `ReadAnswer`, `ReachAnswer`, `EndAnswer`,
+/// `WriteAnswer` and `CaptureAnswer`; no other crate implements it.
 /// A line's own bytes decode to one through [`decode_answer`], the one entry point for answers.
 pub trait Answer: DeserializeOwned + Sealed {}
 
@@ -92,6 +93,7 @@ impl Answer for ReadAnswer {}
 impl Answer for ReachAnswer {}
 impl Answer for EndAnswer {}
 impl Answer for WriteAnswer {}
+impl Answer for CaptureAnswer {}
 
 pub trait Sealed: Sized {
     /// Reads a whole line with no `refusal` as the type's body; it reads the members the type's `Deserialize`
@@ -433,8 +435,8 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
 }
 
 /// The `scope`, `author` and `applies_to` of a provenance; `None` where it holds no scope, or another of the three with
-/// no value of its type. Such a name does not read as an absent one, since an absent `applies_to` says that the record
-/// applies to the whole workspace.
+/// no value of its type. Such a name does not read as an absent one: under version 2, an absent `applies_to` says that
+/// the store names no principal the record applies to.
 fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
     let scope = named(scope??)?;
     if matches!((&author, &applies_to), (Some(None), _) | (_, Some(None))) {
@@ -682,6 +684,80 @@ impl Sealed for WriteAnswer {
     }
 }
 
+impl Sealed for CaptureAnswer {
+    fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
+        let (mut request_id, mut outcome) = (None, None);
+        let (mut work_id, mut system, mut prompt) = (None, None, None);
+        let (mut max_output_tokens, mut lease_ms) = (None, None);
+        let members = [
+            "request_id",
+            "outcome",
+            "work_id",
+            "system",
+            "prompt",
+            "max_output_tokens",
+            "lease_ms",
+            "refusal",
+        ];
+        line.object(&members, |line, member| {
+            match member {
+                0 => request_id = line.string()?,
+                1 => outcome = Some(line.string()?),
+                2 => work_id = line.string()?.filter(|id| id.within(WORK_ID_BYTES)),
+                3 => {
+                    system = line
+                        .string()?
+                        .filter(|of| of.within((0, MAX_WORK_SYSTEM_BYTES)))
+                }
+                4 => {
+                    prompt = line
+                        .string()?
+                        .filter(|of| of.within((0, MAX_WORK_PROMPT_BYTES)))
+                }
+                5 => max_output_tokens = line.raw()?.parse().ok().filter(|most| *most >= 1),
+                6 => lease_ms = line.raw()?.parse().ok(),
+                _ => return None,
+            }
+            Some(())
+        })?;
+        let request_id = request_id?;
+        line.ended().then_some(())?;
+        // As in a `write`'s answer, an outcome that is no string reads as an unknown word, and the members of a lease are
+        // weighed only under the outcome that carries them.
+        let mut spelled = [0; WORD_BYTES.1];
+        let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
+            Some("accepted") => CaptureOutcome::Accepted,
+            Some("idle") => CaptureOutcome::Idle,
+            Some("work") => {
+                let (work_id, system, prompt) = (work_id?, system?, prompt?);
+                CaptureOutcome::Work(LeasedWork {
+                    max_output_tokens: max_output_tokens?,
+                    lease_ms: lease_ms?,
+                    work_id: work_id.into_string(),
+                    system: system.into_string(),
+                    prompt: prompt.into_string(),
+                })
+            }
+            Some("taken") => CaptureOutcome::Taken,
+            Some("expired") => CaptureOutcome::Expired,
+            Some("denied") => CaptureOutcome::Denied,
+            _ => CaptureOutcome::Unavailable,
+        };
+        Some(Self {
+            request_id: Some(request_id.into_string()),
+            body: CaptureBody::Answered(outcome),
+        })
+    }
+
+    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<&str>) -> Self {
+        let refusal = of_request(refusal);
+        Self {
+            request_id,
+            body: CaptureBody::Refused { refusal },
+        }
+    }
+}
+
 /// A refusal word. A provider sends the defined words alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -703,7 +779,7 @@ pub enum Refusal {
     WriteIdReused,
     RecordProtected,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
-    /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write`; on
+    /// answer: on Find, Read, `end` and `capture` every word but `malformed_request`; on Bind the two words of a `write`; on
     /// `reach` those two, `already_bound` and `unsupported_version`; and on `write` every word but `malformed_request` and
     /// its own two. A client reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
@@ -809,8 +885,8 @@ pub struct Capability {
 }
 
 impl Capability {
-    /// The class a client reads: the one named, else [`Retention::Durable`]. What the contract says that a provider
-    /// keeps of `host_records`, which is nothing, holds whether or not its class is named.
+    /// The class a client reads: the one named, else [`Retention::Durable`]. What the contract says that a provider keeps of
+    /// `host_records`, which is nothing, and of `host_references` holds whether or not its class is named.
     #[must_use]
     pub fn retention_class(&self) -> Retention {
         self.retention.unwrap_or(Retention::Durable)
@@ -911,7 +987,8 @@ pub struct FindResult {
     )]
     pub label: Option<Label>,
     /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
-    /// version 1 binding is sent none, and a result of `host_records`, which names a record of the host's own, carries none.
+    /// version 1 binding is sent none, and a result of `host_records` or of `host_references`, which names a record of the
+    /// host's own, carries none.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1157,20 +1234,90 @@ pub enum WriteBody {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum WriteOutcome {
-    /// The write took effect, now or when it was first sent: the new record's first pair, the corrected record's new
-    /// pair or the pair that was retired.
+    /// Of `memory`, the write took effect, now or when it was first sent: the new record's first pair, the corrected record's
+    /// new pair or the pair that was retired. Of `host_references`, the pair sent is acknowledged: a `refer` leaves the
+    /// caller nothing to do, and behind a `retire` no reference stands under the key. It does not say that this send
+    /// changed anything.
     Written { key: String, revision: u64 },
-    /// A `correct` or a `retire` wrote nothing: the record is current under this key and revision.
+    /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
+    /// and revision.
     Changed { key: String, revision: u64 },
-    /// A `correct` or a `retire` wrote nothing: a Read of its pair answers `missing`.
+    /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
+    /// under the host's key.
     Missing,
     /// The binding forbids the `write` or was created while memory was off. An earlier `write` with the same `write_id` may
     /// have taken effect.
     Denied,
-    /// The write may have taken effect or may still take effect. A caller sends the same `write` again to settle the write, in
-    /// the same store and under the same workspace identity, principal and `write_id`.
+    /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
+    /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
+    /// again a bounded number of times, is judged against what stands then and does not settle whether the first send took
+    /// effect: a `retire` can take out a later hand-in of the same revision.
     #[serde(other)]
     Unavailable,
+}
+
+/// The answer to a `capture`. A line's own bytes decode to it through [`decode_answer`] alone. The derived `Debug` prints
+/// what leased work holds, so a provider keeps it out of its log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureAnswer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(flatten, deserialize_with = "outcome_word")]
+    pub body: CaptureBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CaptureBody {
+    /// The `capture` takes no effect. A word that a `capture` never answers does not encode.
+    Refused {
+        #[serde(
+            deserialize_with = "request_refusal",
+            serialize_with = "known_request_refusal"
+        )]
+        refusal: Refusal,
+    },
+    Answered(CaptureOutcome),
+}
+
+/// The outcome word of a `capture`, carried in `outcome`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CaptureOutcome {
+    /// The offer was acknowledged. The answer does not say which parts were queued or what, if anything, will be kept.
+    Accepted,
+    /// The provider hands this binding no work now, which says nothing of whether every part was read.
+    Idle,
+    /// A piece of model work for the host to run.
+    Work(LeasedWork),
+    /// The `result` ended its lease. The answer says nothing of what was stored or of whether the output could be used.
+    Taken,
+    /// The `result` names no lease that stands for this workspace, principal and host session, whatever the cause. It takes
+    /// no effect.
+    Expired,
+    /// The binding does not allow the `capture`, or capture is turned off. This one takes no effect.
+    Denied,
+    /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends
+    /// the same one again under a new request id, on a binding of the same store, workspace, principal and host session,
+    /// where no part takes effect twice for as long as the provider knows it again, and no `result` does. A `work` may have
+    /// given out a lease, which stands until it ends. Decoded also from an outcome word this crate does not know.
+    #[serde(other)]
+    Unavailable,
+}
+
+/// A piece of model work under a lease. The host runs it on a model of its own and hands the model's text back in a
+/// `result`. `system` and `prompt` are for that model alone, and hold untrusted text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeasedWork {
+    /// The name of this lease, new with every lease.
+    pub work_id: String,
+    pub system: String,
+    pub prompt: String,
+    /// At least 1. The contract sets no most; this crate reads none past `u64`, and an answer that states one is no answer.
+    pub max_output_tokens: u64,
+    /// The milliseconds from the answer behind which the lease has ended. It can end sooner. Read as far as the tokens are.
+    pub lease_ms: u64,
 }
 
 /// A memory's text as the provider answers it and as a `write` sends it: words of whoever wrote the memory, and so
@@ -1226,7 +1373,7 @@ pub struct Attribution {
         deserialize_with = "present"
     )]
     pub author: Option<String>,
-    /// The one principal the record applies to; absent where it applies to the whole workspace, and under version 1.
+    /// The one principal the record applies to; absent where the store names none, and under version 1.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1247,8 +1394,8 @@ impl Provenance {
 }
 
 impl Attribution {
-    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record that names no author
-    /// and applies to all of the workspace.
+    /// What Read's provenance says of each record on a version 1 binding, and of a workspace's record for which the store
+    /// holds neither name.
     pub const WORKSPACE: Self = Self {
         scope: Scope::Workspace,
         author: None,
@@ -1361,8 +1508,8 @@ fn known_write_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Resul
     of_write(*refusal).serialize(serializer)
 }
 
-/// A refusal word as Find, Read and `end` read it: every word but `malformed_request` reads as one this crate does not
-/// know.
+/// A refusal word as Find, Read, `end` and `capture` read it: every word but `malformed_request` reads as one this
+/// crate does not know.
 fn of_request(refusal: Refusal) -> Refusal {
     match refusal {
         Refusal::MalformedRequest => refusal,
@@ -1383,8 +1530,9 @@ fn known_words<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 }
 
 /// Decodes an object tagged by `outcome` after reading an `outcome` that is not a string as `unavailable`: serde
-/// would read a number as the index of a variant of [`Coverage`], [`ReadOutcome`] or [`WriteOutcome`], and refuse it for
-/// [`ReachOutcome`] and [`EndOutcome`]. Those define no `unavailable`, so there it reads as their `Unrecognized`.
+/// would read a number as the index of a variant of [`Coverage`], [`ReadOutcome`], [`WriteOutcome`] or
+/// [`CaptureOutcome`], and refuse it for [`ReachOutcome`] and [`EndOutcome`]. These two define no `unavailable`, so there
+/// it reads as their `Unrecognized`.
 fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
 ) -> Result<T, D::Error> {
@@ -1401,8 +1549,9 @@ fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 mod tests {
     use super::*;
 
-    /// The body readers spell the outcome words of `Coverage` and `ReadOutcome` a second time, beside the derives
-    /// that encode them. A variant added to either enum does not build here until a match below names it; the
+    /// The body readers spell the outcome words of `Coverage`, `ReadOutcome`, `WriteOutcome` and `CaptureOutcome` a second
+    /// time, beside the derives that encode them. A variant added to one of these enums does not build here until a match
+    /// below names it; the
     /// match builds with no sample, so its sample is added to the list beside it by hand, and that sample fails
     /// until the reader spells its word as the derive does.
     #[test]
@@ -1501,6 +1650,39 @@ mod tests {
             let answer = WriteAnswer {
                 request_id: Some("w-1".to_owned()),
                 body: WriteBody::Answered(outcome),
+            };
+            let line = serde_json::to_string(&answer).unwrap();
+            assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+        }
+        let work = LeasedWork {
+            work_id: text(),
+            system: text(),
+            prompt: text(),
+            max_output_tokens: 1,
+            lease_ms: 2,
+        };
+        let outcomes = [
+            CaptureOutcome::Accepted,
+            CaptureOutcome::Idle,
+            CaptureOutcome::Work(work),
+            CaptureOutcome::Taken,
+            CaptureOutcome::Expired,
+            CaptureOutcome::Denied,
+            CaptureOutcome::Unavailable,
+        ];
+        for outcome in outcomes {
+            match outcome {
+                CaptureOutcome::Accepted
+                | CaptureOutcome::Idle
+                | CaptureOutcome::Work(_)
+                | CaptureOutcome::Taken
+                | CaptureOutcome::Expired
+                | CaptureOutcome::Denied
+                | CaptureOutcome::Unavailable => {}
+            }
+            let answer = CaptureAnswer {
+                request_id: Some("c-1".to_owned()),
+                body: CaptureBody::Answered(outcome),
             };
             let line = serde_json::to_string(&answer).unwrap();
             assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -209,6 +209,42 @@ describe("foldAuthorityStatus", () => {
         );
     });
 
+    it("says who compacts where the agent has its drops alone, and not where a summarizer was named since", () => {
+        const said =
+            "Eidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.";
+        const none = { kind: "native", reason: "no summarizer" } as const;
+        const editsAlone = { editsAlone: true, readDisk: () => none };
+        // A pass of an earlier configuration left the stall of the last one.
+        const left = "eidnara; last history_summarizer: no fire: no_models";
+        for (const applied of ["eidnara", "unadopted (intent eidnara)", left]) {
+            const status = foldAuthorityStatus(plugin(editsAlone), summary(applied));
+            expect(status.label).toBe(said);
+            const lines = formatFoldAuthorityLines(status);
+            expect(lines).toContain(`- ${said}`);
+            expect(lines.join("\n")).not.toMatch(/Daemon applied|stalled/);
+        }
+        const named = { kind: "eidnara", reason: "summarizer chain: test/model" } as const;
+        const since = { ...editsAlone, readDisk: () => named };
+        const stall = "eidnara, summarizer stalled (no models at the last pass)";
+        for (const [authority, applied, label] of [
+            [since, "eidnara", undefined],
+            [editsAlone, stall, "summarizer stalled at the last pass: no summarizer model"],
+        ] as const) {
+            const status = foldAuthorityStatus(plugin(authority), summary(applied));
+            expect(status.label).toBe(label);
+            expect(formatFoldAuthorityLines(status)).toContain(
+                "- Daemon applied (session.status): Eidnara folds",
+            );
+        }
+        // The harness's own array goes out there, or nobody knows what does.
+        for (const applied of ["native", "unadopted (intent native)", undefined]) {
+            const summarized = applied === undefined ? TAIL : summary(applied);
+            const status = foldAuthorityStatus(plugin(editsAlone), summarized);
+            expect(status.label).toBeUndefined();
+            expect(formatFoldAuthorityLines(status).join("\n")).toContain("- Daemon applied");
+        }
+    });
+
     it("parses every daemon segment in the shared status fixture and names its step", () => {
         expect(STATUS_FIXTURE.pending.map((row) => row.reason)).toEqual([
             "sibling_bound",
@@ -280,6 +316,37 @@ describe("foldAuthorityStatus", () => {
                 ).warnings;
             expect(warnings("real")).toEqual([]);
             expect(warnings(".")[0]).toStartWith(ROOT_MISMATCH_WARNING);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    // A plugin follows the links ahead of a `..`, and the daemon names its file by the home as it is spelled. Rejects a
+    // comparison of the spellings, and one that takes every root below one link for the same.
+    it("takes one directory under two spellings for one root, and two directories for two", () => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-fold-linked-"));
+        try {
+            mkdirSync(join(dir, "store", "cfg", "eidnara"), { recursive: true });
+            mkdirSync(join(dir, "store", "other", "eidnara"), { recursive: true });
+            symlinkSync("store", join(dir, "one"));
+            symlinkSync("store", join(dir, "two"));
+            const daemon = summary("eidnara", `${dir}/one/cfg/eidnara/eidnara.jsonc`);
+            const warnings = (home: string) =>
+                foldAuthorityStatus(
+                    plugin({ userConfigPath: join(dir, home, "eidnara/eidnara.jsonc") }),
+                    daemon,
+                ).warnings;
+            expect(warnings("two/cfg")).toEqual([]);
+            expect(warnings("two/other")[0]).toStartWith(ROOT_MISMATCH_WARNING);
+            const looks = spyOn(realpathSync, "native");
+            try {
+                expect(warnings("one/cfg")).toEqual([]);
+                expect(looks).not.toHaveBeenCalled();
+                expect(warnings("two/cfg")).toEqual([]);
+                expect(looks).toHaveBeenCalled();
+            } finally {
+                looks.mockRestore();
+            }
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

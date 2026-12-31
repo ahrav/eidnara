@@ -11,6 +11,7 @@ import {
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
     checkNesting,
@@ -35,7 +36,7 @@ import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -561,16 +562,20 @@ export async function runDoctor(
         for (const file of opencodeFiles) if (file.present) pass(`OpenCode config: ${file.path}`);
     }
 
-    // Both loader tiers are checked; a project-only config is a supported layout.
+    // Both loader tiers are checked; a project-only config is a supported layout. A link can come or go while the path is
+    // made, which then names the folded place, so a fault on either side of that counts, as for the loaders.
+    const before = homeFault();
     const userTierBase = eidnaraUserConfigBasePath() ?? null;
     if (userTierBase === null && userPathsAvailable) {
         fail(
             "User-level Eidnara config path is unavailable (HOME and XDG_CONFIG_HOME are unset or not absolute)",
         );
     }
+    // Under a home that no reader reads there is no user's file, and the loader's warning says why.
+    const fault = before ?? homeFault();
     const eidnaraConfigTiers = (
         [
-            ...(userTierBase !== null
+            ...(userTierBase !== null && !fault
                 ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
             { label: "project", base: eidnaraProjectConfigBasePath(root), isProjectConfig: true },
@@ -584,7 +589,8 @@ export async function runDoctor(
 
     // The daemon still goes by a session's own file below the root, as the loader's warning says.
     const ownFile = sessionOwnFile(cwd, root);
-    if (eidnaraConfigTiers.length === 0 && ownFile === undefined) {
+    const loads = eidnaraConfigTiers.length > 0 || ownFile !== undefined || fault;
+    if (!loads) {
         warn(`No eidnara.jsonc found — using defaults`);
         log.info("  Run 'setup' to create one with model recommendations");
     }
@@ -605,7 +611,9 @@ export async function runDoctor(
             }).text;
             checkNesting(substituted);
             const { plain } = parseJsoncObject(substituted);
-            pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
+            const isWhole = tier.isProjectConfig || !screenUserTier(rawText).unread;
+            const behind = isWhole ? "" : " only behind the replacement of its tokens";
+            pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC${behind}`);
             const withoutEffect = tier.isProjectConfig ? undefined : keysWithoutEffectText(plain);
             if (withoutEffect !== undefined) warn(withoutEffect);
         } catch (err) {
@@ -618,7 +626,7 @@ export async function runDoctor(
     }
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
-    if (eidnaraConfigTiers.length > 0 || ownFile !== undefined) {
+    if (loads) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];
@@ -635,6 +643,8 @@ export async function runDoctor(
             fail(
                 `Could not load Eidnara config: ${err instanceof Error ? err.message : String(err)}`,
             );
+            // The load that failed gave no warning.
+            if (fault) warn(fault.sentence);
         }
     }
 
@@ -665,6 +675,8 @@ export async function runDoctor(
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
+    const noProject = noProjectWarning(cwd, loaded);
+    if (noProject !== undefined) warn(noProject);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     log.info(

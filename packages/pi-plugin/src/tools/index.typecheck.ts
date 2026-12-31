@@ -15,6 +15,7 @@ export function assertRegisterToolsOptionsRejectsDb(
     registerEidnaraTools(pi, {
         kernelClient,
         rustToolBackends: {},
+        withholdsResults: () => false,
         // @ts-expect-error `db` is not a RegisterToolsOptions key.
         db: {},
     });

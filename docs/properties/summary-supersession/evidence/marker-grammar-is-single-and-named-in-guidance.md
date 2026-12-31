@@ -22,7 +22,18 @@ joins entries into `[corrections: ...; ...]`. Every production caller routes
 through these two: `apply_corrections` in the same file for m0 splices and
 footers, and `crates/daemon/src/m1_compose.rs::render_memory_updates` for the
 m1 block. A grep over `crates/daemon/src` finds no other production site that
-formats `[corrected @`, `[retracted @`, or `[corrections:`.
+formats `[corrected @`, `[retracted @`, or `[corrections:`. One other
+production site names the forms and formats none:
+`crates/daemon/src/decay_render.rs#without_marks` lists what stands behind each
+`[`, to show `(` where a stored text holds a form. A change of
+the grammar changes that list with it:
+`crates/daemon/src/decay_render.rs#each_marker_that_the_renderer_writes_is_none_in_a_summarys_words`
+fails for a new spelling of one of the three. A fourth form has to be added to
+the list and to that test, and the evaluator's copy,
+`crates/eval-core/src/stale.rs#as_served`, is tied by the literal forms of
+`crates/daemon/tests/eval_stale_render.rs` alone. The compression replay holds no
+copy: its expected tiers go through the renderer's own steps
+(`crates/daemon/src/compression_fidelity_replay_tests.rs#shown`).
 
 `crates/daemon/src/decay_render.rs::PRECEDENCE_SENTENCE` is the sentence the
 m1 block and the guidance share.
@@ -31,7 +42,8 @@ asserts it equals `eval_core::PRECEDENCE_SENTENCE`, the sentence M0 measured.
 
 `crates/daemon/src/prompt_surface.rs::tests::every_guidance_names_the_correction_markers_the_renderer_emits`
 builds the shapes by calling `correction_marker` with key `name` and ordinal
-0, replacing `@0` with `@N`. For each of the four assets it finds the line
+0, replacing `@0` with `@N`. For each of the eight assets, four of them for a
+route whose memory is off, it finds the line
 holding the spliced value shape and asserts that line also holds the spliced
 retraction shape, the footer line over both entry shapes, and
 `PRECEDENCE_SENTENCE`. It then finds the `Never reproduce` line and asserts it
@@ -63,7 +75,7 @@ test time.
 
 ## What a test must construct
 
-All four assets checked against shapes produced by the production formatter;
+All eight assets checked against shapes produced by the production formatter;
 the never-reproduce line checked for all three bracket shapes; the redactor run
 over each asset; and the plugin golden compared byte for byte with the asset
 files.

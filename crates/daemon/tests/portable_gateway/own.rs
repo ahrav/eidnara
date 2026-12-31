@@ -12,6 +12,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::memory_off::checkout;
 use super::process::{place_marker, seeded};
 use super::scripted::{find_request, read_request};
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, start};
@@ -123,6 +124,45 @@ fn missing() -> Value {
 enum Bound {
     At(u32),
     Reaching,
+}
+
+/// Two workspace ids that map one directory reach one memory. A note that alice keeps for herself under the one is found
+/// and read as the `memory` of her version 2 binding of the other, and bob's binding of it is served nothing. Rejects a
+/// build that keeps a person's note to the id it was written under, and one that serves it to whoever maps the project.
+#[tokio::test]
+async fn a_principals_own_note_is_served_under_another_id_that_maps_its_project() {
+    let daemon = Daemon::start().await;
+    let desk = checkout(&daemon, "desk").to_str().unwrap().to_owned();
+    let mapped = |version: u32, workspace: &str, principal: &str| BindRequest {
+        directory: Some(desk.clone()),
+        existing_project: true,
+        ..bind_request("b-1", &[version], workspace, principal)
+    };
+    let ended = daemon.ended_connections().await;
+    let text = "alice keeps the harbor ledger";
+    let hers = note("own", text, "alice");
+    let under_a = mapped(1, "ws-a", "alice");
+    let hers = seed_as(&daemon.config(), &under_a, &hers, SeedStanding::Own).await;
+    let key = hers.expect("her own note is written").object_id;
+    daemon.await_ended_connections(ended + 1).await;
+
+    for (principal, count) in [("alice", 1), ("bob", 0)] {
+        let reader = Reader::of(daemon.gateway(), mapped(2, "ws-b", principal)).await;
+        let answer = decoded(&reader.find("ledger", 4).await);
+        let results = answer["results"].as_array().unwrap().iter();
+        let served: Vec<_> = results
+            .map(|result| [result["source"].clone(), result["key"].clone()])
+            .collect();
+        let expected = vec![[json!("memory"), json!(key)]; count];
+        assert_eq!(served, expected, "{principal}: {answer}");
+        let read = reader.read(&key, 1).await;
+        if count == 0 {
+            assert_eq!(read, missing(), "{principal}");
+        } else {
+            assert_eq!(read["content"]["summary"], text, "{read}");
+        }
+        reader.gateway.close().await;
+    }
 }
 
 /// RM1, SC4: alice has six notes of her own, more than the best rows of a page of any Find here: on version 2 a page is
@@ -619,6 +659,77 @@ async fn a_record_with_a_stored_name_out_of_its_bounds_is_served_by_version_1_al
         }
         reader.gateway.close().await;
     }
+}
+
+/// A line with an `author` corrects and retires no memory that the whole workspace reads, one in the author's own name
+/// among them, unless the memory is of the memory tool's lineage, and a refused line writes nothing. A line that names
+/// nobody is taken on any lineage.
+#[tokio::test]
+async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
+    let daemon = Daemon::start().await;
+    let managed = place_marker(&daemon);
+    let send = async |write: Value, author: Option<&str>| {
+        let ended = daemon.ended_connections().await;
+        let more = author.map_or(json!({}), |author| json!({"author": author}));
+        let line = with(json!({"workspace": WORKSPACE, "write": write}), &more);
+        let line: SeedLine = serde_json::from_value(line).unwrap();
+        let answer = line.seed(&daemon.config(), &managed).await;
+        daemon.await_ended_connections(ended + 1).await;
+        answer
+    };
+    let bob = Reader::bound(&daemon, "bob", 2).await;
+    for (lineage, taken_by) in [("house", None), ("eidnara_memory", Some("alice"))] {
+        let memory = |summary: &str| {
+            json!({"category": "DECISION", "summary": summary, "rationale": "",
+                "source_kind": "assistant", "lineage": lineage})
+        };
+        let put = json!({"put": {"name": lineage, "memory": memory("the first beacon")}});
+        let first = send(put, Some("alice")).await.expect("it is written");
+        let correct =
+            json!({"correct": {"predecessor": &first, "memory": memory("the second beacon")}});
+        if taken_by.is_none() {
+            let tip = daemon.tip().await;
+            let retire = json!({"retire": {"memory": &first}});
+            for write in [&correct, &retire] {
+                let answer = send(write.clone(), Some("alice")).await;
+                let refused = SeedError::Rejected("invalid: admission_policy".to_owned());
+                assert_eq!(answer, Err(refused), "{write}");
+            }
+            assert_eq!(daemon.tip().await, tip, "a refused line wrote");
+        }
+        let second = send(correct, taken_by).await.expect(lineage);
+        let found = decoded(&bob.find("second", 4).await);
+        let result = &found["results"][0];
+        let as_found = json!({"object_id": result["key"], "revision": result["revision"]});
+        let key = json!({"object_id": first.object_id, "revision": 2});
+        assert_eq!(as_found, key, "{found}");
+        // The older print and the pair that Find gives name the row that has ended. With an `author` each is refused for
+        // the lineage where the rule holds, and not as one that is gone.
+        let named = if taken_by.is_none() {
+            "admission_policy"
+        } else {
+            "not_found"
+        };
+        let third = memory("the third beacon");
+        let tip = daemon.tip().await;
+        for write in [
+            json!({"retire": {"memory": &first}}),
+            json!({"retire": {"memory": as_found}}),
+            json!({"correct": {"predecessor": as_found, "memory": third}}),
+        ] {
+            for (author, word) in [(Some("alice"), named), (None, "not_found")] {
+                let refused = Err(SeedError::Rejected(format!("invalid: {word}")));
+                assert_eq!(send(write.clone(), author).await, refused, "{write}");
+            }
+        }
+        assert_eq!(daemon.tip().await, tip, "a refused line wrote");
+        let retire = json!({"retire": {"memory": &second}});
+        send(retire, taken_by).await.expect(lineage);
+        let found = decoded(&bob.find("second", 4).await);
+        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+        assert_eq!((&found["results"], &found["sources"]), (&json!([]), &whole));
+    }
+    bob.gateway.close().await;
 }
 
 /// A line of the seeding mode writes in its author's name, and with `own` for that principal alone. One that is `own` and

@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
@@ -58,6 +59,8 @@ import {
 } from "../../shared/host-lifecycle/managed-policy";
 import {
     type ConnectionFileSelector,
+    connectionFilePath,
+    defaultConnectionFilePath,
     defaultConnectionFileSelector,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
@@ -68,6 +71,7 @@ import {
 } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { log, logFact } from "../../shared/logger";
 import { type MovedAddresses, NOT_TOLD } from "../../shared/moved-address";
+import type { NamedPerson } from "../../shared/named-person";
 import { networkNotice } from "../../shared/network-report";
 import {
     type AddressSource,
@@ -194,7 +198,7 @@ export interface LazyManagedDemandStartOptions {
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
-let configuredPrincipal: string | undefined;
+let configuredPerson: NamedPerson | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -478,8 +482,8 @@ export function configureManagedDemandStart(demandStart: ManagedDemandStart | un
  * Names the person that the user configuration names, or nobody, for each route that this process opens from now on. A
  * route that is open keeps the name it was opened with.
  */
-export function configurePrincipal(principal: string | undefined): void {
-    configuredPrincipal = principal;
+export function configurePrincipal(person: NamedPerson | undefined): void {
+    configuredPerson = person;
 }
 
 function errorChainSome(
@@ -610,8 +614,12 @@ const PASSING: ReadonlySet<string> = new Set([
     "server_busy",
     "store_unavailable",
 ]);
-/** The name of the error of a session whose own calls fill its lane. The file system has the code `EBUSY` too. */
+/** The name of the error of a call that has to wait and finds each place taken, in its own lane or over all sessions. The file system has the code `EBUSY` too. */
 const LANE_FULL = "ModuleLaneFullError";
+/** Whether `error` refused the call for want of a place in its lane, ahead of any send. */
+export function isLaneFull(error: unknown): boolean {
+    return error instanceof Error && error.name === LANE_FULL && errorCodeOf(error) === "EBUSY";
+}
 /**
  * Whether `error` refused the call ahead of any work for a place that comes free by itself: in the session's lane, in the
  * ring to the daemon, or behind the pages of another pass. The connection is sound, so it is no failure of that.
@@ -622,7 +630,7 @@ function isOutOfPlace(error: unknown): boolean {
         return error.kind === "terminal"
             ? code === "authority_transform_page_in_progress"
             : error.kind === "not_sent" && code === "ring_full";
-    return code === "EBUSY" && error instanceof Error && error.name === LANE_FULL;
+    return isLaneFull(error);
 }
 /** What the native addon says of a dial that no daemon took up, or that another one answered. It gives no code. */
 const DIAL_FAILED = /^shared-memory (?:setup failed|identity mismatch)/;
@@ -719,6 +727,8 @@ interface CachedRoute {
     route: RouteHandle;
     generation: number;
     credentialSourceVersion?: string;
+    /** {@link OpeningRoute.person} */
+    person: NamedPerson | undefined;
 }
 
 /** What an attempt runs on: a client, the daemon that a start check named for it, and this transport's hold on it. */
@@ -734,6 +744,8 @@ interface EnsuredRoute extends CertifiedConnection {
     routeKey: string;
     /** The root the route was opened with; a body's `project_root` in the caller's spelling is sent as this. */
     projectRoot: string;
+    /** {@link OpeningRoute.person} */
+    person: NamedPerson | undefined;
 }
 
 /**
@@ -786,6 +798,8 @@ interface OpeningRoute {
         closed: boolean;
     };
     promise: Promise<EnsuredRoute>;
+    /** The person that the route names, as configured when its opening began. */
+    person: NamedPerson | undefined;
     /** Settles with the close of the route that this one replaces, or once {@link closedSoon} waits no longer. */
     replaced?: Promise<unknown>;
 }
@@ -1114,8 +1128,12 @@ export class HostModuleTransport {
         generationSensitive?: boolean;
         /** The connection generation the body was built under. Checked after lane admission and route settlement, right before the send, so a turnover that lands while this call waits in the session lane returns `connection_generation_changed` instead of delivering the body to the new connection. */
         expectedGeneration?: number;
+        /** The name that the route has to be opened with. Without this member no name is asked for, and `{ name: undefined }` asks for a route that names nobody. A route of another name is answered as another generation is, also where the generation is the same, and the body is not sent. */
+        expectedPerson?: { name: string | undefined };
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
+        /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
+        mayGo?: () => boolean;
     }): Promise<unknown> {
         // Deadline and wrapup policy key off `args.method`; a facade's body uses name/arguments instead of a method discriminator.
         if (!isModuleCallBodyValid(args.method, args.body)) {
@@ -1159,6 +1177,7 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
+        const expectedPerson = args.expectedPerson && { ...args.expectedPerson };
         const laneKey = laneFor(args.sessionId, args.method, args.body);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
         const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
@@ -1221,16 +1240,19 @@ export class HostModuleTransport {
                             "deadline_expired",
                         );
                     }
+                    const { generation, person } = ensuredRoute;
                     if (
-                        expectedGeneration !== undefined &&
-                        ensuredRoute.generation !== expectedGeneration
+                        (expectedGeneration ?? generation) !== generation ||
+                        (expectedPerson && expectedPerson.name !== person?.name)
                     ) {
                         return {
                             transport_status: "connection_generation_changed",
-                            previous_generation: expectedGeneration,
+                            previous_generation: expectedGeneration ?? generation,
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
+                    if (args.mayGo?.() === false)
+                        throw new Error(`module transport ${args.method} was withdrawn unsent`);
                     requestInvoked = true;
                     // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse, and so is a body whose route's root was no UTF-8 name: its string, which holds the replacement character, can name another directory.
                     const body =
@@ -1385,13 +1407,20 @@ export class HostModuleTransport {
         }
     }
 
-    async deleteSession(sessionId: string, projectRoot: string): Promise<void> {
-        await this.call({
+    async deleteSession(
+        sessionId: string,
+        projectRoot: string,
+        mayGo?: () => boolean,
+    ): Promise<void> {
+        const answer = await this.call({
             sessionId,
             projectRoot,
             method: "session.delete",
             body: { method: "session.delete", session_id: sessionId },
+            mayGo,
         });
+        if (!isRecord(answer) || answer.ok !== true)
+            throw new Error("the daemon did not say that it deleted the session");
     }
 
     /** From here on no call of this transport asks for a managed start, also where it meets a lost connection. */
@@ -1405,6 +1434,13 @@ export class HostModuleTransport {
             [...this.routes.keys()].some((key) => key.startsWith(prefix)) ||
             [...this.routeOpenings.keys()].some((key) => key.startsWith(prefix))
         );
+    }
+
+    /** The person that the session's route names, one that is being opened included; without one, the person that the next route names. */
+    personOf(sessionId: string, projectRoot: string): NamedPerson | undefined {
+        const key = `${sessionId}\0${this.canonicalRoot(projectRoot)}`;
+        const route = this.routes.get(key) ?? this.routeOpenings.get(key);
+        return route ? route.person : configuredPerson;
     }
 
     closeSession(sessionId: string): void {
@@ -1513,7 +1549,7 @@ export class HostModuleTransport {
             existing?.generation === generation &&
             (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
         ) {
-            return { ...connection, route: existing.route, routeKey, projectRoot };
+            return { ...connection, ...existing, routeKey, projectRoot };
         }
         let replaced: Promise<unknown> | undefined;
         if (existing) {
@@ -1534,11 +1570,13 @@ export class HostModuleTransport {
         this.detachExpired(deadline, "before its route was opened");
 
         const state = { closed: false };
+        const person = configuredPerson;
         const routeOpening = {
             client,
             generation,
             credentialSourceVersion,
             state,
+            person,
             replaced,
         } as OpeningRoute;
         routeOpening.promise = (async (): Promise<EnsuredRoute> => {
@@ -1554,7 +1592,7 @@ export class HostModuleTransport {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
-                ...(configuredPrincipal === undefined ? {} : { principal: configuredPrincipal }),
+                ...(person === undefined ? {} : { principal: person.name }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
@@ -1652,9 +1690,14 @@ export class HostModuleTransport {
                 throw error;
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
-            this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
+            this.routes.set(routeKey, {
+                route,
+                generation,
+                credentialSourceVersion: bindVersion,
+                person,
+            });
             this.reportAnswer(client, route, shown.addresses);
-            return { ...connection, route, routeKey, projectRoot };
+            return { ...connection, route, routeKey, projectRoot, person };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;
@@ -2320,10 +2363,18 @@ export function createHostModuleClient(
         ...(addresses ? { addresses } : {}),
     });
     return {
+        get store() {
+            const file = transport.connectionFilePath;
+            if (file === null) return "managed-default";
+            // The second is the first with no link on the way to the data home followed.
+            const own = [defaultConnectionFilePath(getDataDir), connectionFilePath(getDataDir())];
+            return own.includes(resolve(file)) ? "managed-default" : resolve(file);
+        },
         call: (args) => transport.call(args),
-        deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
+        deleteSession: (...args) => transport.deleteSession(...args),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
+        personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
         endBackoff: () => transport.endBackoff(),
@@ -2334,6 +2385,12 @@ export function createHostModuleClient(
 
 /** The daemon client plus the teardown its owner calls when the runtime that created it is disposed. A disposed runtime that only closed its sessions would leave the transport's socket, channel poller, and ring mappings cached for the process lifetime, and a reload with a different connection file would then hold one live transport per reload. */
 export interface HostModuleClient extends RustModeModuleClient {
+    /**
+     * Resolves with the daemon's own yes alone. `mayGo` is asked in the moment ahead of each send, and rejects the call
+     * with nothing sent where it answers `false`.
+     */
+    deleteSession(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
+    closeSession(sessionId: string): void;
     disconnect(): void;
     /** Ends the client with its instance. No later call begins. */
     end(): void;

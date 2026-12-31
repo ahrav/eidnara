@@ -118,6 +118,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     autoSearch?: { enabled: boolean; scoreThreshold: number; minPromptChars: number };
     cacheTtl: string | Record<string, string>;
     compactionOff?: boolean;
+    /** Whether this instance registers no `eidnara_reduce`. */
+    reduceOff: boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
     /**
@@ -862,6 +864,11 @@ export function createRustModeTransform(
                 if (messageId(value) !== undefined || !Array.isArray(parts)) return undefined;
                 return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
             },
+            withTextAhead(value, text) {
+                const message = value as MessageLike;
+                const [part, ...others] = message.parts as object[];
+                return others.length > 0 ? undefined : { ...message, parts: [{ ...part, text }] };
+            },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&
@@ -929,7 +936,7 @@ export function createRustModeTransform(
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
                 let reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
-                    deps.compactionOff !== true,
+                    !deps.reduceOff,
                 );
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
                 const activeAgent = activeAgentFromMessages(messages);
@@ -946,7 +953,7 @@ export function createRustModeTransform(
                 if (sessionFlags().is_subagent) {
                     reduceAvailability = await readSubagentReduceAvailability(
                         sessionId,
-                        deps.compactionOff !== true,
+                        !deps.reduceOff,
                         deps.client,
                         activeAgent,
                         assertCurrent,

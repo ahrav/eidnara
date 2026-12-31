@@ -68,8 +68,9 @@ impl<'a> SeedMemory<'a> {
 
 /// In whose name a statement is written, and who reads the record it writes. A statement in the name of the Bind's
 /// principal has that principal as its writer, or is rejected with `writer_not_the_principal`. A retirement's standing
-/// chooses its route and its key alone: the daemon retires the record of the object id where the route reads it, and does
-/// not compare its scope with the standing.
+/// chooses its route and its key alone: the daemon retires the record of the object id where the route reads it and may
+/// change it, and does not compare its scope with the standing. In a principal's name it refuses a correction or a
+/// retirement of a record that every principal reads, unless the record is of the host memory tool's lineage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeedStanding {
     /// In nobody's name: the route names no principal and the record no author. Every principal of the workspace reads it.
@@ -270,7 +271,7 @@ async fn seed_on(
         actor: writer_of(statement),
         cause: CAUSE,
     };
-    let answer = commit(&route, &intent, write.source_kind, write.operation).await;
+    let answer = commit_within(&route, &intent, write.source_kind, write.operation, None).await;
     route.close().await;
     outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
@@ -411,18 +412,8 @@ pub(crate) struct Intent<'a> {
     pub cause: &'a str,
 }
 
-/// [`commit_within`] with no deadline of its own, so that the daemon's stands.
-pub(crate) async fn commit(
-    route: &Route,
-    intent: &Intent<'_>,
-    source_kind: &str,
-    operation: Value,
-) -> Result<Value, Failure> {
-    commit_within(route, intent, source_kind, operation, None).await
-}
-
 /// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
-/// given.
+/// given; the daemon's own stands otherwise.
 pub(crate) async fn commit_within(
     route: &Route,
     intent: &Intent<'_>,
@@ -463,12 +454,19 @@ pub(crate) fn committed(answer: &Value) -> Option<u64> {
 
 /// The kind and the reason of an answer that rejected the commit, which the daemon decides before it writes: the state
 /// `conflict` or `invalid` with a reason that is a non-empty string other than `internal`, where the answer carries
-/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged` or `erase` with a value.
+/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged`, `erase` or `archive` with a
+/// value.
 pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
     let state = &answer["state"];
-    let bare = ["receipt", "known_as_of", "tokens", "merged", "erase"]
-        .iter()
-        .all(|member| answer[*member].is_null());
+    let members = [
+        "receipt",
+        "known_as_of",
+        "tokens",
+        "merged",
+        "erase",
+        "archive",
+    ];
+    let bare = members.iter().all(|member| answer[*member].is_null());
     match (state["kind"].as_str(), state["reason"].as_str()) {
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if !reason.is_empty() && reason != "internal" && bare =>

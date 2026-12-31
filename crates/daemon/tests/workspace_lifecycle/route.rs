@@ -15,7 +15,7 @@ use kernel::{
 };
 use serde_json::{Value, json};
 
-use super::claims::{NOW, materialize};
+use super::claims::{NOW, materialize, traces};
 use super::scene::*;
 use super::support::kernel_daemon::{
     KernelDaemon, commit_request, object_ids, retire_decision, state_kind, state_reason,
@@ -24,6 +24,20 @@ use super::workspaces::{OF_THE_STORE, rows};
 
 pub async fn write(daemon: &KernelDaemon, key: &str, operations: Vec<Value>) -> Value {
     let answer = daemon.commit(key, operations).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    answer
+}
+
+/// [`write`] of one operation with a `deadline_ms` of its own.
+pub async fn write_within(
+    daemon: &KernelDaemon,
+    key: &str,
+    operation: Value,
+    deadline_ms: u64,
+) -> Value {
+    let mut request = commit_request(daemon.project(), key, key, vec![operation]);
+    request["deadline_ms"] = json!(deadline_ms);
+    let answer = daemon.call(request).await;
     assert_eq!(state_kind(&answer), "available", "{answer}");
     answer
 }
@@ -237,6 +251,9 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     ];
     let texts = needles(daemon.data_home(), &copies);
     materialize(&daemon.store());
+    for text in [&first, &second] {
+        assert!(traces(daemon.data_home(), &[text]).1 > 0);
+    }
 
     for statement in ["stm-1", "stm-2"] {
         let refused = daemon.commit("name-it", vec![erase(statement)]).await;
@@ -253,6 +270,7 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     let refused = daemon.commit("erase", vec![erase("stm-2")]).await;
     assert_eq!(state_reason(&refused), Some("invalid_input"));
     assert_gone(daemon.data_home(), &texts);
+    assert_eq!(traces(daemon.data_home(), &[&first, &second]), (0, 0));
     let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     let live = kernel(daemon.data_home()).query_row(live, [], |row| row.get::<_, i64>(0));
     assert_eq!(live, Ok(0));
@@ -390,6 +408,35 @@ async fn an_erase_is_refused_ahead_of_the_receipt() {
     );
     let longest = write(&daemon, "longest", vec![named(&"o".repeat(512))]).await;
     assert_eq!(longest["erase"], done());
+}
+
+/// The digest that the store keeps of an erase and of a delete is the one that every build keeps, worked by
+/// `sha256sum` over the JSON text of the caller's digest, the record and the operator, so a request that an earlier
+/// build applied replays on this one. Rejects a change of that text.
+#[tokio::test]
+async fn an_erase_and_a_delete_keep_their_stored_digests() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    let of_project = json!({"op": "erase_project", "operator_id": OPERATOR});
+    for (key, operation, digest) in [
+        (
+            "erase",
+            erase("note"),
+            "2843c06c811d56ca7af5f42d2d92cedb69235a2508ab21f45cbdd6c368a15488",
+        ),
+        (
+            "delete",
+            of_project,
+            "dcb9bb2f67c372c3ddb9aba9e50c45e4409cacfc18b761c9ea5d241b1c4a633b",
+        ),
+    ] {
+        let answer = write(&daemon, key, vec![operation]).await;
+        let seq = answer["receipt"]["commit_seq"].as_i64();
+        let sql = "SELECT request_digest FROM commit_log WHERE commit_seq=?1";
+        let store = kernel(daemon.data_home());
+        let stored: String = store.query_row(sql, [seq], |row| row.get(0)).unwrap();
+        assert_eq!(stored, digest, "{key}");
+    }
 }
 
 /// A caller's digest says nothing of its operations. An erase under the key and the digest of an erase of another

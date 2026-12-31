@@ -426,7 +426,7 @@ export class PiRpcClient {
         if (PI_CLI === null) {
             throw new Error("@earendil-works/pi-coding-agent is not installed; run bun install");
         }
-        writeConfigs(this.env, this.options);
+        if (!this.options.keepsConfigs) writeConfigs(this.env, this.options);
 
         // Pi's CLI is a Node ESM entrypoint, so the child runs under `node` rather than the Bun test process.
         const child = spawn(
@@ -444,7 +444,10 @@ export class PiRpcClient {
                 ...(this.options.bedrock
                     ? ["--model", `amazon-bedrock/${this.options.bedrock.model}`]
                     : ["--model", "anthropic/claude-haiku-4-5", "--api-key", "test-key-not-real"]),
-                ...(this.options.sessionFile ? ["--session", this.options.sessionFile] : []),
+                ...(this.options.sessionFile
+                    ? [this.options.isFork ? "--fork" : "--session", this.options.sessionFile]
+                    : []),
+                ...(this.options.extraArgs ?? []),
             ],
             {
                 cwd: this.env.workdir,

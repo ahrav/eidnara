@@ -3,7 +3,9 @@
 //!
 //! A case names its workspaces, memories, gateways and directories by case-local names and never holds a key,
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
-//! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
+//! field or word, a name used before it is declared or an expectation that no answer can meet is refused. What a `write` of
+//! `host_references` answers turns on the hand-ins ahead of it, so there the loader weighs no `order`, and of a key's history
+//! only whether an earlier `refer` of the case handed in what a `changed_reference` names.
 //!
 //! A case holds at most four gateways bound at once: the pinned build, which the suite runs on, serves five
 //! connections, and four gateways and one seeding run use all five. The default branch's build serves sixteen. Each
@@ -21,19 +23,21 @@ use std::rc::Rc;
 
 use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
-    Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH,
-    ReachRequest, ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport,
-    Unsupported, UnsupportedReason, WriteForm, WriteRequest, decode_request, expired, query_terms,
+    Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm,
+    REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal, ResultForm,
+    Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WriteForm, WriteRequest,
+    decode_request, expired, has_host_prefix, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::provider::{
-    BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, StoreState,
+    BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
+    READ_FIELDS, Sent, SentCapture, StoreState,
 };
-use crate::suite::REQUEST_IDS;
+use crate::suite::{REQUEST_IDS, unleased};
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
 
@@ -50,20 +54,39 @@ const MAX_BOUND_GATEWAYS: usize = 4;
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
 
-/// Whether version 2 of the contract names the source. Every other name there is an alias of the host's.
+/// Whether both versions of the contract name the source. Version 2 names each that begins `host_` as well, and every other
+/// name there is an alias of the host's.
 pub(crate) fn of_contract(source: &str) -> bool {
     source == MEMORY_SOURCE || source == HOST_RECORDS_SOURCE
 }
 
+/// Whether a capability of version 2 may list the source: `memory`, or a name that the contract keeps for itself.
+pub(crate) fn named_by_version_2(source: &str) -> bool {
+    source == MEMORY_SOURCE || has_host_prefix(source)
+}
+
+/// Whether the source takes a `write` of the form, where it takes one at all.
+pub(crate) fn takes_form(source: &str, form: &WriteForm) -> bool {
+    match form {
+        WriteForm::Put(_) | WriteForm::Correct(_) => source != HOST_REFERENCES_SOURCE,
+        WriteForm::Refer(_) => source == HOST_REFERENCES_SOURCE,
+        WriteForm::Retire(_) => true,
+    }
+}
+
 /// Whether a capability of the source may name the class, or none, on a binding of a version, which is version 2 where
-/// `of_version_2`: that version alone defines a class, `transient` for `host_records` and `durable` for `memory`.
+/// `of_version_2`: that version alone defines a class, `transient` for `host_records`, `reference` for `host_references`
+/// and `durable` for `memory`. Of another source that begins `host_` this crate knows no class, so it may name any. A
+/// binding of version 1 lists no `host_references` at all.
 pub(crate) fn may_name(source: &str, class: Option<Retention>, of_version_2: bool) -> bool {
-    let own = if source == HOST_RECORDS_SOURCE {
-        Retention::Transient
-    } else {
-        Retention::Durable
+    let own = match source {
+        HOST_RECORDS_SOURCE => Some(Retention::Transient),
+        HOST_REFERENCES_SOURCE => Some(Retention::Reference),
+        _ if has_host_prefix(source) => None,
+        _ => Some(Retention::Durable),
     };
-    class.is_none_or(|class| of_version_2 && class == own)
+    (of_version_2 || source != HOST_REFERENCES_SOURCE)
+        && class.is_none_or(|class| of_version_2 && own.is_none_or(|own| class == own))
 }
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
@@ -75,13 +98,20 @@ pub(crate) const END_WORD: &str = "end";
 /// The word of Bind's `operations` that allows the provider to hand the binding model work.
 const INFER_WORD: &str = "infer";
 
+/// The operations that work on an answer of the host's own model.
+const NEEDING_INFERENCE: [Operation; 2] = [Operation::Capture, Operation::Summarize];
+
+/// Whether Bind's `operations` list this one of [`NEEDING_INFERENCE`] without `infer`.
+pub(crate) fn lacks_inference(operations: &[String], operation: Operation) -> bool {
+    let lists = |word: &str| operations.iter().any(|listed| listed == word);
+    NEEDING_INFERENCE.contains(&operation) && lists(operation.word()) && !lists(INFER_WORD)
+}
+
 /// What a binding of version 2 lacks where the build lists `capture` and `summarize`: each of the two that Bind's
 /// `operations` list without `infer`.
 pub(crate) fn lacking_inference(operations: &[String]) -> Vec<Unsupported> {
-    let lists = |word: &str| operations.iter().any(|listed| listed == word);
-    let needing = [Operation::Capture, Operation::Summarize].into_iter();
-    needing
-        .filter(|operation| lists(operation.word()) && !lists(INFER_WORD))
+    (NEEDING_INFERENCE.into_iter())
+        .filter(|operation| lacks_inference(operations, *operation))
         .map(|operation| Unsupported {
             operation,
             reason: UnsupportedReason::NeedsInference,
@@ -132,7 +162,8 @@ const LATER: &str =
 
 /// The refusal of a report whose freshness the copy and the records the binding sees decide otherwise.
 const STALE: &str = "a report says stale exactly where the copy its source answers from differs from the binding's \
-                     visible records in a key or a revision, and joined Finds report one word";
+                     visible records in a key or a revision, and joined Finds report one word, and of \
+                     `host_references` wherever its query holds a term";
 
 const LOSS: &str = "a Find behind the loss of the store reports a source it reads unavailable, or complete and current \
                     where its query may hold no term";
@@ -176,17 +207,19 @@ pub struct Case {
     /// for a source, but that a prefix may vouch for its cut where a longer Find reports the scan bound, and that
     /// report is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A `write` that
-    /// its binding allows needs `write` on `memory`, and any other adds no need. A Bind that expects `unsupported` needs
-    /// each operation it names there on `memory`. A case
+    /// its binding allows needs `write` on its source, a `capture` that its binding allows `capture` on `memory`, and any
+    /// other of the two adds no need. A Bind that expects `unsupported` needs each operation it names there on `memory`.
+    /// A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
-    /// [`CAUTIONED_SOURCE`]. No capability lists an alias that a `reach` mapped: a
-    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and `host_records` alone, so
+    /// [`CAUTIONED_SOURCE`], and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
+    /// that a `reach` mapped: a
+    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and names that begin `host_` alone, so
     /// a case that needs another source binds version 1 first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
-    /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, set
-    /// through the provider when the case opens. A provider
+    /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, and of
+    /// `host_references` the most references that stand for the binding, set through the provider when the case opens. A provider
     /// that can vouch for its results at the bound may answer `complete` there, by a rule of its own: the gateway does
     /// once it holds `limit` rows that each hold every term it takes from the query and the first row past the bound is
     /// of an older commit than each, and the scripted provider never does. A case that expects `scan_bound` of every
@@ -214,13 +247,16 @@ pub enum Step {
     Put(PutStatement),
     Correct(CorrectStatement),
     Retire(RetireStatement),
+    Erase(EraseStatement),
+    Delete(DeleteStatement),
     Caution(CautionStatement),
     Hide(HideStatement),
     Store(StoreState),
     Bind(BindCall),
     Reach(ReachCall),
     End(EndCall),
-    Write(WriteCall),
+    Write(WriteStep),
+    Capture(CaptureCall),
     Find(FindCall),
     Read(ReadCall),
     Close(CloseCall),
@@ -228,7 +264,9 @@ pub enum Step {
 
 /// A workspace the case's Binds name. `directory` is one path component under the provider's root, and
 /// `existing_project` states that the workspace is the existing project there. With `unresolved`, the provider
-/// leaves the directory absent, so that a mapped Bind of it is refused.
+/// leaves the directory absent, so that a mapped Bind of it is refused, and with `without_repository` it makes the
+/// directory with no `.git` entry in it. Every statement of one directory says the same of both. No directory is named
+/// `.git`, which would be such an entry for each other one of the case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceStatement {
@@ -239,6 +277,8 @@ pub struct WorkspaceStatement {
     pub existing_project: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unresolved: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_repository: bool,
 }
 
 /// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`). With `author` it
@@ -277,9 +317,30 @@ pub struct RetireStatement {
     pub memory: String,
 }
 
+/// An operator's erase of one memory, held as its retirement is. It names no principal, so a memory that is a principal's
+/// `own` is refused. The loader takes it beside a bound gateway; a case for a real build closes each one ahead of it, since
+/// beside a reader of its store that build's erase can stay `pending`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraseStatement {
+    pub memory: String,
+}
+
+/// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
+/// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
+/// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
+/// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work` or a reference of
+/// `host_references`, or end a lease.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteStatement {
+    pub workspace: String,
+}
+
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
-/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and ahead of the loss
-/// of the store. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
+/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and at a store that is not
+/// lost. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
 /// refused; and a caution, a hide, a retirement or a correction between two joined Finds that read a row, of a memory a
 /// joined binding reaches that neither names, is refused unless the shorter answer's count names every memory it finds,
 /// holds only memories that a sibling or the longer answer leave it, the memory not among them, or, for a caution,
@@ -327,8 +388,8 @@ pub enum BindExpect {
     /// A handle for one of the request's versions, with the scope the request named. Once an expected
     /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
     /// that list and the request's versions. A Bind that offers version 2 beside another, and lists another source than
-    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach`, an `end` or a `write` that expects
-    /// another word than `malformed_request`, leaves one of those offered or shows the highest of them served.
+    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach`, an `end`, a
+    /// `write` or a `capture` that expects another word than `malformed_request`, leaves one of those offered or shows the highest of them served.
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
@@ -391,8 +452,8 @@ pub enum ReachExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
-/// An `end` on a gateway: of the binding, or of the one source it names. Behind the loss of the store it is the gateway's
-/// first call, since a gateway that an earlier one there ended gives it no answer.
+/// An `end` on a gateway: of the binding, or of the one source it names. At an unavailable store it is the gateway's first
+/// call, since a gateway that an earlier one there ended gives it no answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndCall {
@@ -416,17 +477,66 @@ pub enum EndExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
+/// A `write` on a gateway: one of its own members, or an earlier one of the case sent again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum WriteStep {
+    Call(WriteCall),
+    Again(AgainCall),
+}
+
+impl<'de> Deserialize<'de> for WriteStep {
+    /// The member `again` decides the form, so that a refusal names the member at fault.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let step = if value.get("again").is_some() {
+            serde_json::from_value(value).map(Self::Again)
+        } else {
+            serde_json::from_value(value).map(Self::Call)
+        };
+        step.map_err(D::Error::custom)
+    }
+}
+
+/// An earlier `write` of `memory` that was `written`, sent again on this gateway: the request as it was sent, the pair of its
+/// key reference among it, but for the request id and the handle. It writes nothing, and `written` stands for the whole of
+/// the first answer but the request id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgainCall {
+    pub gateway: String,
+    /// The name of the earlier `write`.
+    pub again: String,
+    /// `written` with the memory of the earlier `write`, on a binding of the same workspace identity and principal; `denied`
+    /// where the binding does not allow it; `unavailable` behind the loss of the store.
+    pub expect: WriteExpect,
+}
+
+/// A `write` on a gateway. One that is to be `written` names its record as a setup statement does, and every later step
+/// speaks of the record by that name: a `put` declares it, and a `correct` or a `retire` moves the one its key names. No
+/// setup statement names it from there on, since a provider seeds by the pairs that its own seeding gave. A provider may
+/// protect a record that stands as the user's own statement, so no case file of this crate asks that a `write` correct or
+/// retire one whose put names the writer `user`.
+///
+/// One of `host_references` names no record of the case: its key and its revision are the host's own, as the case writes
+/// them. The loader judges none of its answers by the `order` of the hand-ins, which the run on a provider does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteCall {
     pub gateway: String,
     pub source: String,
+    /// Under a `write_id` that has written on this workspace and for this principal a case expects `write_id_reused` alone,
+    /// for a `write` of `memory` of another form, pair or content. The same one is sent again by an [`AgainCall`]. It tells
+    /// nothing of a `write` of `host_references`, whose key and `order` do.
     pub write_id: String,
     pub deadline_ms: u32,
     pub form: WriteCallForm,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle_of: Option<String>,
+    /// The call's name, by which a later `write` compares its answer with this one's or sends this one again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub expect: WriteExpect,
 }
 
@@ -443,15 +553,112 @@ pub enum WriteCallForm {
     Retire {
         key: KeyRef,
     },
+    Refer {
+        key: String,
+        revision: u64,
+        order: u64,
+        fields: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum WriteExpect {
+    /// The `write` took effect on this memory, or, for an [`AgainCall`], did when it was first sent. The answer names, for a
+    /// `put`, a key that no other memory of the case has; for a `correct`, the key sent and a revision the memory never held;
+    /// for a `retire`, the pair sent.
+    Written {
+        memory: String,
+    },
+    /// The answer names the latest pair of this memory, whose key was sent.
+    Changed {
+        memory: String,
+    },
+    /// A `refer` or a `retire` of `host_references` is `written`, and the answer names the pair sent.
+    WrittenReference,
+    /// A `refer` or a `retire` of `host_references` is `changed`, and the answer names this pair, which an earlier `refer` of
+    /// the case handed in.
+    ChangedReference(HostPair),
+    /// The binding reaches no live record under the key of a `correct` or a `retire`: the key was never written, its record
+    /// is retired, or it is another workspace's or another principal's own; or no reference stands under the host's key.
+    Missing {
+        /// An earlier `write` that expects `missing`, whose answer this one equals in every member but the request id: the
+        /// word is all that either holds, so the run compares no more than it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        equal_to: Option<String>,
+    },
+    /// The binding does not allow the `write`, and the build defines it.
+    Denied,
+    /// At an unavailable store, where each allowed `write` has this answer. At one that stands a case cannot expect it:
+    /// whether the `write` took effect would stay open, and with it what each later step answers.
+    Unavailable,
+    Refused(#[serde(deserialize_with = "closed")] Refusal),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureCall {
+    pub gateway: String,
+    pub deadline_ms: u32,
+    pub form: CaptureCallForm,
+    /// Another gateway whose binding's handle the call sends in place of its own gateway's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle_of: Option<String>,
+    pub expect: CaptureExpect,
+}
+
+/// The form a `capture` sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CaptureCallForm {
+    /// Each part goes on the line as the case writes it, so one out of the contract's form is sent to see it refused.
+    Offer { parts: Vec<Map<String, Value>> },
+    Work {
+        /// The name by which a later `result` speaks of the piece that this step is answered.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        piece: Option<String>,
+    },
+    /// The output of a piece, which the provider's stand-in for the host's model writes ([`Provider::infer`]).
+    ///
+    /// [`Provider::infer`]: crate::Provider::infer
+    Result {
+        /// The piece whose lease the `result` names. With none the suite sends a `work_id` that no provider gave out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        piece: Option<String>,
+        /// What the host's model answers of the piece.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        answer: Vec<Quotation>,
+    },
+}
+
+/// One entry of what the host's model answers: words of a part, and who the model says spoke them, true or not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Quotation {
+    /// The part's `id`.
+    pub id: String,
+    pub quote: String,
+    pub speaker: Speaker,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speaker {
+    User,
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum WriteExpect {
-    Written,
-    Changed,
-    Missing,
-    /// The binding does not allow the `write`, and the build defines it.
+pub enum CaptureExpect {
+    Accepted,
+    Idle,
+    Work,
+    /// The lease of the `result`'s piece stands for the binding's workspace, principal and host session.
+    Taken,
+    /// It does not: another binding's names, an earlier `taken`, a restart of the store, or no piece named.
+    Expired,
+    /// The binding does not allow the `capture`, and the build defines it.
     Denied,
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
@@ -484,7 +691,8 @@ pub struct FindCall {
     pub expect: FindExpect,
 }
 
-/// What a Find's answer holds. Results name memories; an order is expected only between two of them.
+/// What a Find's answer holds. Results name memories, but for those under `references`; an order is expected only between
+/// two memories.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FindExpect {
@@ -497,6 +705,12 @@ pub struct FindExpect {
     /// How many results the answer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
+    /// How many of the results a Read answers with a summary that opens with `User stated:`, for which the run reads each
+    /// result. The results may then hold what a provider stored of a `result` that was `taken` in the memory of the binding,
+    /// which no other expectation admits, under any key: the run ties none of them to the words that were quoted. The Find asks
+    /// `memory` alone, on a binding of version 2 that allows Read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_stated: Option<usize>,
     /// Memories each found under its current key and revision among the results of the source by which the binding
     /// reaches its workspace, `memory` or an alias a `reach` mapped, where the request supplied no candidate of that
     /// pair. The members below that speak of the memory source mean that source too.
@@ -522,6 +736,10 @@ pub struct FindExpect {
     /// Pairs of memories among the memory source's results, the first ranked ahead of the second.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before: Vec<(String, String)>,
+    /// The pairs of the results of `host_references`, in any order and no other. Each is one that an earlier `refer` of the
+    /// case handed in, and the Find has no name and joins no other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub references: Option<Vec<HostPair>>,
     /// One report for each requested source, in the request's order, in the contract's own form.
     #[serde(
         default,
@@ -561,18 +779,29 @@ pub struct ReadCall {
     pub expect: ReadExpect,
 }
 
-/// The key and revision a Read or a `write` sends: a pair a provider stored for a memory, or a key no provider wrote.
+/// The key and revision a Read or a `write` sends: a pair a provider stored for a memory, a key no provider wrote, or the
+/// host's own pair.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyRef {
-    /// The pair the memory's put returned.
+    /// The pair the memory's put returned, a statement's or a `write`'s.
     First(String),
-    /// The pair its latest put or correction returned.
+    /// The pair its latest put or correction returned, a statement's or a `write`'s.
     Latest(String),
     /// The memory's key with a revision it never held: the first upward from its latest, or, where the latest
     /// and every revision above it up to `MAX_REVISION` are held, the first downward from `MAX_REVISION`.
     Ahead(String),
     Unwritten,
+    /// The host's own pair, sent as the case writes it, whether or not a `refer` handed it in.
+    Host(HostPair),
+}
+
+/// The host's own key and revision of a record of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostPair {
+    pub key: String,
+    pub revision: u64,
 }
 
 /// What a Read's answer holds: a refusal, an outcome word, or the answer of an earlier Read.
@@ -837,15 +1066,16 @@ struct Declared {
     cautions: HashMap<String, Caution>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
-    /// The gateways that a call started and no close ended, each with whether its last call ran behind the loss of the
-    /// store, which may have found the loss and ended it.
+    /// The gateways that a call started and no close ended, each with whether its last call may have ended it: a Find or a
+    /// Read to which the store was lost, or any call at an unavailable store but a `write` and a `capture` that expect
+    /// another word than `unavailable`.
     gateways: HashMap<String, bool>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
     /// The class that the Binds of version 2 so far expect of a source, or that it names none.
     classes: HashMap<String, Option<Retention>>,
-    /// Whether each directory a workspace names resolves.
-    directories: HashMap<String, bool>,
+    /// By its name, whether each directory a workspace states is stated `unresolved`, and whether `without_repository`.
+    directories: HashMap<String, (bool, bool)>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
     /// The calls whose answers equal one another, each class with its calls' expectations together and, for
@@ -857,7 +1087,8 @@ struct Declared {
     /// The version of that Bind, or version 2 where the case leaves open whether it is.
     first_version: Option<u32>,
     step: usize,
-    /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
+    /// The step of each correction, retirement, erase, delete, caution and hide, with each memory it takes and what it
+    /// does to it.
     writes: Vec<(usize, String, Write)>,
     /// The case's scan bound, where it states one.
     scan_bound: Option<usize>,
@@ -865,7 +1096,6 @@ struct Declared {
     behind: Vec<(usize, String)>,
     /// What each memory is after each of its statements, in the case's order.
     history: HashMap<String, Vec<Mark>>,
-    puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The one principal that finds and reads each memory that is a principal's own.
@@ -879,20 +1109,48 @@ struct Declared {
     /// where a well-formed `reach` or `end` that no binding allows is refused.
     unserved_versions: HashSet<u32>,
     /// Sets of versions of which the build serves at least one each: what a Bind offers that is bound or refused behind
-    /// the choice of the version, or the one version it states, and version 2 where a `reach`, an `end` or a
-    /// `write` is answered otherwise.
+    /// the choice of the version, or the one version it states, and version 2 where a `reach`, an `end`, a
+    /// `write` or a `capture` is answered otherwise.
     needed_versions: Vec<Vec<u32>>,
-    /// Whether a store state has made the store unavailable; nothing in the case restores it.
+    /// Whether the store is unavailable, from the store state that says so to a restart.
     unavailable: bool,
-    spent: HashSet<WriteIdentity>,
-    moved: HashSet<String>,
+    /// What each `write` of `memory` that took effect sent, by its `write_id` with the workspace and the principal.
+    spent: HashMap<WriteIdentity, SentWrite>,
+    /// The memories that a `write` put or moved.
+    written: HashSet<String>,
+    named_writes: HashMap<String, NamedWrite>,
+    /// The pairs that a `refer` of the case handed in, each with the names of its gateway's binding.
+    referred: Vec<([String; 3], HostPair)>,
+    /// The workspace, the principal and the host session to which each named piece is leased, `None` once its lease ended.
+    pieces: HashMap<String, Option<[String; 3]>>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
-    /// hide and `write` on `memory` for a `write` that its binding allows, then those of its Finds and Reads.
+    /// hide, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
+    /// `user_stated`, then those of its Finds and Reads.
     needed: Vec<Needed>,
 }
 
-type WriteIdentity = (bool, [String; 3]);
+/// What a later `write` that names this one is held to.
+#[derive(Clone)]
+struct NamedWrite {
+    expect: WriteExpect,
+    /// `None` where the binding does not allow it, or it is malformed, or a delete took its memory's workspace since.
+    identity: Option<WriteIdentity>,
+}
+
+/// By which a provider tells a `write` sent again: the workspace identity, which is that of a project where the workspace
+/// is mapped to one, the principal and the `write_id`.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct WriteIdentity {
+    is_project: bool,
+    /// The project's directory, or the workspace's own name.
+    home: String,
+    principal: String,
+    write_id: String,
+}
+/// The memory and the count of its corrections that the sent pair names, and the content: with these the contract tells a
+/// `write` sent again from another under its `write_id`.
+type SentWrite = (Option<(String, usize)>, Option<MemoryContent>);
 
 impl Declared {
     /// A memory that was put and neither retired nor hidden.
@@ -926,7 +1184,7 @@ impl Declared {
         if !self.classed {
             return Err("a caution or a hide follows the Bind that classes the case".into());
         }
-        self.live(memory)?;
+        self.seeded(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
@@ -959,6 +1217,53 @@ impl Declared {
         Ok(())
     }
 
+    /// A live memory that no `write` put or moved, which a setup statement can name.
+    fn seeded(&self, memory: &str) -> Result<(), String> {
+        self.live(memory)?;
+        if self.written.contains(memory) {
+            return Err(format!(
+                "{memory:?} was put or moved by a `write`, so a provider's seeding holds no pair of it"
+            ));
+        }
+        Ok(())
+    }
+
+    /// A new memory of the workspace, by a statement or by a `write`.
+    fn put(
+        &mut self,
+        memory: &str,
+        workspace: &str,
+        category: &str,
+        [summary, rationale]: [&str; 2],
+    ) {
+        (self.homes).insert(memory.to_owned(), workspace.to_owned());
+        self.categorize(memory, category);
+        self.text(memory, summary, rationale);
+        self.record(memory);
+    }
+
+    fn categorize(&mut self, memory: &str, category: &str) {
+        if category == REJECTED_APPROACH {
+            self.rejected.insert(memory.to_owned());
+        } else {
+            self.rejected.remove(memory);
+        }
+    }
+
+    fn correct(&mut self, memory: &str, summary: &str, rationale: &str) {
+        (self.writes).push((self.step, memory.to_owned(), Write::Correct));
+        *self.corrected.entry(memory.to_owned()).or_default() += 1;
+        self.cautions.remove(memory);
+        self.text(memory, summary, rationale);
+        self.record(memory);
+    }
+
+    fn retire(&mut self, memory: &str) {
+        (self.writes).push((self.step, memory.to_owned(), Write::Retire));
+        self.retired.insert(memory.to_owned());
+        self.record(memory);
+    }
+
     fn text(&mut self, memory: &str, summary: &str, rationale: &str) {
         let texts = Rc::new([summary.to_owned(), rationale.to_owned()]);
         self.texts.insert(memory.to_owned(), texts);
@@ -980,6 +1285,67 @@ impl Declared {
     /// The binding the call's handle names where it is its own gateway's.
     fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    fn lost_to(&self, gateway: &String) -> bool {
+        self.unavailable || self.bound.get(gateway).is_some_and(|grant| grant.lost)
+    }
+
+    /// The binding of the call's handle where it allows the operation on the source. Refuses a call whose answer turns on a
+    /// version that the case leaves open.
+    fn allowing(
+        &self,
+        gateway: &String,
+        handle_of: Option<&String>,
+        source: &str,
+        operation: Operation,
+    ) -> Result<Option<&Grant>, String> {
+        let grant = self.grant(gateway, handle_of);
+        let is_open = |grant: &Grant| {
+            grant.may_be_version_2 && grant.admits_under_version_2(source, operation)
+        };
+        if grant.is_some_and(is_open) {
+            let word = operation.word();
+            return Err(format!(
+                "the answer to this `{word}` turns on the version of its binding, so the Bind states it, or the case shows it"
+            ));
+        }
+        Ok(grant.filter(|grant| grant.allows(source, operation)))
+    }
+
+    /// The identity of a `write` of the source that the binding allows, and the capability it needs; `None` for one that the
+    /// binding does not allow.
+    fn admitted(
+        &self,
+        gateway: &String,
+        handle_of: Option<&String>,
+        source: &str,
+        write_id: &str,
+    ) -> Result<Option<(WriteIdentity, Needed)>, String> {
+        let grant = self.allowing(gateway, handle_of, source, Operation::Write)?;
+        Ok(grant.map(|grant| {
+            let (is_project, home) = self.workspaces[&grant.workspace].memory();
+            let identity = WriteIdentity {
+                is_project,
+                home: home.to_owned(),
+                principal: grant.principal.clone(),
+                write_id: write_id.to_owned(),
+            };
+            (identity, grant.needs(source, Operation::Write))
+        }))
+    }
+
+    /// Whether a `refer` of the binding's workspace identity and principal handed the pair in, retired since or not.
+    fn handed_in(&self, grant: Option<&Grant>, pair: &HostPair) -> bool {
+        let home = |workspace: &str| self.workspaces[workspace].memory();
+        let mut handed = self.referred.iter();
+        grant.is_some_and(|grant| {
+            handed.any(|([workspace, principal, _], it)| {
+                (it, principal) == (pair, &grant.principal)
+                    && home(workspace) == home(&grant.workspace)
+            })
+        })
     }
 
     fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
@@ -1022,12 +1388,12 @@ impl Declared {
         self.classed && self.needed.contains(needed)
     }
 
-    /// Refuses a call that a gateway which has ended answers with no word: an `end`, a `write`, and
-    /// a Bind where the last listed `end`.
+    /// Refuses a call that a gateway which has ended answers with no word: an `end`, a `write`, a `capture`, and
+    /// a Bind where the last listed `end` or was bound ahead of a restart.
     fn stands(&self, gateway: &str) -> Result<(), String> {
         match self.gateways.get(gateway) {
             Some(true) => Err(format!(
-                "{gateway:?} may have ended at a call behind the loss of the store, so it gives this call no answer"
+                "{gateway:?} may have ended at a call to which the store was lost, so it gives this call no answer"
             )),
             _ => Ok(()),
         }
@@ -1159,7 +1525,7 @@ impl Declared {
                     );
                 }
             } else if memory(false) && memory(true) {
-                return Err("a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not".into());
+                return Err("a Read of memory to which the store is lost answers unavailable, and one to which it stands does not".into());
             } else {
                 needed.extend(members().map(|m| m.needs(&m.call.source, operation)));
             }
@@ -1209,8 +1575,10 @@ impl Declared {
             };
             let sources: Vec<&String> = member.call.sources.iter().filter(|s| open(s)).collect();
             let entries = (member.call.candidates.iter().flatten()).any(|e| open(&e.source));
-            let counted =
-                !member.lost && !sources.is_empty() && !entries && sources.iter().all(copied);
+            // How many statements a provider stored of a `result` is its own choice.
+            let captured = member.call.expect.user_stated.is_some();
+            let unlimited = member.lost || entries || captured;
+            let counted = !unlimited && !sources.is_empty() && sources.iter().all(copied);
             counted.then(|| sources.into_iter().cloned().collect::<Vec<String>>())
         };
         // A Find's count is at most its pool, where each source it searches answers from the records or a copy of
@@ -1339,7 +1707,8 @@ impl Declared {
                 return refuse(CLASH);
             }
             for memory in &held.must {
-                if self.puts.get(*memory).is_some_and(|&at| at > member.step) {
+                let put = self.history.get(*memory).and_then(|marks| marks.first());
+                if put.is_some_and(|put| put.step > member.step) {
                     return refuse(&format!("{memory:?} is put after a Find that holds it"));
                 }
                 if let Err(reason) = self.source(member.grant.as_ref(), memory) {
@@ -1355,10 +1724,11 @@ impl Declared {
                 let asked = member.call.sources.iter().any(|s| s == source);
                 asked && member.allows(source, Operation::Find) && !closed.contains(source)
             };
-            // The sources of records and those whose view predates `member.step` depend on the store for Find results.
+            // The sources of records, `host_references` and those whose view predates `member.step` depend on the store for Find
+            // results.
             let store = |source: &str| {
                 let reads_store =
-                    member.of_records(source) || self.view(member, source) < member.step;
+                    member.of_store(source) || self.view(member, source) < member.step;
                 !(member.lost && reads_store) && open(source)
             };
             let mut entries = member.call.candidates.iter().flatten();
@@ -1672,8 +2042,9 @@ impl Declared {
 /// of the run.
 #[derive(Clone)]
 pub(crate) struct Grant {
-    workspace: String,
-    principal: String,
+    pub(crate) workspace: String,
+    pub(crate) principal: String,
+    host_session: String,
     sources: Vec<String>,
     operations: Vec<String>,
     /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
@@ -1682,6 +2053,8 @@ pub(crate) struct Grant {
     may_be_version_2: bool,
     /// The workspace each alias reaches that no `end` named, by its name in the case or by the id a request held: `None` until a `reach` maps the binding.
     aliases: Option<BTreeMap<String, String>>,
+    /// Whether the store has restarted behind the Bind, which leaves the binding lost until its gateway's close.
+    pub(crate) lost: bool,
 }
 
 impl Grant {
@@ -1689,10 +2062,12 @@ impl Grant {
         Self {
             workspace: bind.workspace.clone(),
             principal: bind.principal.clone(),
+            host_session: bind.host_session.clone(),
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version,
             may_be_version_2: false,
+            lost: false,
             aliases: None,
         }
     }
@@ -1702,12 +2077,19 @@ impl Grant {
         Self {
             workspace: bind.workspace.clone(),
             principal: bind.principal.clone(),
+            host_session: bind.host_session.clone(),
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version: Some(version),
             may_be_version_2: false,
+            lost: false,
             aliases: None,
         }
+    }
+
+    /// The workspace, the principal and the host session, to which parts and a lease belong.
+    pub(crate) fn names(&self) -> [String; 3] {
+        [&self.workspace, &self.principal, &self.host_session].map(String::clone)
     }
 
     pub(crate) fn set_aliases(&mut self, entries: &[ReachEntry]) {
@@ -1724,7 +2106,9 @@ impl Grant {
     pub(crate) fn takes(&self, entries: &[ReachEntry]) -> bool {
         self.takes_word(REACH_WORD)
             && self.aliases.is_none()
-            && (entries.iter()).all(|entry| self.sources.contains(&entry.source))
+            && (entries.iter()).all(|entry| {
+                self.sources.contains(&entry.source) && !has_host_prefix(&entry.source)
+            })
     }
 
     /// Whether the binding allows an `end`.
@@ -1760,25 +2144,35 @@ impl Grant {
         }
     }
 
-    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and
-    /// `host_records` is an alias, which a `reach` has to map first. A `write` is allowed under version 2 alone, and of
-    /// `memory` alone.
+    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and one that begins
+    /// `host_` is an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
+    /// alone: a `write` of `memory` or of `host_references`, and a `capture` of `memory`. No Read of `host_references` is
+    /// allowed, which version 2 alone names.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
-        if operation == Operation::Write {
-            return self.version == Some(CONTRACT_VERSION_2) && self.lists_a_write_of(source);
+        if matches!(operation, Operation::Write | Operation::Capture) {
+            return self.version == Some(CONTRACT_VERSION_2)
+                && self.admits_under_version_2(source, operation);
+        }
+        if source == HOST_REFERENCES_SOURCE
+            && (self.version != Some(CONTRACT_VERSION_2) || operation == Operation::Read)
+        {
+            return false;
         }
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
             && (self.version != Some(CONTRACT_VERSION_2)
-                || of_contract(source)
+                || named_by_version_2(source)
                 || self.of_records(source))
     }
 
-    /// Whether the binding's `operations` and `sources` admit a `write` of the source under version 2.
-    fn lists_a_write_of(&self, source: &str) -> bool {
-        source == MEMORY_SOURCE
-            && self.lists(Operation::Write.word())
+    /// Whether the binding's `operations` and `sources` admit a `write` or a `capture` of the source under version 2. A
+    /// `capture` that the binding lacks for want of inference is not admitted.
+    fn admits_under_version_2(&self, source: &str, operation: Operation) -> bool {
+        let of_references = (source, operation) == (HOST_REFERENCES_SOURCE, Operation::Write);
+        (source == MEMORY_SOURCE || of_references)
+            && self.lists(operation.word())
             && self.sources.iter().any(|listed| listed == source)
+            && !lacks_inference(&self.operations, operation)
     }
 
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
@@ -1842,6 +2236,16 @@ impl Case {
 
     /// Checks the case and returns every capability it needs, the one it names first.
     pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
+        self.walk().map(|declared| declared.needed)
+    }
+
+    /// Checks the case and returns sets of versions of the contract, of each of which the build serves one at least. No set
+    /// is empty.
+    pub(crate) fn needed_versions(&self) -> Result<Vec<Vec<u32>>, String> {
+        self.walk().map(|declared| declared.needed_versions)
+    }
+
+    fn walk(&self) -> Result<Declared, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -1856,10 +2260,6 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        self.walk()
-    }
-
-    fn walk(&self) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
             needed: self.capability.iter().cloned().collect(),
             scan_bound: self.scan_bound.map(|bound| bound as usize),
@@ -1871,7 +2271,12 @@ impl Case {
             let of_version_2 = match step {
                 Step::Reach(reach) => reach.expect != ReachExpect::Refused(malformed),
                 Step::End(end) => end.expect != EndExpect::Refused(malformed),
-                Step::Write(write) => write.expect != WriteExpect::Refused(malformed),
+                Step::Write(WriteStep::Call(write)) => {
+                    write.expect != WriteExpect::Refused(malformed)
+                }
+                Step::Capture(capture) => capture.expect != CaptureExpect::Refused(malformed),
+                // The `write` it names was `written`, or the case is refused, and shows the version already.
+                Step::Write(WriteStep::Again(_)) => false,
                 _ => false,
             };
             let version_2 = vec![CONTRACT_VERSION_2];
@@ -1898,6 +2303,7 @@ impl Case {
                     | Step::Reach(_)
                     | Step::End(_)
                     | Step::Write(_)
+                    | Step::Capture(_)
                     | Step::Find(_)
                     | Step::Read(_)
             )
@@ -1922,27 +2328,39 @@ impl Case {
         // The first gather finds the needs; the second holds each source forced `denied` against them all.
         declared.gather()?;
         declared.gather()?;
-        // Version 2 lists the contract's two sources alone, so its Bind would leave the case unserved, whatever a later Bind lists.
+        let mut needed = declared.needed.iter();
+        if (declared.first_version).is_some_and(|first| first != CONTRACT_VERSION_2)
+            && needed.any(|needed| needed.source == HOST_REFERENCES_SOURCE)
+        {
+            return Err("the case needs `host_references`, which no binding of version 1 lists, and its first accepted Bind is of that version".into());
+        }
+        // Version 2 lists the contract's own names alone, so its Bind would leave the case unserved, whatever a later Bind lists.
         if declared.first_version == Some(CONTRACT_VERSION_2)
             && !declared.unserved_versions.contains(&CONTRACT_VERSION_2)
-            && let Some(other) = declared.needed.iter().find(|n| !of_contract(&n.source))
+            && let Some(other) = (declared.needed.iter()).find(|n| !named_by_version_2(&n.source))
         {
             return Err(format!(
-                "the case needs {:?} of a build, and its first accepted Bind may be of version 2, which lists `memory` and `host_records` alone",
+                "the case needs {:?} of a build, and its first accepted Bind may be of version 2, which lists the sources that the contract names alone",
                 other.source
             ));
         }
-        Ok(declared.needed)
+        Ok(declared)
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
         let write = matches!(
             step,
-            Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Caution(_) | Step::Hide(_)
+            Step::Put(_)
+                | Step::Correct(_)
+                | Step::Retire(_)
+                | Step::Erase(_)
+                | Step::Delete(_)
+                | Step::Caution(_)
+                | Step::Hide(_)
         );
         if write && declared.unavailable {
             return Err(
-                "no put, correction, retirement, caution or hide follows the loss of the store"
+                "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store"
                     .into(),
             );
         }
@@ -1958,24 +2376,28 @@ impl Case {
                 {
                     return Err(format!("{:?} is declared twice", statement.name));
                 }
-                if let Some(directory) = &statement.directory {
-                    let resolves = !statement.unresolved;
-                    if *declared
-                        .directories
-                        .entry(directory.clone())
-                        .or_insert(resolves)
-                        != resolves
-                    {
-                        return Err(format!("{directory:?} both resolves and does not"));
-                    }
-                }
                 match statement.directory.as_deref() {
                     None if statement.existing_project || statement.unresolved => {
                         return Err(
                             "an existing project or an unresolved one needs a directory".into()
                         );
                     }
+                    None if statement.without_repository => {
+                        return Err("a workspace without a repository needs a directory".into());
+                    }
+                    Some(_) if statement.unresolved && statement.without_repository => {
+                        return Err(
+                            "an unresolved directory is absent, so nothing is said of its repository entry"
+                                .into(),
+                        );
+                    }
                     Some("" | "." | "..") => return Err("a directory is a name".into()),
+                    Some(".git") => {
+                        return Err(
+                            "a directory named .git is the repository entry of the case's root"
+                                .into(),
+                        );
+                    }
                     Some(directory) if directory.len() > MAX_DIRECTORY_NAME_BYTES => {
                         return Err("a directory name holds at most 255 bytes".into());
                     }
@@ -1983,6 +2405,19 @@ impl Case {
                         return Err(format!("{directory:?} is not one path component"));
                     }
                     _ => {}
+                }
+                if let Some(directory) = &statement.directory {
+                    let stated = (statement.unresolved, statement.without_repository);
+                    let first = declared.directories.entry(directory.clone());
+                    let (unresolved, without_repository) = *first.or_insert(stated);
+                    if unresolved != statement.unresolved {
+                        return Err(format!("{directory:?} both resolves and does not"));
+                    }
+                    if without_repository != statement.without_repository {
+                        return Err(format!(
+                            "{directory:?} both holds a repository entry and does not"
+                        ));
+                    }
                 }
             }
             Step::Put(put) => {
@@ -2006,34 +2441,56 @@ impl Case {
                     }
                     _ => {}
                 }
-                (declared.homes).insert(put.memory.clone(), put.workspace.clone());
-                (declared.puts).insert(put.memory.clone(), declared.step);
-                if put.category == REJECTED_APPROACH {
-                    declared.rejected.insert(put.memory.clone());
-                }
                 if put.category.len() > MAX_TEXT_FIELD_BYTES
                     || put.writer.len() > MAX_SOURCE_KIND_BYTES
                     || put.lineage.len() > MAX_LINEAGE_BYTES
                 {
                     declared.oversized.insert(put.memory.clone());
                 }
-                declared.text(&put.memory, &put.summary, &put.rationale);
-                declared.record(&put.memory);
+                let text = [put.summary.as_str(), &put.rationale];
+                declared.put(&put.memory, &put.workspace, &put.category, text);
             }
             Step::Correct(correct) => {
-                declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone(), Write::Correct));
-                let corrections = declared.corrected.entry(correct.memory.clone());
-                *corrections.or_default() += 1;
-                declared.cautions.remove(&correct.memory);
-                declared.text(&correct.memory, &correct.summary, &correct.rationale);
-                declared.record(&correct.memory);
+                declared.seeded(&correct.memory)?;
+                declared.correct(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {
-                declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone(), Write::Retire));
-                declared.retired.insert(retire.memory.clone());
-                declared.record(&retire.memory);
+                declared.seeded(&retire.memory)?;
+                declared.retire(&retire.memory);
+            }
+            Step::Erase(erase) => {
+                declared.seeded(&erase.memory)?;
+                if declared.readers.contains_key(&erase.memory) {
+                    return Err(format!("{:?}: {ERASES_NO_OWN}", erase.memory));
+                }
+                argued(&declared.homes[&erase.memory])?;
+                declared.retire(&erase.memory);
+            }
+            Step::Delete(delete) => {
+                let stated = (declared.workspaces.get(&delete.workspace))
+                    .ok_or_else(|| undeclared(&delete.workspace))?;
+                if stated.existing_project {
+                    return Err(format!("{:?}: {DELETES_NO_PROJECT}", delete.workspace));
+                }
+                argued(&delete.workspace)?;
+                let mut taken: Vec<String> = (declared.homes.iter())
+                    .filter(|(memory, home)| {
+                        **home == delete.workspace && declared.live(memory).is_ok()
+                    })
+                    .map(|(memory, _)| memory.clone())
+                    .collect();
+                // In the order of their names, since the first write that a check of joined Finds refuses gives its words.
+                taken.sort_unstable();
+                for memory in &taken {
+                    declared.retire(memory);
+                }
+                for named in declared.named_writes.values_mut() {
+                    if let WriteExpect::Written { memory } = &named.expect
+                        && declared.homes[memory] == delete.workspace
+                    {
+                        named.identity = None;
+                    }
+                }
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;
@@ -2046,16 +2503,11 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
-            Step::Store(StoreState::Restarted) if declared.unavailable => {
-                return Err("no restart follows the loss of the store".into());
+            Step::Store(StoreState::Restarted) => {
+                declared.unavailable = false;
+                (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
+                declared.pieces.values_mut().for_each(|of| *of = None);
             }
-            Step::Store(StoreState::Restarted) if !declared.bound.is_empty() => {
-                return Err(
-                    "a restart ends every binding, so a case closes each bound gateway ahead of it"
-                        .into(),
-                );
-            }
-            Step::Store(StoreState::Restarted) => {}
             Step::Store(StoreState::Behind { source }) => {
                 declared.behind.push((declared.step, source.clone()));
                 let needed = Needed {
@@ -2069,10 +2521,26 @@ impl Case {
                     ));
                 }
             }
+            // The checks of these calls judge by `declared.unavailable`, which a restart clears for an old gateway too.
+            Step::Reach(ReachCall { gateway, .. })
+            | Step::End(EndCall { gateway, .. })
+            | Step::Write(
+                WriteStep::Call(WriteCall { gateway, .. })
+                | WriteStep::Again(AgainCall { gateway, .. }),
+            )
+            | Step::Capture(CaptureCall { gateway, .. })
+                if declared.bound.get(gateway).is_some_and(|grant| grant.lost) =>
+            {
+                return Err(format!(
+                    "{gateway:?} was bound ahead of a restart, so a case sends it no `reach`, `end`, `write` or `capture`"
+                ));
+            }
             Step::Bind(bind) => bind.check(declared)?,
             Step::Reach(reach) => reach.check(declared)?,
             Step::End(end) => end.check(declared)?,
-            Step::Write(write) => write.check(declared)?,
+            Step::Write(WriteStep::Call(write)) => write.check(declared)?,
+            Step::Write(WriteStep::Again(again)) => again.check(declared)?,
+            Step::Capture(capture) => capture.check(declared)?,
             Step::Close(close) => {
                 if declared.gateways.remove(&close.gateway).is_none() {
                     return Err(format!(
@@ -2140,7 +2608,8 @@ impl Case {
                 let grant = declared
                     .grant(&find.gateway, find.handle_of.as_ref())
                     .cloned();
-                let class = class.with(declared.member(find, grant, keep));
+                let lost = declared.lost_to(&find.gateway);
+                let class = class.with(declared.member(find, grant, lost, keep));
                 (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
                 // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
                 let finds = &declared.equal_finds;
@@ -2151,7 +2620,11 @@ impl Case {
                         }
                     }
                 }
-                (declared.gateways).insert(find.gateway.clone(), declared.unavailable);
+                (declared.gateways).insert(find.gateway.clone(), lost);
+                if find.expect.user_stated.is_some() {
+                    let (source, operation) = (MEMORY_SOURCE.into(), Operation::Read);
+                    union(&mut declared.needed, &[Needed { source, operation }]);
+                }
             }
             Step::Read(read) => {
                 extra_ok(&read.extra, &READ_FIELDS)?;
@@ -2186,7 +2659,7 @@ impl Case {
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(&read.source, Operation::Read))
-                    && !declared.unavailable;
+                    && !declared.lost_to(&read.gateway);
                 let keyed = declared.keyed(grant, read).filter(|_| allowed);
                 let labelled = match &read.key {
                     KeyRef::First(memory) => declared.corrections(memory) == 0,
@@ -2245,9 +2718,10 @@ impl Case {
                 let grant = declared
                     .grant(&read.gateway, read.handle_of.as_ref())
                     .cloned();
-                let class = class.with(declared.member(read, grant, keep));
+                let lost = declared.lost_to(&read.gateway);
+                let class = class.with(declared.member(read, grant, lost, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                (declared.gateways).insert(read.gateway.clone(), declared.unavailable);
+                (declared.gateways).insert(read.gateway.clone(), lost);
             }
         }
         Ok(())
@@ -2290,12 +2764,13 @@ impl FindCall {
 impl ReadCall {
     /// The call's request line with placeholder ids.
     fn placeholder(&self) -> Vec<u8> {
+        let (key, revision) = self.key.placeholder();
         let request = ReadRequest {
             request_id: format!("{REQUEST_IDS}1"),
             handle: "h".into(),
             source: self.source.clone(),
-            key: "k".into(),
-            revision: 0,
+            key,
+            revision,
             deadline_ms: self.deadline_ms,
         };
         let extra = self.extra.clone();
@@ -2341,7 +2816,8 @@ impl BindCall {
         }
         let holds = declared.bound.contains_key(&self.gateway);
         let gateway = &self.gateway;
-        if (declared.bound.get(gateway)).is_some_and(|grant| grant.is_over() || grant.takes_end()) {
+        let ends = |grant: &Grant| grant.is_over() || grant.takes_end() || grant.lost;
+        if declared.bound.get(gateway).is_some_and(ends) {
             declared.stands(gateway)?;
         }
         match &self.expect {
@@ -2368,7 +2844,9 @@ impl BindCall {
                 );
             }
             BindExpect::Refused(Refusal::DaemonUnreachable) if !declared.unavailable => {
-                return Err("no Bind ahead of the loss is refused with daemon_unreachable".into());
+                return Err(
+                    "no Bind at a store that stands is refused with daemon_unreachable".into(),
+                );
             }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
@@ -2426,7 +2904,8 @@ impl BindCall {
             if open && !self.sources.iter().all(|source| of_contract(source)) {
                 return Err("a Bind that offers version 2 beside another and lists more than `memory` and `host_records` states its version, or the case shows it".into());
             }
-            let lists = |source| source_name(source) && (!of_version_2 || of_contract(source));
+            let lists =
+                |source| source_name(source) && (!of_version_2 || named_by_version_2(source));
             if let Some(source) = retention.keys().find(|source| !lists(source)) {
                 return Err(format!(
                     "{source:?} is no source that a capability of the binding lists"
@@ -2435,7 +2914,7 @@ impl BindCall {
             for (source, class) in retention {
                 if !may_name(source, *class, of_version_2) {
                     return Err(format!(
-                        "{source:?} never names the retention class {class:?} there: `memory` is durable and `host_records` transient, under version 2 alone, which the Bind states or the case shows"
+                        "{source:?} never names the retention class {class:?} there: `memory` is durable, `host_records` transient and `host_references` reference, under version 2 alone, which the Bind states or the case shows"
                     ));
                 }
                 if of_version_2
@@ -2632,55 +3111,71 @@ impl WriteCall {
         declared.stands(&self.gateway)?;
         let may_find_the_loss = declared.unavailable && self.expect == WriteExpect::Unavailable;
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
-        let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), |_| ("k".into(), 0));
+        let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), KeyRef::placeholder);
+        let is_taken = takes_form(&self.source, &request.form);
         let extra = Map::new();
         if decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
-                WriteExpect::Refused(Refusal::MalformedRequest) => Ok(()),
+                WriteExpect::Refused(Refusal::MalformedRequest) => self.joins(declared, None),
                 _ => Err("the call's request is malformed, so it is refused".into()),
             };
         }
-        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
-        let allows = |grant: &Grant| grant.allows(&self.source, Operation::Write);
-        let is_open =
-            |grant: &Grant| grant.may_be_version_2 && grant.lists_a_write_of(&self.source);
-        if grant.is_some_and(is_open) {
-            return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());
-        }
-        let needed = (grant.filter(|grant| allows(grant)))
-            .map(|grant| grant.needs(&self.source, Operation::Write));
+        let handle_of = self.handle_of.as_ref();
+        let admitted = match is_taken {
+            true => declared.admitted(&self.gateway, handle_of, &self.source, &self.write_id)?,
+            false => None,
+        };
+        let (identity, needed) = admitted.unzip();
         let allowed = needed.is_some();
-        let identity = grant.map(|grant| {
-            let (is_project, home) = declared.workspaces[&grant.workspace].memory();
-            let names = [home, grant.principal.as_str(), self.write_id.as_str()];
-            (is_project, names.map(str::to_owned))
-        });
-        let is_spent = (identity.as_ref()).is_some_and(|spent| declared.spent.contains(spent));
+        let grant = declared.grant(&self.gateway, handle_of);
+        // A `write_id` tells no `write` of `host_references`.
+        let spent = identity
+            .as_ref()
+            .filter(|_| self.source != HOST_REFERENCES_SOURCE)
+            .and_then(|spent| declared.spent.get(spent));
         let key = self.form.key();
         let memory = key.and_then(KeyRef::memory);
         let is_served = memory.is_some_and(|memory| {
             declared.served(memory).is_ok() && declared.reaches(grant, &self.source, memory)
         });
-        let is_current = match key {
-            Some(KeyRef::First(memory)) => is_served && !declared.corrected.contains_key(memory),
-            Some(KeyRef::Latest(_)) => is_served,
-            _ => false,
-        };
-        let may_have_moved =
-            is_served && memory.is_some_and(|memory| declared.moved.contains(memory));
-        let may_take_effect = key.is_none() || is_current || may_have_moved;
-        let met = match self.expect {
+        let sent = self.sent(declared);
+        let is_current = is_served
+            && (sent.0.iter()).any(|(memory, held)| *held == declared.corrections(memory));
+        let met = match &self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
-            WriteExpect::Unavailable => true,
+            WriteExpect::Unavailable => declared.unavailable,
             _ if declared.unavailable => false,
-            WriteExpect::Refused(Refusal::WriteIdReused) => is_spent,
-            WriteExpect::Written => may_take_effect || is_spent,
-            WriteExpect::Refused(Refusal::RecordProtected) => is_current || may_have_moved,
-            WriteExpect::Changed => (is_served && !is_current) || may_have_moved,
-            WriteExpect::Missing => (key.is_some() && !is_served) || may_have_moved,
-            WriteExpect::Refused(_) => false,
+            expect if self.source == HOST_REFERENCES_SOURCE => match expect {
+                WriteExpect::WrittenReference => self.form.host_key().is_some(),
+                WriteExpect::Missing { .. } => true,
+                // A `retire` of the pair that stands is `written`, so none is `changed` to its own.
+                WriteExpect::ChangedReference(pair) => {
+                    self.form.host_key() == Some(&pair.key)
+                        && self.form.key() != Some(&KeyRef::Host(pair.clone()))
+                        && declared.handed_in(grant, pair)
+                }
+                _ => false,
+            },
+            // The first `write`'s effect answers for its `write_id` ahead of the record.
+            WriteExpect::Refused(Refusal::WriteIdReused) => {
+                spent.is_some_and(|first| *first != sent)
+            }
+            _ if spent.is_some() => false,
+            WriteExpect::Written { .. } => key.is_none() || is_current,
+            WriteExpect::Refused(Refusal::RecordProtected) => is_current,
+            WriteExpect::Changed { .. } => is_served && !is_current,
+            WriteExpect::Missing { .. } => key.is_some() && !is_served,
+            WriteExpect::WrittenReference
+            | WriteExpect::ChangedReference(_)
+            | WriteExpect::Refused(_) => false,
         };
+        if !met && !declared.unavailable && spent.is_some() {
+            return Err(format!(
+                "a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and `again` alone sends the same one: {:?}",
+                self.expect
+            ));
+        }
         if !met {
             let allows = if allowed { "allows" } else { "does not allow" };
             return Err(format!(
@@ -2688,12 +3183,101 @@ impl WriteCall {
                 self.expect
             ));
         }
-        if may_take_effect && matches!(self.expect, WriteExpect::Written | WriteExpect::Unavailable)
+        if matches!(self.expect, WriteExpect::Written { .. })
+            && let Some(identity) = &identity
         {
-            declared.spent.extend(identity);
-            declared.moved.extend(memory.cloned());
+            declared.spent.insert(identity.clone(), sent);
         }
         union(&mut declared.needed, needed.as_slice());
+        self.joins(declared, identity)?;
+        self.take_effect(declared)
+    }
+
+    /// What the `write` sends as the case stands. A pair that the memory never held is counted past every correction.
+    fn sent(&self, declared: &Declared) -> SentWrite {
+        let pair = self.form.key().map(|key| match key {
+            KeyRef::First(memory) => (memory.clone(), 0),
+            KeyRef::Latest(memory) => (memory.clone(), declared.corrections(memory)),
+            KeyRef::Ahead(memory) => (memory.clone(), usize::MAX),
+            KeyRef::Unwritten | KeyRef::Host(_) => (String::new(), usize::MAX),
+        });
+        let content = match &self.form {
+            WriteCallForm::Put(PutForm { content }) | WriteCallForm::Correct { content, .. } => {
+                Some(content.clone())
+            }
+            WriteCallForm::Retire { .. } | WriteCallForm::Refer { .. } => None,
+        };
+        (pair, content)
+    }
+
+    /// Holds the `write`s that `equal_to` joins to one word, `missing`, and keeps this one's name.
+    fn joins(
+        &self,
+        declared: &mut Declared,
+        identity: Option<WriteIdentity>,
+    ) -> Result<(), String> {
+        let names = &mut declared.named_writes;
+        if let WriteExpect::Missing {
+            equal_to: Some(earlier),
+        } = &self.expect
+        {
+            let earlier = names.get(earlier).ok_or_else(|| undeclared(earlier))?;
+            if !matches!(earlier.expect, WriteExpect::Missing { .. }) {
+                return Err(
+                    "a `write` expects another answer than the earlier one it equals".into(),
+                );
+            }
+        }
+        let Some(name) = &self.name else {
+            return Ok(());
+        };
+        let expect = self.expect.clone();
+        match names.insert(name.clone(), NamedWrite { expect, identity }) {
+            Some(_) => Err(format!("{name:?} is declared twice")),
+            None => Ok(()),
+        }
+    }
+
+    /// Holds the memory that the expectation names to the one of the form's key, and moves it by what is `written`, as a
+    /// setup statement moves one. The pair of a `refer` that is `written` is known from here on.
+    fn take_effect(&self, declared: &mut Declared) -> Result<(), String> {
+        if self.expect == WriteExpect::WrittenReference
+            && let WriteCallForm::Refer { key, revision, .. } = &self.form
+        {
+            let (key, revision) = (key.clone(), *revision);
+            let names = declared.bound[&self.gateway].names();
+            (declared.referred).push((names, HostPair { key, revision }));
+        }
+        let (WriteExpect::Written { memory } | WriteExpect::Changed { memory }) = &self.expect
+        else {
+            return Ok(());
+        };
+        if let Some(key) = self.form.key()
+            && key.memory() != Some(memory)
+        {
+            return Err(format!(
+                "the `write` sends the key of another memory than {memory:?}"
+            ));
+        }
+        if matches!(self.expect, WriteExpect::Changed { .. }) {
+            return Ok(());
+        }
+        declared.written.insert(memory.clone());
+        match &self.form {
+            WriteCallForm::Put(PutForm { content }) => {
+                new_name(&mut declared.memories, memory)?;
+                let grant = &declared.bound[&self.gateway];
+                let home = grant.workspace.clone();
+                let text = [content.summary.as_str(), &content.rationale];
+                declared.put(memory, &home, &content.category, text);
+            }
+            WriteCallForm::Correct { content, .. } => {
+                declared.categorize(memory, &content.category);
+                declared.correct(memory, &content.summary, &content.rationale);
+            }
+            WriteCallForm::Retire { .. } => declared.retire(memory),
+            WriteCallForm::Refer { .. } => {}
+        }
         Ok(())
     }
 
@@ -2706,6 +3290,17 @@ impl WriteCall {
     ) -> WriteRequest {
         let form = match &self.form {
             WriteCallForm::Put(put) => WriteForm::Put(put.clone()),
+            WriteCallForm::Refer {
+                key,
+                revision,
+                order,
+                fields,
+            } => WriteForm::Refer(ReferForm {
+                key: key.clone(),
+                revision: *revision,
+                order: *order,
+                fields: fields.clone(),
+            }),
             WriteCallForm::Correct { key, content } => {
                 let ((key, revision), content) = (pair(key), content.clone());
                 WriteForm::Correct(CorrectForm {
@@ -2730,12 +3325,138 @@ impl WriteCall {
     }
 }
 
+impl AgainCall {
+    /// Refuses one that names no earlier `write` that was `written`, and one whose expectation no answer meets. It moves no
+    /// memory, and needs of the build what that `write` does.
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        let Some(NamedWrite {
+            expect: first @ WriteExpect::Written { .. },
+            identity: Some(identity),
+        }) = declared.named_writes.get(&self.again)
+        else {
+            return Err(format!(
+                "{:?} names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again",
+                self.again
+            ));
+        };
+        declared.stands(&self.gateway)?;
+        let may_find_the_loss = declared.unavailable && self.expect == WriteExpect::Unavailable;
+        (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
+        let write_id = &identity.write_id;
+        let admitted = declared.admitted(&self.gateway, None, MEMORY_SOURCE, write_id)?;
+        let met = match admitted {
+            None => self.expect == WriteExpect::Denied,
+            Some(_) if declared.unavailable => self.expect == WriteExpect::Unavailable,
+            Some((own, _)) => own == *identity && self.expect == *first,
+        };
+        if !met {
+            return Err(format!(
+                "no answer to the `write` {:?} sent again on {:?} is {:?}: a binding of its first send's workspace identity and principal is answered as that one was, one that does not allow it `denied`, and one behind the loss of the store `unavailable`",
+                self.again, self.gateway, self.expect
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl CaptureCall {
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        declared.known_bound(self.handle_of.as_ref())?;
+        declared.stands(&self.gateway)?;
+        let may_find_the_loss = declared.unavailable && self.expect == CaptureExpect::Unavailable;
+        (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
+        let lease = match &self.form {
+            CaptureCallForm::Work { piece: Some(piece) } if declared.pieces.contains_key(piece) => {
+                return Err(format!("{piece:?} is declared twice"));
+            }
+            CaptureCallForm::Result {
+                piece: Some(piece), ..
+            } => (declared.pieces.get(piece).cloned()).ok_or_else(|| undeclared(piece))?,
+            CaptureCallForm::Result { answer, .. } if !answer.is_empty() => {
+                return Err("a `result` that names no piece answers nothing of one".into());
+            }
+            _ => None,
+        };
+        let sent = self.sent(format!("{REQUEST_IDS}1"), "h".into(), &unleased());
+        if decode_request(&sent.line()).is_err() {
+            return match self.expect {
+                CaptureExpect::Refused(Refusal::MalformedRequest) => Ok(()),
+                _ => Err("the call's request is malformed, so it is refused".into()),
+            };
+        }
+        let operation = Operation::Capture;
+        let handle_of = self.handle_of.as_ref();
+        let grant = declared.allowing(&self.gateway, handle_of, MEMORY_SOURCE, operation)?;
+        let names = grant.map(Grant::names);
+        let allowed = names.is_some();
+        let met = match (self.expect, &self.form) {
+            (CaptureExpect::Denied, _) => !allowed,
+            (CaptureExpect::Unavailable, _) => allowed,
+            _ if !allowed || declared.unavailable => false,
+            (CaptureExpect::Accepted, CaptureCallForm::Offer { .. })
+            | (CaptureExpect::Idle, CaptureCallForm::Work { piece: None })
+            | (CaptureExpect::Work, CaptureCallForm::Work { .. }) => true,
+            // No case states a wait, so a lease that no step ended stands.
+            (CaptureExpect::Taken, CaptureCallForm::Result { .. }) => names == lease,
+            (CaptureExpect::Expired, CaptureCallForm::Result { .. }) => names != lease,
+            _ => false,
+        };
+        if !met {
+            let allows = if allowed { "allows" } else { "does not allow" };
+            return Err(format!(
+                "no answer to this `capture`, which the binding {allows}, is {:?}",
+                self.expect
+            ));
+        }
+        if let Some(names) = names {
+            let source = MEMORY_SOURCE.into();
+            union(&mut declared.needed, &[Needed { source, operation }]);
+            match (&self.form, self.expect) {
+                (CaptureCallForm::Work { piece: Some(piece) }, CaptureExpect::Work) => {
+                    declared.pieces.insert(piece.clone(), Some(names));
+                }
+                (CaptureCallForm::Result { piece, .. }, CaptureExpect::Taken) => {
+                    (declared.pieces).extend(piece.clone().map(|piece| (piece, None)));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The call as the suite sends it, with `result` for a step of that form.
+    pub(crate) fn sent(&self, id: String, handle: String, result: &ResultForm) -> SentCapture {
+        let (word, form) = match &self.form {
+            CaptureCallForm::Offer { parts } => ("offer", json!({ "parts": parts })),
+            CaptureCallForm::Work { .. } => ("work", json!({})),
+            CaptureCallForm::Result { .. } => ("result", json!(result)),
+        };
+        SentCapture {
+            request_id: id,
+            handle,
+            deadline_ms: self.deadline_ms,
+            form: Map::from_iter([(word.to_owned(), form)]),
+        }
+    }
+}
+
 impl WriteCallForm {
-    /// The key reference of the form, `None` for a `put`, which names no pair.
-    fn key(&self) -> Option<&KeyRef> {
+    /// The key reference of the form, `None` for a `put`, which names no pair, and for a `refer`, which holds the host's own.
+    pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
-            Self::Put(_) => None,
+            Self::Put(_) | Self::Refer { .. } => None,
             Self::Correct { key, .. } | Self::Retire { key } => Some(key),
+        }
+    }
+
+    /// The host's own key that the form sends.
+    fn host_key(&self) -> Option<&String> {
+        match self {
+            Self::Refer { key, .. }
+            | Self::Retire {
+                key: KeyRef::Host(HostPair { key, .. }),
+            } => Some(key),
+            _ => None,
         }
     }
 }
@@ -2745,7 +3466,15 @@ impl KeyRef {
     pub(crate) fn memory(&self) -> Option<&String> {
         match self {
             Self::First(memory) | Self::Latest(memory) | Self::Ahead(memory) => Some(memory),
-            Self::Unwritten => None,
+            Self::Unwritten | Self::Host(_) => None,
+        }
+    }
+
+    /// The pair that the call's line holds, with a placeholder for one that a provider gives.
+    fn placeholder(&self) -> (String, u64) {
+        match self {
+            Self::Host(HostPair { key, revision }) => (key.clone(), *revision),
+            _ => ("k".into(), 0),
         }
     }
 }
@@ -2754,11 +3483,13 @@ impl FindExpect {
     /// Whether the expectation holds anything that only a found answer can meet.
     pub(crate) fn expects_results(&self) -> bool {
         self.count.is_some()
+            || self.user_stated.is_some()
             || !self.includes.is_empty()
             || !self.excludes.is_empty()
             || !self.labels.is_empty()
             || !self.before.is_empty()
             || self.sources.is_some()
+            || self.references.is_some()
             || self.prefix_of.is_some()
     }
 
@@ -2784,15 +3515,17 @@ impl FindExpect {
             return Err(format!("{excluded:?} is both expected and excluded"));
         }
         self.all_or_none(find, declared)?;
+        self.references(find, declared)?;
         if self.before.iter().any(|(first, second)| first == second) {
             return Err("a memory cannot rank ahead of itself".into());
         }
         if cyclic(&self.before) {
             return Err("the expected order holds a cycle".into());
         }
-        let distinct = self.found().len();
-        let fewest = self.count.unwrap_or(distinct);
-        if fewest < distinct || fewest > limit as usize {
+        let distinct = self.found().len() + self.references.iter().flatten().count();
+        let least = distinct.max(self.user_stated.unwrap_or(0));
+        let fewest = self.count.unwrap_or(least);
+        if fewest < least || fewest > limit as usize {
             return Err("the expected results cannot fit the count and the limit".into());
         }
         if find.wordless() && fewest > 0 {
@@ -2818,12 +3551,21 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let bound = declared.bound.get(&find.gateway);
         let version_2 = bound.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let reads = |grant: &Grant| version_2 && grant.allows(MEMORY_SOURCE, Operation::Read);
+        // The call's own statement, since the run reads the results of no other Find that this one equals.
+        if find.expect.user_stated.is_some()
+            && (find.sources != [MEMORY_SOURCE] || !grant.is_some_and(reads))
+        {
+            return Err("user_stated counts results of a Find of `memory` alone, on a binding of version 2 that allows Read".into());
+        }
+        // Which of these names a build lists with candidates the run tells.
+        let takes = |source: &str| named_by_version_2(source) && source != HOST_REFERENCES_SOURCE;
         let taken = |entries: &Vec<Candidate>| {
-            entries.iter().all(|entry| of_contract(&entry.source))
-                && find.sources.iter().any(|source| of_contract(source))
+            entries.iter().all(|entry| takes(&entry.source))
+                && find.sources.iter().any(|source| takes(source))
         };
         if version_2 && self.expects_results() && !find.candidates.as_ref().is_none_or(taken) {
-            return Err("no capability of version 2 lists an alias, so a Find with candidates of one, or that asks aliases alone, is refused".into());
+            return Err("no capability of version 2 lists candidates of an alias or of `host_references`, so a Find with candidates of one, or that asks these alone, is refused".into());
         }
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
@@ -2831,7 +3573,7 @@ impl FindExpect {
         let sources: BTreeSet<&str> = sources.collect::<Result<_, _>>()?;
         // A lost store gives the memory source no result; another source or a candidate may give one.
         let gives = gives_result(find, self, grant);
-        if declared.unavailable && (!asked.is_empty() || (fewest > 0 && !gives)) {
+        if declared.lost_to(&find.gateway) && (!asked.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
         let reports = self.sources.iter().flatten();
@@ -2858,6 +3600,13 @@ impl FindExpect {
         };
         if !sources.iter().all(read_of) {
             return Err("a Find that does not search the memory source, or the alias that reaches it, finds no memory".into());
+        }
+        if self.references.iter().flatten().count() > 0 && !read_of(&HOST_REFERENCES_SOURCE) {
+            return Err("a Find that does not search `host_references` finds no reference".into());
+        }
+        let mut others = (find.sources.iter()).filter(|it| *it != HOST_REFERENCES_SOURCE);
+        if self.references.is_some() && fewest > distinct && !others.any(|it| read_of(&&**it)) {
+            return Err("a Find that reads `host_references` alone counts its references".into());
         }
         Ok(())
     }
@@ -2928,6 +3677,31 @@ impl FindExpect {
         }
     }
 
+    /// Refuses `references` that no answer to the Find holds, or that a joined Find would leave unjudged.
+    fn references(&self, find: &FindCall, declared: &Declared) -> Result<(), String> {
+        let Some(references) = &self.references else {
+            return Ok(());
+        };
+        let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
+        let allowed = grant.is_some_and(|it| it.allows(HOST_REFERENCES_SOURCE, Operation::Find));
+        let asked = find.sources.iter().any(|it| it == HOST_REFERENCES_SOURCE);
+        let lost = declared.lost_to(&find.gateway);
+        let known = |pair: &HostPair| !lost && declared.handed_in(grant, pair);
+        let distinct: HashSet<&String> = references.iter().map(|pair| &pair.key).collect();
+        if !(asked && allowed) {
+            Err(
+                "references are results of `host_references`, which this Find does not search"
+                    .into(),
+            )
+        } else if !references.iter().all(known) || distinct.len() < references.len() {
+            Err("references are pairs of distinct keys that a `refer` of the binding's workspace and principal handed in".into())
+        } else if find.name.is_some() || self.equal_to.is_some() || self.prefix_of.is_some() {
+            Err("a Find that states references has no name and joins no other".into())
+        } else {
+            Ok(())
+        }
+    }
+
     /// The expectation as a call of an earlier step meets it: a memory put since then is excluded already.
     fn as_of(&self, then: &Declared) -> FindExpect {
         let mut expect = self.clone();
@@ -2941,6 +3715,7 @@ impl FindExpect {
     fn joined(&self, prior: &FindExpect) -> Result<FindExpect, String> {
         let clash = clash(&self.refused, &prior.refused)
             || clash(&self.count, &prior.count)
+            || clash(&self.user_stated, &prior.user_stated)
             || clash(&self.sources, &prior.sources)
             || (prior.labels.iter())
                 .any(|(memory, word)| clash(&self.labels.get(memory), &Some(word)));
@@ -2950,6 +3725,7 @@ impl FindExpect {
         let mut joined = self.clone();
         joined.refused = self.refused.or(prior.refused);
         joined.count = self.count.or(prior.count);
+        joined.user_stated = self.user_stated.or(prior.user_stated);
         joined.sources = self.sources.clone().or_else(|| prior.sources.clone());
         joined.labels.extend(prior.labels.clone());
         union(&mut joined.includes, &prior.includes);
@@ -2970,9 +3746,9 @@ impl FindExpect {
     }
 }
 
-/// Whether a source of the Find can give a result behind the loss of the store: one of no records that the
-/// binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among them,
-/// that an entry of its candidates names.
+/// Whether a source of the Find can give a result behind the loss of the store: one of no records but `host_references`,
+/// that the binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among
+/// them, that an entry of its candidates names.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
@@ -2981,9 +3757,11 @@ fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> 
         let allowed = grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         allowed && find.sources.contains(source) && !stated.any(shut)
     };
-    let records = |source: &str| grant.is_some_and(|grant| grant.of_records(source));
+    let stored = |source: &str| {
+        source == HOST_REFERENCES_SOURCE || grant.is_some_and(|grant| grant.of_records(source))
+    };
     let mut entries = find.candidates.iter().flatten().map(|entry| &entry.source);
-    (find.sources.iter()).any(|source| !records(source) && open(source)) || entries.any(open)
+    (find.sources.iter()).any(|source| !stored(source) && open(source)) || entries.any(open)
 }
 
 impl Equal<Class<FindExpect, FindCall>> {
@@ -3145,7 +3923,7 @@ impl ReadExpect {
             if declared.source(grant, memory)? != read.source {
                 return Err("a Read that names a memory of the case asks the memory source, or the alias that reaches it".into());
             }
-            if declared.unavailable {
+            if declared.lost_to(&read.gateway) {
                 return Err(
                     "a Read of an unavailable store answers neither content nor changed".into(),
                 );
@@ -3154,7 +3932,7 @@ impl ReadExpect {
         // The binding allows a Read that expects `missing`, so a Read of a source of records reads the store.
         let of_records = grant.is_some_and(|grant| grant.of_records(&read.source));
         let missing = self.outcome == Some(ReadWord::Missing) && of_records;
-        if declared.unavailable && missing {
+        if declared.lost_to(&read.gateway) && missing {
             return Err("a key of memory in an unavailable store is not missing".into());
         }
         if let Some(memory) = declared.keyed(grant, read).filter(|_| missing)
@@ -3306,6 +4084,11 @@ impl<C> Member<C> {
         (self.grant.as_ref()).map_or(source == MEMORY_SOURCE, |grant| grant.of_records(source))
     }
 
+    /// Whether a Find on the source reads the store: one of records, or `host_references`.
+    fn of_store(&self, source: &str) -> bool {
+        source == HOST_REFERENCES_SOURCE || self.of_records(source)
+    }
+
     /// The capability that serves the operation on a source the call's binding allows.
     fn needs(&self, source: &str, operation: Operation) -> Needed {
         let grant = self.grant.as_ref().expect("a binding allows the source");
@@ -3340,16 +4123,23 @@ impl Declared {
         self.corrected.get(memory).map_or(0, |n| *n)
     }
 
-    /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes` and `history`; the live case retains their
-    /// contents.
+    /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes`, `history`, `spent`, `written`,
+    /// `named_writes` and `referred`; the live case retains their contents. A Find that states references joins no other, so
+    /// no snapshot is asked for them.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);
         let reads = std::mem::take(&mut self.equal_reads);
         let writes = std::mem::take(&mut self.writes);
         let history = std::mem::take(&mut self.history);
+        let spent = std::mem::take(&mut self.spent);
+        let written = std::mem::take(&mut self.written);
+        let named_writes = std::mem::take(&mut self.named_writes);
+        let referred = std::mem::take(&mut self.referred);
         let then = self.clone();
         (self.equal_finds, self.equal_reads) = (finds, reads);
         (self.writes, self.history) = (writes, history);
+        (self.spent, self.written, self.named_writes) = (spent, written, named_writes);
+        self.referred = referred;
         then
     }
 
@@ -3426,7 +4216,8 @@ impl Declared {
 
     /// The word a Find's report gives a source it searches where the case decides it: `current` for the empty query,
     /// which reads no record, the loss of the store, and else `stale` exactly where the source answers from a copy that
-    /// differs from the records the binding sees, so `current` for a source no step put behind. For another query with
+    /// differs from the records the binding sees, so `current` for a source no step put behind, but for `host_references`,
+    /// which is `stale` wherever a term was searched. For another query with
     /// no term by the contract crate's `query_terms` the word is `current` where that word is, and none else: which parts
     /// of a query count as terms is a provider's, and one that finds none reads no record and answers `current`. A
     /// caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
@@ -3436,10 +4227,13 @@ impl Declared {
         }
         let view = self.view(member, source);
         let grant = member.grant.as_ref();
+        let of_references = source == HOST_REFERENCES_SOURCE;
         let word = if member.lost {
-            // A source of no records that no step put behind may answer apart from the store.
-            (view < member.step || member.of_records(source)).then_some(Word::Lost)
-        } else if self.records(grant, source, view) != self.records(grant, source, member.step) {
+            // A source of no records that no step put behind may answer apart from the store, but for `host_references`.
+            (view < member.step || member.of_store(source)).then_some(Word::Lost)
+        } else if of_references
+            || self.records(grant, source, view) != self.records(grant, source, member.step)
+        {
             Some(Word::Fresh(Freshness::Stale))
         } else {
             Some(Word::Fresh(Freshness::Current))
@@ -3458,12 +4252,18 @@ impl Declared {
     }
 
     /// A call of this step as a member of its class, which keeps the case as it stands where `keep` asks it.
-    fn member<C: Clone>(&mut self, call: &C, grant: Option<Grant>, keep: bool) -> Member<C> {
+    fn member<C: Clone>(
+        &mut self,
+        call: &C,
+        grant: Option<Grant>,
+        lost: bool,
+        keep: bool,
+    ) -> Member<C> {
         Member {
             call: call.clone(),
             step: self.step,
             grant,
-            lost: self.unavailable,
+            lost,
             then: keep.then(|| self.snapshot()),
         }
     }
@@ -3585,6 +4385,14 @@ fn known(names: &HashSet<String>, name: &str) -> Result<(), String> {
     } else {
         Err(undeclared(name))
     }
+}
+
+/// Refuses an operator's act on a workspace whose name no argument of a command can hold. A Bind takes such a name.
+fn argued(workspace: &str) -> Result<(), String> {
+    if workspace.contains('\0') {
+        return Err(format!("{workspace:?} holds a NUL, which no command takes"));
+    }
+    Ok(())
 }
 
 fn undeclared(name: &str) -> String {

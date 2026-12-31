@@ -195,6 +195,19 @@ const OVER_HOST_BOUND: Words = {
     otherModel: false,
 };
 
+/**
+ * Shown once in a session of which eight runs of the summarizer in a row gave no summary, whatever the cause was. The
+ * status names it.
+ */
+export const KEEPS_FAILING_NOTICE =
+    "Eidnara got no summary of this session in its last eight tries. It tries again by itself. Without a summary the " +
+    "conversation grows up to the model's limit. /eidnara-status says why the last try failed and what helps.";
+
+/** The same in a terminal of OpenCode that can show another session. */
+export const KEEPS_FAILING_ELSEWHERE_NOTICE =
+    "Eidnara got no summary of one of your sessions in its last eight tries. It tries again by itself. Without a summary " +
+    "the conversation grows up to the model's limit. /eidnara-status in that session says why the last try failed and what helps.";
+
 /** A model that Pi calls on a ChatGPT login. The daemon's calls run apart from the user's logins, so no key and no login helps it under this name. */
 const CODEX: Pick<Words, "short" | "fact" | "otherModel"> = {
     short: (model) => `no ChatGPT login for ${model}`,
@@ -306,6 +319,18 @@ interface NamedFailure {
 }
 
 const wordsOf = (cause: string) => own(WORDS, cause) ?? UNKNOWN_CAUSE;
+
+/**
+ * Whether waiting does not end a failure of the last run in `status`, a whole `session.status`: the words on its cause
+ * tell the user what to do, and not that Eidnara tries again by itself. Of a cause that nobody knows nothing is said.
+ */
+export function waitsForUser(status: unknown): boolean {
+    const { model_failures } = Object(Object(status).history_summarizer);
+    return parseFailures(model_failures).some(({ cause }) => {
+        const words = wordsOf(cause);
+        return words !== UNKNOWN_CAUSE && !words.step("Pi", "").includes(TRIES_AGAIN);
+    });
+}
 
 /** A model's name for a sentence that holds it between backticks. */
 const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").trim();

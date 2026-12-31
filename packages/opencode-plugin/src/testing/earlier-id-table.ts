@@ -49,12 +49,43 @@ export async function answersFor(
 
 type Head = Partial<Parameters<FakeKernel["seedDecision"]>[0]>;
 
-/** A project with one rule, and with another one that was revised once. `head` is what sets the revision apart, and `first` is the id that the rule had before it. */
-export function revisedOnce(head: Head = {}, first = EARLIER): FakeKernelTransport {
+/** What sets a revision apart that capture stored: its lineage, and in the rationale its record, as the daemon writes one, with `more`. */
+export const captured = (summary: string, more: object = {}): Head => ({
+    summary,
+    source_id: "memory_capture",
+    rationale: JSON.stringify({
+        source: "memory_capture",
+        session: "s1",
+        message: "m1",
+        model: "test/model",
+        quote: "Run clippy with --locked.",
+        lifetime: "lasting",
+        speaker: "user",
+        ...more,
+    }),
+});
+
+export const STATED = "User stated: Run clippy with --locked.";
+/** A correction that a person typed. */
+export const TYPED: Head = captured(STATED);
+export const replacedBy = (old: string, later: string): string =>
+    `${old} was replaced by a later statement, ${later}. No new session is given the old one, so it needs no mark.`;
+/** What a mark on `EARLIER` answers where the newest version is `TYPED`, ahead of that version's row and behind it. */
+export const REPLACED = replacedBy(EARLIER, NEWEST);
+export const AS_WELL = "Nothing was written. To take the later statement out as well, run:";
+
+/** A project with one rule, and with another one that was revised once. `head` is what sets the revision apart, and `first` and `words` are the id and the text that the rule had before it. */
+export function revisedOnce(
+    head: Head = {},
+    first = EARLIER,
+    words = "Run clippy.",
+): FakeKernelTransport {
     const kernel = new FakeKernel();
     const rule = { decision_kind: "PROJECT_RULES", labeled: false, projectRoot: PROJECT };
     kernel.seedDecision({ ...rule, object_id: OTHER, summary: "Use tabs." });
-    kernel.seedDecision({ ...rule, object_id: first, summary: "Run clippy." });
+    // The kernel refuses a version of another lineage than its predecessor's.
+    const lineage = head.source_id === undefined ? {} : { source_id: head.source_id };
+    kernel.seedDecision({ ...rule, ...lineage, object_id: first, summary: words });
     const summary = "Run clippy with --locked.";
     kernel.seedCorrection(first, { ...rule, object_id: NEWEST, summary, ...head });
     return new FakeKernelTransport(kernel);
@@ -165,8 +196,21 @@ const NEWEST_ANSWERS: Answers = {
     list: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}`,
     show: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${SENTENCE}\n${LISTED}\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale ${NEWEST}`,
-    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\nRun clippy with --locked.`,
+    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES source=eidnara_memory match=exact\n  Run clippy with --locked.`,
     get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"Run clippy with --locked.","labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
+};
+
+const RECORD =
+    '{"source":"memory_capture","session":"s1","message":"m1","model":"test/model","quote":"Run clippy with --locked.","lifetime":"lasting","speaker":"user"}';
+const BY_CAPTURE = `- ${NEWEST}\n  block: ${STATED}`;
+
+/** The answers for `TYPED`: each door but the mark's says of it what it says of any newest version. */
+const TYPED_ANSWERS: Answers = {
+    list: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}`,
+    show: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+    mark: `Eidnara Memory: Not Applied\n\n${REPLACED}\n${BY_CAPTURE}\n\n${AS_WELL}\n/eidnara-memory-mark mark_stale ${NEWEST}`,
+    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\n  ${STATED}\n  ${RECORD}`,
+    get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"${STATED}","rationale":${JSON.stringify(RECORD)},"labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
 };
 
 const NOT_LISTED = `Eidnara Memory\n\nNo memory of ${PROJECT} has "${EARLIER}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
@@ -224,6 +268,12 @@ const BY_TOOL = Object.fromEntries(
 export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentByDoor, string?][] =
     [
         ["a served head", revisedOnce, NEWEST_ANSWERS, READ_BY_EACH],
+        [
+            "a served head that a person typed",
+            () => revisedOnce(TYPED),
+            TYPED_ANSWERS,
+            READ_BY_EACH,
+        ],
         // The list's row of such a memory asks `kernel.chain` once more, whether it is marked stale.
         [
             "a served head that the memory tool wrote",
@@ -305,6 +355,15 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
             NO_HEAD,
         ],
     ];
+
+/** Each mark and the evidence that it needs. */
+export const MARKS: [string, string][] = [
+    ["mark_stale", ""],
+    ["mark_disputed", " --evidence ev:1"],
+    ["explicit_reject", ""],
+    ["contradict", " --evidence ev:1"],
+    ["quarantine", ""],
+];
 
 /** The previews and the commits that a harness sent, by `preview`. */
 export function commitsSent(transport: FakeKernelTransport): boolean[] {

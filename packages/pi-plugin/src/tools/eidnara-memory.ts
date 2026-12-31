@@ -4,9 +4,11 @@ import { MemoryInputError } from "@eidnara/opencode/shared/kernel-client/anti-me
 import { CANDIDATES_PAGE_MAX } from "@eidnara/opencode/shared/kernel-client/wire";
 import {
     actionList,
+    EIDNARA_MEMORY_EVIDENCE_DESCRIPTION,
     EIDNARA_MEMORY_TOOL_NAME,
     EIDNARA_MEMORY_UNWRAP_RULES,
     eidnaraMemoryDescription,
+    FOR_PROJECT_DESCRIPTION,
     objectIdDescription,
     WRITABLE_MEMORY_CATEGORIES,
 } from "@eidnara/opencode/tools/eidnara-memory/constants";
@@ -75,6 +77,7 @@ const SHARED_PARAMS = {
         }),
     ),
     reason: Type.Optional(Type.String({ description: "Lifecycle-change reason" })),
+    evidence: Type.Optional(Type.String({ description: EIDNARA_MEMORY_EVIDENCE_DESCRIPTION })),
 };
 
 /** The fields only `dispute` reads; exposed exactly when the allowlist admits it. */
@@ -110,8 +113,13 @@ const CANDIDATES_PARAMS = {
     ),
 };
 
+/** Exposed where the user's file names a person. */
+const FOR_PROJECT_PARAM = {
+    forProject: Type.Optional(Type.Boolean({ description: FOR_PROJECT_DESCRIPTION })),
+};
+
 /** The `action` field lists exactly the actions the tool admits. */
-function paramsSchema(actions: readonly EidnaraMemoryAction[]) {
+function paramsSchema(actions: readonly EidnaraMemoryAction[], namesPerson = false) {
     return Type.Object(
         {
             action: Type.Optional(
@@ -121,6 +129,7 @@ function paramsSchema(actions: readonly EidnaraMemoryAction[]) {
             objectId: Type.Optional(Type.String({ description: objectIdDescription(actions) })),
             ...(actions.includes("candidates") ? CANDIDATES_PARAMS : {}),
             ...(actions.includes("dispute") ? DISPUTE_PARAMS : {}),
+            ...(namesPerson ? FOR_PROJECT_PARAM : {}),
         },
         { additionalProperties: true },
     );
@@ -147,6 +156,10 @@ export interface EidnaraMemoryToolDeps {
     resolveProjectPath: (directory: string) => string | undefined;
     /** The actions the tool admits; the default excludes `dispute` and `candidates`, as in OpenCode. */
     allowedActions?: readonly EidnaraMemoryAction[];
+    /** Why capture is off by what was loaded for the project at `projectRoot`, or `undefined` while it is on. */
+    captureOff?: (projectRoot: string) => string | undefined;
+    /** Whether the user's file names a person, for the description and the schema alone. */
+    namesPerson?: boolean;
 }
 
 export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition<ParamsSchema> {
@@ -154,8 +167,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
     return {
         name: EIDNARA_MEMORY_TOOL_NAME,
         label: "Eidnara: Memory",
-        description: eidnaraMemoryDescription(actions),
-        parameters: paramsSchema(actions),
+        description: eidnaraMemoryDescription(actions, deps.namesPerson),
+        parameters: paramsSchema(actions, deps.namesPerson),
         prepareArguments(raw) {
             if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
                 throw new MemoryInputError("eidnara_memory arguments must be an object");
@@ -204,10 +217,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                         "Error: eidnara_memory mutation requires a stable tool-call identity.",
                     );
                 }
-                const client = deps.kernelClient({
-                    sessionId,
-                    projectRoot: resolveProjectRootDirectory(ctx.cwd),
-                });
+                const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+                const client = deps.kernelClient({ sessionId, projectRoot });
                 const text = await executeEidnaraMemory({
                     client,
                     args,
@@ -215,6 +226,7 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     identity: { sessionId, toolCallId: toolCallId || "read" },
                     actor: PI_EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: actions.includes("dispute"),
+                    captureOff: () => deps.captureOff?.(projectRoot),
                     ...(signal ? { signal } : {}),
                 });
                 return text.startsWith("Error:") ? err(text) : ok(text);

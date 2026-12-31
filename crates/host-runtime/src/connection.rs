@@ -14,12 +14,14 @@ use tokio::time::{Instant, timeout_at};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::{AbortOnDropHandle, TaskTracker};
 
+use crate::composite::catch_child_panic;
 use crate::control::{CODE_INVALID_CONTROL_REQUEST, ControlAction, parse_control};
 use crate::dispatch::{
     close_generation, dispatch_request, emit_error_terminal, handle_cancel, open_route,
 };
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
+use crate::panic_boundary::redact;
 use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
@@ -798,6 +800,34 @@ pub(crate) async fn handle_control<H: HostHandler>(
                     FrameId::control(corr),
                     &body,
                     Some(credit),
+                )
+                .await
+                .is_err()
+                {
+                    gen_task.token.cancel();
+                }
+            }));
+        }
+        ControlAction::HostProjects => {
+            // The handler reads its stores, so the read loop does not wait for it. Its one bound is this deadline.
+            let shared_task = Arc::clone(shared);
+            let gen_task = Arc::clone(generation);
+            shared.spawn_tracked(generation.read_tasks.track_future(async move {
+                let _pending_permit = pending_permit;
+                let deadline = Instant::now() + shared_task.timing.projects_bound;
+                let ask = || shared_task.handler.projects(deadline.into_std());
+                let list = timeout_at(deadline, redact(catch_child_panic(ask))).await;
+                if list.is_err() {
+                    // Behind a directory that never answers, the handler itself writes no line.
+                    crate::reportln!("eidnara-host: host.projects ended at its bound: a store, a directory or an earlier read is slow");
+                }
+                let body = crate::projects::response_json(list.ok().and_then(Result::ok).flatten());
+                if emit_catalog_response(
+                    &shared_task.egress_budget,
+                    &gen_task,
+                    FrameId::control(corr),
+                    body.as_bytes(),
+                    None,
                 )
                 .await
                 .is_err()

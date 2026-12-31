@@ -24,6 +24,7 @@ pub const OP_ROUTE_OPEN: &str = "route.open";
 pub const OP_CATALOG_LIST: &str = "catalog.list";
 pub const OP_HOST_SHUTDOWN: &str = "host.shutdown";
 pub const OP_HOST_STATUS: &str = "host.status";
+pub const OP_HOST_PROJECTS: &str = "host.projects";
 
 /// `TargetIndex` restricts `route.open` targets to listed `(module, kind)`
 /// pairs.
@@ -86,6 +87,7 @@ pub enum ControlAction {
     },
     HostShutdown,
     HostStatus,
+    HostProjects,
     /// Semantic rejection with a trustworthy correlation; one terminal.
     Reject {
         code: &'static str,
@@ -140,6 +142,7 @@ pub fn parse_control(body: &[u8], binary: bool, targets: &TargetIndex) -> Contro
         OP_ROUTE_OPEN => parse_route_open(&fields, targets),
         OP_HOST_SHUTDOWN => ControlAction::HostShutdown,
         OP_HOST_STATUS => ControlAction::HostStatus,
+        OP_HOST_PROJECTS => ControlAction::HostProjects,
         _ => ControlAction::Reject {
             code: CODE_UNSUPPORTED_OPERATION,
             message: "operation is not supported by this host".to_owned(),
@@ -488,7 +491,7 @@ fn serialize_catalog_response(
         op: &'static str,
         generation: u64,
         modules: &'a [CatalogModule<'a>],
-        host_ops: [&'static str; 4],
+        host_ops: [&'static str; 5],
     }
 
     let modules: Vec<CatalogModule<'_>> = manifests
@@ -515,6 +518,7 @@ fn serialize_catalog_response(
                 OP_CATALOG_LIST,
                 OP_HOST_SHUTDOWN,
                 OP_HOST_STATUS,
+                OP_HOST_PROJECTS,
             ],
         },
     )
@@ -1568,6 +1572,14 @@ mod tests {
     }
 
     #[test]
+    fn a_project_root_with_a_nul_is_rejected() {
+        let mut request = minimal_route_open();
+        let marked = "/workspace/project\0principal:00".to_owned();
+        request["identity"]["project_root"] = serde_json::Value::String(marked);
+        assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    #[test]
     fn capability_bounds_are_exact() {
         let mut request = minimal_route_open();
         request["consumer_capabilities"] = serde_json::Value::Array(vec![
@@ -2410,7 +2422,13 @@ mod tests {
         );
         assert_eq!(
             unfiltered["host_ops"],
-            serde_json::json!(["route.open", "catalog.list", "host.shutdown", "host.status"])
+            serde_json::json!([
+                "route.open",
+                "catalog.list",
+                "host.shutdown",
+                "host.status",
+                "host.projects"
+            ])
         );
         // wake.create must stay absent until implemented (protocol AE10).
         assert!(!unfiltered.to_string().contains("wake.create"));

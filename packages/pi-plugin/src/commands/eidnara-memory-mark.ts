@@ -15,10 +15,10 @@ import {
     listedMemory,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "@eidnara/opencode/shared/memory-list";
 import {
-    formatMemoryMarkConfirmation,
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
@@ -65,6 +65,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
     /** Says why no message is being read for memories, when none is; an empty list shows it. */
     memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** Whether this process hands in what is said in the session. */
+    offersCapture?: (ctx: ExtensionCommandContext) => boolean;
     /** The `memory.auto_inject.enabled` that this plugin loaded. */
     autoInject?: boolean;
     /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
@@ -168,6 +170,7 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        offersCapture: deps.offersCapture?.(ctx),
                         readStatus: () =>
                             callDaemonSession(
                                 deps.daemon,
@@ -230,13 +233,14 @@ export function registerEidnaraMemoryMarkCommand(
                     readListed: showsMemory
                         ? () => listedMemory(client, parsed.args.objectId, signal)
                         : undefined,
+                    readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview, memory?: string) =>
+                              confirm: (preview: DispositionPreview, question: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview, memory),
+                                      question,
                                   ),
                           }
                         : {}),

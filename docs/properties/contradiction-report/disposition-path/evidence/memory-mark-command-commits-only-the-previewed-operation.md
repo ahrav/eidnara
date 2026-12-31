@@ -17,38 +17,50 @@ today.
 - One operation: `const operation: DispositionOperation = {op:
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
   when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
-  memory-mark-command.ts:390-397`); both calls send `operations:
-  [operation]` with the same `intent` object (`:398-407`, `:413`, `:492`).
+  memory-mark-command.ts:428-435`); both calls send `operations:
+  [operation]` with the same `intent` object (`:436-444`, `:450`,
+  `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts:559`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts:223`); `cause =
+  moved the derivation to the callers, in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
+  `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
-  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:399` and `:404`).
+  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:437` and `:442`).
+- Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
+  sends one more preview, `[operation, mark_stale]`, under a key that nothing
+  commits, once the mark's own preview denied nothing. Its verdicts decide the
+  text of the question and of the reply alone: a denied `mark_stale` that leaves
+  the memory rejected, contradicted or quarantined says that nothing takes the
+  mark back, where the second verdict continues the first and the first starts
+  from what the mark's own preview saw or, behind a receipt, from one of those
+  three dispositions. In every other case the mark goes on
+  as if there were no such preview
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeWayBack`).
 - `verdictFor` returns null unless `results.length == 1` and the single
-  verdict's `object_id` and `event` equal the operation's (`:315-323`).
-- Preview branch: `refused/preview` on a non-available state (`:429`);
+  verdict's `object_id` and `event` equal the operation's, and a denial leaves
+  the disposition as it was (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`).
+- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:466`);
   when `receipt` is present (replay) the preview judges nothing and
-  confirmation is skipped (`:432`); a null verdict is `refused/preview`
-  with `invalid("internal")` (`:433-435`); `denied` returns before any
-  commit (`:436`); confirmation only when `visibility_changes &&
-  !args.confirmed`, asked once (`:454-460`).
-- `isCancelled` is checked before the commit (`:489`).
-- Commit branch: non-available is `refused/commit` (`:495-499`); a null
+  confirmation is skipped (`:470`); a null verdict is `refused/preview`
+  with `invalid("internal")` (`:471-473`); `denied` returns before any
+  commit (`:474`); confirmation only when `visibility_changes &&
+  !args.confirmed`, asked once (`:493-502`).
+- `isCancelled` is checked before the commit (`:533`).
+- Commit branch: non-available is `refused/commit` (`:539-543`); a null
   verdict is `unavailable("outcome_unknown")` because a receipt exists
-  (`:500-508`); `denied` from the commit is reported as `denied` (`:511`);
-  otherwise `applied` with `commitSeq` and `replayed` (`:512-518`).
+  (`:544-552`); `denied` from the commit is reported as `denied` (`:555`);
+  otherwise `applied` with `commitSeq` and `replayed` (`:556-562`).
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`client.ts:764-771`), so a disposition commit
+  `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts#KernelClient`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:716-761`, `:899`, `:915`).
-- Tests: the suite at `memory-mark-command.test.ts:471`, with the mismatched-
-  verdict matrix at `:1262`; PR A adds `:313` (both bodies carry the same
-  operation with its evidence and `source_kind: "user"`), `:340`, and
-  `:453`.
+  which adds `preview: true` (`commitBody` and `previewOnce` of `packages/opencode-plugin/src/shared/kernel-client/client.ts#KernelClient`).
+- Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-
+  verdict matrix at `:1543` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
+  operation with its evidence and `source_kind: "user"`), `:357`, and
+  `:470`.
 
 ## Failure scenario
 
@@ -63,18 +75,22 @@ invite a retry under a fresh identity after a write that may have landed.
 ## Timing windows and dependencies
 
 Preview and commit are two round trips with a confirmation dialog between
-them; the session can end (`isCancelled`), the object can move, and the
+them, and a rejection or a quarantine has its advisory preview ahead of that
+dialog; the session can end (`isCancelled`), the object can move, and the
 daemon can restart. A replayed preview carries no verdict, so the
 confirmation question is never asked for a recorded identity.
 
 ## What a test must construct
 
-- A transport stub that captures both request bodies; assert
-  `operations`, `intent`, and `source_kind` equal across preview and
-  commit.
-- Stubs returning zero, two, or mismatched verdicts in each step; assert
-  the outcome kinds (`refused/preview/internal`,
+- A transport stub that captures every request body; assert
+  `operations`, `intent`, and `source_kind` equal across the commit and the
+  preview under the commit's operation key. Pick a request by that key and not
+  by its place.
+- Stubs returning zero, two, or mismatched verdicts in that preview and in the
+  commit; assert the outcome kinds (`refused/preview/internal`,
   `refused/commit/outcome_unknown`).
+- For `explicit_reject` and `quarantine`, a stub that spoils the preview of two
+  operations alone; assert that the mark is asked about and applied once.
 - A preview with `receipt` present; assert `confirm` not called and the
   commit sent.
 - Coverage marker `command_received_mismatched_verdict`; correlate with

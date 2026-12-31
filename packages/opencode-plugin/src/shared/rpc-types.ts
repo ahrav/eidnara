@@ -145,9 +145,11 @@ export function formatMemoryStatus(
     const count = formatMemoryCount(snapshot);
     const isUnsettled = memoryMarkedStale === null || memoryMarkedStale?.atLeast === true;
     const memoryBySearchAlone = isUnsettled ? 0 : (snapshot.memoryBySearchAlone ?? 0);
+    // The room of a block, which no status asks for, can leave more of the rest to the search.
+    const canBeMore = memoryBySearchAlone < memoryCount - (memoryMarkedStale?.count ?? 0);
     const part =
         memoryBySearchAlone < memoryCount
-            ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`
+            ? `${count}, ${memoryBySearchAlone}${memoryTruncated || canBeMore ? "+" : ""}`
             : count;
     const served = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
     const counted = `${served}${markedStale(snapshot)}`;
@@ -188,6 +190,8 @@ export interface StatusDetail extends SidebarSnapshot {
             geometry: "shared_upfront" | "shared_truncating" | "separate";
         };
     };
+    /** What the harness states for a model whose window is under the floor. `windowGeometry` is absent then. */
+    windowUnderFloor?: number;
     /**
      * cacheTtlMs uses -1 for cacheTtl "never".
      * JSON-RPC cannot represent Infinity, and 0 means unset.
@@ -224,14 +228,16 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The compaction-timing lines `/eidnara-status` prints, heading first; absent when the daemon reported no summarizer timeline. */
     compactionTiming?: string[];
     foldAuthorityLines?: string[];
-    /** What the model calls of Eidnara's daemon took, as `/eidnara-status` prints it, heading first; absent where the daemon counts none. */
+    /** What the model calls of Eidnara took, as `/eidnara-status` prints it, heading first; absent where it says nothing. */
     modelUsage?: string[];
     awsCredentials: string;
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
     memoryNotice?: string;
-    /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
+    /** That capture is on or refused for the session, or that nobody could tell; {@link memoryNotice} says where it is off. */
     captureStatus?: string;
+    /** What `sessionNameLines` says of the persons whose names the session's routes were opened with; one that does not stand yet counts with the name that it would be opened with now. */
+    personLine?: string;
     /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
     checkoutNotice?: string;
 }

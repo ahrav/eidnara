@@ -21,7 +21,7 @@ fn lifecycle(records: &[kernel::UseOutcomeRecord]) -> Vec<(Option<i64>, Option<i
 }
 
 /// A handler with one recorded serve of `mem-a` for session `ses`, from one HARD fold; the fold's committed pass also touched the record.
-async fn served_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+pub(super) async fn served_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(producer, default_test_config()).await;
@@ -36,7 +36,7 @@ async fn served_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Path
     (handler, store, dir, project)
 }
 
-/// `session.delete` marks the session's records deleted in its Kernel step, before the memory-store delete: a stop between the stores leaves the records marked and the memory rows intact, and the retry answers `ok`, deletes the rows, keeps the first timestamp, and commits nothing new. The served set reads the same records and decision rows after `ok`.
+/// `session.delete` marks the session's records deleted in its Kernel step, before the memory-store delete: a stop between the stores leaves the records marked and the memory rows in place, and the retry answers `ok`, deletes the rows, keeps the first timestamp, and commits nothing new. The served set reads the same records and decision rows after `ok`.
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time() {
     let (handler, store, _dir, project) = served_handler().await;
@@ -139,14 +139,39 @@ async fn a_delete_with_nothing_live_commits_nothing_and_an_unready_kernel_conver
     );
 }
 
-/// A delete step whose commit ran but whose answer was an I/O error leaves the memory rows intact and the records marked: the step answers `kernel_unavailable`, counted, and the repeat answers `ok` with nothing live and the first timestamp kept. The fault seam replaces the step's answer after the commit, so it models an unknown commit outcome; a Kernel conflict rolls its transaction back before answering, so the `Conflict` arm below checks only the step's classification, `source_retirement_failed` with no lifecycle count.
+/// A delete step whose commit ran but whose answer was an I/O error leaves the memory rows in place, of which the waiting messages alone have ended, and the records marked: the step answers `kernel_unavailable`, counted, and the repeat answers `ok` with nothing live and the first timestamp kept. The fault seam replaces the step's answer after the commit, so it models an unknown commit outcome; a Kernel conflict rolls its transaction back before answering, so the `Conflict` arm below checks only the step's classification, `source_retirement_failed` with no lifecycle count.
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_step_with_an_unknown_outcome_converges_on_retry() {
     let (handler, store, _dir, project) = served_handler().await;
+    let key = capture_key(&project);
+    let message = memory_store::memory_capture::CaptureSource {
+        project: &key,
+        harness: "pi",
+        session_id: "ses",
+        message_id: "waits",
+        role: "user",
+        text: "Keep each commit small.",
+    };
+    store.enqueue_memory_capture(message, now_ms()).unwrap();
+    let waiting = || store.memory_capture_status(&key).unwrap().pending;
+    assert_eq!(waiting(), 1);
+    // Where that message cannot be ended, the mark is not made.
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    store.execute_tag_sql_for_test(fault).unwrap();
+    let refused = delete_session(&handler, "ses").await;
+    assert_eq!(refused["error"], "store_write_failed", "{refused}");
+    let deleted_at = served(&handler, &project)[0].serve.deleted_at;
+    assert_eq!((waiting(), deleted_at), (1, None));
+    store.execute_tag_sql_for_test("DROP TRIGGER kept").unwrap();
     *handler.use_outcome_delete_fault.lock().unwrap() = Some(kernel::KernelError::Io);
     let failed = delete_session(&handler, "ses").await;
     assert_eq!(failed["error"], "kernel_unavailable", "{failed}");
     assert!(store.load("ses").unwrap().row_version.is_some());
+    assert_eq!(
+        waiting(),
+        0,
+        "the message has ended where the mark's answer is an error"
+    );
     let deleted_at = served(&handler, &project)[0].serve.deleted_at;
     assert!(deleted_at.is_some(), "the commit ran");
     let tip = handler.kernel.kernel_store().unwrap().tip().unwrap();

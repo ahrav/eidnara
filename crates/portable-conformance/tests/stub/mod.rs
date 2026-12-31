@@ -1,7 +1,8 @@
 //! A stub provider for the suite's own tests: it keeps statements in memory and answers Bind, Find and Read by
 //! the contract's rules, closely enough for the sample cases. It labels a memory with its stated caution, else
 //! `inferred`, and a bounded scan reads the rows latest write first. The keys, handles and revisions it issues are
-//! recorded, so a test can show that no case file holds one.
+//! recorded, so a test can show that no case file holds one. It takes a restart of the store in every state, drops every
+//! binding at it and keeps a lost store lost.
 
 use std::collections::HashMap;
 
@@ -13,7 +14,8 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate, Capability,
     Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
     Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
+    ReadRequest, Refusal, Scope, SourceReport, Unsupported, UnsupportedReason, choose_version,
+    decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -104,9 +106,13 @@ pub enum Fault {
     /// The rows in the opposite order behind a restart of the store, so the one put last ranks as the oldest.
     ReordersOnRestart,
     UnofferedVersion,
+    /// Each Bind bound at version 1, whatever versions it offers.
+    BindsAtVersion1,
     BindsLowest,
     WrongPrincipal,
     WrongWorkspace,
+    /// A bound answer names a reason under `unsupported` that the contract does not define.
+    SendsAnUnknownReason,
     ServesClosed,
     /// No fault: a handle, each key and the served versions of a refusal at the most the contract allows.
     AtBounds,
@@ -123,10 +129,14 @@ pub enum Fault {
     BindsTwice,
     OtherRefusal,
     RefusesBinds,
+    /// Each Bind refused behind the choice of the version, with a list of versions that such a refusal never holds.
+    ListsVersionsBehindTheChoice,
     Rekeys,
     KeepsRevision,
     SharedKey,
     StoresNoPair,
+    /// An erase or a delete is applied and answers a pair.
+    StoresAtAnAct,
     CorrectsToNoPair,
     RevisionOutOfBounds,
     LongKey,
@@ -199,10 +209,18 @@ pub struct Stub {
     pub calls: usize,
     /// The call of the interface that fails, by its name.
     pub fails: Option<&'static str>,
+    /// The `open` of the run, counted from 1, that fails.
+    pub fails_open: Option<usize>,
+    opens: usize,
     pub fault: Option<Fault>,
     pub root: String,
     /// The versions the stub serves.
     pub served: Vec<u32>,
+    /// The request of the run, counted from 1, that the stub refuses for its versions, as a build of version 1 alone does, whatever
+    /// else is wrong with it.
+    pub refuses_request: Option<usize>,
+    /// The request of the run, counted from 1, that the stub answers under another request id.
+    pub misaddresses_request: Option<usize>,
     pub unwritten_keys: bool,
     pub issued_keys: Vec<String>,
     pub issued_handles: Vec<String>,
@@ -256,9 +274,13 @@ impl Stub {
             binds: 0,
             calls: 0,
             fails: None,
+            fails_open: None,
+            opens: 0,
             fault: None,
             root: "/stub/root".into(),
             served: vec![CONTRACT_VERSION],
+            refuses_request: None,
+            misaddresses_request: None,
             unwritten_keys: false,
             issued_keys: Vec::new(),
             issued_handles: Vec::new(),
@@ -354,7 +376,8 @@ impl Stub {
             }
             Err(Malformed { request_id }) => (request_id, true),
         };
-        if wrong || self.is(Fault::WrongId) {
+        let misaddressed = self.misaddresses_request == Some(self.received_ids.len());
+        if wrong || misaddressed || self.is(Fault::WrongId) {
             (id.map(|id| format!("{id}-other")), malformed)
         } else {
             (id, malformed)
@@ -397,6 +420,10 @@ impl Provider for Stub {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.called("open")?;
+        self.opens += 1;
+        if self.fails_open == Some(self.opens) {
+            return Err(ProviderError("the stub's open broke".into()));
+        }
         self.scan_bound = scan_bound;
         self.scopes.clear();
         self.rows.clear();
@@ -420,6 +447,7 @@ impl Provider for Stub {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 self.called("workspace")?;
                 if !resolves {
@@ -485,6 +513,32 @@ impl Provider for Stub {
                 self.row(key, *revision)?.live = false;
                 Ok(None)
             }
+            Statement::Erase { key, revision } => {
+                self.called("erase")?;
+                let row = self.row(key, *revision)?;
+                if row.memory.own {
+                    return Err(ProviderError("an own memory is erased".into()));
+                }
+                row.live = false;
+                let pair = Stored {
+                    key: key.clone(),
+                    revision: *revision,
+                };
+                Ok(self.is(Fault::StoresAtAnAct).then_some(pair))
+            }
+            Statement::Delete { workspace } => {
+                self.called("delete")?;
+                let scope = (self.scopes.get(workspace))
+                    .filter(|scope| scope.starts_with("workspace "))
+                    .ok_or_else(|| ProviderError("a delete of no stated workspace".into()))?;
+                let taken = self.rows.iter_mut().filter(|row| row.scope == *scope);
+                taken.for_each(|row| row.live = false);
+                let pair = Stored {
+                    key: "deleted".into(),
+                    revision: 1,
+                };
+                Ok(self.is(Fault::StoresAtAnAct).then_some(pair))
+            }
             Statement::Caution {
                 key,
                 revision,
@@ -541,6 +595,10 @@ impl Provider for Stub {
             body,
         };
         let refused = |refusal, versions| answer(BindBody::Refused { refusal, versions });
+        if self.refuses_request == Some(self.received_ids.len()) {
+            let versions = Some(vec![CONTRACT_VERSION]);
+            return Ok(refused(Refusal::UnsupportedVersion, versions));
+        }
         if malformed {
             return Ok(refused(Refusal::MalformedRequest, None));
         }
@@ -551,12 +609,16 @@ impl Provider for Stub {
             let versions = self.is(Fault::VersionsOnRefusal).then(|| vec![999_999]);
             return Ok(refused(Refusal::AlreadyBound, versions));
         }
+        if self.is(Fault::ListsVersionsBehindTheChoice) {
+            return Ok(refused(Refusal::DaemonUnreachable, Some(vec![1])));
+        }
         if self.is(Fault::RefusesBinds) {
             return Ok(refused(Refusal::DaemonUnreachable, None));
         }
         let shared = (request.versions.iter()).filter(|version| self.served.contains(version));
         let chosen = match self.fault {
             Some(Fault::BindsLowest) => shared.min().copied(),
+            Some(Fault::BindsAtVersion1) => Some(CONTRACT_VERSION),
             _ => choose_version(&request.versions, &self.served),
         };
         let Some(version) = chosen else {
@@ -609,7 +671,12 @@ impl Provider for Stub {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
-            unsupported: Vec::new(),
+            unsupported: (self.is(Fault::SendsAnUnknownReason).then_some(Unsupported {
+                operation: Operation::Capture,
+                reason: UnsupportedReason::Unrecognized,
+            }))
+            .into_iter()
+            .collect(),
             scope: BindingScope {
                 workspace: pick(
                     self.is(Fault::WrongWorkspace),

@@ -6,6 +6,7 @@ import { basename, isAbsolute } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
     checkNesting,
@@ -17,11 +18,12 @@ import {
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -426,6 +428,9 @@ async function runHealthChecks(options: {
 
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
+    // A link can come or go while the path is made, which then names the folded place, so a fault on either side of that
+    // counts, as for the loaders.
+    const before = homeFault();
     const userConfigBase = eidnaraUserConfigBasePath();
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
@@ -435,8 +440,10 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
+    // Under a home that no reader reads there is no user's file to check or create, and the load's warning says why.
+    const fault = before ?? homeFault();
     for (const [label, base, required] of [
-        ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
+        ...(userConfigBase === undefined || fault ? [] : [["user", userConfigBase, true] as const]),
         ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
     ]) {
         const path = findTierFile(base);
@@ -461,6 +468,12 @@ async function runHealthChecks(options: {
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
             const withoutEffect = label === "user" ? keysWithoutEffectText(plain) : undefined;
             if (withoutEffect !== undefined) add(results, "warn", withoutEffect);
+            if (label === "user" && plain.enabled === false)
+                add(
+                    results,
+                    "info",
+                    `Eidnara is disabled (enabled: false in ${shownFilePath(path)}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
+                );
         } catch (error) {
             const reason =
                 text === undefined
@@ -488,6 +501,8 @@ async function runHealthChecks(options: {
             "fail",
             `Pi Eidnara config does not load: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
         );
+        // The load that failed gave no warning.
+        if (fault) add(results, "warn", fault.sentence);
     } else if (loadedConfig.warnings.length > 0) {
         for (const warning of loadedConfig.warnings.slice(0, 4)) add(results, "warn", warning);
         if (loadedConfig.warnings.length > 4) {
@@ -504,6 +519,8 @@ async function runHealthChecks(options: {
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
+    const noProject = noProjectWarning(options.cwd, loadedConfig);
+    if (noProject !== undefined) add(results, "warn", noProject);
 
     const researcher = loadedConfig?.config.context_researcher;
     const levelless =
@@ -657,7 +674,8 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
     if (plan.writeUserConfig) {
         const userConfigBase = eidnaraUserConfigBasePath();
         const standing = userConfigBase === undefined ? undefined : findTierFile(userConfigBase);
-        if (userConfigBase !== undefined && standing === undefined) {
+        // The directory from which the home goes up can have gone since the checks, and nobody would read the file then.
+        if (userConfigBase !== undefined && standing === undefined && !homeFault()) {
             const path = `${userConfigBase}.jsonc`;
             try {
                 writeEmptyUserConfig(path);

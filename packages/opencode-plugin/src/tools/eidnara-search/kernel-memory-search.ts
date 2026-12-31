@@ -27,6 +27,7 @@ import {
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
+import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     MAX_QUERY_ATOMS,
     MAX_RENDER_FIELD_BYTES,
@@ -38,11 +39,16 @@ import {
 export interface MemoryContest {
     memory: string;
     excerpt?: string;
+    /** Present where the excerpt ends in the ellipsis of its own cut. */
+    isCut?: true;
 }
 
 export interface MemorySearchResult {
     source: "memory";
+    /** The memory's stored text. */
     content: string;
+    /** Decision rationale served alongside the stored text; lexical ranking scores it, so renderers that show ranked text include it. That of a finding is its evidence. */
+    rationale?: string;
     score: number;
     /** Kernel object id of the memory (`mem_<32hex>`). */
     objectId: string;
@@ -50,8 +56,9 @@ export interface MemorySearchResult {
     matchType: KernelMemoryMatchType;
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
-    sourceName?: string;
-    policyLabel?: string;
+    /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
+    sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
+    policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
     /** Exact SHA-256 digest of the served revision's content bytes. */
@@ -94,7 +101,7 @@ export interface AntiMemorySearchResult {
     matchType: KernelMemoryMatchType | "semantic";
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
-    policyLabel?: string;
+    policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under. */
     provenance?: RouteCausality;
 }
@@ -198,10 +205,13 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 }
 
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
-const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+export const CAPTURE_LABEL = /^(?:(?<typed>User stated)|Relayed text|Assistant reported): /;
+
+/** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
+export const PASTED_LABEL = /^From a user message: /;
 
 /**
- * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its label
+ * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its attribution label
  * and, of its `record`, the `lead` and `quote` alone; a rationale that is no record stays whole. The label and the record's
  * keys and fixed values repeat from rule to rule, so a term that matched them would find rules that do not say it.
  *
@@ -255,17 +265,24 @@ export function contestExcerpt(text: string): string {
     }
 }
 
+/** The excerpt of a contesting text, and whether it lacks a part of it. A text can end in an ellipsis of its writer's, so the excerpt's own end does not tell. */
+function excerptOf(text: string): Pick<MemoryContest, "excerpt" | "isCut"> {
+    const excerpt = contestExcerpt(text);
+    const whole = text.split(UNICODE_WHITESPACE).filter(Boolean).join(" ");
+    return JSON.parse(excerpt) === whole ? { excerpt } : { excerpt, isCut: true };
+}
+
 /** The longest ID of a memory named by a row's record that is shown verbatim (host wire protocol, section 7.9). */
 export const CONTEST_ID_CHARS = 128;
 
 const PLAIN_CONTEST_ID = new RegExp(`^[A-Za-z0-9_.:-]{1,${CONTEST_ID_CHARS}}$`);
 
-/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id, and the memory list leaves it out. */
+/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id. The memory list leaves it out of a change, and prints that of a contesting memory as `markableId` writes it. */
 export function isPlainContestId(id: string): boolean {
     return PLAIN_CONTEST_ID.test(id);
 }
 
-/** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). */
+/** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). The header of a search result shows its own id by the same rule, and that of a memory its category as well. */
 export function contestMemoryId(id: string): string {
     return isPlainContestId(id) ? id : contestExcerpt(id);
 }
@@ -274,7 +291,7 @@ export function contestMemoryId(id: string): string {
 function contestingMemoryOf(row: ReadRow, decision: ReadDecision): string | undefined {
     const { rationale } = decision.payload;
     // The shape of a capture decision, as the daemon's `is_capture_memory` reads it.
-    const captured = isCaptureRow(row);
+    const captured = holdsCaptureRecord(row);
     if (!captured || !rationale.includes("contested_by")) return undefined;
     let parsed: unknown;
     try {
@@ -302,9 +319,14 @@ export function isCaptureRow(row: ReadRow): boolean {
     );
 }
 
+/** Whether the row's rationale can be capture's record. That of a finding is its evidence, also where the finding came of a captured memory. */
+function holdsCaptureRecord(row: ReadRow): boolean {
+    return isCaptureRow(row) && row.decision?.decision_kind !== FINDING_CATEGORY;
+}
+
 /** The record that capture keeps in the rationale of its row (host wire protocol, sections 7.9 and 7.13): a JSON object whose `source` is capture's. `undefined` for every other row and rationale, such as the reason of an agent that revised a captured memory. */
 export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
-    if (!row.decision || !isCaptureRow(row)) return undefined;
+    if (!row.decision || !holdsCaptureRecord(row)) return undefined;
     try {
         const parsed: unknown = JSON.parse(row.decision.payload.rationale);
         return isRecord(parsed) && parsed.source === CAPTURE_SOURCE_ID ? parsed : undefined;
@@ -313,17 +335,36 @@ export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefin
     }
 }
 
-function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
-    const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !rationale.includes("current_work")) return undefined;
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(rationale);
-    } catch {
+/**
+ * The commit that first stored the statement of the row, where a person typed it and it is served with no label;
+ * `undefined` for any other row. It is the row's own commit but where capture wrote the statement anew under another id,
+ * since a contest was recorded or lifted, or the words were typed again (`rewrite_statement` of the daemon's
+ * `memory_capture.rs`): that record names it, and one that names no earlier commit tells nothing.
+ * An agent's revision can keep capture's lineage, record and words, and always has the label, as does a statement that
+ * capture wrote anew because it ended or no longer applies.
+ */
+export function typedStatementSeq(row: ReadRow): number | undefined {
+    const record = row.labeled ? undefined : captureRecordOf(row);
+    if (!record || !row.decision?.payload.summary.match(CAPTURE_LABEL)?.groups?.typed)
         return undefined;
-    }
-    if (!isRecord(parsed) || parsed.lifetime !== "current_work") return undefined;
-    const end = parsed.ended_by;
+    const own = row.object.created_commit_seq;
+    const { contested_by: contest, stated_seq } = record;
+    if (contest == null && stated_seq == null) return own;
+    const holder = contest ?? record;
+    const seq = isRecord(holder) ? holder.stated_seq : undefined;
+    const isEarlier = typeof seq === "number" && Number.isSafeInteger(seq) && seq > 0 && seq < own;
+    return isEarlier ? seq : undefined;
+}
+
+/** Reads `record`, the row's `captureRecordOf`: the state of the work that it classes `current_work`. A rationale that does not name capture as its source is no such record. */
+function workInProgressOf(
+    row: ReadRow,
+    record: Record<string, unknown> | undefined,
+): WorkInProgress | undefined {
+    // A rejected approach is shown as a warning, which has no state of work.
+    if (row.decision?.decision_kind === ANTI_MEMORY_CATEGORY) return undefined;
+    if (record?.lifetime !== "current_work") return undefined;
+    const end = record.ended_by;
     // The whole record, as the daemon writes it: the ending fact's id and the session whose message ended the work, on a labeled fact.
     if (
         row.labeled &&
@@ -338,7 +379,7 @@ function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress 
 
 function changeOf(row: ReadRow, decision: ReadDecision): MemoryChange | undefined {
     const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !row.labeled) return undefined;
+    if (!holdsCaptureRecord(row) || !row.labeled) return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);
@@ -450,7 +491,7 @@ export async function resolveContests(args: {
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {
             result.contestedBy = {
                 memory: result.contestingMemoryId,
-                excerpt: contestExcerpt(row.decision.payload.summary),
+                ...excerptOf(row.decision.payload.summary),
             };
         }
     }
@@ -459,12 +500,13 @@ export async function resolveContests(args: {
         : undefined;
 }
 
-/** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result. */
+/** A rejected-approach row emits `anti_memory`. An unparseable stored summary becomes a warning carrying the raw summary as the rejected strategy. Callers pass a previously parsed `antiMemory` value to reuse the parse result, and `stale` as the `policyLabel` of a row marked so. */
 export function memoryResultFromRow(
     row: ReadRow,
     score: number,
     matchType: KernelMemoryMatchType,
     antiMemory = antiMemoryPayloadOfRow(row),
+    policyLabel: KernelMemorySearchResult["policyLabel"] = row.labeled ? "labeled" : undefined,
 ): KernelMemorySearchResult {
     const decision = row.decision;
     if (decision?.decision_kind === ANTI_MEMORY_CATEGORY) {
@@ -481,28 +523,31 @@ export function memoryResultFromRow(
             rejectedStrategy: payload?.rejectedStrategy ?? decision.payload.summary,
             rejectionReason:
                 payload?.rejectionReason ??
-                "stored anti-memory payload is unparseable; the approach stays rejected",
+                `stored anti-memory payload is unparseable${policyLabel === "stale" ? "" : "; the approach stays rejected"}`,
             saferAlternative: payload?.saferAlternative ?? null,
             // `rowText` ranks the rationale, so the warning carries it too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),
             matchType,
-            ...(row.labeled ? { policyLabel: "labeled" } : {}),
+            ...(policyLabel ? { policyLabel } : {}),
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
-    const work = decision ? workInProgressOf(row, decision) : undefined;
+    const work = workInProgressOf(row, captureRecordOf(row));
     const changedBy = decision ? changeOf(row, decision) : undefined;
     return {
         source: "memory",
+        content: decision?.payload.summary ?? "",
         // A hit can match in the rationale alone, or in what a capture's record says there, so the rationale renders too; the hit would otherwise display none of the matched terms and read as unrelated.
-        content: decision?.payload.rationale
-            ? `${decision.payload.summary}\n${decision.payload.rationale}`
-            : (decision?.payload.summary ?? ""),
+        ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
         matchType,
-        ...(row.labeled ? { policyLabel: "labeled" } : {}),
+        // By the row's lineage and not by its text, which can open with the words of a quotation.
+        ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID
+            ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
+            : {}),
+        ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
@@ -517,7 +562,7 @@ export interface KernelMemorySearchArgs {
     ids?: readonly string[] | null;
     /** Objects already rendered in the injected baseline; a hit on one spends budget on visible text. */
     excludeObjectIds?: ReadonlySet<string> | null;
-    /** The rows that a person marked stale. A row says that it is labeled and not why, so the caller asks the daemon. */
+    /** The rows marked stale, which a text query puts last and labels `stale`. A row says that it is labeled and not why, so the caller asks the daemon. */
     stale?: ReadonlySet<string>;
     /** Expiry filtering compares timestamps against `nowMs`; defaults to the wall clock. */
     nowMs?: number;
@@ -529,7 +574,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by standing (`standingOf`) and then newest first, with the rows in `stale` behind all others and labeled `stale`. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -551,14 +596,29 @@ export function searchKernelMemoryRows(
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, entry.matchType),
+        memoryResultFromRow(
+            entry.row,
+            entry.score,
+            entry.matchType,
+            undefined,
+            args.stale?.has(entry.row.object.object_id) ? "stale" : undefined,
+        ),
     );
     return scored.length > 0 ? scored : null;
 }
 
 /**
- * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then newest, then object id. A query with no term ranks none.
- * No other label moves a row. For a fixed query and fixed marks, each row keeps the same sort key across batches.
+ * Where a row stands among rows of one score: a row that the daemon serves unlabeled first, such as the user's approved
+ * statement, then a labeled row, then work in progress that ended. It reads the row and its `captureRecordOf` alone.
+ */
+function standingOf(row: ReadRow, record: Record<string, unknown> | undefined): number {
+    if (!row.labeled) return 0;
+    return workInProgressOf(row, record)?.state === "ended" ? 2 : 1;
+}
+
+/**
+ * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then by standing (`standingOf`), then newest, then object id. A query with no term ranks none.
+ * For a fixed query and fixed marks, each row keeps the same sort key across batches.
  */
 function rankLexicalRows(
     rows: readonly ReadRow[],
@@ -570,12 +630,14 @@ function rankLexicalRows(
     return rows
         .map((row) => {
             const record = captureRecordOf(row);
+            const standing = standingOf(row, record);
             if (record && (record.session === whole || record.message === whole)) {
-                return { row, score: 1, matchType: "exact" as const };
+                return { row, score: 1, standing, matchType: "exact" as const };
             }
             const text = rowText(row, record).toLowerCase();
             const matched = terms.filter((term) => text.includes(term)).length;
-            return { row, score: matched / terms.length, matchType: "lexical" as const };
+            const score = matched / terms.length;
+            return { row, score, standing, matchType: "lexical" as const };
         })
         .filter((entry) => entry.score > 0)
         .sort(
@@ -583,6 +645,7 @@ function rankLexicalRows(
                 Number(stale.has(left.row.object.object_id)) -
                     Number(stale.has(right.row.object.object_id)) ||
                 right.score - left.score ||
+                left.standing - right.standing ||
                 right.row.object.created_commit_seq - left.row.object.created_commit_seq ||
                 left.row.object.object_id.localeCompare(right.row.object.object_id),
         )
@@ -711,7 +774,7 @@ export async function scanSnapshotForLexicalSearch(args: {
             deadlineMs: deadline.remainingMs(),
         });
         if (!isAvailable(read)) {
-            // The client reports an expired deadline as `cancelled` too, so only the caller's own signal marks a cancelled search.
+            // An expired deadline ends a page too, so only the caller's own signal marks a cancelled search.
             const cancelled = args.signal?.aborted === true;
             return prior === null || cancelled
                 ? { ok: false, state: read.state }

@@ -1,9 +1,10 @@
 //! The answer line of a program or of a gateway, held to what its decoding keeps.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, Coverage, EndAnswer, EndBody, EndOutcome,
-    FindAnswer, FindBody, Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody,
-    ReadOutcome, Refusal, Scope, UnsupportedReason, WriteAnswer, WriteBody, decode_answer,
+    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, Coverage,
+    EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody, Gap, ReachAnswer, ReachBody,
+    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, UnsupportedReason,
+    WriteAnswer, WriteBody, decode_answer,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -19,8 +20,26 @@ pub(crate) fn decoded<A: Answer + Serialize + StandIn>(
     line: &[u8],
     whose: &str,
 ) -> Result<A, String> {
-    let mut answer: A =
-        decode_answer(line).ok_or_else(|| format!("{whose} answer does not decode"))?;
+    compared(line, whose).map_err(|unkept| unkept.said)
+}
+
+/// Why [`compared`] fails a line.
+pub(crate) struct Unkept {
+    /// The error's text.
+    pub(crate) said: String,
+    /// The place that `said` names, and `None` where it names none, as for a line that does not decode.
+    pub(crate) place: Option<String>,
+}
+
+/// [`decoded`], whose failure holds the place apart from the text.
+pub(crate) fn compared<A: Answer + Serialize + StandIn>(
+    line: &[u8],
+    whose: &str,
+) -> Result<A, Unkept> {
+    let mut answer: A = decode_answer(line).ok_or_else(|| Unkept {
+        said: format!("{whose} answer does not decode"),
+        place: None,
+    })?;
     let mut kept = serde_json::to_value(&answer);
     let encodes = kept.is_ok();
     if !encodes {
@@ -34,12 +53,12 @@ pub(crate) fn decoded<A: Answer + Serialize + StandIn>(
     if encodes && equal && place.is_none() {
         return Ok(answer);
     }
-    let place = place.map_or_else(String::new, |place| {
-        format!(", first at `{}`", place.strip_prefix('.').unwrap_or(&place))
-    });
-    Err(format!(
-        "{whose} answer holds what its decoding does not keep{place}"
-    ))
+    let place = place.map(|place| place.strip_prefix('.').unwrap_or(&place).to_owned());
+    let first = (place.as_ref()).map_or_else(String::new, |place| format!(", first at `{place}`"));
+    Err(Unkept {
+        said: format!("{whose} answer holds what its decoding does not keep{first}"),
+        place,
+    })
 }
 
 /// A word that decodes to a fallback which is never encoded leaves its answer with no encoding. Puts a word that is
@@ -118,6 +137,14 @@ impl StandIn for EndAnswer {
 impl StandIn for WriteAnswer {
     fn stand_in(&mut self) {
         if let WriteBody::Refused { refusal } = &mut self.body {
+            *refusal = Refusal::MalformedRequest;
+        }
+    }
+}
+
+impl StandIn for CaptureAnswer {
+    fn stand_in(&mut self) {
+        if let CaptureBody::Refused { refusal } = &mut self.body {
             *refusal = Refusal::MalformedRequest;
         }
     }
@@ -416,6 +443,12 @@ mod tests {
         let busy = r#"{"request_id":"r","refusal":"daemon_busy"}"#;
         assert_eq!(said::<WriteAnswer>(busy), at("refusal"));
         assert_eq!(said::<WriteAnswer>(reached), at("outcome"));
+        assert_eq!(said::<CaptureAnswer>(refused), at("refusal"));
+        assert_eq!(said::<CaptureAnswer>(busy), at("refusal"));
+        assert_eq!(said::<CaptureAnswer>(reached), at("outcome"));
+        // A `denied` holds its request id and its word: a member that told more would fail the step.
+        let told = r#"{"request_id":"r","outcome":"denied","held":2}"#;
+        assert_eq!(said::<CaptureAnswer>(told), at("held"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;
