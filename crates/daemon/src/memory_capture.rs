@@ -2898,13 +2898,19 @@ impl HandlerCore {
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
-            for offered in &offered {
+            let mut rest = offered.iter();
+            while let Some(offered) = rest.next() {
                 match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
                     Ok(CaptureEnqueue::ProjectMismatch) => {
+                        // Each further message goes to the store as well, which keeps a record of what it refuses. What it
+                        // says of one changes nothing in the answer.
+                        for further in rest {
+                            let _ = further.enqueue(&store);
+                        }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
                     Err(_) => {

@@ -79,10 +79,21 @@ impl Rig {
         kernel_routes::ProjectBinding::new(&self.project).read_by(principal)
     }
 
-    async fn offer(&self, (channel, session, _): Route, id: &str, text: &str) -> Value {
-        let message = json!({"id": id, "role": "user", "text": text});
+    async fn offer(&self, route: Route, id: &str, text: &str) -> Value {
+        self.offer_all(route, &[(id, "user", text)]).await
+    }
+
+    /// Offers `messages`, each an id, a role and a text, in one request.
+    async fn offer_all(
+        &self,
+        (channel, session, _): Route,
+        messages: &[(&str, &str, &str)],
+    ) -> Value {
+        let messages: Vec<Value> = (messages.iter())
+            .map(|(id, role, text)| json!({"id": id, "role": role, "text": text}))
+            .collect();
         let request =
-            json!({"method": "memory.capture", "session_id": session, "messages": [message]});
+            json!({"method": "memory.capture", "session_id": session, "messages": messages});
         let answer = self
             .handler
             .handle_memory_capture(test_route(channel), &request);
@@ -1412,7 +1423,7 @@ async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
 }
 
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told
-/// `project_mismatch`, and nothing of what it offers is stored.
+/// `project_mismatch`, and no text of what it offers is stored.
 #[tokio::test]
 async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismatch() {
     let rig = Rig::new().await;
@@ -1431,8 +1442,104 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
             }
         }
         assert_eq!(rig.offer(first, "m2", PNPM).await["state"], "accepted");
+        assert_eq!(rig.status(first)["pending"], 1, "m1 alone");
     }
     assert_eq!(rig.status(BOB)["pending"], 0);
+}
+
+/// A refused request names what was taken ahead of its first refusal, whatever the store says of a message behind that:
+/// one that it holds already, or one at which it fails. What stands behind that one leaves its record all the same.
+#[tokio::test]
+async fn a_refused_request_names_what_stands_ahead_of_its_first_refusal() {
+    let rig = Rig::new().await;
+    let messages = [
+        ("m1", "user", RULE),
+        ("m2", "user", THURSDAY),
+        ("m3", "user", PNPM),
+        ("m4", "user", TUESDAY),
+        ("m5", "assistant", ASSISTANT_NOTE),
+    ];
+    let taken = rig.offer_all(BOB, &[messages[0], messages[2]]).await;
+    assert_eq!(taken["state"], "accepted", "{taken}");
+    // No hand-in puts a row of alice's beside his.
+    let rows = format!(
+        "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+         SELECT 'hers','{}',harness,session_id,'hers',role,text,1 FROM memory_capture_jobs WHERE message_id='m1';
+         CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs WHEN NEW.message_id='m4'
+         BEGIN SELECT RAISE(ABORT,'made'); END;",
+        rig.reader(ALICE).reader_key()
+    );
+    rig.store.execute_tag_sql_for_test(&rows).unwrap();
+    let refused = rig.offer_all(BOB, &messages).await;
+    let ahead = [&taken["jobs"][0]];
+    let mismatch = json!({"state": "project_mismatch", "accepted": ahead});
+    assert_eq!(refused, mismatch);
+    let hers = (BOB.0, BOB.1, ALICE.2);
+    let kept: String = rig.stored(hers, "m5", "last_error");
+    assert_eq!(kept, "refused_for_principal");
+}
+
+/// What a person types in a session under a name that the session is not captured under is captured under neither name,
+/// also once the earlier one is set again and the plugin offers the session's messages anew. The answer to it is not
+/// either, and the line typed last is.
+#[tokio::test]
+async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back() {
+    const TYPED: &str = "Always sign my commits with the name Juniper.";
+    const ANSWERED: &str = "Understood: Juniper signs each commit from here on.";
+    for (first, other) in [(NOBODY, Some("alice")), (ALICE, None), (ALICE, Some("bob"))] {
+        let case = format!("{first:?}, then {other:?}");
+        let rig = Rig::new().await;
+        assert_eq!(rig.offer(first, "m1", RULE).await["state"], "accepted");
+        let session = [
+            ("m1", "user", RULE),
+            ("m2", "user", TYPED),
+            ("m3", "assistant", ANSWERED),
+            ("m4", "user", PNPM),
+        ];
+        let resumed = (41, first.1, other);
+        rig.open(resumed);
+        let refused = rig.offer_all(resumed, &session[..3]).await;
+        let mismatch = json!({"state": "project_mismatch", "accepted": []});
+        assert_eq!(refused, mismatch, "{case}");
+
+        let offered = rig.offer_all(first, &session).await;
+        let jobs: Vec<String> = (session.iter())
+            .map(|(id, ..)| rig.stored(first, id, "job_id"))
+            .collect();
+        assert_eq!(
+            offered,
+            json!({"state": "accepted", "jobs": jobs}),
+            "{case}"
+        );
+        let work = rig.next(first).await;
+        assert_eq!(work["state"], "work", "{case}: {work}");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let read = prompt["messages"].as_array().unwrap();
+        let texts: Vec<&str> = (read.iter())
+            .map(|message| message["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(texts, [RULE, PNPM], "{case}: the extraction's request");
+        let sent = work.to_string();
+        assert!(!sent.contains("Juniper"), "{case}: {sent}");
+        assert_eq!(rig.status(first)["pending"], 2, "{case}");
+
+        let decisions: Vec<Value> = (read.iter())
+            .map(|message| {
+                let quote = &message["text"];
+                let memory = json!({"category": "PROJECT_RULES", "content": quote, "quote": quote, "speaker": "user"});
+                json!({"message_id": message["id"], "memories": [memory]})
+            })
+            .collect();
+        let output = json!({"version": 1, "decisions": decisions}).to_string();
+        submit_capture(&rig.handler, first.0, first.1, &work, output).await;
+        assert_eq!(rig.next(first).await["state"], "ready", "{case}");
+        for reader in [ALICE_LATER, BOB_LATER, NOBODY_LATER] {
+            let block = rig.block(reader).await.unwrap_or_default();
+            let is_served = first.2.is_none() || first.2 == reader.2;
+            assert_eq!(block.contains(PNPM), is_served, "{case}: {reader:?}");
+            assert!(!block.contains("Juniper"), "{case}: {reader:?}: {block}");
+        }
+    }
 }
 
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
@@ -1569,7 +1676,24 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         status.unwrap().pending
     };
     assert_eq!(unnamed(), 1);
-    for (route, left) in [((43, ALICE.1, None), (1, 1, 1, 0)), (ALICE, (0, 0, 0, 0))] {
+    // What bob types in her session is refused, and leaves a record in each of the two queues that hold it.
+    let bob = (44, ALICE.1, BOB.2);
+    rig.open(bob);
+    assert_eq!(
+        rig.offer(bob, "m3", PNPM).await["state"],
+        "project_mismatch"
+    );
+    let records = || -> i64 {
+        let count = "SELECT COUNT(*) FROM memory_capture_jobs WHERE message_id='m3'";
+        (rig.store)
+            .with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)))
+            .unwrap()
+    };
+    assert_eq!(records(), 2);
+    for (route, left, recorded) in [
+        ((43, ALICE.1, None), (1, 1, 1, 0), 1),
+        (ALICE, (0, 0, 0, 0), 0),
+    ] {
         rig.open(route);
         let request = json!({"method": "session.delete", "session_id": ALICE.1});
         let core = &rig.handler.core;
@@ -1578,18 +1702,24 @@ async fn leave_a_frozen_plan(comes_back: bool) {
             .await;
         assert_eq!(body(deleted)["ok"], true);
         assert_eq!((counts(), unnamed()), (left, 0), "{route:?}");
+        assert_eq!(records(), recorded, "{route:?}");
         // The list goes by the project, so neither what waits of hers nor what expired is named to her, and nobody else of
         // the project is captured under the id.
-        let bob = (44, ALICE.1, BOB.2);
         rig.open(ALICE);
         rig.open(bob);
         let held = rig.store.memory_capture_status(&bobs).unwrap();
-        for (person, id, text) in [(ALICE, "m1", RULE), (ALICE, "m2", PNPM), (bob, "m1", RULE)] {
+        for (person, id, text) in [
+            (ALICE, "m1", RULE),
+            (ALICE, "m2", PNPM),
+            (ALICE, "m3", PNPM),
+            (bob, "m1", RULE),
+        ] {
             let again = rig.offer(person, id, text).await;
             let nothing = json!({"state": "accepted", "jobs": []});
             assert_eq!(again, nothing, "{route:?}: {person:?} {id}");
         }
         assert_eq!((counts(), unnamed()), (left, 0), "{route:?}: offered again");
+        assert_eq!(records(), recorded, "{route:?}: offered again");
         assert_eq!(rig.store.memory_capture_status(&bobs).unwrap(), held);
     }
     assert_eq!(rig.rows_of(RULE), []);

@@ -764,11 +764,11 @@ fn assistant(id: &str, text: &str) -> Value {
     json!({ "id": id, "role": "assistant", "text": text })
 }
 
-/// The ids of the messages in the queue, in the order they came.
+/// The ids of the messages that the queue took, in the order they came.
 fn queued(dir: &tempfile::TempDir) -> Vec<String> {
     let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
     let mut rows = store
-        .prepare("SELECT message_id FROM memory_capture_jobs ORDER BY rowid")
+        .prepare("SELECT message_id FROM memory_capture_jobs WHERE last_error IS NOT 'refused_for_principal' ORDER BY rowid")
         .unwrap();
     let ids = rows.query_map([], |row| row.get(0)).unwrap();
     ids.map(Result::unwrap).collect()
@@ -1896,7 +1896,7 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// Whether a held fragment is in the queue behind the pass that shows its message, and behind a later one that leaves the
 /// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture
-/// from it, and with a deletion of the session, a new
+/// from it, which last leaves a record without text there, and with a deletion of the session, a new
 /// bind of the route and a restart. A row of its session in another project's queue keeps it out no more, since the pass
 /// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
@@ -2037,6 +2037,9 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         let queued = queued(&dir);
         let times = queued.iter().filter(|id| *id == "m0").count();
         assert_eq!(times, usize::from(later), "{behind}, later");
+        if behind == "another person's queue" {
+            assert_eq!(text_of(&dir, "m0"), "", "the record of the refusal");
+        }
     }
 }
 
