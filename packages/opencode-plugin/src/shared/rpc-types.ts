@@ -6,7 +6,6 @@
 import type { FoldAuthorityStatus } from "./fold-authority-status";
 import { leavesCanonicalRows } from "./kernel-client/state";
 import type { LoggerDiagnostics } from "./logger";
-import type { SummarizerNotice } from "./summarizer-failure";
 
 export interface TailHygieneStatus {
     /** Tokens in active, non-protected tail content that the agent can reclaim. */
@@ -61,8 +60,11 @@ export interface SidebarSnapshot {
     pendingOpsCount: number;
     /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
     history_summarizerRunning?: boolean;
-    /** Why the summarizer's last run gave the session nothing; absent where it works, waits for its turn, or is off. */
-    summarizerNotice?: SummarizerNotice;
+    /**
+     * Why the summarizer's last run gave the session nothing; absent where it works, waits for its turn, or is off. These are
+     * the members of `SummarizerNotice`, whose module reads the lock, which the package of the TUI does not hold.
+     */
+    summarizerNotice?: { short?: string; text: string; first: string; unasked?: true };
     history_segmentInProgress: boolean;
     cacheTtl: string;
     /** Persistent runtime failure shown directly in the sidebar when non-null. */

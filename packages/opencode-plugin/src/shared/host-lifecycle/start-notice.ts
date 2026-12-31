@@ -136,7 +136,7 @@ export function adviceBeside<T>(reason: string, advice: T, obstacle?: string): T
     return isAnswered && obstacle !== undefined ? null : advice;
 }
 
-export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
+export { START_NOTICE_REMEDY } from "../runner-notice";
 
 /** {@link START_NOTICE_REMEDY} with the harness that the doctor would ask for. */
 export const startNoticeRemedy = (harness: HarnessId): string =>

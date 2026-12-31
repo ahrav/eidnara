@@ -1,9 +1,7 @@
 import productionInputs from "../../../../release/production-inputs.lock.json";
-import { shownPlainText } from "../config/schema/eidnara";
 import type { HarnessId } from "./harness";
 import { anyRelease } from "./harness-closure-fit";
 import type { ConnectionOrigin } from "./host-lifecycle/ownership";
-import { START_NOTICE_REMEDY } from "./host-lifecycle/start-notice";
 
 const { harnesses, harness_runtimes } = productionInputs;
 
@@ -52,12 +50,13 @@ const STOP_FIRST = "Close every harness and run `eidnara daemon stop`";
 /** Steps that say nothing more beside {@link STOP_DAEMON}. */
 export const STOP_DAEMON_SAYS: readonly string[] = [START_AGAIN, `${STOP_FIRST}.`];
 
+/** The end of a notice that the doctor can say more on. */
+export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
+
 /** The job of the daemon that a harness can do by itself. */
 export const FOLD_HISTORY = "fold history";
 
-const MAX_SHOWN_REASON_CHARS = 200;
-
-/** Why an installation has no files of a pinned release to bring. */
+/** Why an installation has no files of a pinned release to bring. {@link runnerNotice} shows it as it is given. */
 export interface Withheld {
     readonly reason: string;
 }
@@ -113,10 +112,7 @@ export function runnerNotice(
         const remedy = `Take \`host.connection_file\` out of your settings, so that ${name} starts its own daemon.`;
         return { cause, remedy, key, end: START_AGAIN, others };
     }
-    const reason =
-        withheld === undefined
-            ? ""
-            : ` (${shownPlainText(withheld.reason, MAX_SHOWN_REASON_CHARS)})`;
+    const reason = withheld === undefined ? "" : ` (${withheld.reason})`;
     const { gets, step } = LEFT_OUT[leftOut ?? ""] ?? {
         gets: `This installation brings none${reason}.`,
         step: install,

@@ -1,5 +1,6 @@
 import { isCompactionEnabled } from "../config/agent-disable";
 import { normalizeSummarizerChain } from "../config/fold-authority";
+import { shownPlainText } from "../config/schema/eidnara";
 import { type AskedModelsConfig, activeReviewer, askedModels } from "./asked-models";
 import { getHarness, type HarnessId } from "./harness";
 import { piModelRefToCanonical } from "./harness-provider-map";
@@ -34,6 +35,8 @@ import {
     STOP_DAEMON_SAYS,
     type Withheld,
 } from "./runner-notice";
+
+const MAX_SHOWN_REASON_CHARS = 200;
 
 type NoticeConfig = Parameters<typeof isCompactionEnabled>[0] &
     Parameters<typeof memoryAutoCaptureEnabled>[0] &
@@ -380,7 +383,11 @@ export function createRouteNotices(
                     joined = besideTheRunner(first, lost);
                     ofKey = keyBesideTheCopy(first, difference, lost);
                 }
-                const why = { withheld: withheldRunner(harness), leftOut, key: ofKey };
+                const from = withheldRunner(harness);
+                const withheld = from && {
+                    reason: shownPlainText(from.reason, MAX_SHOWN_REASON_CHARS),
+                };
+                const why = { withheld, leftOut, key: ofKey };
                 wait("runner", { ...runnerNotice(harness, jobs, why, origin), keyOf: joined });
             }
             if (credentialDifferences === undefined) return told();
