@@ -1,0 +1,9 @@
+$ opencode --version
+1.19.6
+$ opencode mcp list   (the launch through the wrapper)
+●  ✓ eidnara connected
+└  1 server(s)
+--- what the launch wrote
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+--- the methods the client sent
+"method":"initialize" "method":"notifications/initialized" "method":"tools/list" 

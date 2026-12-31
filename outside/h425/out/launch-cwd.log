@@ -1,4 +1,3 @@
-{"wrapper":"start","cwd":"/data/tsw/tmp/h425.NqDb/w/gamma","at":"09:43:41"}
-{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3216,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1","capabilities":[{"operations":["find","read"],"source":"memory"}],"version":1}
-{"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
-{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":699,"wait_us":41}
+{"wrapper":"start","cwd":"/data/tsw/tmp/h425.NqDb/w/alpha","at":"09:53:35"}
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3176,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h425.NqDb/d/p1","capabilities":[{"operations":["find","read"],"source":"memory"}],"version":1}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}

@@ -1,0 +1,49 @@
+diff --git a/crates/portable-gateway/src/tools.rs b/crates/portable-gateway/src/tools.rs
+index d38bb4f995..bf92129faa 100644
+--- a/crates/portable-gateway/src/tools.rs
++++ b/crates/portable-gateway/src/tools.rs
+@@ -25,9 +25,14 @@ use crate::seed::present;
+ use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
+ use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
+ 
+-/// The one revision of the protocol the mode serves, whatever revision a client offers.
++/// The revision of the protocol the mode answers an offer with that names none of [`EARLIER`].
+ const REVISION: &str = "2025-11-25";
+ 
++/// The earlier revisions that the mode answers with the offer itself: its four methods and their lines read the same
++/// under each, and a client of the protocol's own library that knows no later one ends the connection at any other
++/// answer.
++const EARLIER: [&str; 3] = ["2024-11-05", "2025-03-26", "2025-06-18"];
++
+ /// What a launch of the tool mode states. It has no `Debug`, since the Bind names the workspace and the principal.
+ #[derive(PartialEq, Eq)]
+ pub struct ToolLaunch {
+@@ -105,10 +110,14 @@ pub async fn serve_tools<D: Daemon>(
+                 let outcome = match method.as_str() {
+                     "initialize" => {
+                         let offered = offered(params);
++                        let served = offered
++                            .as_deref()
++                            .and_then(|offer| EARLIER.into_iter().find(|earlier| *earlier == offer))
++                            .unwrap_or(REVISION);
+                         let revisions =
+-                            json!({"event": "initialize", "offered": offered, "served": REVISION});
++                            json!({"event": "initialize", "offered": offered, "served": served});
+                         note(&mut log, &revisions);
+-                        Ok(initialized())
++                        Ok(initialized(served))
+                     }
+                     "ping" => Ok(json!({})),
+                     "tools/list" => Ok(json!({"tools": tools()})),
+@@ -301,9 +310,9 @@ fn is_object(json: &str) -> bool {
+     json.trim_start().starts_with('{')
+ }
+ 
+-fn initialized() -> Value {
++fn initialized(revision: &str) -> Value {
+     json!({
+-        "protocolVersion": REVISION,
++        "protocolVersion": revision,
+         "capabilities": {"tools": {}},
+         "serverInfo": {"name": "eidnara", "version": env!("CARGO_PKG_VERSION")},
+     })
