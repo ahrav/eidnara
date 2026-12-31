@@ -57,7 +57,7 @@ export function usageText(): string {
         "    review show      Show the proposal a completed outcome selected",
         "    review outcome   Show a decision's unretired serves and the serves disputed after",
         "    review status    Show host-wide MemoryReviewer counters",
-        "    `eidnara projects [--json]`: show up to 256 projects of this data root, with their stored memory counts and what waits in each, and say how many more were not shown. It reads only and sends nothing to a model.",
+        "    `eidnara projects [--json] [--directory <dir>]`: show up to 256 projects of this data root, with their stored memory counts and what waits in each, and say how many more were not shown; with `--directory`, the line of the project that holds that directory alone. It reads only and sends nothing to a model.",
         "",
         "  Daemon output:",
         "    --json            Emit one eidnara.daemon/v1 JSON object",

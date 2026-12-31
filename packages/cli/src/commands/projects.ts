@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { HostClient, StoredProject } from "@eidnara/opencode/shared/host-client";
 import {
     connectionFilePath,
@@ -36,15 +38,21 @@ const GONE_WAITING =
 const DROP =
     " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.";
 
-function projectLines(project: StoredProject): string[] {
+/** The words in the place of a path, for a project whose directory the caller named and the store keeps no path for. */
+const FOUND =
+    "found by its digest: no session of Pi or OpenCode ran there, so the store keeps no path for it";
+
+function projectLines(project: StoredProject, asked?: string): string[] {
     const { digest, path, directory, memories, waiting } = project;
     const waits = [...new Set([...HARNESSES.keys(), ...Object.keys(waiting)])]
         .filter((name) => Object.hasOwn(waiting, name))
         .map((name) => `${waiting[name]} (${HARNESSES.get(name) ?? name})`);
     const named =
-        path === undefined
-            ? `project:${digest}  (no path is kept for it)`
-            : `${path}  directory: ${directory === "present" ? "here" : "gone"}`;
+        path !== undefined
+            ? `${path}  directory: ${directory === "present" ? "here" : "gone"}`
+            : asked === undefined
+              ? `project:${digest}  (no path is kept for it)`
+              : `${asked}  (${FOUND})`;
     const counts = `memories stored: ${memories}  waiting: ${waits.join(", ") || "none"}`;
     const lines = [escapeControls(`${named}  ${counts}`)];
     if (directory === "absent" && memories + waits.length > 0) lines.push(GONE);
@@ -58,19 +66,46 @@ function place({ path, digest }: StoredProject): string {
     return path === undefined ? `~${digest}` : path.replaceAll("/", "\0");
 }
 
+/** Says which line a directory has, where a line names its project by a digest alone. */
+const BY_DIRECTORY =
+    "A line that begins with project: is of a project in which no session of Pi or OpenCode ran, or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.";
+
 function listText(projects: StoredProject[], more: number): string {
     if (projects.length + more === 0) return "This data root holds memory for no project.";
     const lines = [...projects]
         .sort((left, right) => (place(left) < place(right) ? -1 : 1))
-        .flatMap(projectLines);
+        .flatMap((project) => projectLines(project));
+    if (projects.some(({ path }) => path === undefined)) lines.push(BY_DIRECTORY);
     if (more > 0)
         lines.push(`${more} more ${more === 1 ? "project is" : "projects are"} not shown.`);
     return lines.join("\n");
 }
 
-/** What the command prints, `body` with `--json` and `text` without. */
+/**
+ * The root of the project that holds `directory`, as a Bind with `existing_project` takes it (the Git worktree root, or
+ * the directory itself outside a repository), and the digest by which the store names that project: the SHA-256 of the
+ * root's path.
+ */
+function projectOf(directory: string): { root: string; digest: string } {
+    const root = resolveProjectRootDirectory(directory);
+    return { root, digest: createHash("sha256").update(root, "utf8").digest("hex") };
+}
+
+/** The one line of the project that holds a directory, or why there is none. */
+function oneText(root: string, found: StoredProject | undefined, more: number): string {
+    if (found !== undefined) return projectLines(found, root).join("\n");
+    const none = `This data root holds no memory, no waiting message and no session root for the project of ${root}`;
+    return escapeControls(
+        more === 0
+            ? `${none}.`
+            : `${none} among the projects that the daemon listed; ${more} more ${more === 1 ? "is" : "are"} not shown, and it can be one of them.`,
+    );
+}
+
+/** What the command prints, `body` with `--json` and `text` without; with `directory`, of that directory's project alone. */
 async function answerOf(
     connection: ProjectsConnection,
+    directory?: string,
 ): Promise<{ ok: boolean; body: object; text: string }> {
     const expectedDaemonId = connection.authenticated?.daemonId;
     if (!expectedDaemonId) throw new Error("the daemon went before it was asked for its build");
@@ -87,8 +122,28 @@ async function answerOf(
         return { ok: false, body: { kind: "unavailable" }, text };
     }
     const { projects, more } = answer;
-    const body = { kind: "projects", projects, more };
-    return { ok: true, body, text: listText(projects, more) };
+    if (directory === undefined) {
+        const body = { kind: "projects", projects, more };
+        return { ok: true, body, text: listText(projects, more) };
+    }
+    const { root, digest } = projectOf(directory);
+    const found = projects.find((project) => project.digest === digest);
+    const body = { kind: "projects", projects: found ? [found] : [], more, root };
+    // Where the list was cut and the project is not in it, the command does not know.
+    return { ok: found !== undefined || more === 0, body, text: oneText(root, found, more) };
+}
+
+/** `--json` and `--directory <dir>`, each once and in either order; `null` for anything else. */
+function parseArgs(args: string[]): { json: boolean; directory?: string } | null {
+    let json = false;
+    let directory: string | undefined;
+    for (let at = 0; at < args.length; at++) {
+        if (args[at] === "--json" && !json) json = true;
+        else if (args[at] === "--directory" && directory === undefined && at + 1 < args.length)
+            directory = args[++at];
+        else return null;
+    }
+    return { json, ...(directory !== undefined && { directory }) };
 }
 
 /** No daemon has published itself under the data root that was asked. */
@@ -101,11 +156,12 @@ export async function runProjectsCommand(
     args: string[],
     dependencies: ProjectsCommandDependencies = defaultDependencies,
 ): Promise<number> {
-    const json = args[0] === "--json";
-    if (args.length !== Number(json)) {
-        dependencies.stderr("Usage: eidnara projects [--json]");
+    const asked = parseArgs(args);
+    if (asked === null) {
+        dependencies.stderr("Usage: eidnara projects [--json] [--directory <dir>]");
         return 2;
     }
+    const { json, directory } = asked;
     const root = resolveLifecycleDataRoot(dependencies.env);
     if (!root.ok) {
         dependencies.stderr(rootFailureText("Projects", root.reason));
@@ -114,7 +170,7 @@ export async function runProjectsCommand(
     let connection: ProjectsConnection | undefined;
     try {
         connection = await dependencies.connect(connectionFilePath(root.root));
-        const { ok, body, text } = await answerOf(connection);
+        const { ok, body, text } = await answerOf(connection, directory);
         // The answer names the data root that was asked: a shell with another data home than the harness has gets another list.
         const named = { ...body, data_root: root.root };
         const lines = `${escapeControls(`Data root: ${root.root}`)}\n${text}`;

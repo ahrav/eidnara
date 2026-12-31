@@ -16,7 +16,7 @@ eidnara doctor --force       # repair configuration conflicts
 eidnara doctor --issue       # write a report for a public issue
 eidnara daemon <action>      # start | stop | restart | status | doctor
 eidnara review <action>      # list | show <causal-identity> | outcome <decision-object-id> | status
-eidnara projects [--json]    # show projects of the data root, their stored counts and what waits; count the projects not shown
+eidnara projects [--json] [--directory <dir>]    # show projects of the data root, their stored counts and what waits; count the projects not shown; with --directory, the one line of that directory's project
 eidnara --version
 eidnara --help
 ```

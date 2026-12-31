@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -81,6 +82,9 @@ function lists(body: Record<string, unknown>): Answer {
 }
 
 const digest = (sign: string) => sign.repeat(64);
+/** What the list says below lines that name a project by its digest alone. */
+const BY_DIRECTORY =
+    "A line that begins with project: is of a project in which no session of Pi or OpenCode ran, or of a workspace of a host with tool access alone. `eidnara projects --directory <dir>` prints the line of the project that holds a directory.";
 const ANSWER = {
     state: "available",
     projects: [
@@ -136,6 +140,7 @@ describe("eidnara projects", () => {
                 "/work/repo-b  directory: here  memories stored: 0  waiting: 2 (Pi), 1 (OpenCode), 7 (other)",
                 `project:${digest("0")}  (no path is kept for it)  memories stored: 3  waiting: none`,
                 `project:${digest("5")}  (no path is kept for it)  memories stored: 0  waiting: 4 (Pi)`,
+                BY_DIRECTORY,
             ].join("\n"),
         ]);
         expect(err).toEqual([]);
@@ -306,6 +311,67 @@ describe("eidnara projects", () => {
         expect(calls).toEqual([dialed, fence, fence, "closed"]);
     });
 
+    // Rejects a command that looks for the directory as typed and not for its project's root, one that names a found
+    // project by its digest again, and one that says "none" where the daemon cut the list. The digests are worked here
+    // from the rule that the README states, a digest of the root's path, as `sha256sum` gives it for the path's bytes.
+    test("prints the one line of the project that holds a directory, also where the store keeps no path for it", async () => {
+        const base = await realpath(await mkdtemp(path.join(os.tmpdir(), "eidnara-projects-dir-")));
+        try {
+            const checkout = path.join(base, "checkout");
+            const below = path.join(checkout, "sub", "deeper");
+            const plain = path.join(base, "plain");
+            await mkdir(path.join(checkout, ".git"), { recursive: true });
+            await mkdir(below, { recursive: true });
+            await mkdir(plain);
+            const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+            const kept = { digest: sha256(plain), path: plain, directory: "present" };
+            const projects = [
+                { digest: sha256(checkout), memories: 2, waiting: { other: 1 } },
+                { ...kept, memories: 5, waiting: {} },
+                { digest: digest("9"), memories: 7, waiting: {} },
+            ];
+            const answer = lists({ state: "available", projects, more: 0 });
+            const found = await run(["--directory", below], answer);
+            expect(found).toEqual({
+                status: 0,
+                out: [
+                    `${checkout}  (found by its digest: no session of Pi or OpenCode ran there, so the store keeps no path for it)  memories stored: 2  waiting: 1 (other)`,
+                ],
+                err: [],
+            });
+            expect((await run(["--directory", plain], answer)).out).toEqual([
+                `${plain}  directory: here  memories stored: 5  waiting: none`,
+            ]);
+            const asJson = await run(["--directory", checkout, "--json"], answer);
+            expect(JSON.parse(asJson.out[0])).toEqual({
+                kind: "projects",
+                projects: [projects[0]],
+                more: 0,
+                root: checkout,
+            });
+
+            const other = path.join(base, "other");
+            await mkdir(other);
+            expect(await run(["--directory", other], answer)).toEqual({
+                status: 0,
+                out: [
+                    `This data root holds no memory, no waiting message and no session root for the project of ${other}.`,
+                ],
+                err: [],
+            });
+            const cut = await run(
+                ["--directory", other],
+                lists({ state: "available", projects, more: 2 }),
+            );
+            expect(cut.status).toBe(1);
+            expect(cut.out).toEqual([
+                `This data root holds no memory, no waiting message and no session root for the project of ${other} among the projects that the daemon listed; 2 more are not shown, and it can be one of them.`,
+            ]);
+        } finally {
+            await rm(base, { recursive: true, force: true });
+        }
+    });
+
     test("takes --json alone, and dials nothing where no data root or no connection file is there", async () => {
         const home = await realpath(await mkdtemp(path.join(os.tmpdir(), "eidnara-projects-")));
         try {
@@ -315,10 +381,16 @@ describe("eidnara projects", () => {
                 const deps = { connect, env, stdout: () => {}, stderr: (l: string) => err.push(l) };
                 return [await runProjectsCommand(args, deps), ...err];
             };
-            for (const args of [["--all"], ["--json", "--json"], ["list"]])
+            for (const args of [
+                ["--all"],
+                ["--json", "--json"],
+                ["list"],
+                ["--directory"],
+                ["--directory", home, "--directory", home],
+            ])
                 expect(await ends(args, { HOME: home })).toEqual([
                     2,
-                    "Usage: eidnara projects [--json]",
+                    "Usage: eidnara projects [--json] [--directory <dir>]",
                 ]);
             expect(await ends([], {})).toEqual([
                 1,
