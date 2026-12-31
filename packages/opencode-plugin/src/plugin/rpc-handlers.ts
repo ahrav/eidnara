@@ -91,6 +91,7 @@ import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
 } from "../shared/tail-hygiene-status";
+import { withTimeout } from "../shared/with-timeout";
 import { applyStickySnapshotCache } from "./sidebar-snapshot-cache";
 import type { PluginContext } from "./types";
 
@@ -103,8 +104,9 @@ const workMetricsCarryBySession = new BoundedSessionMap<WorkMetricsCarry>(
 );
 const RUST_STATUS_CACHE_TTL_MS = 2_000;
 /**
- * Where the status and the memories take longer than this, the detail asks for no capture queue. The terminal waits five
- * seconds for all of it: OpenCode's record of the session can take two of them, and the queue half of one.
+ * Where the status and the memories take longer than this, the detail asks for no capture queue, and it waits no longer
+ * than this for what it reads of them again behind the queue. The terminal waits five seconds for all of it: OpenCode's
+ * record of the session can take two of them, and the queue half of one.
  */
 const QUEUE_DEADLINE_MS = 2_000;
 /** Live entries per poll cache. Each open sidebar pane polls one `(session, directory)` pair, so the cap covers concurrent panes while bounding growth across sessions and projects. */
@@ -950,11 +952,14 @@ export function registerRpcHandlers(
                 loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks);
             const load = () => Promise.all([readStatus(), readMemory()]);
             const latest = performance.now() + QUEUE_DEADLINE_MS;
-            let [moduleStatus, memory] = await load();
-            // An event of the session during this last read has emptied the caches; without one both answer again from them.
+            const first = await load();
             const asks = looks && performance.now() < latest;
             const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;
-            if (asks) [moduleStatus, memory] = await load();
+            // An event of the session during the queue's question has emptied the caches, and each of them drops an answer two
+            // seconds after it came. What is gone is read again, inside the two seconds that the first read had. Behind a read
+            // that is late or fails the first answer stands, older by the queue's question and by the wait for this read.
+            const again = () => withTimeout(load(), latest - performance.now(), "a late status");
+            const [moduleStatus, memory] = asks ? await again().catch(() => first) : first;
             // The sidebar shows no name.
             const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
             const memoryClient = looks ? kernelClient({ sessionId, projectRoot: dir }) : undefined;

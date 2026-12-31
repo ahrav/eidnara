@@ -666,6 +666,48 @@ describe("registerRpcHandlers", () => {
         expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
     });
 
+    // A cache drops an answer two seconds after it came, so the second read can go to the daemon with no event at all. Here
+    // the caches are emptied in place of that wait.
+    test("status-detail keeps the status it holds where the second read is late or fails", async () => {
+        let now = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        try {
+            for (const [sessionId, queueCame, second] of [
+                ["ses-slow", 2_000, () => new Promise<never>(() => undefined)],
+                ["ses-gone", 0, () => Promise.reject(new Error("the daemon is gone"))],
+                // A second event of the session, during the second read.
+                ["ses-twice", 0, async () => clearSessionPollCaches("ses-twice")],
+            ] as const) {
+                now = 0;
+                const { handlers, client, calls } = register(chain, DAEMON_STATUS);
+                const { call } = client;
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        const answer = await call(...args);
+                        if (calls.length === 1) return answer;
+                        await second();
+                        return { result: { ...DAEMON_STATUS, history_segment_count: 9 } };
+                    },
+                    captureQueue: async () => {
+                        now = queueCame;
+                        clearSessionPollCaches(sessionId);
+                        return { ...CAPTURE_QUEUE, paused: 1 };
+                    },
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                expect([detail?.error, detail?.history_segmentCount, calls.length]).toEqual([
+                    undefined,
+                    4,
+                    2,
+                ]);
+                expect(detail?.memoryNotice).toBe(ONE_RESTS);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
         for (const auto_capture of [true, false]) {
             const config = {
