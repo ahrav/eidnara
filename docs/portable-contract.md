@@ -2056,12 +2056,16 @@ says so.
   and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
   stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
   directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off,
-  where only a binding made while memory is on finds or reads what it wrote, but not into an archived workspace. A host
+  where only a binding made while memory is on finds or reads what it wrote, but not into an archived workspace. The
+  import of a workspace's memory, which this section describes below, stands outside that switch too: it needs no
+  seeding marker, and it writes also into a project or a workspace whose memory is turned off, where only a binding made
+  while memory is on finds or reads what it wrote, but not into an archived workspace. A host
   that is to have memory
   although its user turned the product off by its switch `enabled` starts a daemon of its own, with a data root
   of its own and an `XDG_CONFIG_HOME` of its own, each an absolute path: a daemon reads the user's configuration
   of the environment it was started with, and one daemon serves a data root. That daemon holds none of the
-  memory stored under another data root, and a project's own file turns that project's memory off there too. The
+  memory stored under another data root but what an operator imported, and a project's own file turns that project's
+  memory off there too. The
   pinned build of release 1 follows `memory.enabled` alone, and a host of it needs no such start.
 - On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
@@ -2169,10 +2173,24 @@ says so.
   delete work on it as on any other, and `eidnara-host workspace show` prints the operator's id and the time of the
   archive. `eidnara-host workspace restore` ends the archive; each binding is then served the records that remain under
   its usual Find and Read rules. Neither is an operation of this contract. A transfer is the host's change of who
-  reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
-  are unchanged, and a mapped workspace is reached only while its project keeps its path. After a transfer, a record of
-  scope `principal` is served only to a version 2 binding of its principal that reaches the workspace's memory through
-  `memory` or a mapped alias.
+  reaches the id, a whole data root moved to another place while its daemon is stopped, or one workspace's memory
+  handed to another data root. In the first two, keys and revisions are unchanged, and a mapped workspace is reached
+  only while its project keeps its path. After a transfer, a record of scope `principal` is served only to a version 2
+  binding of its principal that reaches the workspace's memory through `memory` or a mapped alias. On builds that
+  support it, one workspace's memory is handed to another data root by `eidnara-host workspace export` and `workspace
+  import`, which are not operations of this contract and which
+  [Handing one workspace's memory to another data root](../README.md#handing-one-workspaces-memory-to-another-data-root)
+  describes. The export takes an archived workspace alone and leaves out the records that the README's section lists;
+  what is carried keeps its key and revision. The operator names the workspace or the existing project that takes the
+  memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
+  memory came from. A record that one principal alone reads is carried only where the operator names its principal under
+  the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
+  a live record that is carried has the label `inferred` from the import's write on, also where it had no label before.
+  An erase does not reach an exported file or a copy imported under another data root. On a build that serves `write`,
+  the receiving data root is another store for a `write` of `memory` sent again: a hand-over carries no word of which
+  writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose
+  outcome it does not know only under the data root that it sent the write to, and there only while the workspace is not
+  archived.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

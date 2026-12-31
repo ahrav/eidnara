@@ -163,8 +163,9 @@ sessions, and a long session keeps working inside its context window where the h
   what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is the path of a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
-  add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
-  session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
+  add`), a submodule. Within one data root no command copies the statements of another one. To take one along, open the
+  old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the
+  new folder. A
   repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
@@ -449,8 +450,11 @@ volume, since a second one can join the daemon of the first, which reads the pro
 image with musl, such as Alpine, is not supported.
 
 Outside a container too the path is what counts. A project that is moved or renamed, or whose home directory has another
-name on a new machine, begins without its statements; they stay in the store, no command moves them, and a link at the
-old path does not bring them back.
+name on a new machine, begins without its statements; they stay in the store, within one data root no command moves them;
+to another data root [an export and an import](#handing-one-workspaces-memory-to-another-data-root) do, for a search and
+not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
+directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
+them back.
 
 To take the memory to another machine:
 
@@ -1030,7 +1034,9 @@ What a fresh install does:
 `release/contract-release.json` is the manifest of release 1 of the [portable contract](docs/portable-contract.md),
 the Bind, Find and Read that a host or a client of your own speaks with a daemon of this product. It names the
 contract, its case files, the reference client, the conformance suite and one pinned build, all in this repository.
-The build holds the daemon's binary and the reference client, and needs no coding agent and no model.
+The build holds the daemon's binary and the reference client, and needs no coding agent and no model. The manifest's
+`build.contract_versions` lists the versions of the contract that this build binds, which is version 1 alone, and
+`build.program_sha256` is the SHA-256 of its `eidnara-host`.
 
 It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a process file system at `/proc` from whose
 `/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and that `/proc/self/fd` is there
@@ -1347,21 +1353,41 @@ it to a provider which records a bounded scan reads; the cases with a scan bound
 correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
-`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
-names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
+`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
+release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
+commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
+`eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
+start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
+`build`. Take the case files from a checkout of the release's tag. The second line that
+`package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
+result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
+`BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
+scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, but lists no source
 `host_references`, so its report names each case that needs that source as not served, and which leaves the cases that
 need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of
-release 1, which binds version 1 alone.
+release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
+hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
+`report.not_served` with the manifest's `not_served` of the same checkout, as
+`crates/portable-conformance/tests/release.rs` does.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
-that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
-SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
-of the host or the client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions
-of the contract that the run accepted in the answers to its Binds. No contract release has published version 2 yet,
-and its case files still change between commits: note the checkout's commit beside a result that lists 2.
+members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+version of the contract that the release states, `build` is the name that the provider gave its build, for
+`from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
+not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
+or the release of the host or the client that ran the suite. In the crates of the default branch three more members say
+what ran. `program` is the SHA-256 of the build's own `eidnara-host`, the same whichever way the build was started; it
+is `null` where a script starts the build and the provider was not told which program that is, and a compiled launcher
+of your own that names none stands there itself. `case_set` holds the count of the case files and one digest, the first
+word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. A case file that runs alone and
+the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
+the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
+`bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
+release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
+a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note
+that beside it, since a program in a gateway's place may answer calls that the build no longer answers.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
@@ -1393,7 +1419,9 @@ build's `eidnara-host` and the call's arguments behind the program's own, and ha
 unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
 launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
 `Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
-with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
+with its value. In the crates of the default branch, name the build's `eidnara-host` to the provider there with
+`BuildProvider::name_program`, so that the report's `program` is that file and not your script. A client in Rust that
+implements `CaseClient` runs through `ThroughClient`.
 
 From the root of the `contract-release-1` checkout, not the second repository, run
 `cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.
@@ -1472,7 +1500,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode and an operator's `workspace import` add a memory to it, and where neither put one a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -1510,7 +1538,7 @@ session file holds the summaries.
    or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
    `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the
-   plugins stored.
+   plugins stored, but what an operator imported.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -1639,7 +1667,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
   before you delete it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
-  session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. A message of yours that still waits to be read
+  session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. One that was read already, as when you opened Pi, can be a memory by
   then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
@@ -1673,7 +1701,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-No command brings it back; an older copy of the store does, if you put it back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -1708,7 +1736,8 @@ correction replaced out together and brings none of them back. A restatement of 
 beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent
 wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
 in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
-erase can still hold the value; delete it yourself. Then set `memory.auto_capture` to `true` again
+erase can still hold the value; delete it yourself. Where that file was imported under another data root, erase the
+memory there too, by the same key. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
@@ -1790,7 +1819,7 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
@@ -1832,20 +1861,45 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 ### Handing one workspace's memory to another data root
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
-workspace export --workspace <id> --operator <id> --to <file>`. For a project that a harness works in, give the
-archive and the export `--directory` with the project's root, which then names the project in the id's place. This
-build writes the file; the command that reads one into another data root is not in it yet. Name a place on a file
-system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
-that it carries under its key with every revision, the retired ones and the earlier texts among them. It holds no
-memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories, their
-keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is kept
-for one person, or that was written under a person's name, carries a digest of that name, by which someone who guesses
-the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is marked
-as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text was
-erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records a
-command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
+workspace export --workspace <id> --operator <id> --to <file>`. Run it as [Erasing one memory](#erasing-one-memory)
+says. Read the workspace first with `eidnara-host workspace show`: an id under which nothing is stored is archived as
+well and then gives a file that holds no memory. For a project that a harness works in, give the
+archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
+place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
+carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. The file holds
+each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
+holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
+their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
+kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who
+guesses the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is
+marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
+was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
+a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. The file is
+JSON lines: one line for each revision, between a first line that names the form and its version and a last line with
+the number of revisions and a digest. The digest is the SHA-256 of every line ahead of the last. A reader of another
+version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
+
+Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
+<file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
+the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows only
+where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
+since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
+keeps its author only where the import that stores it names that person. A live memory that the import stored stands in
+the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
+session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
+The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
+command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
+mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
+name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
+stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
+correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
+the new place until you erase it there. The file is no way back from a delete or an erase under the data root that it
+came from: the keys are still taken there, so an import stops and stores nothing of what was erased.
+
+When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
+then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.
 
 ## Configuration
 

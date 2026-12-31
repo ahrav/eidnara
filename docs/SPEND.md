@@ -82,7 +82,7 @@ call by its relay's ledgers at list prices.
 ## The portable memory interface campaign
 
 - The campaign keeps its spend record in its own records.
-- Looked at on 2026-12-31 for the close of its cycle 83 (`docs/ROADMAP.md`): the campaign runs.
+- Looked at on 2026-12-31 for the close of its cycle 104 (`docs/ROADMAP.md`): the campaign runs.
 - This file carries no amount for it, so the recorded total above does not include it.
 - The campaign provisions cloud hosts and storage of its own, beyond the standing resources above, and what is
   provisioned and what it costs is tracked in those records.
