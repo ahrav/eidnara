@@ -146,7 +146,7 @@ pub use open::{
     KernelError, KernelStore, kernel_baseline_digest, reads_within, store_refused_by_its_record,
 };
 pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
-pub use position::{KeptPosition, StorePosition};
+pub use position::{KeptPosition, ProjectPosition, StorePosition};
 pub use redaction::is_clean_identity;
 pub use retention::{
     STAGING_DELETE_BATCH_RUNS, STAGING_RETENTION_MS, StagingMaintenanceResult, StagingTerminalState,

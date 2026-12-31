@@ -572,7 +572,7 @@ pub struct Gateway<D: Daemon = Wire> {
     /// Prototype of the outside seat h458: the position of the store behind the binding, read once at Bind, which the
     /// log names on the line of the bound Bind: the store's id, its commit sequence and the digest chained over its
     /// commits.
-    position: Option<(String, i64, String)>,
+    position: Option<route::Positions>,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {

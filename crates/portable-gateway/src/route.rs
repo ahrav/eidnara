@@ -351,16 +351,28 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// Prototype of the outside seat h458: the position of the store behind `route`, as its id, its commit sequence
-    /// and the digest chained over its commits, or `None` where the daemon answers none within `limit`. The default,
-    /// for an implementation that keeps no store, answers none.
+    /// Prototype of the outside seat h458: the positions behind `route`, the store's and the workspace's own, or
+    /// `None` where the daemon answers none within `limit`. The default, for an implementation that keeps no store,
+    /// answers none.
     fn position(
         &self,
         _route: &Self::Route,
         _limit: Duration,
-    ) -> impl Future<Output = Option<(String, i64, String)>> + Send {
+    ) -> impl Future<Output = Option<Positions>> + Send {
         async { None }
     }
+}
+
+/// Prototype of the outside seat h458: what a daemon answers of a store behind a route. The store's position is its
+/// id, its commit sequence and the digest chained over its commits. The workspace's own is the count of the commits
+/// that changed one of its records and the digest chained over those alone, which no other workspace's commit moves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Positions {
+    pub store: String,
+    pub position: i64,
+    pub chain: String,
+    pub own_count: i64,
+    pub own_chain: String,
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -419,18 +431,19 @@ impl Daemon for Wire {
         route.client.is_live()
     }
 
-    async fn position(&self, route: &Route, limit: Duration) -> Option<(String, i64, String)> {
+    async fn position(&self, route: &Route, limit: Duration) -> Option<Positions> {
         let mut body = route.body("kernel.project.show");
         body["only_position"] = json!(true);
         let answer = route.send(&body, limit).await.ok()?;
         let answer: Value = serde_json::from_slice(&answer).ok()?;
-        let position = answer.get("position")?;
-        let text = |member: &str| Some(position.get(member)?.as_str()?.to_owned());
-        Some((
-            text("store")?,
-            position.get("seq")?.as_i64()?,
-            text("chain")?,
-        ))
+        let text = |pointer: &str| Some(answer.pointer(pointer)?.as_str()?.to_owned());
+        Some(Positions {
+            store: text("/position/store")?,
+            position: answer.pointer("/position/seq")?.as_i64()?,
+            chain: text("/position/chain")?,
+            own_count: answer.pointer("/own/count")?.as_i64()?,
+            own_chain: text("/own/chain")?,
+        })
     }
 
     async fn read(

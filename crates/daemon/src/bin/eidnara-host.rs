@@ -661,28 +661,31 @@ fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), Strin
 
 /// The arguments of `workspace show`.
 fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> {
-    let [workspace, directory, kept] =
-        workspace_values(args, ["--workspace", "--directory", "--kept"])?;
+    let [workspace, directory, kept, kept_own] =
+        workspace_values(args, ["--workspace", "--directory", "--kept", "--kept-own"])?;
     let workspace = workspace.ok_or("workspace show requires --workspace")?;
     check_workspace(&workspace, directory.as_deref())?;
-    // Prototype of the outside seat h458: a kept position of the store, held against the store that stands.
-    let kept = kept
-        .map(|kept| {
+    // Prototype of the outside seat h458: a kept position of the store, and one of the workspace's own, each held
+    // against what stands.
+    let parts = |kept: Option<String>, name: &str| {
+        kept.map(|kept| {
             let mut parts = kept.splitn(3, ':');
             let store = parts.next().filter(|store| !store.is_empty());
-            let seq = parts.next().and_then(|seq| seq.parse::<i64>().ok());
-            match (store, seq, parts.next()) {
-                (Some(store), Some(seq), Some(chain)) => {
-                    Ok((store.to_owned(), seq, chain.to_owned()))
+            let number = parts.next().and_then(|number| number.parse::<i64>().ok());
+            match (store, number, parts.next()) {
+                (Some(store), Some(number), Some(chain)) => {
+                    Ok((store.to_owned(), number, chain.to_owned()))
                 }
-                _ => Err("--kept requires <store>:<position>:<chain>".to_owned()),
+                _ => Err(format!("{name} requires <store>:<number>:<chain>")),
             }
         })
-        .transpose()?;
+        .transpose()
+    };
     Ok(portable_gateway::WorkspaceShow {
         workspace,
         directory,
-        kept,
+        kept: parts(kept, "--kept")?,
+        kept_own: parts(kept_own, "--kept-own")?,
     })
 }
 
@@ -1374,10 +1377,11 @@ usage: eidnara-host <command>
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
-  workspace show --workspace <id> [--directory <dir>] [--kept <store>:<position>:<chain>]
+  workspace show --workspace <id> [--directory <dir>] [--kept <store>:<position>:<chain>] [--kept-own <store>:<count>:<chain>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
-      (a prototype of the seat h458: also the store's id, position and chain, and with --kept what a position
-       kept from an earlier read is to this store: continues, behind, diverged or other_store)
+      (a prototype of the seat h458: also the store's id, position and chain and the workspace's own count and
+       chain, and with --kept or --kept-own what a position kept from an earlier read is to what stands:
+       continues, behind, diverged or other_store)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,

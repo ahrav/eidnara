@@ -172,12 +172,15 @@ async fn respond<D: Daemon>(
         let mut line = Note::answered(&answered, took, waited);
         let root = gateway.config.data_root.as_deref();
         line.data_root = root.filter(|_| answered.outcome == "bound");
-        // Prototype of the outside seat h458: the store's position on the line of a bound Bind.
-        if let Some((store, seq, chain)) =
-            (gateway.position.as_ref()).filter(|_| answered.outcome == "bound")
-        {
-            (line.store, line.position, line.chain) =
-                (Some(store.as_str()), Some(*seq), Some(chain.as_str()));
+        // Prototype of the outside seat h458: the store's position and the workspace's own on the line of a bound Bind.
+        if let Some(found) = (gateway.position.as_ref()).filter(|_| answered.outcome == "bound") {
+            (line.store, line.position, line.chain) = (
+                Some(found.store.as_str()),
+                Some(found.position),
+                Some(found.chain.as_str()),
+            );
+            (line.own_count, line.own_chain) =
+                (Some(found.own_count), Some(found.own_chain.as_str()));
         }
         note(log, &line);
         note_another_build(gateway, log);
@@ -608,6 +611,11 @@ pub(crate) struct Note<'a> {
     position: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chain: Option<&'a str>,
+    /// The count of the commits that changed a record of the bound workspace, and the chain over those alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_chain: Option<&'a str>,
 }
 
 impl<'a> Note<'a> {
@@ -626,6 +634,8 @@ impl<'a> Note<'a> {
             store: None,
             position: None,
             chain: None,
+            own_count: None,
+            own_chain: None,
         }
     }
 
@@ -643,6 +653,8 @@ impl<'a> Note<'a> {
             store: None,
             position: None,
             chain: None,
+            own_count: None,
+            own_chain: None,
         }
     }
 }

@@ -18,8 +18,8 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 
 use sha2::{Digest, Sha256};
 
-use super::envelope::Preview;
-use super::{CommitReadIncarnation, KernelError, map_sqlite};
+use super::envelope::{PROJECT_SCOPES_SQL, Preview};
+use super::{CommitReadIncarnation, KernelError, ProjectScope, map_sqlite};
 
 const ID_TAG: &[u8] = b"eidnara.store.position.id.v0\0";
 const CHAIN_TAG: &[u8] = b"eidnara.store.position.chain.v0\0";
@@ -201,6 +201,157 @@ impl Preview<'_> {
         }
         let (seq, chain) = self.chain_through(&incarnation_id, kept.seq)?;
         Ok(if seq == kept.seq && hex(&chain) == kept.chain {
+            KeptPosition::Continues
+        } else {
+            KeptPosition::Diverged
+        })
+    }
+}
+
+const PROJECT_TAG: &[u8] = b"eidnara.store.position.project.v0\0";
+
+/// One project's own position in a store: which store, how many commits changed a decision of the project, and the
+/// chain over those commits alone. Each step of the chain takes the commit's place among the project's own commits
+/// and its transaction id, and not the store's commit sequence, so no commit of another project and none of the
+/// daemon's own moves the count or the chain. Two positions that are equal say that no decision of the project was
+/// written between them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectPosition {
+    /// A digest of the store's incarnation id.
+    pub store: String,
+    /// The commits that hold a change of a decision under one of the project's scopes.
+    pub count: i64,
+    /// The chain over those commits, in lower-case hexadecimal.
+    pub chain: String,
+}
+
+/// The farthest that one project's chain has been walked: the count, the commit sequence it was walked through,
+/// and the chain there.
+type Farthest = (i64, i64, [u8; 32]);
+
+/// The farthest value of each project of a history: the store's id with the open and the restore generation that
+/// read it, and the project's digest.
+type WalkedProjects = HashMap<(String, CommitReadIncarnation, String), Farthest>;
+
+/// One entry a project of a history, as [`WALKED`] has one a history.
+static WALKED_PROJECTS: LazyLock<Mutex<WalkedProjects>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn project_start(incarnation_id: &str, digest: &str) -> Farthest {
+    let start = Sha256::new()
+        .chain_update(PROJECT_TAG)
+        .chain_update(incarnation_id.as_bytes())
+        .chain_update(digest.as_bytes())
+        .finalize();
+    (0, 0, start.into())
+}
+
+impl Preview<'_> {
+    /// Walks a project's chain on from `from` over the commits of this snapshot behind the one that `from` was walked
+    /// through and at or before `tip`, and stops behind `through` commits of the project. From the start it goes by
+    /// the project's decisions, and from a later commit by the commits, which are few behind a kept value.
+    fn project_walk(
+        &self,
+        project: &ProjectScope,
+        from: Farthest,
+        tip: i64,
+        through: i64,
+    ) -> Result<Farthest, KernelError> {
+        static BY_DECISIONS: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d
+                 JOIN change_event e ON e.object_id=d.object_id
+                 JOIN commit_log c ON c.commit_seq=e.commit_seq
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND c.commit_seq>?2 AND c.commit_seq<=?3
+                 ORDER BY c.commit_seq"
+            )
+        });
+        static BY_COMMITS: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT c.commit_seq,c.transaction_id FROM commit_log c
+                 WHERE c.commit_seq>?2 AND c.commit_seq<=?3 AND EXISTS(
+                     SELECT 1 FROM change_event e JOIN decisions d ON d.object_id=e.object_id
+                     WHERE e.commit_seq=c.commit_seq AND d.scope_id IN ({PROJECT_SCOPES_SQL}))
+                 ORDER BY c.commit_seq"
+            )
+        });
+        let sql = if from.1 == 0 {
+            BY_DECISIONS.as_str()
+        } else {
+            BY_COMMITS.as_str()
+        };
+        let mut statement = self.tx.prepare_cached(sql).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query(rusqlite::params![project.digest(), from.1, tip])
+            .map_err(map_sqlite)?;
+        let (mut count, mut seq, mut value) = from;
+        while count < through {
+            let Some(row) = rows.next().map_err(map_sqlite)? else {
+                break;
+            };
+            seq = row.get(0).map_err(map_sqlite)?;
+            let transaction_id: String = row.get(1).map_err(map_sqlite)?;
+            count += 1;
+            value = step(&value, count, &transaction_id);
+        }
+        Ok((count, seq, value))
+    }
+
+    /// The project's own position at this snapshot's tip.
+    pub fn project_position(&self, project: &ProjectScope) -> Result<ProjectPosition, KernelError> {
+        let incarnation_id = self.incarnation_id()?;
+        let tip = self.tip()?;
+        let key = (
+            incarnation_id.clone(),
+            self.incarnation,
+            project.digest().to_owned(),
+        );
+        let mut walked = WALKED_PROJECTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // A value that a later snapshot walked past this one's tip is not this snapshot's.
+        let kept = walked
+            .get(&key)
+            .copied()
+            .filter(|farthest| farthest.1 <= tip);
+        let is_ahead = walked.contains_key(&key) && kept.is_none();
+        let from = kept.unwrap_or_else(|| project_start(&incarnation_id, project.digest()));
+        let (count, _, chain) = self.project_walk(project, from, tip, i64::MAX)?;
+        if !is_ahead {
+            walked.insert(key, (count, tip, chain));
+        }
+        Ok(ProjectPosition {
+            store: store_id(&incarnation_id),
+            count,
+            chain: hex(&chain),
+        })
+    }
+
+    /// What `kept`, a position that [`Preview::project_position`] gave of this project at an earlier time or on
+    /// another store, is to the project in the store of this snapshot.
+    pub fn kept_project_position(
+        &self,
+        project: &ProjectScope,
+        kept: &ProjectPosition,
+    ) -> Result<KeptPosition, KernelError> {
+        let now = self.project_position(project)?;
+        if now.store != kept.store {
+            return Ok(KeptPosition::OtherStore);
+        }
+        if now.count < kept.count {
+            return Ok(KeptPosition::Behind);
+        }
+        let (count, chain) = if now.count == kept.count {
+            (now.count, now.chain)
+        } else if kept.count < 0 {
+            return Ok(KeptPosition::Diverged);
+        } else {
+            let incarnation_id = self.incarnation_id()?;
+            let start = project_start(&incarnation_id, project.digest());
+            let (count, _, chain) = self.project_walk(project, start, self.tip()?, kept.count)?;
+            (count, hex(&chain))
+        };
+        Ok(if count == kept.count && chain == kept.chain {
             KeptPosition::Continues
         } else {
             KeptPosition::Diverged

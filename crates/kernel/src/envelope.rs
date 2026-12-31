@@ -2719,7 +2719,7 @@ pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_
      o.superseded_by,o.sensitivity_class";
 
 /// The scopes that hold the exact `project` term `?1`, whatever terms stand beside it.
-const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
+pub(super) const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
      WHERE dimension='project' AND operator='exact' AND exact_value=?1";
 
 /// What [`Envelope::count_project_decisions`] counts of one project and one domain.

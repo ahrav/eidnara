@@ -207,6 +207,38 @@ fn run(arguments: &[String]) -> Result<(), String> {
             );
             Ok(())
         }
+        [command, path, digest] if command == "project" => {
+            // The product's own formula for one project (`crates/kernel/src/position.rs`, `ProjectPosition`), read here
+            // with one statement and no kept value, to hold the product's answer against.
+            let connection = open(path).map_err(failed)?;
+            let incarnation = incarnation(&connection).map_err(failed)?;
+            let mut value: [u8; 32] = Sha256::new()
+                .chain_update(b"eidnara.store.position.project.v0\0")
+                .chain_update(incarnation.as_bytes())
+                .chain_update(digest.as_bytes())
+                .finalize()
+                .into();
+            let mut statement = connection
+                .prepare(
+                    "SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d \
+                     JOIN change_event e ON e.object_id=d.object_id \
+                     JOIN commit_log c ON c.commit_seq=e.commit_seq \
+                     WHERE d.scope_id IN (SELECT scope_id FROM scope_term \
+                         WHERE dimension='project' AND operator='exact' AND exact_value=?1) \
+                     ORDER BY c.commit_seq",
+                )
+                .map_err(failed)?;
+            let mut rows = statement.query([digest]).map_err(failed)?;
+            let mut count = 0;
+            while let Some(row) = rows.next().map_err(failed)? {
+                let tx: String = row.get(1).map_err(failed)?;
+                count += 1;
+                value = chain_step(&value, count, &tx);
+            }
+            let (store, chain) = (store_id(&incarnation), hex(&value));
+            println!("{{\"store\":\"{store}\",\"own_count\":{count},\"own_chain\":\"{chain}\"}}");
+            Ok(())
+        }
         [command, path, scopes @ ..] if command == "scoped" && !scopes.is_empty() => {
             let connection = open(path).map_err(failed)?;
             let (store, count, chain) = scoped(&connection, scopes, None).map_err(failed)?;

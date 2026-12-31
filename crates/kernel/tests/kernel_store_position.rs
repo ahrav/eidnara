@@ -248,3 +248,181 @@ fn behind_the_kernels_own_restore_a_position_kept_past_the_backup_is_behind_and_
     assert_eq!(held(&store, &past), KeptPosition::Diverged);
     assert_eq!(held(&store, &ahead), KeptPosition::Continues);
 }
+
+fn project_scope(scope_id: &str, digest: &str) -> kernel::ScopeSpec {
+    kernel::ScopeSpec {
+        scope_id: scope_id.to_owned(),
+        object_id: format!("{scope_id}-object"),
+        domain_id: "domain".to_owned(),
+        source_kind: "fixture".to_owned(),
+        source_id: scope_id.to_owned(),
+        source_revision: 1,
+        sensitivity: kernel::Sensitivity::Normal,
+        terms: vec![kernel::ScopeTermSpec {
+            dimension: "project".to_owned(),
+            operator: "exact".to_owned(),
+            exact_value: Some(digest.to_owned()),
+            ..kernel::ScopeTermSpec::default()
+        }],
+    }
+}
+
+/// One commit that holds one decision under `scope_id`; its sequence.
+fn decide(store: &KernelStore, key: &str, digest: char, scope_id: &str) -> i64 {
+    let intent = CommitIntent {
+        producer: "kernel-store-position-test".to_owned(),
+        operation_key: key.to_owned(),
+        request_digest: digest.to_string().repeat(64),
+        actor: "test".to_owned(),
+        cause: "proof".to_owned(),
+    };
+    let written = store.commit(intent, |envelope| {
+        envelope.insert_decision(kernel::DecisionSpec {
+            decision_id: format!("decision-{key}"),
+            object_id: format!("decision-object-{key}"),
+            domain_id: "domain".to_owned(),
+            proposition_id: None,
+            scope_id: Some(scope_id.to_owned()),
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "architecture".to_owned(),
+            payload: kernel::DecisionPayload {
+                summary: format!("decision {key} {digest}"),
+                rationale: "because".to_owned(),
+            },
+            source_kind: "fixture".to_owned(),
+            source_id: "decision".to_owned(),
+            source_revision: 1,
+            sensitivity: kernel::Sensitivity::Normal,
+        })?;
+        Ok(String::new())
+    });
+    written.unwrap().commit_seq
+}
+
+fn own(store: &KernelStore, project: &kernel::ProjectScope) -> kernel::ProjectPosition {
+    let read = store.preview(soon(), |preview| preview.project_position(project));
+    read.unwrap().1
+}
+
+fn own_held(
+    store: &KernelStore,
+    project: &kernel::ProjectScope,
+    kept: &kernel::ProjectPosition,
+) -> KeptPosition {
+    let read = store.preview(soon(), |preview| {
+        preview.kept_project_position(project, kept)
+    });
+    read.unwrap().1
+}
+
+/// A project's own position as the module's document states it, over `commits`, the commits that this test made
+/// for the project, read from the store's file by a connection of the test.
+fn own_by_hand(root: &Path, digest: &str, commits: &[i64]) -> kernel::ProjectPosition {
+    let file = root.join("kernel.sqlite");
+    let connection = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let incarnation: String = connection
+        .query_row(
+            "SELECT database_incarnation_id FROM kernel_format_marker",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut chain = Sha256::digest(
+        [
+            b"eidnara.store.position.project.v0\0".as_slice(),
+            incarnation.as_bytes(),
+            digest.as_bytes(),
+        ]
+        .concat(),
+    )
+    .to_vec();
+    for (place, seq) in commits.iter().enumerate() {
+        let transaction: String = connection
+            .query_row(
+                "SELECT transaction_id FROM commit_log WHERE commit_seq=?1",
+                [seq],
+                |row| row.get(0),
+            )
+            .unwrap();
+        chain.extend((place as i64 + 1).to_be_bytes());
+        chain.extend((transaction.len() as u64).to_be_bytes());
+        chain.extend(transaction.as_bytes());
+        chain = Sha256::digest(&chain).to_vec();
+    }
+    kernel::ProjectPosition {
+        store: by_hand(root).0,
+        count: commits.len() as i64,
+        chain: hex(&chain),
+    }
+}
+
+/// A chain over every commit of the store, or one that takes the store's commit sequence into its steps, moves with
+/// the neighbour's commit and with the commit of no project, and fails the two equalities here.
+#[test]
+fn a_projects_own_position_moves_with_its_own_decisions_alone_and_tells_a_copy_written_another_way()
+{
+    let (p, q) = ("7".repeat(64), "8".repeat(64));
+    let first = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(first.path()).unwrap();
+    let scopes = CommitIntent {
+        producer: "kernel-store-position-test".to_owned(),
+        operation_key: "scopes".to_owned(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_owned(),
+        cause: "proof".to_owned(),
+    };
+    let made = store.commit(scopes, |envelope| {
+        envelope.insert_domain(kernel::DomainSpec {
+            domain_id: "domain".to_owned(),
+            object_id: "domain-object".to_owned(),
+            name: "fixture".to_owned(),
+            source_kind: "fixture".to_owned(),
+            source_id: "domain".to_owned(),
+            source_revision: 1,
+            sensitivity: kernel::Sensitivity::Normal,
+        })?;
+        envelope.insert_scope(project_scope("scope-p", &p))?;
+        envelope.insert_scope(project_scope("scope-q", &q))?;
+        Ok(String::new())
+    });
+    made.unwrap();
+    let project_p = kernel::ProjectScope::new(&p).unwrap();
+    let project_q = kernel::ProjectScope::new(&q).unwrap();
+    let one = decide(&store, "p-1", 'a', "scope-p");
+    let kept_p = own(&store, &project_p);
+    assert_eq!(kept_p, own_by_hand(first.path(), &p, &[one]));
+    assert_eq!(own(&store, &project_q), own_by_hand(first.path(), &q, &[]));
+    let neighbour = decide(&store, "q-1", 'a', "scope-q");
+    commit(&store, "of-no-project", 'a');
+    assert_eq!(own(&store, &project_p), kept_p);
+    assert_eq!(
+        own_held(&store, &project_p, &kept_p),
+        KeptPosition::Continues
+    );
+    let kept_q = own(&store, &project_q);
+    assert_eq!(kept_q, own_by_hand(first.path(), &q, &[neighbour]));
+    drop(store);
+    let second = copy_of(first.path());
+    let store = KernelStore::open(first.path()).unwrap();
+    let copy = KernelStore::open(second.path()).unwrap();
+    let two = decide(&store, "p-2", 'a', "scope-p");
+    decide(&copy, "p-2", 'b', "scope-p");
+    let later = own(&store, &project_p);
+    assert_eq!(later, own_by_hand(first.path(), &p, &[one, two]));
+    assert_eq!(
+        own_held(&store, &project_p, &kept_p),
+        KeptPosition::Continues
+    );
+    assert_eq!(own(&copy, &project_p).count, later.count);
+    assert_eq!(own_held(&copy, &project_p, &later), KeptPosition::Diverged);
+    assert_eq!(
+        own_held(&copy, &project_p, &kept_p),
+        KeptPosition::Continues
+    );
+    assert_eq!(own(&copy, &project_q), kept_q);
+    assert_eq!(
+        own_held(&copy, &project_q, &kept_q),
+        KeptPosition::Continues
+    );
+}

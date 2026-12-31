@@ -16,11 +16,13 @@ use crate::transform_unit::PassEntry;
 #[serde(deny_unknown_fields)]
 struct ShowRequest {
     /// Prototype of the outside seat h458: a position of the store that the caller kept, to be held against the store
-    /// that stands. The wire document does not state it.
+    /// that stands. The wire document does not state it, nor the two members below.
     #[serde(default)]
     kept: Option<Kept>,
-    /// Prototype of the outside seat h458: `true` asks for the store's position alone, with no count of the
-    /// project's memories, as a gateway asks at Bind.
+    /// A position of the project's own that the caller kept, to be held against the project in the store that stands.
+    #[serde(default)]
+    kept_own: Option<KeptOwn>,
+    /// `true` asks for the positions alone, with no count of the project's memories, as a gateway asks at Bind.
     #[serde(default)]
     only_position: bool,
 }
@@ -33,6 +35,35 @@ struct Kept {
     chain: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeptOwn {
+    store: String,
+    count: i64,
+    chain: String,
+}
+
+/// Prototype of the outside seat h458: the store's position, the project's own, and what each kept one is to it.
+fn positions(
+    preview: &kernel::Preview<'_>,
+    project: &kernel::ProjectScope,
+    kept: Option<&kernel::StorePosition>,
+    kept_own: Option<&kernel::ProjectPosition>,
+) -> Result<Value, kernel::KernelError> {
+    let position = preview.store_position()?;
+    let own = preview.project_position(project)?;
+    let held = kept.map(|kept| preview.kept_position(kept)).transpose()?;
+    let held_own = kept_own
+        .map(|kept| preview.kept_project_position(project, kept))
+        .transpose()?;
+    Ok(json!({
+        "position": {"store": position.store, "seq": position.seq, "chain": position.chain},
+        "own": {"count": own.count, "chain": own.chain},
+        "kept": held.map(kernel::KeptPosition::word),
+        "kept_own": held_own.map(kernel::KeptPosition::word),
+    }))
+}
+
 impl HandlerCore {
     /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds.
     pub(crate) async fn handle_kernel_project_show(
@@ -42,64 +73,48 @@ impl HandlerCore {
     ) -> PreparedOutcome {
         let named = request["project_root"].clone();
         let bound = self.kernel_request(entry.route, request, "kernel.project.show");
-        let (
-            scope,
-            ShowRequest {
-                kept,
-                only_position,
-            },
-        ) = match bound {
+        let (scope, asked) = match bound {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        let ShowRequest {
+            kept,
+            kept_own,
+            only_position,
+        } = asked;
         let kept =
             kept.map(|Kept { store, seq, chain }| kernel::StorePosition { store, seq, chain });
+        let kept_own = kept_own.map(
+            |KeptOwn {
+                 store,
+                 count,
+                 chain,
+             }| kernel::ProjectPosition {
+                store,
+                count,
+                chain,
+            },
+        );
         // The spelling that the route was opened with can lead to another project than the caller resolved it to, and
         // the caller prints the root that it named beside the numbers.
         if scope.project.root().to_str() != named.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         read_unit(entry.runner, move |budget| {
-            if only_position {
-                let read = scope.store.preview_within_budget(budget, |preview| {
-                    let position = preview.store_position()?;
-                    let held = (kept.as_ref())
-                        .map(|kept| preview.kept_position(kept))
-                        .transpose()?;
-                    Ok((position, held))
-                });
-                return match read {
-                    Ok((_, (position, held))) => kernel_response(
-                        &KernelOutcome::Available,
-                        json!({
-                            "position": {"store": position.store, "seq": position.seq, "chain": position.chain},
-                            "kept": held.map(kernel::KeptPosition::word),
-                        }),
-                    ),
-                    Err(error) => state_only(KernelOutcome::from(error)),
-                };
-            }
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
-                let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
-                let archive = super::archive::state_in(preview, scope.project.digest())?;
-                let position = preview.store_position()?;
-                let held = (kept.as_ref())
-                    .map(|kept| preview.kept_position(kept))
-                    .transpose()?;
-                Ok((count, archive, position, held))
+                let mut answer = positions(preview, project, kept.as_ref(), kept_own.as_ref())?;
+                if !only_position {
+                    let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
+                    let archive = super::archive::state_in(preview, scope.project.digest())?;
+                    answer["memories"] = json!(count.live);
+                    answer["kept_for_one_principal"] = json!(count.kept_for_one_principal);
+                    answer["archive"] = json!(archive);
+                }
+                Ok(answer)
             });
             match counted {
-                Ok((_, (count, archive, position, held))) => kernel_response(
-                    &KernelOutcome::Available,
-                    json!({
-                        "memories": count.live,
-                        "kept_for_one_principal": count.kept_for_one_principal,
-                        "archive": archive,
-                        "position": {"store": position.store, "seq": position.seq, "chain": position.chain},
-                        "kept": held.map(kernel::KeptPosition::word),
-                    }),
-                ),
+                Ok((_, answer)) => kernel_response(&KernelOutcome::Available, answer),
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

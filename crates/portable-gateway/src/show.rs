@@ -25,6 +25,8 @@ pub struct WorkspaceShow {
     /// Prototype of the outside seat h458: a position of the store that the operator or a host kept from an earlier
     /// read, as its id, its commit sequence and its chain; the read then says what it is to the store that stands.
     pub kept: Option<(String, i64, String)>,
+    /// A position of the workspace's own that was kept, as the store's id, the workspace's count and its chain.
+    pub kept_own: Option<(String, i64, String)>,
 }
 
 /// What a workspace holds and its state, with the members of the operator's line in their order.
@@ -54,6 +56,14 @@ pub struct Shown {
     chain: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     kept: Option<String>,
+    /// The workspace's own position: the count of the commits that changed one of its records and the digest chained
+    /// over those alone, and what the kept one is to it where one was given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_chain: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kept_own: Option<String>,
 }
 
 impl WorkspaceShow {
@@ -75,6 +85,9 @@ impl WorkspaceShow {
         if let Some((store, seq, chain)) = &self.kept {
             body["kept"] = json!({"store": store, "seq": seq, "chain": chain});
         }
+        if let Some((store, count, chain)) = &self.kept_own {
+            body["kept_own"] = json!({"store": store, "count": count, "chain": chain});
+        }
         let answer = route.request(&body).await;
         route.close().await;
         let text = |answer: &Result<Value, Failure>, pointer: &str| {
@@ -88,6 +101,9 @@ impl WorkspaceShow {
         let position =
             (answer.as_ref().ok()).and_then(|answer| answer.pointer("/position/seq")?.as_i64());
         let kept = text(&answer, "/kept");
+        let own_count =
+            (answer.as_ref().ok()).and_then(|answer| answer.pointer("/own/count")?.as_i64());
+        let (own_chain, kept_own) = (text(&answer, "/own/chain"), text(&answer, "/kept_own"));
         let (memories, kept_for_one_person, archived) =
             held(answer).map_err(|reason| worded(&reason))?;
         let (operator, at) = archived.unzip();
@@ -102,6 +118,9 @@ impl WorkspaceShow {
             position,
             chain,
             kept,
+            own_count,
+            own_chain,
+            kept_own,
         })
     }
 }
