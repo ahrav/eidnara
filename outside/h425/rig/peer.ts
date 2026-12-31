@@ -36,8 +36,23 @@ function writers(tools: Tool[]): Tool[] {
 
 // ---- what to do next, from the person's last text, the tool outputs so far and the tools offered
 function decide(userText: string, outputs: string[], tools: Tool[]) {
+  // `WRITE:` asks for a call of a tool `memory_write`, which the build does not have: the seat's shim lists a stand-in
+  // without `readOnlyHint`, to see what each harness does with a tool of Eidnara's that is not marked read-only.
+  if (/WRITE:/.test(userText)) {
+    const write = pick(tools, "memory_write");
+    if (!write) return { text: "NO_FIND_TOOL (no memory_write among the tools)" };
+    if (outputs.length === 0) return { call: write, args: { summary: "written by the scripted model" } };
+    return { text: `WROTE the harness handed back ${outputs[outputs.length - 1].length} bytes: ${outputs[outputs.length - 1].slice(0, 500)}` };
+  }
   const names = tools.map((t) => (t.namespace ? t.namespace + "/" : "") + t.name);
   if (/STORE/.test(userText)) {
+    // In Pi or OpenCode with Eidnara's plugin the script stores what stands behind `STORE:` through the plugin's own tool.
+    const memory = tools.find((t) => t.name === "eidnara_memory");
+    const said = /STORE:\s*([^\n]+)/.exec(userText);
+    if (memory && said) {
+      if (outputs.length === 0) return { call: memory, args: { action: "create", content: said[1].trim(), category: "PROJECT_RULES" } };
+      return { text: `STORED the tool answered ${outputs[0].length} bytes: ${outputs[0].slice(0, 400)}` };
+    }
     const w = writers(tools);
     return { text: `NO_WRITE_TOOL eidnara_tools=${names.filter((n) => /eidnara|memory_/.test(n)).join(",")} writers=${w.map((t) => t.name).join(",") || "none"}` };
   }
@@ -139,15 +154,15 @@ function anthropic(path: string, body: any): Response {
   const results = messages.flatMap((m) => parts(m).filter((p: any) => p.type === "tool_result"));
   const calls = messages.flatMap((m) => parts(m).filter((p: any) => p.type === "tool_use"));
   // the outputs of Eidnara's two tools alone: a result of the harness's own search for tools is none of them
-  const eidnaraCalls = new Set(calls.filter((c: any) => /memory_(find|read)$/.test(c.name)).map((c: any) => c.id));
+  const eidnaraCalls = new Set(calls.filter((c: any) => /memory_(find|read|write)$/.test(c.name)).map((c: any) => c.id));
   const outputs = results.filter((r: any) => eidnaraCalls.has(r.tool_use_id)).map((r: any) => textOf(r.content));
   const tools: Tool[] = (body.tools ?? []).map((t: any) => ({ name: t.name, description: t.description }));
   let d: any = decide(userText, outputs, tools);
   // Claude Code names the two tools and loads their listing on the model's own search: search once, then decide again.
   const search = tools.find((t) => /ToolSearch/i.test(t.name));
   const searched = calls.some((c: any) => search && c.name === search.name);
-  if (d.text && /^NO_FIND_TOOL/.test(d.text) && search && !searched && /ASK:/.test(userText))
-    d = { call: search, args: { query: "select:mcp__eidnara__memory_find,mcp__eidnara__memory_read", max_results: 5 } };
+  if (d.text && /^NO_FIND_TOOL/.test(d.text) && search && !searched && /ASK:|WRITE:/.test(userText))
+    d = { call: search, args: { query: "select:mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write", max_results: 5 } };
   log("anthropic", path, body, { decided: d, outputs: outputs.length, tools: tools.length, searched });
   const id = "msg_" + seq;
   const usage = { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -180,7 +195,11 @@ function chat(body: any): Response {
   // Qwen Code 0.35.1 keeps a server's tools behind a bridge of its own: `tool_search` shows a schema, `tool_call` calls.
   const bridge = pick(tools, "tool_call");
   const review = pick(tools, "tool_search");
-  if (d.text && /^NO_FIND_TOOL/.test(d.text) && bridge && review && /ASK:/.test(userText)) {
+  if (d.text && /^NO_FIND_TOOL/.test(d.text) && bridge && review && /WRITE:/.test(userText)) {
+    if (outputs.length === 0) d = { call: review, args: { query: "select:mcp__eidnara__memory_write" } };
+    else if (outputs.length === 1) d = { call: bridge, args: { name: "mcp__eidnara__memory_write", arguments: { summary: "written by the scripted model" } } };
+    else d = { text: `WROTE the harness handed back ${outputs[1].length} bytes: ${outputs[1].slice(0, 500)}` };
+  } else if (d.text && /^NO_FIND_TOOL/.test(d.text) && bridge && review && /ASK:/.test(userText)) {
     const over = (name: string, args: unknown) => ({ call: bridge, args: { name: "mcp__eidnara__" + name, arguments: args } });
     if (outputs.length === 0) d = { call: review, args: { query: "select:mcp__eidnara__memory_find,mcp__eidnara__memory_read" } };
     else if (outputs.length === 1) d = over("memory_find", { query: askWord(userText), sources: ["memory"], limit: /BADLIMIT/.test(userText) ? 99 : 5 });

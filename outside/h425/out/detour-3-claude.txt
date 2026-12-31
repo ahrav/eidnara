@@ -1,0 +1,3 @@
+$ (in alpha) claude -p "Look up what the project memory holds. ASK:vexlum" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+FINAL outputs=2 bytes=207+296
+the Read as the model got it: 296 bytes; HEADMARK false; TAILMARK false; label word true; label sentence false; numbered words 0

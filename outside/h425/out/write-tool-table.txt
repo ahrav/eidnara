@@ -1,0 +1,21 @@
+== claude (with the settings that let Find and Read run)
+$ (in alpha) claude -p "Store this for the project. WRITE: the ferry of alpha leaves at nine" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+WROTE the harness handed back 95 bytes: Claude requested permissions to use mcp__eidnara__memory_write, but you haven't granted it yet.
+== codex (with the settings that let Find and Read run)
+MCP tool call cancelled: interactive approval is unavailable in exec mode
+WROTE the harness handed back 107 bytes: Wall time: 0.0023 seconds
+Output:
+MCP tool call cancelled: interactive approval is unavailable in exec mode
+== gemini (with the settings that let Find and Read run)
+$ (in alpha) GEMINI_CLI_TRUST_WORKSPACE=true gemini --allowed-mcp-server-names eidnara -p "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+WROTE the harness handed back 122 bytes: {"output":"<untrusted_context>\n{\"request_id\":\"call-w\",\"outcome\":\"stored-by-the-stand-in\"}\n</untrusted_context>"}
+== opencode (with the settings that let Find and Read run)
+$ (in alpha) opencode run "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+> build · scripted
+⚙ eidnara_memory_write {"summary":"written by the scripted model"}
+WROTE the harness handed back 58 bytes: {"request_id":"call-w","outcome":"stored-by-the-stand-in"}
+== qwen (with the settings that let Find and Read run)
+Warning: Tool "mcp__eidnara__memory_write" requires user approval but cannot execute in non-interactive mode.
+To enable automatic tool execution, use the -y flag (YOLO mode):
+Example: qwen -p 'your prompt' -y
+WROTE the harness handed back 242 bytes: [tool_call bridge refused] Tool "mcp__eidnara__memory_write" was not run: it needs the user's confirmation, which this non-interactive run cannot ask for, so calling it again will be declined the same way. Tell the user what you could not do.

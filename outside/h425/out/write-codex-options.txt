@@ -1,0 +1,21 @@
+$ codex exec -c approval_policy="never" "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+MCP tool call requires approval, but approval policy is never
+WROTE the harness handed back 95 bytes: Wall time: 0.0019 seconds
+approval: never
+mcp: eidnara/memory_write (failed)
+mcp: eidnara/memory_write started
+$ codex exec --approve-for-me "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+WROTE the harness handed back 347 bytes: Wall time: 0.6647 seconds
+approval: on-request
+mcp: eidnara/memory_write (failed)
+mcp: eidnara/memory_write started
+$ codex exec --dangerously-bypass-approvals-and-sandbox "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+WROTE the harness handed back 92 bytes: Wall time: 0.0015 seconds
+approval: never
+mcp: eidnara/memory_write (completed)
+mcp: eidnara/memory_write started
+$ codex exec "Store this for the project. WRITE: the ferry of alpha leaves at nine"   (the stand-in with readOnlyHint, as a control)
+WROTE the harness handed back 92 bytes: Wall time: 0.0014 seconds
+approval: on-request
+mcp: eidnara/memory_write (completed)
+mcp: eidnara/memory_write started

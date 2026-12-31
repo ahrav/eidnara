@@ -1,0 +1,101 @@
+[
+ {
+  "n": 4176,
+  "at": "2026-12-31T10:33:14.836Z",
+  "kind": "other",
+  "path": "GET /v1/models",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 4177,
+  "at": "2026-12-31T10:33:14.844Z",
+  "kind": "other",
+  "path": "GET /props",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "tool_results": []
+ },
+ {
+  "n": 4178,
+  "at": "2026-12-31T10:33:15.281Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "call": "tool_search",
+   "args": {
+    "query": "select:mcp__eidnara__memory_write"
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4179,
+  "at": "2026-12-31T10:33:15.343Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "call": "tool_call",
+   "args": {
+    "name": "mcp__eidnara__memory_write",
+    "arguments": {
+     "summary": "written by the scripted model"
+    }
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4180,
+  "at": "2026-12-31T10:33:15.354Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL (no memory_write among the tools)"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4181,
+  "at": "2026-12-31T10:33:15.366Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "WROTE the harness handed back 242 bytes: [tool_call bridge refused] Tool \"mcp__eidnara__memory_write\" was not run: it needs the user's confirmation, which this non-interactive run cannot ask for, so calling it again will be declined the same way. Tell the user what you could not do."
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4182,
+  "at": "2026-12-31T10:33:15.391Z",
+  "kind": "chat",
+  "path": "/chat/completions",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL (no memory_write among the tools)"
+  },
+  "tool_results": []
+ }
+]

@@ -1,0 +1,5 @@
+$ (in alpha) opencode run "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+> build · scripted
+⚙ eidnara_memory_write {"summary":"written by the scripted model"}
+WROTE the harness handed back 58 bytes: {"request_id":"call-w","outcome":"stored-by-the-stand-in"}
+the Read as the model got it: 58 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0

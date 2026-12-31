@@ -1,0 +1,4 @@
+$ (in alpha, OpenCode 1.19.6 with Eidnara's plugin, set up without a summarizer) opencode run "Remember this for the project. STORE: vexlum: in project alpha the changelog is written before the tag"
+> build · scripted
+⚙ eidnara_memory {"action":"create","content":"vexlum: in project alpha the changelog is written before the tag\"","category":"PROJECT_RULES"}
+STORED the tool answered 409 bytes: {"action":"create","outcome":"applied","commitSeq":22,"knownAsOf":22,"objectId":"mem_a5c28840bc5f0a3d2d6341a31409b43f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a5c28840bc5f0a3d2d6341a314

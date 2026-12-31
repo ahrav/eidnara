@@ -1,0 +1,556 @@
+[
+ {
+  "n": 1,
+  "at": "2026-12-31T10:16:11.494Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_WRITE_TOOL eidnara_tools= writers=none"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 2,
+  "at": "2026-12-31T10:16:12.160Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 13,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory",
+   "eidnara_note",
+   "eidnara_search",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory",
+    "description_bytes": 1916,
+    "schema": {
+     "properties": {
+      "content": {
+       "description": "Memory content for create/revise/merge",
+       "type": "string"
+      },
+      "category": {
+       "description": "Memory category for create/revise/merge",
+       "enum": [
+        "PROJECT_RULES",
+        "ARCHITECTURE",
+        "CONSTRAINTS",
+        "CONFIG_VALUES",
+        "NAMING",
+        "FINDING",
+        "REJECTED_APPROACH"
+       ],
+       "type": "string"
+      },
+      "antiMemory": {
+       "description": "Rejected-approach payload. Required with category REJECTED_APPROACH, and content must be omitted; invalid with any other category.",
+       "properties": {
+        "trigger": {
+         "type": "string"
+        },
+        "rejectedStrategy": {
+         "type": "string"
+        },
+        "rejectionReason": {
+         "type": "string"
+        },
+        "saferAlternative": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "preconditions": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "attemptedApproach": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "observedFailure": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "rootCause": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "recovery": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "nonApplicableWhen": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "expiresAt": {
+         "description": "Epoch ms after which the warning stops surfacing; omitted writes default to 90 days out",
+         "anyOf": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "trigger",
+        "rejectedStrategy",
+        "rejectionReason"
+       ],
+       "additionalProperties": false,
+       "type": "object"
+      },
+      "objectId": {
+       "description": "Object id for revise/archive",
+       "type": "string"
+      },
+      "objectIds": {
+       "description": "Object ids for get, or the objects merge folds into one survivor",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "reason": {
+       "description": "Lifecycle-change reason",
+       "type": "string"
+      },
+      "evidence": {
+       "description": "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
+       "type": "string"
+      },
+      "action": {
+       "description": "create, get, revise, archive, or merge",
+       "enum": [
+        "create",
+        "get",
+        "revise",
+        "archive",
+        "merge"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_note",
+    "description_bytes": 1443,
+    "schema": {
+     "properties": {
+      "action": {
+       "description": "Operation to perform. Defaults to 'write' when content is provided, otherwise 'read'.",
+       "enum": [
+        "write",
+        "read",
+        "dismiss",
+        "update"
+       ],
+       "type": "string"
+      },
+      "content": {
+       "description": "Note text to store when action is 'write'.",
+       "type": "string"
+      },
+      "surface_condition": {
+       "description": "Externally verifiable condition for conditional notes. No evaluator ships with this plugin, so Rust refuses conditioned notes unless another host has registered a live evaluator. Scheduled-wake integrations may instead store a plain note and return scheduling guidance.",
+       "type": "string"
+      },
+      "filter": {
+       "description": "Optional read filter. Defaults to active session notes + ready conditional notes. Use 'all' to inspect every status or 'pending' to inspect unsurfaced conditional notes.",
+       "enum": [
+        "all",
+        "active",
+        "pending",
+        "ready",
+        "dismissed"
+       ],
+       "type": "string"
+      },
+      "limit": {
+       "description": "Max notes per section for read, newest first (default: 25)",
+       "type": "number"
+      },
+      "offset": {
+       "description": "Skip this many newest notes for read — page older ones (default: 0)",
+       "type": "number"
+      },
+      "note_id": {
+       "description": "Note ID (required for 'dismiss' and 'update' actions).",
+       "type": "number"
+      }
+     },
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_search",
+    "description_bytes": 1404,
+    "schema": {
+     "properties": {
+      "query": {
+       "description": "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+       "type": "string"
+      },
+      "limit": {
+       "description": "Maximum results to return, summaries of this session among them (default: 10 memories and 3 summaries)",
+       "type": "number"
+      },
+      "sources": {
+       "description": "Optional. Restrict to specific sources. [\"memory\"] searches the project memories served by the memory daemon, [\"session\"] the summaries of this session. Omit for all enabled sources; pass [] to search no sources.",
+       "items": {
+        "enum": [
+         "memory",
+         "session"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara_memory",
+   "args": {
+    "action": "create",
+    "content": "vexlum: in project alpha the changelog is written before the tag\"",
+    "category": "PROJECT_RULES"
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 3,
+  "at": "2026-12-31T10:16:12.258Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 13,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory",
+   "eidnara_note",
+   "eidnara_search",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory",
+    "description_bytes": 1916,
+    "schema": {
+     "properties": {
+      "content": {
+       "description": "Memory content for create/revise/merge",
+       "type": "string"
+      },
+      "category": {
+       "description": "Memory category for create/revise/merge",
+       "enum": [
+        "PROJECT_RULES",
+        "ARCHITECTURE",
+        "CONSTRAINTS",
+        "CONFIG_VALUES",
+        "NAMING",
+        "FINDING",
+        "REJECTED_APPROACH"
+       ],
+       "type": "string"
+      },
+      "antiMemory": {
+       "description": "Rejected-approach payload. Required with category REJECTED_APPROACH, and content must be omitted; invalid with any other category.",
+       "properties": {
+        "trigger": {
+         "type": "string"
+        },
+        "rejectedStrategy": {
+         "type": "string"
+        },
+        "rejectionReason": {
+         "type": "string"
+        },
+        "saferAlternative": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "preconditions": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "attemptedApproach": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "observedFailure": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "rootCause": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "recovery": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "nonApplicableWhen": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "expiresAt": {
+         "description": "Epoch ms after which the warning stops surfacing; omitted writes default to 90 days out",
+         "anyOf": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "trigger",
+        "rejectedStrategy",
+        "rejectionReason"
+       ],
+       "additionalProperties": false,
+       "type": "object"
+      },
+      "objectId": {
+       "description": "Object id for revise/archive",
+       "type": "string"
+      },
+      "objectIds": {
+       "description": "Object ids for get, or the objects merge folds into one survivor",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "reason": {
+       "description": "Lifecycle-change reason",
+       "type": "string"
+      },
+      "evidence": {
+       "description": "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
+       "type": "string"
+      },
+      "action": {
+       "description": "create, get, revise, archive, or merge",
+       "enum": [
+        "create",
+        "get",
+        "revise",
+        "archive",
+        "merge"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_note",
+    "description_bytes": 1443,
+    "schema": {
+     "properties": {
+      "action": {
+       "description": "Operation to perform. Defaults to 'write' when content is provided, otherwise 'read'.",
+       "enum": [
+        "write",
+        "read",
+        "dismiss",
+        "update"
+       ],
+       "type": "string"
+      },
+      "content": {
+       "description": "Note text to store when action is 'write'.",
+       "type": "string"
+      },
+      "surface_condition": {
+       "description": "Externally verifiable condition for conditional notes. No evaluator ships with this plugin, so Rust refuses conditioned notes unless another host has registered a live evaluator. Scheduled-wake integrations may instead store a plain note and return scheduling guidance.",
+       "type": "string"
+      },
+      "filter": {
+       "description": "Optional read filter. Defaults to active session notes + ready conditional notes. Use 'all' to inspect every status or 'pending' to inspect unsurfaced conditional notes.",
+       "enum": [
+        "all",
+        "active",
+        "pending",
+        "ready",
+        "dismissed"
+       ],
+       "type": "string"
+      },
+      "limit": {
+       "description": "Max notes per section for read, newest first (default: 25)",
+       "type": "number"
+      },
+      "offset": {
+       "description": "Skip this many newest notes for read — page older ones (default: 0)",
+       "type": "number"
+      },
+      "note_id": {
+       "description": "Note ID (required for 'dismiss' and 'update' actions).",
+       "type": "number"
+      }
+     },
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_search",
+    "description_bytes": 1404,
+    "schema": {
+     "properties": {
+      "query": {
+       "description": "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+       "type": "string"
+      },
+      "limit": {
+       "description": "Maximum results to return, summaries of this session among them (default: 10 memories and 3 summaries)",
+       "type": "number"
+      },
+      "sources": {
+       "description": "Optional. Restrict to specific sources. [\"memory\"] searches the project memories served by the memory daemon, [\"session\"] the summaries of this session. Omit for all enabled sources; pass [] to search no sources.",
+       "items": {
+        "enum": [
+         "memory",
+         "session"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "text": "STORED the tool answered 409 bytes: {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":22,\"knownAsOf\":22,\"objectId\":\"mem_a5c28840bc5f0a3d2d6341a31409b43f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a5c28840bc5f0a3d2d6341a314"
+  },
+  "tool_results": [
+   {
+    "bytes": 409,
+    "text": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":22,\"knownAsOf\":22,\"objectId\":\"mem_a5c28840bc5f0a3d2d6341a31409b43f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a5c28840bc5f0a3d2d6341a31409b43f\"]}"
+   }
+  ]
+ }
+]

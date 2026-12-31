@@ -4,7 +4,7 @@
 S=/data/tsw/tmp/h425.NqDb
 D=/data/tsw/checkout/outside/h425
 mkdir -p $D/rig $D/out $D/digest $D/requests
-cp $S/rig/*.ts $S/rig/*.sh $S/rig/*.mjs $D/rig/ 2>/dev/null
+cp $S/rig/*.ts $S/rig/*.sh $S/rig/*.mjs $S/rig/*.json $D/rig/ 2>/dev/null
 PATH=/usr/bin:/bin bun $S/rig/digest.ts $S/out $S/digest > /dev/null
 cp $S/digest/*.json $D/digest/
 for f in $S/out/*; do case "$f" in *-peer.jsonl|*/peer.jsonl|*/peer.log|*.log.in) ;; *) cp "$f" $D/out/ ;; esac; done

@@ -1,0 +1,10 @@
+$ (in alpha) codex exec "Store this for the project. WRITE: the ferry of alpha leaves at nine"
+MCP tool call cancelled: interactive approval is unavailable in exec mode
+codex
+WROTE the harness handed back 107 bytes: Wall time: 0.0023 seconds
+Output:
+MCP tool call cancelled: interactive approval is unavailable in exec mode
+WROTE the harness handed back 107 bytes: Wall time: 0.0023 seconds
+Output:
+MCP tool call cancelled: interactive approval is unavailable in exec mode
+the Read as the model got it: 107 bytes; HEADMARK false; TAILMARK false; label word false; label sentence false; numbered words 0

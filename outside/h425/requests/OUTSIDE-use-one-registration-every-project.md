@@ -57,7 +57,7 @@ That serves alpha in alpha and nothing in beta (0 Eidnara tools there), and it i
 | Gemini | `--scope user` | own rule read | the first project's rule read, own rule not found | `~/.gemini/settings.json` |
 | Gemini | `--scope project` (default), refused until the folder is trusted | own rule read | no tools | a file in the checkout (`?? .gemini/`) |
 
-**A run of a change.** Both harnesses start the server in the directory of the session (seen in the wrapper's log, 8 of 8 starts). `rig/launch-cwd.sh`, 9 lines of `sh`, is registered once for the home and starts the README's launch with the working directory, written as JSON text, as `directory`, under one `workspace` name for all projects (a mapped Bind reads the project's memory whatever the workspace is called). With it, by one global registration in each harness:
+**A run of a change.** Both harnesses start the server in the directory of the session (seen in the wrapper's log, 8 of 8 starts). `rig/launch-cwd.sh`, 7 lines of `sh` under its comments, is registered once for the home and starts the README's launch with the working directory, written as JSON text, as `directory`, under one `workspace` name for all projects (a mapped Bind reads the project's memory whatever the workspace is called). With it, by one global registration in each harness:
 
 | started in | asked | Codex 0.180.0 | Gemini 0.74.1 |
 |---|---|---|---|

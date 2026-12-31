@@ -1,0 +1,230 @@
+[
+ {
+  "n": 4173,
+  "at": "2026-12-31T10:33:13.577Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "NO_FIND_TOOL (no memory_write among the tools)"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4174,
+  "at": "2026-12-31T10:33:14.047Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 13,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "eidnara_memory_write",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_write",
+    "description_bytes": 109,
+    "schema": {
+     "properties": {
+      "summary": {
+       "description": "The text to store.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "call": "eidnara_memory_write",
+   "args": {
+    "summary": "written by the scripted model"
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4175,
+  "at": "2026-12-31T10:33:14.109Z",
+  "kind": "responses",
+  "path": "/responses",
+  "model": "scripted",
+  "tools": 13,
+  "tool_names": [
+   "bash",
+   "edit",
+   "eidnara_memory_find",
+   "eidnara_memory_read",
+   "eidnara_memory_write",
+   "glob",
+   "grep",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   },
+   {
+    "name": "eidnara_memory_write",
+    "description_bytes": 109,
+    "schema": {
+     "properties": {
+      "summary": {
+       "description": "The text to store.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary"
+     ],
+     "additionalProperties": false,
+     "type": "object"
+    }
+   }
+  ],
+  "decided": {
+   "text": "WROTE the harness handed back 58 bytes: {\"request_id\":\"call-w\",\"outcome\":\"stored-by-the-stand-in\"}"
+  },
+  "tool_results": [
+   {
+    "bytes": 58,
+    "text": "{\"request_id\":\"call-w\",\"outcome\":\"stored-by-the-stand-in\"}"
+   }
+  ]
+ }
+]

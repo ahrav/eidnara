@@ -1,0 +1,10 @@
+$ (in alpha) codex exec "Look up what the project memory holds. ASK:vexlum"
+Look up what the project memory holds. ASK:vexlum
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_find (completed)
+mcp: eidnara/memory_read started
+mcp: eidnara/memory_read (completed)
+codex
+FINAL outputs=2 bytes=241+330
+FINAL outputs=2 bytes=241+330
+the Read as the model got it: 330 bytes; HEADMARK false; TAILMARK false; label word true; label sentence false; numbered words 0

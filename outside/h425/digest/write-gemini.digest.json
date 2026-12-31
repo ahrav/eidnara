@@ -1,0 +1,247 @@
+[
+ {
+  "n": 4170,
+  "at": "2026-12-31T10:33:12.160Z",
+  "kind": "gemini",
+  "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  "tools": 0,
+  "tool_names": [],
+  "eidnara_tools": [],
+  "decided": {
+   "text": "{\"complexity_reasoning\":\"scripted\",\"complexity_score\":50}"
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4171,
+  "at": "2026-12-31T10:33:12.170Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 11,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read",
+   "mcp_eidnara_memory_write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_write",
+    "description_bytes": 109,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string",
+       "description": "The text to store."
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "summary"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "call": "mcp_eidnara_memory_write",
+   "args": {
+    "summary": "written by the scripted model"
+   }
+  },
+  "tool_results": []
+ },
+ {
+  "n": 4172,
+  "at": "2026-12-31T10:33:12.232Z",
+  "kind": "gemini-stream",
+  "path": "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+  "tools": 11,
+  "tool_names": [
+   "update_topic",
+   "list_directory",
+   "read_file",
+   "grep_search",
+   "glob",
+   "google_web_search",
+   "enter_plan_mode",
+   "invoke_agent",
+   "mcp_eidnara_memory_find",
+   "mcp_eidnara_memory_read",
+   "mcp_eidnara_memory_write"
+  ],
+  "eidnara_tools": [
+   {
+    "name": "mcp_eidnara_memory_find",
+    "description_bytes": 1787,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "limit": {
+       "description": "The most results to return, 1 to 32. A number outside that range is refused.",
+       "type": "integer"
+      },
+      "query": {
+       "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing.",
+       "type": "string"
+      },
+      "sources": {
+       "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "query",
+      "sources",
+      "limit"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_read",
+    "description_bytes": 1598,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes.",
+       "type": "string"
+      },
+      "revision": {
+       "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it.",
+       "type": "integer"
+      },
+      "source": {
+       "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path.",
+       "type": "string"
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "source",
+      "key",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "mcp_eidnara_memory_write",
+    "description_bytes": 109,
+    "schema": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string",
+       "description": "The text to store."
+      },
+      "wait_for_previous": {
+       "type": "boolean",
+       "description": "Set to true to wait for all previously requested tools in this turn to complete before starting. Set to false (or omit) to run in parallel. Use true when this tool depends on the output of previous tools."
+      }
+     },
+     "required": [
+      "summary"
+     ],
+     "additionalProperties": false
+    }
+   }
+  ],
+  "decided": {
+   "text": "WROTE the harness handed back 122 bytes: {\"output\":\"<untrusted_context>\\n{\\\"request_id\\\":\\\"call-w\\\",\\\"outcome\\\":\\\"stored-by-the-stand-in\\\"}\\n</untrusted_context>\"}"
+  },
+  "tool_results": [
+   {
+    "bytes": 122,
+    "text": "{\"output\":\"<untrusted_context>\\n{\\\"request_id\\\":\\\"call-w\\\",\\\"outcome\\\":\\\"stored-by-the-stand-in\\\"}\\n</untrusted_context>\"}"
+   }
+  ]
+ }
+]
