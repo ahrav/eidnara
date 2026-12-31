@@ -682,3 +682,119 @@ async fn bounds_census_a_session_id_deleted_in_five_projects_and_made_anew_in_a_
 async fn bounds_census_a_session_id_deleted_by_one_person_and_made_anew_by_another() {
     a_session_id_made_anew(1, Some("bob")).await;
 }
+
+/// A whole series of one page of a foreign route stands as applying while its lineage question waits for the store. The
+/// store's one blocking thread is held here by a job of the test, as a slow volume holds it. The owner's unpaged pass
+/// is polled meanwhile: an answer at once is a refusal, and no answer is a pass that waits for the store as every pass
+/// does. Gives the collector's counts while the series stands, the owner's early answer, the foreign series' answer and
+/// the owner's answer once the store answers.
+fn a_series_that_applies(
+    owner: Option<&str>,
+    foreign_route: u16,
+) -> (String, Option<String>, String, String) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (handler, _store, _dir, _roots) = page_site(owner).await;
+        // What the site's own pass left to the store has ended, so that nothing of it waits behind the held thread.
+        handler.use_outcome_writes.settled().await;
+        handler.after_pass_jobs.settled().await;
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let holder = tokio::task::spawn_blocking(move || {
+            let _ = held.recv();
+        });
+        let theirs = pass_of("ses", "x1", 1, "another conversation");
+        let whole = page(&theirs, theirs["messages"].clone(), "theirs", 0, 1);
+        let mut foreign = Box::pin(passed(&handler, foreign_route, whole));
+        let mut own = Box::pin(passed(&handler, 7, pass_of("ses", "m2", 2, "b")));
+        let mut early = None;
+        for round in 0..200 {
+            let ended = std::future::poll_fn(|cx| {
+                std::task::Poll::Ready(foreign.as_mut().poll(cx).is_ready())
+            })
+            .await;
+            assert!(!ended, "the foreign series ended ahead of its question");
+            if round >= 100 && early.is_none() {
+                early = std::future::poll_fn(|cx| {
+                    std::task::Poll::Ready(match own.as_mut().poll(cx) {
+                        std::task::Poll::Ready(answer) => Some(answer),
+                        std::task::Poll::Pending => None,
+                    })
+                })
+                .await;
+            }
+            tokio::task::yield_now().await;
+        }
+        let standing = {
+            let pages = handler.transform_pages.lock().unwrap();
+            format!(
+                "pending_transform_count={} total_staged_bytes={}",
+                pages.pending_transform_count, pages.total_staged_bytes
+            )
+        };
+        release.send(()).unwrap();
+        holder.await.unwrap();
+        // Both are driven together: a pass that waits can hold what the other one's end waits for.
+        let waited = early.is_none();
+        let (theirs, late) = tokio::join!(&mut foreign, async {
+            if waited { Some((&mut own).await) } else { None }
+        });
+        let after = match late {
+            Some(answer) => answer,
+            None => passed(&handler, 7, pass_of("ses", "m2", 2, "b")).await,
+        };
+        (standing, early, theirs, after)
+    })
+}
+
+#[test]
+fn bounds_census_a_foreign_series_of_one_page_and_the_owners_pass_while_its_question_waits() {
+    for (owner, foreign, who) in [
+        (None, 8, "second root, no names"),
+        (Some("alice"), 9, "same root, another person"),
+    ] {
+        let bound = format!("page-collector/applying behind the lineage question, {who}");
+        let (standing, early, theirs, after) = a_series_that_applies(owner, foreign);
+        println!("BOUND\t{bound}\t1 the foreign series of one page, polled 200 times\t{standing}");
+        out(
+            &bound,
+            "2 the owner's unpaged pass meanwhile",
+            early
+                .as_deref()
+                .unwrap_or("no answer in 100 polls: it waits for the store"),
+        );
+        out(
+            &bound,
+            "3 the foreign series, once the store answers",
+            &theirs,
+        );
+        out(
+            &bound,
+            "4 the owner's unpaged pass, once the store answers",
+            &after,
+        );
+    }
+}
+
+/// Held by the prototype alone: a series that applies for a route of another reader holds no pass of the session's own
+/// route back. The default branch at `408858314f` answers the owner's pass at once with
+/// `authority_transform_page_in_progress`; the expected answers are what the statement asks, that the owner is served
+/// as if the other reader had sent nothing: no refusal while the store is held, and a committed pass behind it.
+#[test]
+fn a_series_that_applies_for_another_reader_holds_no_pass_of_the_sessions_own_route_back() {
+    for (owner, foreign) in [(None, 8), (Some("alice"), 9)] {
+        let (_, early, theirs, after) = a_series_that_applies(owner, foreign);
+        assert_eq!(
+            early, None,
+            "the owner's pass while a foreign series applies"
+        );
+        assert_eq!(
+            theirs,
+            "session_unresolved: this session is not open on this route; start a new session."
+        );
+        assert!(after.contains("\"committed\":true"), "{after}");
+    }
+}
