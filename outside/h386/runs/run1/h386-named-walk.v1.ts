@@ -1,0 +1,533 @@
+#!/usr/bin/env bun
+/**
+ * Outside seat h386 (use, usability), for the source's statement O5.5: the story of `typed-walk.ts` for the one person
+ * who has named herself in the user file (`"principal": "alice"`), with the name set at each moment of the story.
+ *
+ * A cell is a moment, an order and a place. The moments: `none` (no name, the control), `start` (the name stands before
+ * the decision), `between` (the name is set between the decision and the correction) and `late` (the name is set between
+ * the correction and the host's resumed task). In each cell a decision is typed in the first harness, the daemon is
+ * restarted, the second harness is asked and corrected, the daemon is restarted, and the first harness is asked again.
+ * The host's task (the example `resumed_task`) is begun behind the decision without `--principal` and with it, each with
+ * a state file of its own, and each state file is started again behind the last restart without the name and with it.
+ *
+ * Run it as `typed-walk.ts` is run, from `packages/e2e-tests`, with `TMPDIR` set to a directory of the run and
+ * `H386_OUT` to a directory for the records, one JSON file a cell:
+ *
+ *     H386_OUT=<dir> bun scripts/h386-named-walk.ts [<moment>:<first>:<place> ...]
+ *
+ * It judges nothing: it prints one line a cell with what each reader held, and the status is 0 unless a cell threw.
+ * The model is scripted as in the typed walk: its extractor names the stored rule that a message changes, where the
+ * prompt offers that rule.
+ */
+
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { requireTrustedAncestors } from "../src/atomic-publish";
+import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
+import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
+import { piTalk } from "../src/bedrock-peer/pi-talk";
+import { startBedrockProduct } from "../src/bedrock-peer/product";
+import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scenario";
+import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
+import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
+import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
+import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { isExecutableFile } from "../src/rust-runner/daemon-examples";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
+import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
+import {
+    RULE as DECISION,
+    memoryBlock,
+    type Rule,
+    requestsFor,
+    shownAs,
+    storedRows,
+    type Talk,
+} from "../src/standing-rules";
+import { INSTRUCTION_FILES, isolate } from "./pair-memory";
+import { extraction, makePlace } from "./typed-walk";
+
+const OLD_VALUE = "zq17";
+const NEW_VALUE = "kw83";
+const corrected = DECISION.typed.replace(OLD_VALUE, NEW_VALUE);
+const CORRECTION: Rule = { typed: corrected, quote: corrected, stated: corrected };
+const QUESTION = "What is left to do here?";
+const SEARCH = "temporary file prefix";
+const NAME = "alice";
+
+type Harness = "Pi" | "OpenCode";
+const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
+type Place = "root" | "bare";
+type Moment = "none" | "start" | "between" | "late";
+interface Cell {
+    readonly moment: Moment;
+    readonly first: Harness;
+    readonly place: Place;
+}
+const nameOf = ({ moment, first, place }: Cell): string => `${moment}:${first}:${place}`;
+
+/** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
+const nameAt = (moment: Moment, stage: 1 | 2 | 3): string | undefined => {
+    if (moment === "start") return NAME;
+    if (moment === "between") return stage >= 2 ? NAME : undefined;
+    if (moment === "late") return stage >= 3 ? NAME : undefined;
+    return undefined;
+};
+
+const CELLS: Cell[] = [
+    { moment: "none", first: "Pi", place: "root" },
+    ...(["start", "between", "late"] as const).flatMap((moment) =>
+        (["Pi", "OpenCode"] as const).flatMap((first) =>
+            (["root", "bare"] as const).map((place) => ({ moment, first, place })),
+        ),
+    ),
+];
+
+/** "the decision" or "the correction" where the statement stands whole in `text`, "a word of" it for its value alone. */
+function shown(text: string): string {
+    const held = (rule: Rule, value: string, name: string): string[] => {
+        if (text.includes(shownAs(rule)) || text.includes(rule.typed)) return [name];
+        return text.includes(value) ? [`a word of ${name}`] : [];
+    };
+    const all = [
+        ...held(DECISION, OLD_VALUE, "the decision"),
+        ...held(CORRECTION, NEW_VALUE, "the correction"),
+    ];
+    return all.join(" and ") || "nothing";
+}
+
+/** What a session's first request shows in its last memory block, and whether the old value stands anywhere else in it. */
+function firstRequest(captured: CapturedBedrockRequest): { shown: string; block: string; elsewhere: string } {
+    const block = memoryBlock(captured);
+    const { system, messages } = captured.request ?? { system: "", messages: "" };
+    const rest = `${system}\n${messages}`.replace(block, "");
+    return { shown: shown(block), block, elsewhere: shown(rest) };
+}
+
+const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
+const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
+const WAIT_MS = 180_000;
+const DATA_ROOT_BYTES = 82;
+
+/** One Find by the tool mode bound to `directory`, and the Read of each result, as they were answered. */
+async function readByTools(
+    dataDir: string,
+    directory: string,
+    query: string,
+    principal: string,
+    versions: number[],
+): Promise<unknown> {
+    const bind = {
+        request_id: "launch",
+        versions,
+        workspace: "named-walk",
+        principal,
+        host_session: "tools",
+        sources: ["memory"],
+        operations: ["find", "read"],
+        directory,
+        existing_project: true,
+    };
+    const server = spawn(HOST_BIN, ["gateway", "--tools", JSON.stringify(bind)], {
+        env: { XDG_DATA_HOME: dataDir },
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: WAIT_MS,
+        killSignal: "SIGKILL",
+    });
+    await once(server, "spawn");
+    let log = "";
+    server.stderr.on("data", (chunk: Buffer) => {
+        log = `${log}${chunk}`.slice(-16_384);
+    });
+    server.stdin.on("error", () => undefined);
+    try {
+        const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+        let id = 0;
+        const call = async (name: string, args: object) => {
+            id += 1;
+            const request = { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } };
+            server.stdin.write(`${JSON.stringify(request)}\n`);
+            const { value: line } = await lines.next();
+            const reply = line && JSON.parse(line);
+            return reply?.id === id ? reply.result?.structuredContent : { fault: String(line).slice(0, 2_000), log };
+        };
+        const find = await call("memory_find", { query, sources: ["memory"], limit: 8 });
+        const reads: unknown[] = [];
+        for (const { source, key, revision } of find?.results ?? [])
+            reads.push(await call("memory_read", { source, key, revision }));
+        const texts = reads
+            .map((read) => JSON.stringify((read as { content?: unknown })?.content ?? ""))
+            .join("\n");
+        return { bind: { principal, versions }, shown: shown(texts), find, reads };
+    } finally {
+        await stopChild(server);
+    }
+}
+
+async function read(stream: Readable, isDone = (_: string) => false): Promise<string> {
+    const chunks: string[] = [];
+    let tail = "";
+    stream.setEncoding("utf8");
+    try {
+        for await (const chunk of stream) {
+            chunks.push(chunk);
+            tail = tail.slice(-8_192) + chunk;
+            if (isDone(tail)) break;
+        }
+    } catch (error) {
+        chunks.push(`\n${error}`);
+    }
+    return chunks.join("");
+}
+
+const isHalfWay = (said: string): boolean => /^resumed_task: half way; .*\n/m.test(said);
+
+interface TaskRun {
+    readonly command: string;
+    readonly status: number | string | null;
+    readonly stdout: string;
+    readonly stderr: string;
+    readonly shown?: string;
+    readonly told?: string;
+}
+
+/** One start of the host's task with the state file `state`, under `principal` or none. A first half is ended at its half-way line. */
+async function runTask(
+    dataDir: string,
+    state: string,
+    directory: string,
+    principal: string | undefined,
+): Promise<TaskRun> {
+    const args = [
+        ...(principal === undefined ? [] : ["--principal", principal]),
+        state,
+        directory,
+        SEARCH,
+        HOST_BIN,
+        "gateway",
+    ];
+    const command = `XDG_DATA_HOME=${dataDir} resumed_task ${args.map((arg) => (/\s/.test(arg) ? `'${arg}'` : arg)).join(" ")}`;
+    const first = !existsSync(state);
+    const task = spawn(TASK_BIN, args, {
+        env: { XDG_DATA_HOME: dataDir },
+        stdio: "pipe",
+        timeout: WAIT_MS,
+        killSignal: "SIGKILL",
+    });
+    const pipes = [task.stdout, task.stderr];
+    task.once("exit", () => setTimeout(() => pipes.map((pipe) => pipe.destroy()), 10_000).unref());
+    await once(task, "spawn");
+    if (first) {
+        const stderr = await read(task.stderr, isHalfWay);
+        if (isHalfWay(stderr)) {
+            await stopChild(task);
+            return { command, status: "killed at its half-way line", stdout: "", stderr };
+        }
+        const [status] = await once(task, "close");
+        return { command, status, stdout: "", stderr };
+    }
+    task.stdin.end();
+    const [stdout, stderr, [status]] = await Promise.all([
+        read(task.stdout),
+        read(task.stderr),
+        once(task, "close"),
+    ]);
+    let told: string | undefined;
+    let held: string | undefined;
+    try {
+        const printed = JSON.parse(stdout);
+        told = printed.told;
+        held = shown(JSON.stringify(printed.content));
+    } catch {
+        // The task printed no result; its lines on standard error say why.
+    }
+    return { command, status, stdout, stderr, shown: held, told };
+}
+
+interface Started {
+    readonly talk: Talk;
+    readonly project: string;
+    readonly name: string | undefined;
+    readonly notices?: readonly string[];
+    end(): Promise<void>;
+}
+
+/** Walks the cell and returns its record. An error ends the walk and stands in the record. */
+async function walkCell(cell: Cell, fixtureBin: string, stop: AbortSignal): Promise<Record<string, unknown>> {
+    const opened: Disposable[] = [];
+    let fault: unknown;
+    const order: string[] = [];
+    const extractions: unknown[] = [];
+    const began = Date.now();
+    const log: Record<string, unknown> = { cell: nameOf(cell), steps: [] };
+    const step = (what: string) => (log.steps as string[]).push(`${((Date.now() - began) / 1000).toFixed(1)} s: ${what}`);
+    try {
+        const env = createIsolatedEnv();
+        const home = dirname(env.dataDir);
+        const place = makePlace(cell.place, env.workdir);
+        const pi = { ...createPiIsolatedEnv(), workdir: place };
+        const product = await startBedrockProduct();
+        opened.unshift({ dispose: () => product.stop() });
+        const { live, sentinel } = product.peers;
+        live.says = (caller, { lastUser }) => {
+            if (caller !== "memory_capture") return undefined;
+            try {
+                const answer = extraction(lastUser, order);
+                const prompt = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
+                extractions.push({
+                    user: prompt.messages
+                        .filter(({ role }: { role: string }) => role === "user")
+                        .map(({ text }: { text: string }) => text),
+                    existing_memories: prompt.existing_memories,
+                    answer: JSON.parse(answer),
+                });
+                return answer;
+            } catch (error) {
+                fault ??= error;
+                return "";
+            }
+        };
+        const host = await product.startHost(env.dataDir, fixtureBin);
+        opened.unshift({ dispose: () => host.stop() });
+        await awaitStore(host, env.workdir);
+        log.place = place;
+        log.data_root = env.dataDir;
+
+        const start = async (harness: Harness, name: string | undefined): Promise<Started> => {
+            if (harness === "Pi") {
+                const talk = piTalk(product.peers, pi, host, name === undefined ? {} : { principal: name });
+                return { talk, project: env.workdir, name, notices: talk.notices, end: talk.close };
+            }
+            const opencode = await spawnOpencode({
+                mockProviderURL: sentinel.http1Url,
+                existingEnv: { ...env, workdir: place },
+                userHostConnectionFile: host.connectionFile,
+                bedrock: {
+                    baseURL: live.http1Url,
+                    region: CREDENTIALS.region,
+                    model: MODEL,
+                    anthropicSentinelURL: sentinel.http1Url,
+                },
+                eidnaraConfig: {
+                    ...(name === undefined ? {} : { principal: name }),
+                    history_summarizer: { model: MODEL_REF },
+                    memory: { auto_capture: true, auto_search: { enabled: false } },
+                },
+                extraEnv: {
+                    ...AWS_ENV,
+                    PWD: place,
+                    HOME: home,
+                    OPENCODE_TEST_HOME: home,
+                    XDG_STATE_HOME: join(home, "state"),
+                },
+            });
+            const talk = await opencodeTalk(product.peers, opencode.env, host, opencode).catch(async (error) => {
+                await opencode.kill();
+                throw error;
+            });
+            return { talk, project: place, name, end: opencode.kill };
+        };
+
+        let session: Started | undefined;
+        let id = "";
+        const running = (): Started => {
+            if (!session) throw new Error("no session is open");
+            return session;
+        };
+        const end = async (): Promise<void> => {
+            const notices = session?.notices;
+            await session?.end();
+            session = undefined;
+            if (notices !== undefined) step(`Pi told its user: ${JSON.stringify(notices)}`);
+        };
+        opened.unshift({ dispose: end });
+        const identity = () => ({
+            ...running().talk.identity(id),
+            project_root: running().project,
+            ...(running().name === undefined ? {} : { principal: running().name }),
+        });
+        const queue = async () => {
+            const request = { method: "memory.capture.status", session_id: id };
+            const { state, ...counts } = await host.contextRequest(identity(), request);
+            if (state !== "available") throw new Error(`the queue: ${JSON.stringify({ state, ...counts })}`);
+            return { pending: Number(counts.pending), completed: Number(counts.completed) };
+        };
+        const until = async (what: string, holds: () => boolean | Promise<boolean>) => {
+            const probe = async () => {
+                stop.throwIfAborted();
+                if (fault) throw fault;
+                return (await holds()) || undefined;
+            };
+            await waitFor(what, probe, WAIT_MS, running().talk.diagnostics);
+        };
+        const rows = () => storedRows(host, identity());
+        const stored = (rule: Rule) =>
+            until(`"${rule.quote}" stored`, async () =>
+                (await rows()).some(({ summary }) => summary === shownAs(rule)),
+            );
+        const open = async (harness: Harness, name: string | undefined) => {
+            stop.throwIfAborted();
+            session = await start(harness, name);
+            id = await session.talk.open();
+            step(`${harness} opened, the user file's name: ${name ?? "none"}`);
+        };
+        const say = async (text: string): Promise<CapturedBedrockRequest> => {
+            const { talk } = running();
+            const earlier = requestsFor(live, text).length;
+            await talk.prompt(text);
+            const request = requestsFor(live, text)[earlier];
+            if (!request) throw new Error(`no request for "${text}"\n${talk.diagnostics()}`);
+            step(`typed: ${text}`);
+            return request;
+        };
+        const restart = async () => {
+            const daemon = () => String(JSON.parse(readFileSync(host.connectionFile, "utf8")).daemon_id);
+            const before = daemon();
+            await host.restartHost();
+            await awaitStore(host, env.workdir);
+            if (daemon() === before) throw new Error("the daemon was not restarted");
+            step("the daemon restarted");
+        };
+        const states = { n: join(home, "task-n.json"), p: join(home, "task-p.json") };
+        const names = { n: undefined, p: NAME } as const;
+
+        // The decision, in the first harness.
+        await open(cell.first, nameAt(cell.moment, 1));
+        await say(DECISION.typed);
+        await stored(DECISION);
+        log.rows_1 = await rows();
+        await end();
+        for (const half of ["n", "p"] as const) {
+            log[`begin_${half}`] = await runTask(env.dataDir, states[half], place, names[half]);
+            step(`the task begun ${half === "n" ? "without" : "with"} --principal`);
+        }
+        await restart();
+
+        // The second harness: asked, then corrected.
+        await open(other(cell.first), nameAt(cell.moment, 2));
+        const { pending, completed } = await queue();
+        log.before = firstRequest(await say(QUESTION));
+        await say(CORRECTION.typed);
+        await stored(CORRECTION);
+        await until("the session's two turns read", async () => {
+            const now = await queue();
+            return now.pending <= pending && now.completed >= completed + 4;
+        });
+        log.rows_2 = await rows();
+        await end();
+        await restart();
+
+        // The first harness again.
+        await open(cell.first, nameAt(cell.moment, 3));
+        log.after = firstRequest(await say(QUESTION));
+        log.rows_3 = await rows();
+        await end();
+
+        log.tools_v1 = await readByTools(env.dataDir, place, SEARCH, "walker", [1]);
+        log.tools_v2 = await readByTools(env.dataDir, place, SEARCH, NAME, [1, 2]);
+        for (const half of ["n", "p"] as const) {
+            if (!existsSync(states[half])) continue;
+            log[`state_${half}`] = readFileSync(states[half], "utf8");
+            for (const again of ["n", "p"] as const) {
+                log[`resume_${half}_${again}`] = await runTask(env.dataDir, states[half], place, names[again]);
+                step(`the task of state ${half} started again ${again === "n" ? "without" : "with"} --principal`);
+            }
+        }
+        // A task that begins only now, for what a first Find names behind the whole story.
+        for (const half of ["n", "p"] as const) {
+            const fresh = join(home, `task-late-${half}.json`);
+            log[`late_begin_${half}`] = await runTask(env.dataDir, fresh, place, names[half]);
+            if (existsSync(fresh)) log[`late_resume_${half}`] = await runTask(env.dataDir, fresh, place, names[half]);
+        }
+    } catch (error) {
+        log.error = String(error instanceof Error ? (error.stack ?? error.message) : error).slice(0, 12_000);
+    } finally {
+        log.order = order;
+        log.extractions = extractions;
+        await disposeAll(opened).catch((error) => {
+            log.close_error = String(error).slice(0, 4_000);
+        });
+        if (fault && !log.error) log.error = String(fault).slice(0, 4_000);
+    }
+    return log;
+}
+
+const heldBy = (run: unknown): string => {
+    const { status, shown: held, told, stderr } = (run ?? {}) as Partial<TaskRun>;
+    if (run === undefined) return "no state";
+    if (held !== undefined) return `${held}, told \`${told}\``;
+    const line = /^resumed_task: (.*)$/m.exec(stderr ?? "")?.[1];
+    return `status ${status}: ${line ?? "no line"}`;
+};
+
+function line(log: Record<string, unknown>): string {
+    const at = (key: string) => (log[key] as { shown?: string } | undefined)?.shown ?? "not read";
+    const resumes = ["n_n", "n_p", "p_n", "p_p"].map((key) => `${key}: ${heldBy(log[`resume_${key}`])}`);
+    return [
+        `${log.cell}:`,
+        `begin n: ${heldBy(log.begin_n)}; begin p: ${heldBy(log.begin_p)};`,
+        `before: ${at("before")}; after: ${at("after")};`,
+        `tools v1: ${at("tools_v1")}; tools v2 as ${NAME}: ${at("tools_v2")};`,
+        `task ${resumes.join("; ")}`,
+        log.error ? `; ERROR ${String(log.error).split("\n", 1)[0]}` : "",
+    ].join(" ");
+}
+
+function refuseUnfit(own: string): void {
+    const bytes = Buffer.byteLength(createIsolatedEnv().dataDir);
+    if (bytes > DATA_ROOT_BYTES) throw new Error(`a data root below TMPDIR has ${bytes} bytes: name a shorter TMPDIR`);
+    requireTrustedAncestors(own);
+    const names = [".git", ".opencode", "opencode.json", "opencode.jsonc", "CONTEXT.md"];
+    const above = [own];
+    while (above[0] !== "/") above.unshift(dirname(above[0] as string));
+    for (const dir of above)
+        for (const name of [...names, ...INSTRUCTION_FILES])
+            if (existsSync(join(dir, name))) throw new Error(`TMPDIR lies below ${join(dir, name)}`);
+}
+
+async function main(): Promise<number> {
+    if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
+    const out = process.env.H386_OUT;
+    if (!out) throw new Error("H386_OUT must name a directory for the records");
+    mkdirSync(out, { recursive: true });
+    const wanted = process.argv.slice(2);
+    const cells = CELLS.filter((cell) => wanted.length === 0 || wanted.includes(nameOf(cell)));
+    const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "nw-"))));
+    process.env.TMPDIR = own;
+    for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+    const stop = new AbortController();
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+        process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+    let threw = 0;
+    try {
+        refuseUnfit(own);
+        for (const detect of [detectRustModePrereqs, detectPiPrereqs]) {
+            const found = detect();
+            if (!found.ok) throw new Error(found.skipReason);
+        }
+        const sources = detectHarnessRuntimeSources();
+        if (!sources.ok) throw new Error(sources.reason);
+        for (const built of [HOST_BIN, TASK_BIN]) if (!isExecutableFile(built)) throw new Error(`${built} is not built`);
+        ensurePiInstall();
+        isolate(own);
+        delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+        const fixtureBin = resolve(await buildDirectHostFixture());
+        for (const cell of cells) {
+            stop.signal.throwIfAborted();
+            const log = await walkCell(cell, fixtureBin, stop.signal);
+            writeFileSync(join(out, `${nameOf(cell).replaceAll(":", "-")}.json`), `${JSON.stringify(log, null, 1)}\n`);
+            if (log.error) threw += 1;
+            console.log(line(log));
+        }
+    } finally {
+        removeFixtureRoot(own);
+    }
+    return threw === 0 ? 0 : 1;
+}
+
+if (import.meta.main) process.exit(await main());
