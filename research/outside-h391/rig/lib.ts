@@ -50,7 +50,7 @@ interface Block {
     name?: string;
     input?: unknown;
 }
-interface Message {
+export interface Message {
     role?: string;
     content?: unknown;
 }
@@ -62,7 +62,7 @@ const blocksOf = (message: Message): Block[] =>
 const USAGE = { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 
 /** How many tool results stand behind the newest message of the user that holds text of its own. */
-function resultsBehindNewestTyped(messages: Message[]): { results: string[]; typed: string } {
+export function resultsBehindNewestTyped(messages: Message[]): { results: string[]; typed: string } {
     const results: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i] as Message;

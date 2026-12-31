@@ -1,0 +1,90 @@
+[
+ {
+  "turn": "the first request of the session",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "turn 1 behind the commit of a second text of src/a.rs (2027-01-05T10:20Z)",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "turn 2 behind the commit of a second text of src/a.rs (2027-01-05T10:20Z)",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "turn 3 behind the commit of a second text of src/a.rs (2027-01-05T10:20Z)",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "the agent opens src/a.rs",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [
+   "// a, second text | "
+  ],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "the turn behind that read",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "a third text of src/a.rs on disk, not committed",
+  "given": [
+   "src/c.rs last changed 2026-11-02T09:15Z",
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-11-02T09:15Z"
+  ],
+  "opened": [],
+  "blockBytes": 1441
+ },
+ {
+  "turn": "src/c.rs removed",
+  "given": [
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-12-31T03:01Z on disk"
+  ],
+  "opened": [],
+  "blockBytes": 1347
+ },
+ {
+  "turn": "a new session at that moment",
+  "given": [
+   "src/b.rs last changed 2026-11-02T09:15Z",
+   "src/a.rs last changed 2026-12-31T03:01Z on disk"
+  ]
+ }
+]

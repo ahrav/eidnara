@@ -1,0 +1,62 @@
+[
+ {
+  "step": "pi.name",
+  "typed": "Please read src/a.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/a.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// a\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "pi.name",
+  "typed": "Please read src/b.rs and keep it in mind.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "src/b.rs"
+    }
+   }
+  ],
+  "answer": "Read.",
+  "results": [
+   "// b\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "pi.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:05Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:05Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:05Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:05Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

@@ -1,0 +1,56 @@
+[
+ {
+  "project": 1,
+  "msFromPromptToClosedPi": 961,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 2,
+  "msFromPromptToClosedPi": 890,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 3,
+  "msFromPromptToClosedPi": 891,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 4,
+  "msFromPromptToClosedPi": 889,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 5,
+  "msFromPromptToClosedPi": 893,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 6,
+  "msFromPromptToClosedPi": 890,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 7,
+  "msFromPromptToClosedPi": 888,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 8,
+  "msFromPromptToClosedPi": 887,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 9,
+  "msFromPromptToClosedPi": 884,
+  "linesInTheNextSession": 1
+ },
+ {
+  "project": 10,
+  "msFromPromptToClosedPi": 898,
+  "linesInTheNextSession": 1
+ },
+ {
+  "recordedInAll": 10,
+  "givenInAll": 10
+ }
+]

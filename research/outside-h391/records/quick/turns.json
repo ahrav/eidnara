@@ -1,0 +1,372 @@
+[
+ {
+  "step": "q1.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 1\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q1.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q2.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 2\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q2.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q3.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 3\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q3.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q4.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 4\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q4.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q5.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 5\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q5.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q6.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 6\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q6.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q7.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 7\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q7.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q8.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 8\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q8.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q9.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 9\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q9.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ },
+ {
+  "step": "q10.name",
+  "typed": "Please look at docs/guide.md and tell me what it covers.",
+  "calls": [
+   {
+    "tool": "read",
+    "input": {
+     "path": "docs/guide.md"
+    }
+   }
+  ],
+  "answer": "It covers the guide.",
+  "results": [
+   "# Guide 10\n"
+  ],
+  "named": [],
+  "changed": [],
+  "namedLast": [],
+  "mainRequests": 2,
+  "notices": []
+ },
+ {
+  "step": "q10.next",
+  "typed": "What should I know before I start?",
+  "calls": [],
+  "answer": "Nothing more.",
+  "results": [],
+  "named": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "changed": [],
+  "namedLast": [
+   "docs/guide.md (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:03Z)"
+  ],
+  "mainRequests": 1,
+  "notices": []
+ }
+]

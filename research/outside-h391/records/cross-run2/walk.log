@@ -1,0 +1,4 @@
+2026-12-31T03:05:28.524Z rig cross-run2: host root /data/tsw/tmp/h391.9Izomg/t/h391h-rYu2l7, Pi home /data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798686328399-ifs3h1
+2026-12-31T03:05:29.555Z pi.name: named=0 changed=0 requests=2 answer="Read."
+2026-12-31T03:05:29.611Z pi.name: named=0 changed=0 requests=2 answer="Read."
+2026-12-31T03:05:41.921Z pi.next: named=2 changed=0 requests=1 answer="Nothing more."

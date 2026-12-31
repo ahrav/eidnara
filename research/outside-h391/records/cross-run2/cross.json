@@ -1,0 +1,39 @@
+[
+ {
+  "step": "Pi named and read two files",
+  "recorded": [
+   "src/a.rs",
+   "src/b.rs"
+  ]
+ },
+ {
+  "step": "an OpenCode session of the same folder, its first request",
+  "blockBytes": 6057,
+  "given": [
+   "src/b.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:05Z)",
+   "src/a.rs (the agent used it in 1 earlier session, last on 2026-12-31; last changed 2026-12-31T03:05Z)"
+  ],
+  "changedDocs": []
+ },
+ {
+  "step": "OpenCode: a file named and read",
+  "toolCalled": true,
+  "result": [
+   "<path>/data/tsw/tmp/h391.9Izomg/t/pi-e2e-1798686328399-ifs3h1/p/cross/src/c.rs</"
+  ]
+ },
+ {
+  "step": "the records behind OpenCode's read",
+  "recorded": [
+   "src/a.rs",
+   "src/b.rs"
+  ]
+ },
+ {
+  "step": "a new Pi session behind it",
+  "given": [
+   "src/b.rs",
+   "src/a.rs"
+  ]
+ }
+]
