@@ -1,6 +1,6 @@
 /** A turn's end beside a daemon that does not serve the session yet, and beside one that does. */
 import { afterEach, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
@@ -63,7 +63,7 @@ let instances = 0;
  * start of its daemon, which each call waits for, is held until `refuseStart`.
  */
 async function openPi(settings: object = {}) {
-    const root = mkdtempSync(join(tmpdir(), "eidnara-pi-turn-end-"));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-turn-end-")));
     undo.push(() => rmSync(root, { recursive: true, force: true }));
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
