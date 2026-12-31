@@ -58,6 +58,11 @@ its bound nor the rule of 'Client rules' on an answer that does not fit its requ
 source is outside the name form and 2 at results over the limit. Its own record on its branch has the tag's varied
 run passing (`reports/runs.summary`: `varied exit=0 pass=31 notserved=6 fail=0`).
 
+Release 1's own example `client_filter`, built from the tag, reads the same in the tip's suite: `scripted-plain`
+51/0/0 and `scripted-varied` 0/51/0 (48 cases at a handle of no byte, 3 at a key of no byte). It and h133's client
+pass the tag's own suite with its seven variations, 37 of 37 each (`results/suite/tag-suite.log`; the finding
+`OUTSIDE-explore-release-1-client-at-the-tip`).
+
 ## The timed tester (`timed-tester run`, 1,486 schedules, 48 at a time)
 
 | program | schedules failed | by which part of the model | ended behind its gateway's end | seconds |
