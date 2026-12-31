@@ -31,7 +31,10 @@
 //! high, and a record on another subject low. The member is left out where there is none. A record that was stated beside
 //! the one that the task used, and not under its key, stands there. Where that Find is not served, the task says so on
 //! standard error and prints the record alone. A listing that would take the state file to 32 KiB is not saved, which the
-//! first half says on standard error.
+//! first half says on standard error, and neither is one of a Find that is not complete or that names as many results as
+//! its limit: Find is no enumeration, and only a complete answer below the limit is every record that matches. Where the
+//! second start's own Find is cut so and names a record since, the result says `"named_since_cut": true`: that record
+//! can have matched all along.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -97,6 +100,9 @@ struct Printed {
     /// The records that the saved query names now and did not name at the first half.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     named_since: Vec<Since>,
+    /// Whether a record named since can have matched all along: the query's answer now is not every record that matches.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    named_since_cut: bool,
 }
 
 /// A record that the saved query names now and did not name at the first half.
@@ -304,12 +310,17 @@ impl Gateway {
     /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated. With
     /// `listing`, the keys that the query named stand beside the pair.
     fn first(&mut self, query: &str, listing: bool) -> Result<Saved, Fault> {
-        let results = self.find(query)?;
+        let (results, whole) = self.find(query)?;
         let unmarked = results.iter().find(|result| result.label.is_none());
         let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
         let (_, used) = self.read(&found.source, &found.key, found.revision)?;
         let used = used.ok_or("the record that the Find named is gone")?;
-        let named = listing.then(|| results.iter().map(|result| result.key.clone()).collect());
+        // A listing is what the query named where that is every record that matches it.
+        let named =
+            (listing && whole).then(|| results.iter().map(|result| result.key.clone()).collect());
+        if listing && !whole {
+            say("the query's answer is cut or not complete; the state holds no listing");
+        }
         let mut saved = Saved {
             source: used.source,
             key: used.key,
@@ -335,17 +346,17 @@ impl Gateway {
             Some(used) => (used, None),
             None => {
                 say("the record is gone or marked outdated; finding again");
-                let results = self.find(&saved.query)?;
-                (self.unmarked(told, &results)?, Some(results))
+                let (results, whole) = self.find(&saved.query)?;
+                (self.unmarked(told, &results)?, Some((results, whole)))
             }
         };
-        let mut named_since = Vec::new();
+        let (mut named_since, mut cut) = (Vec::new(), false);
         if let Some(named) = &saved.named {
             // The record that the task used stands, so a Find that is not served takes nothing from its result.
             let results = found.map_or_else(|| self.find(&saved.query), Ok);
-            let results = results.unwrap_or_else(|_| {
+            let (results, whole) = results.unwrap_or_else(|_| {
                 say("the saved query was not asked again: the Find was not served");
-                Vec::new()
+                (Vec::new(), true)
             });
             // Where the query no longer names the record that the task used, each of its results stands ahead of it.
             let place = results.iter().position(|found| found.key == used.key);
@@ -369,9 +380,15 @@ impl Gateway {
             }
             if !named_since.is_empty() {
                 say("the saved query names records that it did not name at the first half");
+                // Below a cut, a record can have matched all along and come up as others left.
+                cut = !whole;
             }
         }
-        Ok(Printed { used, named_since })
+        Ok(Printed {
+            used,
+            named_since,
+            named_since_cut: cut,
+        })
     }
 
     /// The first of `results` that reads with no label, under the word `told` that the saved pair's Read answered.
@@ -393,7 +410,9 @@ impl Gateway {
         })
     }
 
-    fn find(&mut self, query: &str) -> Result<Vec<FindResult>, Fault> {
+    /// The query's results, and whether they are every record that matches it: a complete answer of fewer results than
+    /// the limit, as the contract's coverage rule gives.
+    fn find(&mut self, query: &str) -> Result<(Vec<FindResult>, bool), Fault> {
         let find = FindRequest {
             request_id: String::new(),
             handle: self.handle.clone(),
@@ -405,13 +424,13 @@ impl Gateway {
         };
         if let Reply::Answer(answer) = self.client.find(find)
             && let FindBody::Found { results, sources } = answer.body
-            && match sources[0].coverage {
-                Coverage::Complete { .. } => true,
-                Coverage::Partial { .. } => !results.is_empty(),
-                _ => false,
-            }
         {
-            return Ok(results);
+            let complete = matches!(sources[0].coverage, Coverage::Complete { .. });
+            let partial = matches!(sources[0].coverage, Coverage::Partial { .. });
+            if complete || (partial && !results.is_empty()) {
+                let whole = complete && results.len() < LIMIT.1 as usize;
+                return Ok((results, whole));
+            }
         }
         Err("the Find was not served; see the gateway's log".into())
     }

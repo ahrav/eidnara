@@ -442,3 +442,72 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         );
     }
 }
+
+/// The listing of the prototype `--listing` behind a scripted gateway. A first half saves the keys that its Find named
+/// only where the answer is every record that matches, complete and below the limit of 32; behind a cut answer and
+/// behind a partial one it says so and saves the pair and the query alone. A second start whose own Find is cut marks
+/// the records that it names since: such a record can have matched all along. A task that saves a cut listing, and one
+/// that leaves the mark out, fail here.
+#[test]
+fn a_listing_is_saved_of_a_whole_answer_alone_and_a_cut_answer_is_marked() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let program = example("resumed_task");
+    let log = scratch.path().join("log");
+    let run = |state: &Path, answers: &[String]| {
+        let mut command = Command::new(&program);
+        command.arg("--listing").arg(state);
+        command
+            .args(["/project", QUERY])
+            .args(scripted(&log, answers));
+        ended(command)
+    };
+    let saved = |state: &Path| -> Value {
+        let saved = std::fs::read(state).expect("the state file");
+        serde_json::from_slice(&saved).expect("the state is JSON")
+    };
+    let half_way = |state: &Path| format!("half way; the state is in `{}`", state.display());
+    let no_listing = "the query's answer is cut or not complete; the state holds no listing";
+    let pair = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY});
+
+    let others: Vec<String> = (0..29).map(|at| format!("o{at}")).collect();
+    let mut full = vec!["k", "l", "m"];
+    full.extend(others.iter().map(String::as_str));
+    assert_eq!(full.len(), 32);
+    let partial = found(2, &["k", "l"]).replace("\"complete\"", "\"partial\",\"gap\":\"deadline\"");
+    for (name, find) in [("cut", found(2, &full)), ("partial", partial)] {
+        let state = scratch.path().join(name);
+        let ended = run(&state, &[bound("a"), find, content(3, 1, None)]);
+        let said = said(&[no_listing, &half_way(&state)]);
+        assert_eq!(ended, (0, vec![], said), "{name}");
+        assert_eq!(saved(&state), pair, "{name}");
+    }
+
+    let state = scratch.path().join("whole");
+    let whole = [bound("a"), found(2, &["k", "l"]), content(3, 1, None)];
+    assert_eq!(run(&state, &whole), (0, vec![], said(&[&half_way(&state)])));
+    let mut listed = pair.clone();
+    listed["named"] = json!(["k", "l"]);
+    assert_eq!(saved(&state), listed);
+
+    // The second start reads its pair, asks again, and reads each key that the listing does not hold: `n` ahead of its
+    // record, and the 29 others behind it. Every text of this gateway is the same, so each is 100 hundredths alike.
+    let mut now = vec!["n", "k", "l"];
+    now.extend(others.iter().map(String::as_str));
+    let mut answers = vec![bound("b"), content(2, 1, None), found(3, &now)];
+    answers.extend((4..34).map(|id| content(id, 1, None)));
+    let (code, printed, told) = run(&state, &answers);
+    let record = |key: &str| json!({"told": "content", "source": "memory", "key": key, "revision": 1, "content": text()});
+    let since = |key: &str, ahead: bool| {
+        let mut since = record(key);
+        since["ahead"] = ahead.into();
+        since["alike"] = 100.into();
+        since
+    };
+    let mut expected = record("k");
+    let behind = others.iter().map(|key| since(key, false));
+    expected["named_since"] = std::iter::once(since("n", true)).chain(behind).collect();
+    expected["named_since_cut"] = true.into();
+    assert_eq!((code, printed), (0, vec![expected]));
+    let names = "the saved query names records that it did not name at the first half";
+    assert_eq!(told, said(&[names]));
+}
