@@ -1,4 +1,4 @@
-OUTSIDE use: result table, part 2 (the daemon's side and three more of the plugins': the planted defects against the documented checks)
+OUTSIDE use: result table, part 2 (the daemon's side and two more of the plugins': the planted defects against the documented checks)
 
 ## What I need
 
@@ -23,7 +23,7 @@ One defect at a time was applied, the daemon's test binaries were built (`cargo 
 | d12 text nobody typed served again as the user's message | `transform.rs`, `is_typed_message`: `.then_some(true)` in the place of `.then(\|\| !block.not_typed \|\| ...is_prompt_of_a_run(block))` | user apart from tool | 209.3 s | 2 failed, 397.3 s | `transform::latest_words::only_what_a_person_wrote_is_carried`, `latest_words.rs:439`: "assertion `left == right` failed: Nothing 2 {\"id\":\"x\",\"message\":{\"content\":[{\"text\":\"Peel each plum by hand.\",\"type\":\"text\"}],\"role\":\"user\",...},\"userTyped\":false} left: Some(2) right: None"; `transform::latest_words::an_edit_of_the_message_that_the_summary_ends_on_is_asked_who_typed_it` | 0 of 2 |
 | d14 the output of a Pi shell line read as the user's message | `memory_capture.rs`, `is_user_source`: the clause `\|\| is_pi_bash_execution_text(&job.text)` is gone | user apart from tool | 201.0 s | 3 failed, 403.5 s | `memory_capture::tests::a_pi_bash_execution_is_not_the_users_statement`, `memory_capture.rs:12202`, whose message is the text itself ("Ran `cat `ls`\nREADME.md` ... Deploys happen on Fridays. ... Command exited with code 1"); `memory_auto_delivery_tests::a_queued_pi_bash_execution_is_extracted_as_an_assistant_source`; `pasted_text_tests::a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id` | 0 of 3 |
 
-### Three more of the plugins' (made as the rows of part 1)
+### Two more of the plugins' (made as the rows of part 1)
 
 | defect | the wrong line (file under `packages/opencode-plugin/src/hooks/context/`) | half of O5.3 | typecheck, lint | tests | refused by | failing tests named in a catalog |
 |---|---|---|---|---|---|---|
