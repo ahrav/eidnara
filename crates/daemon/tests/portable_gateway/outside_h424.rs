@@ -219,3 +219,164 @@ async fn outside_h424_the_ways_from_one_persons_note_to_the_workspaces() {
         .await
         .expect("route closes");
 }
+
+/// The model of the capture in the test below, as the user tier names it.
+const MODEL: &str = "glasshouse/teallantern";
+
+/// Has the daemon capture `text` as a lasting statement of the user's in `session` at the workspace's root, on a route
+/// that names `principal` or nobody, with the test in the model's place, as a harness's model is.
+async fn typed(daemon: &Daemon, root: &Path, session: &str, principal: Option<&str>, text: &str) {
+    let mut identity = super::route_identity(root, "pi", session);
+    identity.principal = principal.map(str::to_owned);
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let route = daemon.client.open_route(target, identity).await;
+    let route = route.expect("the route opens");
+    let call = |method: &str, mut body: Value| {
+        body["method"] = json!(method);
+        body["session_id"] = json!(session);
+        super::support::direct_host::request_json(&daemon.client, route, body)
+    };
+    let messages = json!([{"id": format!("{session}-1"), "role": "user", "text": text}]);
+    let taken = call("memory.capture", json!({"messages": messages})).await;
+    assert_eq!(taken["state"], "accepted", "{taken}");
+    for _ in 0..16 {
+        let work = call("memory.capture.next", json!({"model": MODEL})).await;
+        if work["state"] == "ready" {
+            daemon
+                .client
+                .close_route(route)
+                .await
+                .expect("route closes");
+            return;
+        }
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let output = match prompt["messages"].as_array() {
+            Some(messages) => {
+                let decisions: Vec<Value> = messages
+                    .iter()
+                    .map(|message| {
+                        let memory = json!({
+                            "category": "CONSTRAINTS", "content": text, "quote": text,
+                            "lifetime": "lasting", "speaker": "user",
+                        });
+                        let said = message["text"] == text;
+                        let memories = if said { vec![memory] } else { Vec::new() };
+                        json!({"message_id": message["id"], "memories": memories})
+                    })
+                    .collect();
+                json!({"version": 1, "decisions": decisions})
+            }
+            None => json!({"statements": []}),
+        };
+        let submission =
+            json!({"lease": work["lease"], "model": work["model"], "output": output.to_string()});
+        let submitted = call("memory.capture.submit", submission).await;
+        assert_eq!(submitted["state"], "processed", "{submitted}");
+    }
+    panic!("the capture's queue did not drain");
+}
+
+/// A typed rule of alice's on the two roads to the workspace, as bindings read it: the README's road, the sentence
+/// typed again in a session that names nobody, and the prototype's `share_decision`, her own word. Behind the first a
+/// binding of bob's is answered a record with no author, and alice's own binding finds the sentence twice. Behind the
+/// second every binding of version 2 is answered one record that names alice as its author and nobody whom it applies
+/// to.
+#[tokio::test]
+async fn outside_h424_a_typed_rule_on_the_two_roads_to_the_workspace() {
+    let daemon = Daemon::start().await;
+    let tier = daemon.scratch.path().join("config-home/eidnara");
+    std::fs::create_dir(&tier).expect("the user tier's directory");
+    let settings = json!({"history_summarizer": {"model": MODEL}});
+    std::fs::write(tier.join("eidnara.jsonc"), settings.to_string()).expect("the user tier");
+    let root = unmapped_root(WORKSPACE);
+
+    // The README's road.
+    let again = "Write the release notes in French zvq51.";
+    typed(&daemon, &root, "h424-alice-1", Some("alice"), again).await;
+    look(
+        &daemon,
+        "t.1 alice types a rule under her name",
+        "zvq51",
+        &[],
+    )
+    .await;
+    typed(&daemon, &root, "h424-plain-1", None, again).await;
+    let behind = look(
+        &daemon,
+        "t.2 the same sentence typed with the name taken out",
+        "zvq51",
+        &[],
+    )
+    .await;
+    assert_eq!(
+        behind[0].matches("zvq51").count(),
+        0,
+        "the lines hold keys and no text"
+    );
+    assert_eq!(
+        behind[0].matches("scope=").count(),
+        2,
+        "alice finds it twice: {}",
+        behind[0]
+    );
+    assert!(
+        behind[1].contains("scope=\"workspace\" author=- applies_to=-"),
+        "{}",
+        behind[1]
+    );
+
+    // The prototype's road: her own word.
+    let shared = "Cut each release from a tagged commit zvq52.";
+    typed(&daemon, &root, "h424-alice-2", Some("alice"), shared).await;
+    look(
+        &daemon,
+        "s.1 alice types a second rule under her name",
+        "zvq52",
+        &[],
+    )
+    .await;
+    let alice = named_route(&daemon, &root, "h424-alice-3", "alice").await;
+    let page =
+        daemon::kernel_route_fixtures::read_request(&root, "h424-alice-3", "explicit_search", None);
+    let page = super::support::direct_host::request_json(&daemon.client, alice, page).await;
+    let rows = page["rows"].as_array().expect("a page of rows");
+    let hers = rows.iter().find(|row| row.to_string().contains("zvq52"));
+    let id = hers.expect("her statement's row")["object"]["object_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let operations = vec![json!({"op": "share_decision", "object_id": id})];
+    let mut request = daemon::kernel_route_fixtures::commit_request(
+        &root,
+        "h424-alice-3",
+        "h424-share",
+        operations,
+        vec![],
+    );
+    request["source_kind"] = json!("user");
+    let answer = super::support::direct_host::request_json(&daemon.client, alice, request).await;
+    println!(
+        "H424 act | s.2 alice's own word shares it | {}",
+        word(&answer)
+    );
+    assert_eq!(word(&answer), "available", "{answer}");
+    let behind = look(&daemon, "s.2", "zvq52", &[(&id, 1)]).await;
+    for line in &behind[..2] {
+        assert_eq!(
+            line.matches("scope=\"workspace\" author=\"alice\" applies_to=-")
+                .count(),
+            1,
+            "{line}"
+        );
+        assert_eq!(line.matches("scope=").count(), 1, "one record: {line}");
+    }
+    daemon
+        .client
+        .close_route(alice)
+        .await
+        .expect("route closes");
+}
