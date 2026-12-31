@@ -107,3 +107,20 @@ The texts were equal in bytes but for blanks at their ends: nothing here measure
 The daemon is the fixture, with the plugins' snapshot scan as its search. The store-level key is measured as SQL and
 built as a patch that leaves 36 of the daemon's tests failing and has no index. One host, one volume; the times are of
 one operation and belong to no file of the tree.
+
+## The lead's rulings (20:15 UTC on 31 December)
+
+The requests were read whole and ruled on; the answers stand beside them. In brief:
+
+- The finding is carried by ticket #2324, which was dealt on 29 December and starts from seat h249's commits: a look by
+  the words in the plugins. It closes roads 2 to 10 and differs from this prototype on purpose: it does not compare the
+  reason. No new ticket comes of this seat.
+- No id is derived from a memory's words: an id outlives the erase and confirms a guess of the text. The prototype of
+  this branch is a measurement and is not to be taken.
+- The store form is row 644 of the lead's list and no ticket now; a revise into equal words is row 645, a rejected
+  approach row 646. The races (40 of 40, the 5 ms) are the first figures for the window that #2324 states as a limit.
+- `packages/e2e-tests/tests/create-said-again-two-harnesses.test.ts` is run once at #2324's head ahead of its review
+  round, and does not land with it.
+- Two corrections of the seat's text: the contract's "a new one would store the text anew" tells a caller not to send
+  an erased text again and speaks of no lost answer; and "A rule stored again has a new id." is an answer of the mark's
+  command (`memory-mark-command.ts`), not a sentence of the README. The requests are left as they were read.
