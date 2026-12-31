@@ -1,0 +1,141 @@
+A. Lines 1066-1072, the section References, clause by clause
+  g > {"bind":{"host_session":"probe","operations":["find","write","end"],"principal":"alice","request_id":"b","sources":["memory","host_references"],"versions":[2],"workspace":"team-a"}}
+  g < {"capabilities":[{"operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"handle":"@H@","request_id":"b","scope":{"principal":"alice","workspace":"team-a"},"version":2}
+ a first hand-in, then the same again:
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor"],"key":"doc-1","order":5,"revision":7},"request_id":"w-1","source":"host_references","write_id":"probe-1"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-1","revision":7}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor"],"key":"doc-1","order":5,"revision":7},"request_id":"w-2","source":"host_references","write_id":"probe-2"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-2","revision":7}
+ a lower order, and the same order with other fields:
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor","late"],"key":"doc-1","order":4,"revision":8},"request_id":"w-3","source":"host_references","write_id":"probe-3"}}
+  g < {"key":"doc-1","outcome":"changed","request_id":"w-3","revision":7}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor","renamed"],"key":"doc-1","order":5,"revision":7},"request_id":"w-4","source":"host_references","write_id":"probe-4"}}
+  g < {"key":"doc-1","outcome":"changed","request_id":"w-4","revision":7}
+ a retire at another revision, of the pair that stands, of a key never handed in, of a key that stands retired:
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-5","retire":{"key":"doc-1","revision":6},"source":"host_references","write_id":"probe-5"}}
+  g < {"key":"doc-1","outcome":"changed","request_id":"w-5","revision":7}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-6","retire":{"key":"doc-1","revision":7},"source":"host_references","write_id":"probe-6"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-6","revision":7}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-7","retire":{"key":"doc-never","revision":1},"source":"host_references","write_id":"probe-7"}}
+  g < {"outcome":"missing","request_id":"w-7"}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-8","retire":{"key":"doc-1","revision":7},"source":"host_references","write_id":"probe-8"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-8","revision":7}
+ a hand-in of the retired key at its old order, at a lower one, and at a higher one:
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor"],"key":"doc-1","order":5,"revision":7},"request_id":"w-9","source":"host_references","write_id":"probe-9"}}
+  g < {"outcome":"missing","request_id":"w-9"}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor"],"key":"doc-1","order":0,"revision":7},"request_id":"w-10","source":"host_references","write_id":"probe-10"}}
+  g < {"outcome":"missing","request_id":"w-10"}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor"],"key":"doc-never-2","order":0,"revision":1},"request_id":"w-11","source":"host_references","write_id":"probe-11"}}
+  g < {"key":"doc-never-2","outcome":"written","request_id":"w-11","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor"],"key":"doc-1","order":6,"revision":7},"request_id":"w-12","source":"host_references","write_id":"probe-12"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-12","revision":7}
+B. Line 535: "An `end` of `host_references` retires no reference."
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"harbor","request_id":"f-13","sources":["host_references"]}}
+  g < {"request_id":"f-13","results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-never-2","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+  g > {"end":{"handle":"@H@","request_id":"e-1","source":"host_references"}}
+  g < {"outcome":"ended","request_id":"e-1"}
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"harbor","request_id":"f-14","sources":["host_references"]}}
+  g < {"request_id":"f-14","results":[],"sources":[{"outcome":"denied","source":"host_references"}]}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-15","retire":{"key":"doc-1","revision":7},"source":"host_references","write_id":"probe-15"}}
+  g < {"outcome":"denied","request_id":"w-15"}
+  h > {"bind":{"host_session":"probe","operations":["find","write"],"principal":"alice","request_id":"b","sources":["memory","host_references"],"versions":[2],"workspace":"team-a"}}
+  h < {"capabilities":[{"operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"handle":"@H@","request_id":"b","scope":{"principal":"alice","workspace":"team-a"},"version":2}
+  h > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"harbor","request_id":"f-16","sources":["host_references"]}}
+  h < {"request_id":"f-16","results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-never-2","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+C. Lines 689-691 and 820: no term, a term across two fields, a reference with no field
+  h > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"","request_id":"f-17","sources":["host_references"]}}
+  h < {"request_id":"f-17","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_references"}]}
+  h > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"a","request_id":"f-18","sources":["host_references"]}}
+  h < {"request_id":"f-18","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_references"}]}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["har","bor"],"key":"doc-2","order":1,"revision":1},"request_id":"w-19","source":"host_references","write_id":"probe-19"}}
+  h < {"key":"doc-2","outcome":"written","request_id":"w-19","revision":1}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":[],"key":"doc-3","order":1,"revision":1},"request_id":"w-20","source":"host_references","write_id":"probe-20"}}
+  h < {"key":"doc-3","outcome":"written","request_id":"w-20","revision":1}
+  h > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"harbor","request_id":"f-21","sources":["host_references"]}}
+  h < {"request_id":"f-21","results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-never-2","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+  h > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"har bor doc","request_id":"f-22","sources":["host_references"]}}
+  h < {"request_id":"f-22","results":[{"key":"doc-1","revision":7,"source":"host_references"},{"key":"doc-2","revision":1,"source":"host_references"},{"key":"doc-never-2","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+D. Line 1008: 0 to 16 strings of at most 512 bytes together; line 1011: `order` has the bounds of a revision
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["f0","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12","f13","f14","f15"],"key":"doc-4","order":1,"revision":1},"request_id":"w-23","source":"host_references","write_id":"probe-23"}}
+  h < {"key":"doc-4","outcome":"written","request_id":"w-23","revision":1}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["f0","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12","f13","f14","f15","f16"],"key":"doc-4","order":2,"revision":1},"request_id":"w-24","source":"host_references","write_id":"probe-24"}}
+  h < {"refusal":"malformed_request","request_id":"w-24"}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ... (748 bytes)
+  h < {"key":"doc-5","outcome":"written","request_id":"w-25","revision":1}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ... (749 bytes)
+  h < {"refusal":"malformed_request","request_id":"w-26"}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ... (752 bytes)
+  h < {"refusal":"malformed_request","request_id":"w-27"}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["longkey"],"key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk ... (750 bytes)
+  h < {"key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","outcome":"written","request_id":"w-28","revision":1}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["longkey"],"key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk ... (751 bytes)
+  h < {"refusal":"malformed_request","request_id":"w-29"}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["edge"],"key":"doc-6","order":9007199254740991,"revision":9007199254740991},"request_id":"w-30","source":"host_references","write_id":"probe-30"}}
+  h < {"key":"doc-6","outcome":"written","request_id":"w-30","revision":9007199254740991}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["edge"],"key":"doc-6","order":9007199254740992,"revision":1},"request_id":"w-31","source":"host_references","write_id":"probe-31"}}
+  h < {"refusal":"malformed_request","request_id":"w-31"}
+ behind the largest order, a change of the record:
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["edge","changed"],"key":"doc-6","order":9007199254740991,"revision":2},"request_id":"w-32","source":"host_references","write_id":"probe-32"}}
+  h < {"key":"doc-6","outcome":"changed","request_id":"w-32","revision":9007199254740991}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-33","retire":{"key":"doc-6","revision":9007199254740991},"source":"host_references","write_id":"probe-33"}}
+  h < {"key":"doc-6","outcome":"written","request_id":"w-33","revision":9007199254740991}
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["edge","changed"],"key":"doc-6","order":9007199254740991,"revision":2},"request_id":"w-34","source":"host_references","write_id":"probe-34"}}
+  h < {"outcome":"missing","request_id":"w-34"}
+E. Line 1632: "The provider keeps a field as it was sent and cannot tell a name from content."
+  h > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["the body of doc-7 begins: we will close the northern quay in March"],"key":"doc-7","order":1,"revision":1},"request_id":"w-35","source":"host_references","write_id":"probe-35"}}
+  h < {"key":"doc-7","outcome":"written","request_id":"w-35","revision":1}
+  h > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"northern quay","request_id":"f-36","sources":["host_references"]}}
+  h < {"request_id":"f-36","results":[{"key":"doc-7","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+F. Line 673: found under the principal it was handed in for, in that workspace, and under no other
+  i > {"bind":{"host_session":"probe","operations":["find","write"],"principal":"bob","request_id":"b","sources":["memory","host_references"],"versions":[2],"workspace":"team-a"}}
+  i < {"capabilities":[{"operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"handle":"@H@","request_id":"b","scope":{"principal":"bob","workspace":"team-a"},"version":2}
+  j > {"bind":{"host_session":"probe","operations":["find","write"],"principal":"alice","request_id":"b","sources":["memory","host_references"],"versions":[2],"workspace":"team-b"}}
+  j < {"capabilities":[{"operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"handle":"@H@","request_id":"b","scope":{"principal":"alice","workspace":"team-b"},"version":2}
+  i > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"northern","request_id":"f-37","sources":["host_references"]}}
+  i < {"request_id":"f-37","results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+  j > {"find":{"deadline_ms":1000,"handle":"@H@","limit":5,"query":"northern","request_id":"f-38","sources":["host_references"]}}
+  j < {"request_id":"f-38","results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+G. Line 880: the scan bound counts the references that stand for the binding's principal (bound 5, 8 standing)
+  g > {"bind":{"host_session":"probe","operations":["find","write"],"principal":"alice","request_id":"b","sources":["memory","host_references"],"versions":[2],"workspace":"team-a"}}
+  g < {"capabilities":[{"operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"handle":"@H@","request_id":"b","scope":{"principal":"alice","workspace":"team-a"},"version":2}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor early"],"key":"doc-1","order":1,"revision":1},"request_id":"w-1","source":"host_references","write_id":"probe-1"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-1","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor early"],"key":"doc-2","order":1,"revision":1},"request_id":"w-2","source":"host_references","write_id":"probe-2"}}
+  g < {"key":"doc-2","outcome":"written","request_id":"w-2","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor early"],"key":"doc-3","order":1,"revision":1},"request_id":"w-3","source":"host_references","write_id":"probe-3"}}
+  g < {"key":"doc-3","outcome":"written","request_id":"w-3","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor late"],"key":"doc-4","order":1,"revision":1},"request_id":"w-4","source":"host_references","write_id":"probe-4"}}
+  g < {"key":"doc-4","outcome":"written","request_id":"w-4","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor late"],"key":"doc-5","order":1,"revision":1},"request_id":"w-5","source":"host_references","write_id":"probe-5"}}
+  g < {"key":"doc-5","outcome":"written","request_id":"w-5","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor late"],"key":"doc-6","order":1,"revision":1},"request_id":"w-6","source":"host_references","write_id":"probe-6"}}
+  g < {"key":"doc-6","outcome":"written","request_id":"w-6","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor late"],"key":"doc-7","order":1,"revision":1},"request_id":"w-7","source":"host_references","write_id":"probe-7"}}
+  g < {"key":"doc-7","outcome":"written","request_id":"w-7","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor late"],"key":"doc-8","order":1,"revision":1},"request_id":"w-8","source":"host_references","write_id":"probe-8"}}
+  g < {"key":"doc-8","outcome":"written","request_id":"w-8","revision":1}
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-9","sources":["host_references"]}}
+  g < {"request_id":"f-9","results":[{"key":"doc-1","revision":1,"source":"host_references"},{"key":"doc-2","revision":1,"source":"host_references"},{"key":"doc-3","revision":1,"source":"host_references"},{"key":"doc-4","revision":1,"source":"host_references"},{"key":"doc-5","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"host_references"}]}
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"early","request_id":"f-10","sources":["host_references"]}}
+  g < {"request_id":"f-10","results":[{"key":"doc-1","revision":1,"source":"host_references"},{"key":"doc-2","revision":1,"source":"host_references"},{"key":"doc-3","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"host_references"}]}
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"late","request_id":"f-11","sources":["host_references"]}}
+  g < {"request_id":"f-11","results":[{"key":"doc-4","revision":1,"source":"host_references"},{"key":"doc-5","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"host_references"}]}
+H. A reference beside a memory and a candidate in one Find at limit 4
+  g > {"bind":{"host_session":"probe","operations":["find","read","write"],"principal":"alice","request_id":"b","sources":["memory","host_references"],"versions":[2],"workspace":"team-a"}}
+  g < {"capabilities":[{"operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"handle":"@H@","request_id":"b","scope":{"principal":"alice","workspace":"team-a"},"version":2}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","put":{"content":{"category":"FACT","rationale":"","summary":"harbor memory 1"}},"request_id":"m-1","source":"memory","write_id":"m-1"}}
+  g < {"key":"scripted/26fb001fbef227e55910927fd1ed4b5821263f77f5d37434a362a10756408315","outcome":"written","request_id":"m-1","revision":100003}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor pointer 1"],"key":"doc-1","order":1,"revision":1},"request_id":"w-2","source":"host_references","write_id":"probe-2"}}
+  g < {"key":"doc-1","outcome":"written","request_id":"w-2","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","put":{"content":{"category":"FACT","rationale":"","summary":"harbor memory 2"}},"request_id":"m-2","source":"memory","write_id":"m-2"}}
+  g < {"key":"scripted/d3a67826899ee55e4621c8d404760fee983447cf0e0e97da0b579a6841b159b8","outcome":"written","request_id":"m-2","revision":100003}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor pointer 2"],"key":"doc-2","order":1,"revision":1},"request_id":"w-4","source":"host_references","write_id":"probe-4"}}
+  g < {"key":"doc-2","outcome":"written","request_id":"w-4","revision":1}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","put":{"content":{"category":"FACT","rationale":"","summary":"harbor memory 3"}},"request_id":"m-3","source":"memory","write_id":"m-3"}}
+  g < {"key":"scripted/335cb2a6c8d09a85648fdaa76cb6cd2fa0ff67779d946d7e4fa4ad03e15b425c","outcome":"written","request_id":"m-3","revision":100003}
+  g > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor pointer 3"],"key":"doc-3","order":1,"revision":1},"request_id":"w-6","source":"host_references","write_id":"probe-6"}}
+  g < {"key":"doc-3","outcome":"written","request_id":"w-6","revision":1}
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":4,"query":"harbor","request_id":"f-7","sources":["memory","host_references"]}}
+  g < {"request_id":"f-7","results":[{"key":"scripted/335cb2a6c8d09a85648fdaa76cb6cd2fa0ff67779d946d7e4fa4ad03e15b425c","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":100003,"source":"memory"},{"key":"scripted/d3a67826899ee55e4621c8d404760fee983447cf0e0e97da0b579a6841b159b8","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":100003,"source":"memory"},{"key":"scripted/26fb001fbef227e55910927fd1ed4b5821263f77f5d37434a362a10756408315","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":100003,"source":"memory"},{"key":"doc-1","revision":1,"source":"host_references"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"host_references"}]}
+  g > {"find":{"deadline_ms":1000,"handle":"@H@","limit":4,"query":"harbor","request_id":"f-8","sources":["host_references","memory"]}}
+  g < {"request_id":"f-8","results":[{"key":"scripted/335cb2a6c8d09a85648fdaa76cb6cd2fa0ff67779d946d7e4fa4ad03e15b425c","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":100003,"source":"memory"},{"key":"scripted/d3a67826899ee55e4621c8d404760fee983447cf0e0e97da0b579a6841b159b8","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":100003,"source":"memory"},{"key":"scripted/26fb001fbef227e55910927fd1ed4b5821263f77f5d37434a362a10756408315","label":"inferred","provenance":{"author":"alice","scope":"workspace"},"revision":100003,"source":"memory"},{"key":"doc-1","revision":1,"source":"host_references"}],"sources":[{"freshness":"stale","outcome":"complete","source":"host_references"},{"freshness":"current","outcome":"complete","source":"memory"}]}

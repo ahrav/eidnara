@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":8709,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h423-kDWoUP/tip/data","capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"denied","duration_us":197,"wait_us":9586}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":1688,"wait_us":9807}
+{"event":"answered","request_id":"call-3","outcome":"denied","duration_us":87,"wait_us":11521}
+{"event":"input_ended"}

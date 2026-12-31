@@ -1,0 +1,560 @@
+gw-alice-1 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"alice","request_id":"b-2","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-alice-1 < {"request_id":"b-2","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"alice"}}
+gw-bob-3 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"bob","request_id":"b-4","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-bob-3 < {"request_id":"b-4","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"bob"}}
+gw-carol-5 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"carol","request_id":"b-6","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-carol-5 < {"request_id":"b-6","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"carol"}}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-7","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-7","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-8","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-8","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-9","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-9","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor timetable zqaaaa","ops zqaaab"],"key":"doc-01","order":1,"revision":1},"request_id":"w-10","source":"host_references","write_id":"h423-write-11"}}
+gw-alice-1 < {"request_id":"w-10","outcome":"written","key":"doc-01","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor timetable zqaaaa","ops zqaaab"],"key":"doc-01","order":1,"revision":1},"request_id":"w-12","source":"host_references","write_id":"h423-write-13"}}
+gw-bob-3 < {"request_id":"w-12","outcome":"written","key":"doc-01","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor timetable zqaaaa","ops zqaaab"],"key":"doc-01","order":1,"revision":1},"request_id":"w-14","source":"host_references","write_id":"h423-write-15"}}
+gw-carol-5 < {"request_id":"w-14","outcome":"written","key":"doc-01","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor ledger zqaaac","ops zqaaad"],"key":"doc-02","order":1,"revision":1},"request_id":"w-16","source":"host_references","write_id":"h423-write-17"}}
+gw-alice-1 < {"request_id":"w-16","outcome":"written","key":"doc-02","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor ledger zqaaac","ops zqaaad"],"key":"doc-02","order":1,"revision":1},"request_id":"w-18","source":"host_references","write_id":"h423-write-19"}}
+gw-bob-3 < {"request_id":"w-18","outcome":"written","key":"doc-02","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor ledger zqaaac","ops zqaaad"],"key":"doc-02","order":1,"revision":1},"request_id":"w-20","source":"host_references","write_id":"h423-write-21"}}
+gw-carol-5 < {"request_id":"w-20","outcome":"written","key":"doc-02","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor board notes zqaaae","merger zqaaaf"],"key":"doc-03","order":1,"revision":1},"request_id":"w-22","source":"host_references","write_id":"h423-write-23"}}
+gw-alice-1 < {"request_id":"w-22","outcome":"written","key":"doc-03","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor board notes zqaaae","merger zqaaaf"],"key":"doc-03","order":1,"revision":1},"request_id":"w-24","source":"host_references","write_id":"h423-write-25"}}
+gw-bob-3 < {"request_id":"w-24","outcome":"written","key":"doc-03","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor board notes zqaaae","merger zqaaaf"],"key":"doc-03","order":1,"revision":1},"request_id":"w-26","source":"host_references","write_id":"h423-write-27"}}
+gw-carol-5 < {"request_id":"w-26","outcome":"written","key":"doc-03","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor tariff zqaaag","ops zqaaah"],"key":"doc-04","order":1,"revision":1},"request_id":"w-28","source":"host_references","write_id":"h423-write-29"}}
+gw-alice-1 < {"request_id":"w-28","outcome":"written","key":"doc-04","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor tariff zqaaag","ops zqaaah"],"key":"doc-04","order":1,"revision":1},"request_id":"w-30","source":"host_references","write_id":"h423-write-31"}}
+gw-bob-3 < {"request_id":"w-30","outcome":"written","key":"doc-04","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor tariff zqaaag","ops zqaaah"],"key":"doc-04","order":1,"revision":1},"request_id":"w-32","source":"host_references","write_id":"h423-write-33"}}
+gw-carol-5 < {"request_id":"w-32","outcome":"written","key":"doc-04","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor pilot roster zqaaai","ops zqaaaj"],"key":"doc-05","order":1,"revision":1},"request_id":"w-34","source":"host_references","write_id":"h423-write-35"}}
+gw-alice-1 < {"request_id":"w-34","outcome":"written","key":"doc-05","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor pilot roster zqaaai","ops zqaaaj"],"key":"doc-05","order":1,"revision":1},"request_id":"w-36","source":"host_references","write_id":"h423-write-37"}}
+gw-bob-3 < {"request_id":"w-36","outcome":"written","key":"doc-05","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor pilot roster zqaaai","ops zqaaaj"],"key":"doc-05","order":1,"revision":1},"request_id":"w-38","source":"host_references","write_id":"h423-write-39"}}
+gw-carol-5 < {"request_id":"w-38","outcome":"written","key":"doc-05","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor dredging plan zqaaak","ops zqaaal"],"key":"doc-06","order":1,"revision":1},"request_id":"w-40","source":"host_references","write_id":"h423-write-41"}}
+gw-alice-1 < {"request_id":"w-40","outcome":"written","key":"doc-06","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor dredging plan zqaaak","ops zqaaal"],"key":"doc-06","order":1,"revision":1},"request_id":"w-42","source":"host_references","write_id":"h423-write-43"}}
+gw-bob-3 < {"request_id":"w-42","outcome":"written","key":"doc-06","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor dredging plan zqaaak","ops zqaaal"],"key":"doc-06","order":1,"revision":1},"request_id":"w-44","source":"host_references","write_id":"h423-write-45"}}
+gw-carol-5 < {"request_id":"w-44","outcome":"written","key":"doc-06","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor crane log zqaaam","ops zqaaan"],"key":"doc-07","order":1,"revision":1},"request_id":"w-46","source":"host_references","write_id":"h423-write-47"}}
+gw-alice-1 < {"request_id":"w-46","outcome":"written","key":"doc-07","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor crane log zqaaam","ops zqaaan"],"key":"doc-07","order":1,"revision":1},"request_id":"w-48","source":"host_references","write_id":"h423-write-49"}}
+gw-bob-3 < {"request_id":"w-48","outcome":"written","key":"doc-07","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor berth map zqaaao","ops zqaaap"],"key":"doc-08","order":1,"revision":1},"request_id":"w-50","source":"host_references","write_id":"h423-write-51"}}
+gw-alice-1 < {"request_id":"w-50","outcome":"written","key":"doc-08","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor berth map zqaaao","ops zqaaap"],"key":"doc-08","order":1,"revision":1},"request_id":"w-52","source":"host_references","write_id":"h423-write-53"}}
+gw-bob-3 < {"request_id":"w-52","outcome":"written","key":"doc-08","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor customs list zqaaaq","ops zqaaar"],"key":"doc-09","order":1,"revision":1},"request_id":"w-54","source":"host_references","write_id":"h423-write-55"}}
+gw-alice-1 < {"request_id":"w-54","outcome":"written","key":"doc-09","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor customs list zqaaaq","ops zqaaar"],"key":"doc-09","order":1,"revision":1},"request_id":"w-56","source":"host_references","write_id":"h423-write-57"}}
+gw-bob-3 < {"request_id":"w-56","outcome":"written","key":"doc-09","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor payroll zqaaas","ops zqaaat"],"key":"doc-10","order":1,"revision":1},"request_id":"w-58","source":"host_references","write_id":"h423-write-59"}}
+gw-alice-1 < {"request_id":"w-58","outcome":"written","key":"doc-10","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor audit zqaaau","ops zqaaav"],"key":"doc-11","order":1,"revision":1},"request_id":"w-60","source":"host_references","write_id":"h423-write-61"}}
+gw-alice-1 < {"request_id":"w-60","outcome":"written","key":"doc-11","revision":1}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor lease zqaaaw","ops zqaaax"],"key":"doc-12","order":1,"revision":1},"request_id":"w-62","source":"host_references","write_id":"h423-write-63"}}
+gw-alice-1 < {"request_id":"w-62","outcome":"written","key":"doc-12","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-64","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-64","results":[{"source":"host_references","key":"doc-01","revision":1},{"source":"host_references","key":"doc-02","revision":1},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-65","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-65","results":[{"source":"host_references","key":"doc-01","revision":1},{"source":"host_references","key":"doc-02","revision":1},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-66","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-66","results":[{"source":"host_references","key":"doc-01","revision":1},{"source":"host_references","key":"doc-02","revision":1},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor timetable zqaaaa","ops zqaaab"],"key":"doc-01","order":2,"revision":2},"request_id":"w-67","source":"host_references","write_id":"h423-write-68"}}
+gw-alice-1 < {"request_id":"w-67","outcome":"written","key":"doc-01","revision":2}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor timetable zqaaaa","ops zqaaab"],"key":"doc-01","order":2,"revision":2},"request_id":"w-69","source":"host_references","write_id":"h423-write-70"}}
+gw-bob-3 < {"request_id":"w-69","outcome":"written","key":"doc-01","revision":2}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor timetable zqaaaa","ops zqaaab"],"key":"doc-01","order":2,"revision":2},"request_id":"w-71","source":"host_references","write_id":"h423-write-72"}}
+gw-carol-5 < {"request_id":"w-71","outcome":"written","key":"doc-01","revision":2}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-73","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-73","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-02","revision":1},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-74","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-74","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-02","revision":1},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-75","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-75","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-02","revision":1},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["wharf accounts zqaaay","ops zqaaad"],"key":"doc-02","order":2,"revision":1},"request_id":"w-76","source":"host_references","write_id":"h423-write-77"}}
+gw-alice-1 < {"request_id":"w-76","outcome":"written","key":"doc-02","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["wharf accounts zqaaay","ops zqaaad"],"key":"doc-02","order":2,"revision":1},"request_id":"w-78","source":"host_references","write_id":"h423-write-79"}}
+gw-bob-3 < {"request_id":"w-78","outcome":"written","key":"doc-02","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["wharf accounts zqaaay","ops zqaaad"],"key":"doc-02","order":2,"revision":1},"request_id":"w-80","source":"host_references","write_id":"h423-write-81"}}
+gw-carol-5 < {"request_id":"w-80","outcome":"written","key":"doc-02","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-82","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-82","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-83","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-83","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-84","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-84","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"zqaaay","request_id":"f-85","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-85","results":[{"source":"host_references","key":"doc-02","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"zqaaac","request_id":"f-86","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-86","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"wharf","request_id":"f-87","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-87","results":[{"source":"host_references","key":"doc-02","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor board notes zqaaae"],"key":"doc-03","order":2,"revision":1},"request_id":"w-88","source":"host_references","write_id":"h423-write-89"}}
+gw-alice-1 < {"request_id":"w-88","outcome":"written","key":"doc-03","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor board notes zqaaae"],"key":"doc-03","order":2,"revision":1},"request_id":"w-90","source":"host_references","write_id":"h423-write-91"}}
+gw-bob-3 < {"request_id":"w-90","outcome":"written","key":"doc-03","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor board notes zqaaae"],"key":"doc-03","order":2,"revision":1},"request_id":"w-92","source":"host_references","write_id":"h423-write-93"}}
+gw-carol-5 < {"request_id":"w-92","outcome":"written","key":"doc-03","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-94","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-94","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-95","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-95","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-96","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-96","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"merger","request_id":"f-97","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-97","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"zqaaaf","request_id":"f-98","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-98","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor payroll zqaaas","ops zqaaat"],"key":"doc-10","order":1,"revision":1},"request_id":"w-99","source":"host_references","write_id":"h423-write-100"}}
+gw-bob-3 < {"request_id":"w-99","outcome":"written","key":"doc-10","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-101","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-101","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-102","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-102","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-103","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-103","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-104","retire":{"key":"doc-07","revision":1},"source":"host_references","write_id":"h423-write-105"}}
+gw-bob-3 < {"request_id":"w-104","outcome":"written","key":"doc-07","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-106","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-106","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-107","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-107","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-108","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-108","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-109","retire":{"key":"doc-04","revision":1},"source":"host_references","write_id":"h423-write-110"}}
+gw-alice-1 < {"request_id":"w-109","outcome":"written","key":"doc-04","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-111","retire":{"key":"doc-04","revision":1},"source":"host_references","write_id":"h423-write-112"}}
+gw-bob-3 < {"request_id":"w-111","outcome":"written","key":"doc-04","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-113","retire":{"key":"doc-04","revision":1},"source":"host_references","write_id":"h423-write-114"}}
+gw-carol-5 < {"request_id":"w-113","outcome":"written","key":"doc-04","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-115","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-115","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-116","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-116","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-117","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-117","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-1 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor tariff zqaaag","ops zqaaah"],"key":"doc-04","order":2,"revision":1},"request_id":"w-118","source":"host_references","write_id":"h423-write-119"}}
+gw-alice-1 < {"request_id":"w-118","outcome":"written","key":"doc-04","revision":1}
+gw-bob-3 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor tariff zqaaag","ops zqaaah"],"key":"doc-04","order":2,"revision":1},"request_id":"w-120","source":"host_references","write_id":"h423-write-121"}}
+gw-bob-3 < {"request_id":"w-120","outcome":"written","key":"doc-04","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["harbor tariff zqaaag","ops zqaaah"],"key":"doc-04","order":2,"revision":1},"request_id":"w-122","source":"host_references","write_id":"h423-write-123"}}
+gw-carol-5 < {"request_id":"w-122","outcome":"written","key":"doc-04","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-124","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-124","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-125","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-125","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-126","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-126","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-127","retire":{"key":"doc-01","revision":2},"source":"host_references","write_id":"h423-write-128"}}
+gw-carol-5 < {"request_id":"w-127","outcome":"written","key":"doc-01","revision":2}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-129","retire":{"key":"doc-02","revision":1},"source":"host_references","write_id":"h423-write-130"}}
+gw-carol-5 < {"request_id":"w-129","outcome":"written","key":"doc-02","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-131","retire":{"key":"doc-03","revision":1},"source":"host_references","write_id":"h423-write-132"}}
+gw-carol-5 < {"request_id":"w-131","outcome":"written","key":"doc-03","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-133","retire":{"key":"doc-04","revision":1},"source":"host_references","write_id":"h423-write-134"}}
+gw-carol-5 < {"request_id":"w-133","outcome":"written","key":"doc-04","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-135","retire":{"key":"doc-05","revision":1},"source":"host_references","write_id":"h423-write-136"}}
+gw-carol-5 < {"request_id":"w-135","outcome":"written","key":"doc-05","revision":1}
+gw-carol-5 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-137","retire":{"key":"doc-06","revision":1},"source":"host_references","write_id":"h423-write-138"}}
+gw-carol-5 < {"request_id":"w-137","outcome":"written","key":"doc-06","revision":1}
+gw-alice-1 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-139","sources":["host_references"]}}
+gw-alice-1 < {"request_id":"f-139","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-3 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-140","sources":["host_references"]}}
+gw-bob-3 < {"request_id":"f-140","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-carol-5 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-141","sources":["host_references"]}}
+gw-carol-5 < {"request_id":"f-141","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-142 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"alice","request_id":"b-143","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-alice-142 < {"request_id":"b-143","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"alice"}}
+gw-bob-144 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"bob","request_id":"b-145","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-bob-144 < {"request_id":"b-145","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"bob"}}
+gw-alice-142 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-146","sources":["host_references"]}}
+gw-alice-142 < {"request_id":"f-146","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-144 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-147","sources":["host_references"]}}
+gw-bob-144 < {"request_id":"f-147","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-142 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-148","sources":["host_references"]}}
+gw-alice-142 < {"request_id":"f-148","results":[],"sources":[{"source":"host_references","outcome":"unavailable"}]}
+gw-alice-149 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"alice","request_id":"b-150","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-alice-149 < {"request_id":"b-150","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"alice"}}
+gw-alice-149 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-151","sources":["host_references"]}}
+gw-alice-149 < {"request_id":"f-151","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-144 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-152","sources":["host_references"]}}
+gw-bob-144 < {"request_id":"f-152","results":[],"sources":[{"source":"host_references","outcome":"unavailable"}]}
+gw-bob-153 > {"bind":{"host_session":"h423-day","operations":["find","write","end"],"principal":"bob","request_id":"b-154","sources":["host_references"],"versions":[2],"workspace":"team-a"}}
+gw-bob-153 < {"request_id":"b-154","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read","capture","select","summarize","edit","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"team-a","principal":"bob"}}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-155","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-155","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaaaz"],"key":"q-01","order":1,"revision":1},"request_id":"w-156","source":"host_references","write_id":"h423-write-157"}}
+gw-bob-153 < {"request_id":"w-156","outcome":"written","key":"q-01","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaaba"],"key":"q-02","order":1,"revision":1},"request_id":"w-158","source":"host_references","write_id":"h423-write-159"}}
+gw-bob-153 < {"request_id":"w-158","outcome":"written","key":"q-02","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabb"],"key":"q-03","order":1,"revision":1},"request_id":"w-160","source":"host_references","write_id":"h423-write-161"}}
+gw-bob-153 < {"request_id":"w-160","outcome":"written","key":"q-03","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabc"],"key":"q-04","order":1,"revision":1},"request_id":"w-162","source":"host_references","write_id":"h423-write-163"}}
+gw-bob-153 < {"request_id":"w-162","outcome":"written","key":"q-04","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabd"],"key":"q-05","order":1,"revision":1},"request_id":"w-164","source":"host_references","write_id":"h423-write-165"}}
+gw-bob-153 < {"request_id":"w-164","outcome":"written","key":"q-05","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabe"],"key":"q-06","order":1,"revision":1},"request_id":"w-166","source":"host_references","write_id":"h423-write-167"}}
+gw-bob-153 < {"request_id":"w-166","outcome":"written","key":"q-06","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabf"],"key":"q-07","order":1,"revision":1},"request_id":"w-168","source":"host_references","write_id":"h423-write-169"}}
+gw-bob-153 < {"request_id":"w-168","outcome":"written","key":"q-07","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabg"],"key":"q-08","order":1,"revision":1},"request_id":"w-170","source":"host_references","write_id":"h423-write-171"}}
+gw-bob-153 < {"request_id":"w-170","outcome":"written","key":"q-08","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabh"],"key":"q-09","order":1,"revision":1},"request_id":"w-172","source":"host_references","write_id":"h423-write-173"}}
+gw-bob-153 < {"request_id":"w-172","outcome":"written","key":"q-09","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabi"],"key":"q-10","order":1,"revision":1},"request_id":"w-174","source":"host_references","write_id":"h423-write-175"}}
+gw-bob-153 < {"request_id":"w-174","outcome":"written","key":"q-10","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabj"],"key":"q-11","order":1,"revision":1},"request_id":"w-176","source":"host_references","write_id":"h423-write-177"}}
+gw-bob-153 < {"request_id":"w-176","outcome":"written","key":"q-11","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabk"],"key":"q-12","order":1,"revision":1},"request_id":"w-178","source":"host_references","write_id":"h423-write-179"}}
+gw-bob-153 < {"request_id":"w-178","outcome":"written","key":"q-12","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabl"],"key":"q-13","order":1,"revision":1},"request_id":"w-180","source":"host_references","write_id":"h423-write-181"}}
+gw-bob-153 < {"request_id":"w-180","outcome":"written","key":"q-13","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabm"],"key":"q-14","order":1,"revision":1},"request_id":"w-182","source":"host_references","write_id":"h423-write-183"}}
+gw-bob-153 < {"request_id":"w-182","outcome":"written","key":"q-14","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabn"],"key":"q-15","order":1,"revision":1},"request_id":"w-184","source":"host_references","write_id":"h423-write-185"}}
+gw-bob-153 < {"request_id":"w-184","outcome":"written","key":"q-15","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabo"],"key":"q-16","order":1,"revision":1},"request_id":"w-186","source":"host_references","write_id":"h423-write-187"}}
+gw-bob-153 < {"request_id":"w-186","outcome":"written","key":"q-16","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabp"],"key":"q-17","order":1,"revision":1},"request_id":"w-188","source":"host_references","write_id":"h423-write-189"}}
+gw-bob-153 < {"request_id":"w-188","outcome":"written","key":"q-17","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabq"],"key":"q-18","order":1,"revision":1},"request_id":"w-190","source":"host_references","write_id":"h423-write-191"}}
+gw-bob-153 < {"request_id":"w-190","outcome":"written","key":"q-18","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabr"],"key":"q-19","order":1,"revision":1},"request_id":"w-192","source":"host_references","write_id":"h423-write-193"}}
+gw-bob-153 < {"request_id":"w-192","outcome":"written","key":"q-19","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabs"],"key":"q-20","order":1,"revision":1},"request_id":"w-194","source":"host_references","write_id":"h423-write-195"}}
+gw-bob-153 < {"request_id":"w-194","outcome":"written","key":"q-20","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabt"],"key":"q-21","order":1,"revision":1},"request_id":"w-196","source":"host_references","write_id":"h423-write-197"}}
+gw-bob-153 < {"request_id":"w-196","outcome":"written","key":"q-21","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabu"],"key":"q-22","order":1,"revision":1},"request_id":"w-198","source":"host_references","write_id":"h423-write-199"}}
+gw-bob-153 < {"request_id":"w-198","outcome":"written","key":"q-22","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabv"],"key":"q-23","order":1,"revision":1},"request_id":"w-200","source":"host_references","write_id":"h423-write-201"}}
+gw-bob-153 < {"request_id":"w-200","outcome":"written","key":"q-23","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabw"],"key":"q-24","order":1,"revision":1},"request_id":"w-202","source":"host_references","write_id":"h423-write-203"}}
+gw-bob-153 < {"request_id":"w-202","outcome":"written","key":"q-24","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabx"],"key":"q-25","order":1,"revision":1},"request_id":"w-204","source":"host_references","write_id":"h423-write-205"}}
+gw-bob-153 < {"request_id":"w-204","outcome":"written","key":"q-25","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaaby"],"key":"q-26","order":1,"revision":1},"request_id":"w-206","source":"host_references","write_id":"h423-write-207"}}
+gw-bob-153 < {"request_id":"w-206","outcome":"written","key":"q-26","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaabz"],"key":"q-27","order":1,"revision":1},"request_id":"w-208","source":"host_references","write_id":"h423-write-209"}}
+gw-bob-153 < {"request_id":"w-208","outcome":"written","key":"q-27","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaaca"],"key":"q-28","order":1,"revision":1},"request_id":"w-210","source":"host_references","write_id":"h423-write-211"}}
+gw-bob-153 < {"request_id":"w-210","outcome":"written","key":"q-28","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacb"],"key":"q-29","order":1,"revision":1},"request_id":"w-212","source":"host_references","write_id":"h423-write-213"}}
+gw-bob-153 < {"request_id":"w-212","outcome":"written","key":"q-29","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacc"],"key":"q-30","order":1,"revision":1},"request_id":"w-214","source":"host_references","write_id":"h423-write-215"}}
+gw-bob-153 < {"request_id":"w-214","outcome":"written","key":"q-30","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacd"],"key":"q-31","order":1,"revision":1},"request_id":"w-216","source":"host_references","write_id":"h423-write-217"}}
+gw-bob-153 < {"request_id":"w-216","outcome":"written","key":"q-31","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaace"],"key":"q-32","order":1,"revision":1},"request_id":"w-218","source":"host_references","write_id":"h423-write-219"}}
+gw-bob-153 < {"request_id":"w-218","outcome":"written","key":"q-32","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacf"],"key":"q-33","order":1,"revision":1},"request_id":"w-220","source":"host_references","write_id":"h423-write-221"}}
+gw-bob-153 < {"request_id":"w-220","outcome":"written","key":"q-33","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacg"],"key":"q-34","order":1,"revision":1},"request_id":"w-222","source":"host_references","write_id":"h423-write-223"}}
+gw-bob-153 < {"request_id":"w-222","outcome":"written","key":"q-34","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaach"],"key":"q-35","order":1,"revision":1},"request_id":"w-224","source":"host_references","write_id":"h423-write-225"}}
+gw-bob-153 < {"request_id":"w-224","outcome":"written","key":"q-35","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaaci"],"key":"q-36","order":1,"revision":1},"request_id":"w-226","source":"host_references","write_id":"h423-write-227"}}
+gw-bob-153 < {"request_id":"w-226","outcome":"written","key":"q-36","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacj"],"key":"q-37","order":1,"revision":1},"request_id":"w-228","source":"host_references","write_id":"h423-write-229"}}
+gw-bob-153 < {"request_id":"w-228","outcome":"written","key":"q-37","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaack"],"key":"q-38","order":1,"revision":1},"request_id":"w-230","source":"host_references","write_id":"h423-write-231"}}
+gw-bob-153 < {"request_id":"w-230","outcome":"written","key":"q-38","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacl"],"key":"q-39","order":1,"revision":1},"request_id":"w-232","source":"host_references","write_id":"h423-write-233"}}
+gw-bob-153 < {"request_id":"w-232","outcome":"written","key":"q-39","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacm"],"key":"q-40","order":1,"revision":1},"request_id":"w-234","source":"host_references","write_id":"h423-write-235"}}
+gw-bob-153 < {"request_id":"w-234","outcome":"written","key":"q-40","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacn"],"key":"q-41","order":1,"revision":1},"request_id":"w-236","source":"host_references","write_id":"h423-write-237"}}
+gw-bob-153 < {"request_id":"w-236","outcome":"written","key":"q-41","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaaco"],"key":"q-42","order":1,"revision":1},"request_id":"w-238","source":"host_references","write_id":"h423-write-239"}}
+gw-bob-153 < {"request_id":"w-238","outcome":"written","key":"q-42","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacp"],"key":"q-43","order":1,"revision":1},"request_id":"w-240","source":"host_references","write_id":"h423-write-241"}}
+gw-bob-153 < {"request_id":"w-240","outcome":"written","key":"q-43","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacq"],"key":"q-44","order":1,"revision":1},"request_id":"w-242","source":"host_references","write_id":"h423-write-243"}}
+gw-bob-153 < {"request_id":"w-242","outcome":"written","key":"q-44","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["quarterly report zqaacr"],"key":"q-45","order":1,"revision":1},"request_id":"w-244","source":"host_references","write_id":"h423-write-245"}}
+gw-bob-153 < {"request_id":"w-244","outcome":"written","key":"q-45","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacs"],"key":"r-01","order":1,"revision":1},"request_id":"w-246","source":"host_references","write_id":"h423-write-247"}}
+gw-bob-153 < {"request_id":"w-246","outcome":"written","key":"r-01","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaact"],"key":"r-02","order":1,"revision":1},"request_id":"w-248","source":"host_references","write_id":"h423-write-249"}}
+gw-bob-153 < {"request_id":"w-248","outcome":"written","key":"r-02","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacu"],"key":"r-03","order":1,"revision":1},"request_id":"w-250","source":"host_references","write_id":"h423-write-251"}}
+gw-bob-153 < {"request_id":"w-250","outcome":"written","key":"r-03","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacv"],"key":"r-04","order":1,"revision":1},"request_id":"w-252","source":"host_references","write_id":"h423-write-253"}}
+gw-bob-153 < {"request_id":"w-252","outcome":"written","key":"r-04","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacw"],"key":"r-05","order":1,"revision":1},"request_id":"w-254","source":"host_references","write_id":"h423-write-255"}}
+gw-bob-153 < {"request_id":"w-254","outcome":"written","key":"r-05","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacx"],"key":"r-06","order":1,"revision":1},"request_id":"w-256","source":"host_references","write_id":"h423-write-257"}}
+gw-bob-153 < {"request_id":"w-256","outcome":"written","key":"r-06","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacy"],"key":"r-07","order":1,"revision":1},"request_id":"w-258","source":"host_references","write_id":"h423-write-259"}}
+gw-bob-153 < {"request_id":"w-258","outcome":"written","key":"r-07","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaacz"],"key":"r-08","order":1,"revision":1},"request_id":"w-260","source":"host_references","write_id":"h423-write-261"}}
+gw-bob-153 < {"request_id":"w-260","outcome":"written","key":"r-08","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaada"],"key":"r-09","order":1,"revision":1},"request_id":"w-262","source":"host_references","write_id":"h423-write-263"}}
+gw-bob-153 < {"request_id":"w-262","outcome":"written","key":"r-09","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadb"],"key":"r-10","order":1,"revision":1},"request_id":"w-264","source":"host_references","write_id":"h423-write-265"}}
+gw-bob-153 < {"request_id":"w-264","outcome":"written","key":"r-10","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadc"],"key":"r-11","order":1,"revision":1},"request_id":"w-266","source":"host_references","write_id":"h423-write-267"}}
+gw-bob-153 < {"request_id":"w-266","outcome":"written","key":"r-11","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadd"],"key":"r-12","order":1,"revision":1},"request_id":"w-268","source":"host_references","write_id":"h423-write-269"}}
+gw-bob-153 < {"request_id":"w-268","outcome":"written","key":"r-12","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaade"],"key":"r-13","order":1,"revision":1},"request_id":"w-270","source":"host_references","write_id":"h423-write-271"}}
+gw-bob-153 < {"request_id":"w-270","outcome":"written","key":"r-13","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadf"],"key":"r-14","order":1,"revision":1},"request_id":"w-272","source":"host_references","write_id":"h423-write-273"}}
+gw-bob-153 < {"request_id":"w-272","outcome":"written","key":"r-14","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadg"],"key":"r-15","order":1,"revision":1},"request_id":"w-274","source":"host_references","write_id":"h423-write-275"}}
+gw-bob-153 < {"request_id":"w-274","outcome":"written","key":"r-15","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadh"],"key":"r-16","order":1,"revision":1},"request_id":"w-276","source":"host_references","write_id":"h423-write-277"}}
+gw-bob-153 < {"request_id":"w-276","outcome":"written","key":"r-16","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadi"],"key":"r-17","order":1,"revision":1},"request_id":"w-278","source":"host_references","write_id":"h423-write-279"}}
+gw-bob-153 < {"request_id":"w-278","outcome":"written","key":"r-17","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadj"],"key":"r-18","order":1,"revision":1},"request_id":"w-280","source":"host_references","write_id":"h423-write-281"}}
+gw-bob-153 < {"request_id":"w-280","outcome":"written","key":"r-18","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadk"],"key":"r-19","order":1,"revision":1},"request_id":"w-282","source":"host_references","write_id":"h423-write-283"}}
+gw-bob-153 < {"request_id":"w-282","outcome":"written","key":"r-19","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadl"],"key":"r-20","order":1,"revision":1},"request_id":"w-284","source":"host_references","write_id":"h423-write-285"}}
+gw-bob-153 < {"request_id":"w-284","outcome":"written","key":"r-20","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadm"],"key":"r-21","order":1,"revision":1},"request_id":"w-286","source":"host_references","write_id":"h423-write-287"}}
+gw-bob-153 < {"request_id":"w-286","outcome":"written","key":"r-21","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadn"],"key":"r-22","order":1,"revision":1},"request_id":"w-288","source":"host_references","write_id":"h423-write-289"}}
+gw-bob-153 < {"request_id":"w-288","outcome":"written","key":"r-22","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaado"],"key":"r-23","order":1,"revision":1},"request_id":"w-290","source":"host_references","write_id":"h423-write-291"}}
+gw-bob-153 < {"request_id":"w-290","outcome":"written","key":"r-23","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadp"],"key":"r-24","order":1,"revision":1},"request_id":"w-292","source":"host_references","write_id":"h423-write-293"}}
+gw-bob-153 < {"request_id":"w-292","outcome":"written","key":"r-24","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadq"],"key":"r-25","order":1,"revision":1},"request_id":"w-294","source":"host_references","write_id":"h423-write-295"}}
+gw-bob-153 < {"request_id":"w-294","outcome":"written","key":"r-25","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadr"],"key":"r-26","order":1,"revision":1},"request_id":"w-296","source":"host_references","write_id":"h423-write-297"}}
+gw-bob-153 < {"request_id":"w-296","outcome":"written","key":"r-26","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaads"],"key":"r-27","order":1,"revision":1},"request_id":"w-298","source":"host_references","write_id":"h423-write-299"}}
+gw-bob-153 < {"request_id":"w-298","outcome":"written","key":"r-27","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadt"],"key":"r-28","order":1,"revision":1},"request_id":"w-300","source":"host_references","write_id":"h423-write-301"}}
+gw-bob-153 < {"request_id":"w-300","outcome":"written","key":"r-28","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadu"],"key":"r-29","order":1,"revision":1},"request_id":"w-302","source":"host_references","write_id":"h423-write-303"}}
+gw-bob-153 < {"request_id":"w-302","outcome":"written","key":"r-29","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadv"],"key":"r-30","order":1,"revision":1},"request_id":"w-304","source":"host_references","write_id":"h423-write-305"}}
+gw-bob-153 < {"request_id":"w-304","outcome":"written","key":"r-30","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadw"],"key":"r-31","order":1,"revision":1},"request_id":"w-306","source":"host_references","write_id":"h423-write-307"}}
+gw-bob-153 < {"request_id":"w-306","outcome":"written","key":"r-31","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadx"],"key":"r-32","order":1,"revision":1},"request_id":"w-308","source":"host_references","write_id":"h423-write-309"}}
+gw-bob-153 < {"request_id":"w-308","outcome":"written","key":"r-32","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaady"],"key":"r-33","order":1,"revision":1},"request_id":"w-310","source":"host_references","write_id":"h423-write-311"}}
+gw-bob-153 < {"request_id":"w-310","outcome":"written","key":"r-33","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaadz"],"key":"r-34","order":1,"revision":1},"request_id":"w-312","source":"host_references","write_id":"h423-write-313"}}
+gw-bob-153 < {"request_id":"w-312","outcome":"written","key":"r-34","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaea"],"key":"r-35","order":1,"revision":1},"request_id":"w-314","source":"host_references","write_id":"h423-write-315"}}
+gw-bob-153 < {"request_id":"w-314","outcome":"written","key":"r-35","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaeb"],"key":"r-36","order":1,"revision":1},"request_id":"w-316","source":"host_references","write_id":"h423-write-317"}}
+gw-bob-153 < {"request_id":"w-316","outcome":"written","key":"r-36","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaec"],"key":"r-37","order":1,"revision":1},"request_id":"w-318","source":"host_references","write_id":"h423-write-319"}}
+gw-bob-153 < {"request_id":"w-318","outcome":"written","key":"r-37","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaed"],"key":"r-38","order":1,"revision":1},"request_id":"w-320","source":"host_references","write_id":"h423-write-321"}}
+gw-bob-153 < {"request_id":"w-320","outcome":"written","key":"r-38","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaee"],"key":"r-39","order":1,"revision":1},"request_id":"w-322","source":"host_references","write_id":"h423-write-323"}}
+gw-bob-153 < {"request_id":"w-322","outcome":"written","key":"r-39","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaef"],"key":"r-40","order":1,"revision":1},"request_id":"w-324","source":"host_references","write_id":"h423-write-325"}}
+gw-bob-153 < {"request_id":"w-324","outcome":"written","key":"r-40","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaeg"],"key":"r-41","order":1,"revision":1},"request_id":"w-326","source":"host_references","write_id":"h423-write-327"}}
+gw-bob-153 < {"request_id":"w-326","outcome":"written","key":"r-41","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaeh"],"key":"r-42","order":1,"revision":1},"request_id":"w-328","source":"host_references","write_id":"h423-write-329"}}
+gw-bob-153 < {"request_id":"w-328","outcome":"written","key":"r-42","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaei"],"key":"r-43","order":1,"revision":1},"request_id":"w-330","source":"host_references","write_id":"h423-write-331"}}
+gw-bob-153 < {"request_id":"w-330","outcome":"written","key":"r-43","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaej"],"key":"r-44","order":1,"revision":1},"request_id":"w-332","source":"host_references","write_id":"h423-write-333"}}
+gw-bob-153 < {"request_id":"w-332","outcome":"written","key":"r-44","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","refer":{"fields":["roster report zqaaek"],"key":"r-45","order":1,"revision":1},"request_id":"w-334","source":"host_references","write_id":"h423-write-335"}}
+gw-bob-153 < {"request_id":"w-334","outcome":"written","key":"r-45","revision":1}
+gw-alice-149 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-336","sources":["host_references"]}}
+gw-alice-149 < {"request_id":"f-336","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-337","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-337","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-149 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-338","sources":["host_references"]}}
+gw-alice-149 < {"request_id":"f-338","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-339","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-339","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"quarterly","request_id":"f-340","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-340","results":[{"source":"host_references","key":"q-01","revision":1},{"source":"host_references","key":"q-02","revision":1},{"source":"host_references","key":"q-03","revision":1},{"source":"host_references","key":"q-04","revision":1},{"source":"host_references","key":"q-05","revision":1},{"source":"host_references","key":"q-06","revision":1},{"source":"host_references","key":"q-07","revision":1},{"source":"host_references","key":"q-08","revision":1},{"source":"host_references","key":"q-09","revision":1},{"source":"host_references","key":"q-10","revision":1},{"source":"host_references","key":"q-11","revision":1},{"source":"host_references","key":"q-12","revision":1},{"source":"host_references","key":"q-13","revision":1},{"source":"host_references","key":"q-14","revision":1},{"source":"host_references","key":"q-15","revision":1},{"source":"host_references","key":"q-16","revision":1},{"source":"host_references","key":"q-17","revision":1},{"source":"host_references","key":"q-18","revision":1},{"source":"host_references","key":"q-19","revision":1},{"source":"host_references","key":"q-20","revision":1},{"source":"host_references","key":"q-21","revision":1},{"source":"host_references","key":"q-22","revision":1},{"source":"host_references","key":"q-23","revision":1},{"source":"host_references","key":"q-24","revision":1},{"source":"host_references","key":"q-25","revision":1},{"source":"host_references","key":"q-26","revision":1},{"source":"host_references","key":"q-27","revision":1},{"source":"host_references","key":"q-28","revision":1},{"source":"host_references","key":"q-29","revision":1},{"source":"host_references","key":"q-30","revision":1},{"source":"host_references","key":"q-31","revision":1},{"source":"host_references","key":"q-32","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-341","retire":{"key":"q-01","revision":1},"source":"host_references","write_id":"h423-write-342"}}
+gw-bob-153 < {"request_id":"w-341","outcome":"written","key":"q-01","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-343","retire":{"key":"q-02","revision":1},"source":"host_references","write_id":"h423-write-344"}}
+gw-bob-153 < {"request_id":"w-343","outcome":"written","key":"q-02","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-345","retire":{"key":"q-03","revision":1},"source":"host_references","write_id":"h423-write-346"}}
+gw-bob-153 < {"request_id":"w-345","outcome":"written","key":"q-03","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-347","retire":{"key":"q-04","revision":1},"source":"host_references","write_id":"h423-write-348"}}
+gw-bob-153 < {"request_id":"w-347","outcome":"written","key":"q-04","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-349","retire":{"key":"q-05","revision":1},"source":"host_references","write_id":"h423-write-350"}}
+gw-bob-153 < {"request_id":"w-349","outcome":"written","key":"q-05","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-351","retire":{"key":"q-06","revision":1},"source":"host_references","write_id":"h423-write-352"}}
+gw-bob-153 < {"request_id":"w-351","outcome":"written","key":"q-06","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-353","retire":{"key":"q-07","revision":1},"source":"host_references","write_id":"h423-write-354"}}
+gw-bob-153 < {"request_id":"w-353","outcome":"written","key":"q-07","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-355","retire":{"key":"q-08","revision":1},"source":"host_references","write_id":"h423-write-356"}}
+gw-bob-153 < {"request_id":"w-355","outcome":"written","key":"q-08","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-357","retire":{"key":"q-09","revision":1},"source":"host_references","write_id":"h423-write-358"}}
+gw-bob-153 < {"request_id":"w-357","outcome":"written","key":"q-09","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-359","retire":{"key":"q-10","revision":1},"source":"host_references","write_id":"h423-write-360"}}
+gw-bob-153 < {"request_id":"w-359","outcome":"written","key":"q-10","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-361","retire":{"key":"q-11","revision":1},"source":"host_references","write_id":"h423-write-362"}}
+gw-bob-153 < {"request_id":"w-361","outcome":"written","key":"q-11","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-363","retire":{"key":"q-12","revision":1},"source":"host_references","write_id":"h423-write-364"}}
+gw-bob-153 < {"request_id":"w-363","outcome":"written","key":"q-12","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-365","retire":{"key":"q-13","revision":1},"source":"host_references","write_id":"h423-write-366"}}
+gw-bob-153 < {"request_id":"w-365","outcome":"written","key":"q-13","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-367","retire":{"key":"q-14","revision":1},"source":"host_references","write_id":"h423-write-368"}}
+gw-bob-153 < {"request_id":"w-367","outcome":"written","key":"q-14","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-369","retire":{"key":"q-15","revision":1},"source":"host_references","write_id":"h423-write-370"}}
+gw-bob-153 < {"request_id":"w-369","outcome":"written","key":"q-15","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-371","retire":{"key":"q-16","revision":1},"source":"host_references","write_id":"h423-write-372"}}
+gw-bob-153 < {"request_id":"w-371","outcome":"written","key":"q-16","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-373","retire":{"key":"q-17","revision":1},"source":"host_references","write_id":"h423-write-374"}}
+gw-bob-153 < {"request_id":"w-373","outcome":"written","key":"q-17","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-375","retire":{"key":"q-18","revision":1},"source":"host_references","write_id":"h423-write-376"}}
+gw-bob-153 < {"request_id":"w-375","outcome":"written","key":"q-18","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-377","retire":{"key":"q-19","revision":1},"source":"host_references","write_id":"h423-write-378"}}
+gw-bob-153 < {"request_id":"w-377","outcome":"written","key":"q-19","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-379","retire":{"key":"q-20","revision":1},"source":"host_references","write_id":"h423-write-380"}}
+gw-bob-153 < {"request_id":"w-379","outcome":"written","key":"q-20","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-381","retire":{"key":"q-21","revision":1},"source":"host_references","write_id":"h423-write-382"}}
+gw-bob-153 < {"request_id":"w-381","outcome":"written","key":"q-21","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-383","retire":{"key":"q-22","revision":1},"source":"host_references","write_id":"h423-write-384"}}
+gw-bob-153 < {"request_id":"w-383","outcome":"written","key":"q-22","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-385","retire":{"key":"q-23","revision":1},"source":"host_references","write_id":"h423-write-386"}}
+gw-bob-153 < {"request_id":"w-385","outcome":"written","key":"q-23","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-387","retire":{"key":"q-24","revision":1},"source":"host_references","write_id":"h423-write-388"}}
+gw-bob-153 < {"request_id":"w-387","outcome":"written","key":"q-24","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-389","retire":{"key":"q-25","revision":1},"source":"host_references","write_id":"h423-write-390"}}
+gw-bob-153 < {"request_id":"w-389","outcome":"written","key":"q-25","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-391","retire":{"key":"q-26","revision":1},"source":"host_references","write_id":"h423-write-392"}}
+gw-bob-153 < {"request_id":"w-391","outcome":"written","key":"q-26","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-393","retire":{"key":"q-27","revision":1},"source":"host_references","write_id":"h423-write-394"}}
+gw-bob-153 < {"request_id":"w-393","outcome":"written","key":"q-27","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-395","retire":{"key":"q-28","revision":1},"source":"host_references","write_id":"h423-write-396"}}
+gw-bob-153 < {"request_id":"w-395","outcome":"written","key":"q-28","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-397","retire":{"key":"q-29","revision":1},"source":"host_references","write_id":"h423-write-398"}}
+gw-bob-153 < {"request_id":"w-397","outcome":"written","key":"q-29","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-399","retire":{"key":"q-30","revision":1},"source":"host_references","write_id":"h423-write-400"}}
+gw-bob-153 < {"request_id":"w-399","outcome":"written","key":"q-30","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-401","retire":{"key":"q-31","revision":1},"source":"host_references","write_id":"h423-write-402"}}
+gw-bob-153 < {"request_id":"w-401","outcome":"written","key":"q-31","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-403","retire":{"key":"q-32","revision":1},"source":"host_references","write_id":"h423-write-404"}}
+gw-bob-153 < {"request_id":"w-403","outcome":"written","key":"q-32","revision":1}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"quarterly","request_id":"f-405","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-405","results":[{"source":"host_references","key":"q-33","revision":1},{"source":"host_references","key":"q-34","revision":1},{"source":"host_references","key":"q-35","revision":1},{"source":"host_references","key":"q-36","revision":1},{"source":"host_references","key":"q-37","revision":1},{"source":"host_references","key":"q-38","revision":1},{"source":"host_references","key":"q-39","revision":1},{"source":"host_references","key":"q-40","revision":1},{"source":"host_references","key":"q-41","revision":1},{"source":"host_references","key":"q-42","revision":1},{"source":"host_references","key":"q-43","revision":1},{"source":"host_references","key":"q-44","revision":1},{"source":"host_references","key":"q-45","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-406","retire":{"key":"q-33","revision":1},"source":"host_references","write_id":"h423-write-407"}}
+gw-bob-153 < {"request_id":"w-406","outcome":"written","key":"q-33","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-408","retire":{"key":"q-34","revision":1},"source":"host_references","write_id":"h423-write-409"}}
+gw-bob-153 < {"request_id":"w-408","outcome":"written","key":"q-34","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-410","retire":{"key":"q-35","revision":1},"source":"host_references","write_id":"h423-write-411"}}
+gw-bob-153 < {"request_id":"w-410","outcome":"written","key":"q-35","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-412","retire":{"key":"q-36","revision":1},"source":"host_references","write_id":"h423-write-413"}}
+gw-bob-153 < {"request_id":"w-412","outcome":"written","key":"q-36","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-414","retire":{"key":"q-37","revision":1},"source":"host_references","write_id":"h423-write-415"}}
+gw-bob-153 < {"request_id":"w-414","outcome":"written","key":"q-37","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-416","retire":{"key":"q-38","revision":1},"source":"host_references","write_id":"h423-write-417"}}
+gw-bob-153 < {"request_id":"w-416","outcome":"written","key":"q-38","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-418","retire":{"key":"q-39","revision":1},"source":"host_references","write_id":"h423-write-419"}}
+gw-bob-153 < {"request_id":"w-418","outcome":"written","key":"q-39","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-420","retire":{"key":"q-40","revision":1},"source":"host_references","write_id":"h423-write-421"}}
+gw-bob-153 < {"request_id":"w-420","outcome":"written","key":"q-40","revision":1}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"quarterly","request_id":"f-422","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-422","results":[{"source":"host_references","key":"q-41","revision":1},{"source":"host_references","key":"q-42","revision":1},{"source":"host_references","key":"q-43","revision":1},{"source":"host_references","key":"q-44","revision":1},{"source":"host_references","key":"q-45","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-alice-149 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-423","sources":["host_references"]}}
+gw-alice-149 < {"request_id":"f-423","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-07","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1},{"source":"host_references","key":"doc-11","revision":1},{"source":"host_references","key":"doc-12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"harbor","request_id":"f-424","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-424","results":[{"source":"host_references","key":"doc-01","revision":2},{"source":"host_references","key":"doc-03","revision":1},{"source":"host_references","key":"doc-04","revision":1},{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"doc-06","revision":1},{"source":"host_references","key":"doc-08","revision":1},{"source":"host_references","key":"doc-09","revision":1},{"source":"host_references","key":"doc-10","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"roster","request_id":"f-425","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-425","results":[{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"r-01","revision":1},{"source":"host_references","key":"r-02","revision":1},{"source":"host_references","key":"r-03","revision":1},{"source":"host_references","key":"r-04","revision":1},{"source":"host_references","key":"r-05","revision":1},{"source":"host_references","key":"r-06","revision":1},{"source":"host_references","key":"r-07","revision":1},{"source":"host_references","key":"r-08","revision":1},{"source":"host_references","key":"r-09","revision":1},{"source":"host_references","key":"r-10","revision":1},{"source":"host_references","key":"r-11","revision":1},{"source":"host_references","key":"r-12","revision":1},{"source":"host_references","key":"r-13","revision":1},{"source":"host_references","key":"r-14","revision":1},{"source":"host_references","key":"r-15","revision":1},{"source":"host_references","key":"r-16","revision":1},{"source":"host_references","key":"r-17","revision":1},{"source":"host_references","key":"r-18","revision":1},{"source":"host_references","key":"r-19","revision":1},{"source":"host_references","key":"r-20","revision":1},{"source":"host_references","key":"r-21","revision":1},{"source":"host_references","key":"r-22","revision":1},{"source":"host_references","key":"r-23","revision":1},{"source":"host_references","key":"r-24","revision":1},{"source":"host_references","key":"r-25","revision":1},{"source":"host_references","key":"r-26","revision":1},{"source":"host_references","key":"r-27","revision":1},{"source":"host_references","key":"r-28","revision":1},{"source":"host_references","key":"r-29","revision":1},{"source":"host_references","key":"r-30","revision":1},{"source":"host_references","key":"r-31","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-426","retire":{"key":"r-01","revision":1},"source":"host_references","write_id":"h423-write-427"}}
+gw-bob-153 < {"request_id":"w-426","outcome":"written","key":"r-01","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-428","retire":{"key":"r-02","revision":1},"source":"host_references","write_id":"h423-write-429"}}
+gw-bob-153 < {"request_id":"w-428","outcome":"written","key":"r-02","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-430","retire":{"key":"r-03","revision":1},"source":"host_references","write_id":"h423-write-431"}}
+gw-bob-153 < {"request_id":"w-430","outcome":"written","key":"r-03","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-432","retire":{"key":"r-04","revision":1},"source":"host_references","write_id":"h423-write-433"}}
+gw-bob-153 < {"request_id":"w-432","outcome":"written","key":"r-04","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-434","retire":{"key":"r-05","revision":1},"source":"host_references","write_id":"h423-write-435"}}
+gw-bob-153 < {"request_id":"w-434","outcome":"written","key":"r-05","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-436","retire":{"key":"r-06","revision":1},"source":"host_references","write_id":"h423-write-437"}}
+gw-bob-153 < {"request_id":"w-436","outcome":"written","key":"r-06","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-438","retire":{"key":"r-07","revision":1},"source":"host_references","write_id":"h423-write-439"}}
+gw-bob-153 < {"request_id":"w-438","outcome":"written","key":"r-07","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-440","retire":{"key":"r-08","revision":1},"source":"host_references","write_id":"h423-write-441"}}
+gw-bob-153 < {"request_id":"w-440","outcome":"written","key":"r-08","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-442","retire":{"key":"r-09","revision":1},"source":"host_references","write_id":"h423-write-443"}}
+gw-bob-153 < {"request_id":"w-442","outcome":"written","key":"r-09","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-444","retire":{"key":"r-10","revision":1},"source":"host_references","write_id":"h423-write-445"}}
+gw-bob-153 < {"request_id":"w-444","outcome":"written","key":"r-10","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-446","retire":{"key":"r-11","revision":1},"source":"host_references","write_id":"h423-write-447"}}
+gw-bob-153 < {"request_id":"w-446","outcome":"written","key":"r-11","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-448","retire":{"key":"r-12","revision":1},"source":"host_references","write_id":"h423-write-449"}}
+gw-bob-153 < {"request_id":"w-448","outcome":"written","key":"r-12","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-450","retire":{"key":"r-13","revision":1},"source":"host_references","write_id":"h423-write-451"}}
+gw-bob-153 < {"request_id":"w-450","outcome":"written","key":"r-13","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-452","retire":{"key":"r-14","revision":1},"source":"host_references","write_id":"h423-write-453"}}
+gw-bob-153 < {"request_id":"w-452","outcome":"written","key":"r-14","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-454","retire":{"key":"r-15","revision":1},"source":"host_references","write_id":"h423-write-455"}}
+gw-bob-153 < {"request_id":"w-454","outcome":"written","key":"r-15","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-456","retire":{"key":"r-16","revision":1},"source":"host_references","write_id":"h423-write-457"}}
+gw-bob-153 < {"request_id":"w-456","outcome":"written","key":"r-16","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-458","retire":{"key":"r-17","revision":1},"source":"host_references","write_id":"h423-write-459"}}
+gw-bob-153 < {"request_id":"w-458","outcome":"written","key":"r-17","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-460","retire":{"key":"r-18","revision":1},"source":"host_references","write_id":"h423-write-461"}}
+gw-bob-153 < {"request_id":"w-460","outcome":"written","key":"r-18","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-462","retire":{"key":"r-19","revision":1},"source":"host_references","write_id":"h423-write-463"}}
+gw-bob-153 < {"request_id":"w-462","outcome":"written","key":"r-19","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-464","retire":{"key":"r-20","revision":1},"source":"host_references","write_id":"h423-write-465"}}
+gw-bob-153 < {"request_id":"w-464","outcome":"written","key":"r-20","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-466","retire":{"key":"r-21","revision":1},"source":"host_references","write_id":"h423-write-467"}}
+gw-bob-153 < {"request_id":"w-466","outcome":"written","key":"r-21","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-468","retire":{"key":"r-22","revision":1},"source":"host_references","write_id":"h423-write-469"}}
+gw-bob-153 < {"request_id":"w-468","outcome":"written","key":"r-22","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-470","retire":{"key":"r-23","revision":1},"source":"host_references","write_id":"h423-write-471"}}
+gw-bob-153 < {"request_id":"w-470","outcome":"written","key":"r-23","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-472","retire":{"key":"r-24","revision":1},"source":"host_references","write_id":"h423-write-473"}}
+gw-bob-153 < {"request_id":"w-472","outcome":"written","key":"r-24","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-474","retire":{"key":"r-25","revision":1},"source":"host_references","write_id":"h423-write-475"}}
+gw-bob-153 < {"request_id":"w-474","outcome":"written","key":"r-25","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-476","retire":{"key":"r-26","revision":1},"source":"host_references","write_id":"h423-write-477"}}
+gw-bob-153 < {"request_id":"w-476","outcome":"written","key":"r-26","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-478","retire":{"key":"r-27","revision":1},"source":"host_references","write_id":"h423-write-479"}}
+gw-bob-153 < {"request_id":"w-478","outcome":"written","key":"r-27","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-480","retire":{"key":"r-28","revision":1},"source":"host_references","write_id":"h423-write-481"}}
+gw-bob-153 < {"request_id":"w-480","outcome":"written","key":"r-28","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-482","retire":{"key":"r-29","revision":1},"source":"host_references","write_id":"h423-write-483"}}
+gw-bob-153 < {"request_id":"w-482","outcome":"written","key":"r-29","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-484","retire":{"key":"r-30","revision":1},"source":"host_references","write_id":"h423-write-485"}}
+gw-bob-153 < {"request_id":"w-484","outcome":"written","key":"r-30","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-486","retire":{"key":"r-31","revision":1},"source":"host_references","write_id":"h423-write-487"}}
+gw-bob-153 < {"request_id":"w-486","outcome":"written","key":"r-31","revision":1}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"roster","request_id":"f-488","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-488","results":[{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"r-32","revision":1},{"source":"host_references","key":"r-33","revision":1},{"source":"host_references","key":"r-34","revision":1},{"source":"host_references","key":"r-35","revision":1},{"source":"host_references","key":"r-36","revision":1},{"source":"host_references","key":"r-37","revision":1},{"source":"host_references","key":"r-38","revision":1},{"source":"host_references","key":"r-39","revision":1},{"source":"host_references","key":"r-40","revision":1},{"source":"host_references","key":"r-41","revision":1},{"source":"host_references","key":"r-42","revision":1},{"source":"host_references","key":"r-43","revision":1},{"source":"host_references","key":"r-44","revision":1},{"source":"host_references","key":"r-45","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-489","retire":{"key":"r-32","revision":1},"source":"host_references","write_id":"h423-write-490"}}
+gw-bob-153 < {"request_id":"w-489","outcome":"written","key":"r-32","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-491","retire":{"key":"r-33","revision":1},"source":"host_references","write_id":"h423-write-492"}}
+gw-bob-153 < {"request_id":"w-491","outcome":"written","key":"r-33","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-493","retire":{"key":"r-34","revision":1},"source":"host_references","write_id":"h423-write-494"}}
+gw-bob-153 < {"request_id":"w-493","outcome":"written","key":"r-34","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-495","retire":{"key":"r-35","revision":1},"source":"host_references","write_id":"h423-write-496"}}
+gw-bob-153 < {"request_id":"w-495","outcome":"written","key":"r-35","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-497","retire":{"key":"r-36","revision":1},"source":"host_references","write_id":"h423-write-498"}}
+gw-bob-153 < {"request_id":"w-497","outcome":"written","key":"r-36","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-499","retire":{"key":"r-37","revision":1},"source":"host_references","write_id":"h423-write-500"}}
+gw-bob-153 < {"request_id":"w-499","outcome":"written","key":"r-37","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-501","retire":{"key":"r-38","revision":1},"source":"host_references","write_id":"h423-write-502"}}
+gw-bob-153 < {"request_id":"w-501","outcome":"written","key":"r-38","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-503","retire":{"key":"r-39","revision":1},"source":"host_references","write_id":"h423-write-504"}}
+gw-bob-153 < {"request_id":"w-503","outcome":"written","key":"r-39","revision":1}
+gw-bob-153 > {"write":{"deadline_ms":1000,"handle":"@H@","request_id":"w-505","retire":{"key":"r-40","revision":1},"source":"host_references","write_id":"h423-write-506"}}
+gw-bob-153 < {"request_id":"w-505","outcome":"written","key":"r-40","revision":1}
+gw-bob-153 > {"find":{"deadline_ms":1000,"handle":"@H@","limit":32,"query":"roster","request_id":"f-507","sources":["host_references"]}}
+gw-bob-153 < {"request_id":"f-507","results":[{"source":"host_references","key":"doc-05","revision":1},{"source":"host_references","key":"r-41","revision":1},{"source":"host_references","key":"r-42","revision":1},{"source":"host_references","key":"r-43","revision":1},{"source":"host_references","key":"r-44","revision":1},{"source":"host_references","key":"r-45","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}

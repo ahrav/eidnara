@@ -1,0 +1,4 @@
+readers 3, records 12: first hand-in 3 binds (gateways) and 36 refer lines; one new record 3 refer lines on 3 bindings; one reader leaves 13 retire lines on that reader's binding; notes 0
+readers 20, records 50: first hand-in 20 binds (gateways) and 1000 refer lines; one new record 20 refer lines on 20 bindings; one reader leaves 51 retire lines on that reader's binding; notes 0
+readers 20, records 500: first hand-in 20 binds (gateways) and 10000 refer lines; one new record 20 refer lines on 20 bindings; one reader leaves 501 retire lines on that reader's binding; notes 0
+readers 100, records 1000: first hand-in 100 binds (gateways) and 100000 refer lines; one new record 100 refer lines on 100 bindings; one reader leaves 1001 retire lines on that reader's binding; notes 0

@@ -1,0 +1,29 @@
+wc -l /data/tsw/checkout/docs/portable-contract.md /data/tsw/checkout/README.md /data/tsw/checkout/crates/portable-conformance/src/lib.rs; grep -n 'host_references' /data/tsw/checkout/docs/portable-contract.md | head -200
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/checkout/docs/portable-contract.md | head -300
+sed -n '1,140p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '140,300p' /data/tsw/checkout/docs/portable-contract.md
+grep -n '`end`\|`order`\|\border\b' /data/tsw/checkout/docs/portable-contract.md | cut -c1-220 | head -150
+sed -n '370,460p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '518,612p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '612,740p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1500
+sed -n '740,900p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1800
+sed -n '988,1100p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+sed -n '1150,1228p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-3000
+sed -n '1229,1262p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-6000
+sed -n '1262,1400p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+sed -n '1400,1475p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+sed -n '1475,1660p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+grep -n -i 'reference' /data/tsw/checkout/docs/portable-contract.md | cut -c1-260
+grep -n '^## \|^### ' /data/tsw/checkout/docs/portable-contract.md; sed -n '1840,1870p;1930,1990p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+sed -n '1848,1964p' /data/tsw/checkout/docs/portable-contract.md | grep -n -i 'write\|version 2\|refer\|capture' | cut -c1-900
+sed -n '1893,1922p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2000
+sed -n '1008,1130p' /data/tsw/checkout/README.md | cut -c1-1800
+sed -n '1130,1260p' /data/tsw/checkout/README.md | cut -c1-1800
+sed -n '1260,1464p' /data/tsw/checkout/README.md | cut -c1-1800
+sed -n '1,110p' /data/tsw/checkout/crates/portable-conformance/src/lib.rs
+grep -n -i 'connections\|gateways' /data/tsw/checkout/docs/portable-contract.md | cut -c1-400
+sed -n '1805,1836p;1870,1884p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1500
+grep -n -i 'hand-in\|hands in\|handed in\|hand in\|hands it in' /data/tsw/checkout/docs/portable-contract.md | cut -c1-300
+sed -n '2096,2118p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1200; echo ----; sed -n '2218,2231p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1200
+grep -n "Version 2's cases stand\|lists no .write. yet\|No contract release has published version 2\|Explicit memory waits\|ThroughClient. carries version 1\|serves .memory. alone\|It serves .memory. alone" /data/tsw/checkout/README.md /data/tsw/checkout/docs/portable-contract.md | cut -c1-260; grep -n 'with_write\|fifth gateway\|no `host_references`' /data/tsw/checkout/crates/portable-conformance/src/lib.rs | head
+grep -n 'A gateway process holds one binding\|A `write` needs more than the capability\|A binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and$\|compares that record.s revision\|own access and$\|No listing\|Sixteen connections\|five connections for all\|A host hands in no field\|Behind a `retire` a provider keeps\|identifiers and the metadata\|A host takes it from a count\|stands. A host hands in' /data/tsw/checkout/docs/portable-contract.md | cut -c1-200

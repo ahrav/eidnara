@@ -1,0 +1,7 @@
+end of host_references for carol: {"outcome":"ended","request_id":"e-109"}
+retire doc-01@1 for carol: {"outcome":"denied","request_id":"w-110"}
+retire doc-02@1 for carol: {"outcome":"denied","request_id":"w-112"}
+retire doc-03@1 for carol: {"outcome":"denied","request_id":"w-114"}
+retire doc-04@1 for carol: {"outcome":"denied","request_id":"w-116"}
+retire doc-05@1 for carol: {"outcome":"denied","request_id":"w-118"}
+retire doc-06@1 for carol: {"outcome":"denied","request_id":"w-120"}

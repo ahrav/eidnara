@@ -1,0 +1,7 @@
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-h423","principal":"alice","host_session":"s-1","sources":["memory","host_references"],"operations":["find","read","write"]}}
+{"write":{"request_id":"w-1","handle":"@H@","source":"host_references","write_id":"h423-first-refer","deadline_ms":1000,"refer":{"key":"doc-1","revision":7,"order":1,"fields":["harbor timetable","ops"]}}}
+{"find":{"request_id":"f-1","handle":"@H@","query":"harbor","sources":["host_references"],"limit":5,"deadline_ms":1000}}
+{"find":{"request_id":"f-2","handle":"@H@","query":"harbor","sources":["memory","host_references"],"limit":5,"deadline_ms":1000}}
+{"read":{"request_id":"r-1","handle":"@H@","source":"host_references","key":"doc-1","revision":7,"deadline_ms":1000}}
+{"write":{"request_id":"w-2","handle":"@H@","source":"host_references","write_id":"h423-first-retire","deadline_ms":1000,"retire":{"key":"doc-1","revision":7}}}
+{"end":{"request_id":"e-1","handle":"@H@","source":"host_references"}}

@@ -1,0 +1,16 @@
+# Seat h423 (use, usability; O3.2): the "second repository" of the README, with the two crates of this checkout by path.
+# Run from this directory with the checkout's one build tree:
+#   CARGO_TARGET_DIR=../../../target cargo run --offline --bin day -- letter <a directory for the records>
+[package]
+name = "host-day"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+portable-contract = { path = "../../../crates/portable-contract" }
+portable-conformance = { path = "../../../crates/portable-conformance" }
+serde_json = "1"
+serde = "1"

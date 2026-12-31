@@ -1,0 +1,5 @@
+# three runs of bin/fan.sh 100 on the tip's debug build (see the .fan files for each reader's two answers)
+readers 100: 1.89 s in all, 18.9 ms a reader; Binds bound 100, refer lines answered denied 100
+readers 100: 1.87 s in all, 18.7 ms a reader; Binds bound 100, refer lines answered denied 100
+readers 100: 1.87 s in all, 18.7 ms a reader; Binds bound 100, refer lines answered denied 100
+# earlier runs of bin/held.sh: 14 held: one more bound after 0.02 s; 15 held: bound after 0.02 s; 16 held: daemon_busy after 1.02 s, 1.01 s, 1.01 s

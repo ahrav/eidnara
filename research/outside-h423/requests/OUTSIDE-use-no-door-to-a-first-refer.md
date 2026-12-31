@@ -1,0 +1,43 @@
+OUTSIDE use: the landed pointer has its words and no door: 0 typed lines of the documents lead to a `refer`, nothing takes a host's line, and I wrote about 200 lines before the first `written`
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h423 (use, usability; O3.2). Builds: the default branch's tip `4a6ff1b9eb` (a debug build of this checkout, `eidnara-host --version`: `sha256: acb3667ffa14a4c7a08c48c07146284c87c7ec06f7f62f8fbc75543691e5c93c`) and the pinned build of release 1 (`release/contract-build-linux-x64-gnu.tar.xz.b32`, sum checked as the README has it). Host x86_64. Seat h375 filed "no published path for a pointer of the host's own" on a tip that did not hold #2544; this is the path as #2544 left it, walked from a fresh checkout by the README, the contract and the crate's page alone. That no real build serves the source is written (contract 1950, README 1332) and is #2435's ticket; the finding is the way a host's developer is left to try the words meanwhile.
+
+**The path, step by step.**
+
+1. The README names `host_references` once (line 1332, inside the paragraph on version 2's case files) and the form `refer` 0 times; it gives no command. The contract names the source on 25 lines and holds 4 example request lines (`read` 83, `bind` 454, `reach` 516, `end` 591), none of a `write`.
+2. "The suite's own test runs them on its scripted provider": no command stands there. I typed `cargo test --locked -p portable-conformance --test references`: 12 test names, `test result: ok. 12 passed; 0 failed`, 0.46 s. No line, no answer, no pair.
+3. "a test of the daemon's crate runs them on a build of the default branch ... so its report names each case that needs one, or that source, as not served": no command either. I found the test by reading `crates/daemon/tests/portable_build.rs` and typed `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it -- --nocapture`: `test result: ok. 1 passed; ... finished in 121.25s`. It prints nothing of its report; what the report names stands in the test's source (`UNSERVED`, 42 entries, 10 of them `reference-*`).
+4. A second repository in the form of the README's block, with version 2's directory (`cargo run --offline --bin report` in `research/outside-h423/second`): on `ScriptedProvider::optional_operations().with_write()` `passed=true cases=83 pass=83 not_served=0`; on `ScriptedProvider::both_versions()` `pass=41 not_served=42`, each of the ten reference files named with `Capability(Needed { source: "host_references", operation: Write })`. The README's sentence holds. It is a result of the case files' lines, and still none of mine.
+5. To send a line of my own, nothing takes it. The contract crate's client has Bind, Find, Read, `reach` and `end` and no `write` (the README says so). The scripted provider is a Rust value that takes typed requests (`Provider::write(&mut self, gateway, &Sent<WriteRequest>)`). So I wrote a bridge that decodes a line with the contract's own decoder, hands it to the scripted provider and writes the answer as a line: about 200 lines in all (as they stand on the branch, formatted: `bridge.rs` 185, some twenty of them counters that came later, `first.rs` 26, `Cargo.toml` 16). Then, `cargo run --offline --bin first`:
+
+```
+g > {"write":{"request_id":"w-1","handle":"@H@","source":"host_references","write_id":"h423-first-refer","deadline_ms":1000,"refer":{"key":"doc-1","revision":7,"order":1,"fields":["harbor timetable","ops"]}}}
+g < {"request_id":"w-1","outcome":"written","key":"doc-1","revision":7}
+g > {"find":{"request_id":"f-1","handle":"@H@","query":"harbor","sources":["host_references"],"limit":5,"deadline_ms":1000}}
+g < {"request_id":"f-1","results":[{"source":"host_references","key":"doc-1","revision":7}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+```
+
+Counts: typed lines that the documents give toward a `refer`: 0. Stops: 4 (no command for either test; a test that shows no line; a report that is not printed; nothing that takes a line). Lines of my own before the first `written`: about 200. The `refer` line itself, written from the table at 998 to 1008, was right at the first send.
+
+**Three fresh readers** (three helper sessions with the documents alone; `research/outside-h423/out/readers/`). Asked which program or build they can run today to send a `refer` and see it `written`: 3 of 3 answered that the documents give none, and 3 of 3 guessed `cargo test -p portable-conformance`, "which runs case files and takes no line of mine" (reader two). They are sessions of language models and no persons.
+
+**What each build a person can hold answers, word for word** (`research/outside-h423/out/`, the files `pinned-p1.answers`, `tip-p1-v2.answers`, `tip-tools.out`; the lines in `lines/`).
+
+- Pinned build, a Bind with `"versions":[2]`: `{"request_id":"b-0","refusal":"unsupported_version","versions":[1]}`. With `[1,2]` and `"sources":["memory","host_references"]`: bound at version 1, `"capabilities":[{"source":"memory","operations":["find","read"]}]`. The `refer`: `{"request_id":"w-1","refusal":"malformed_request"}` (its log: `"fault":{"what":"no_operation"}`). A Find of the source: `"sources":[{"source":"host_references","outcome":"denied"}]`.
+- Tip, the same Bind with `[2]`: bound at version 2, `"capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}]`, no `unsupported`. The `refer`: `{"request_id":"w-1","outcome":"denied"}`; the Find: `"outcome":"denied"` for the source; the Read and the `retire`: `denied`. The gateway's log: `{"event":"answered","request_id":"w-1","outcome":"denied",...}`, with no cause.
+- Tip, a Bind whose only source is `host_references`: bound, 100 of 100 (`bin/fan.sh 100`, three runs), each holding one of the daemon's sixteen connections for as long as its gateway lives, with nothing that it can serve. The answer's capabilities are the one sign.
+- Tip, the tool mode launched with `"versions":[2]` and both sources: `memory_find` of `["host_references"]` returns the answer and the text block "Do not resend; the binding does not allow the request."
+
+**The row that the answer sends a person to.** The row `denied` (1230): "Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. ... For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed." The cause at every build a person can install is neither of the two: the build lists no capability for the source. It is written elsewhere (step 4 at 124 to 129, and 149: "where step 4 fails"), and 3 of 3 fresh readers found it there; but the row's own way on is a new gateway, which answers the same, and the sentence "a new binding changes nothing" stands in the row for `host_records` alone (reader two listed this among its stops).
+
+**For and against O3.2.** Against, as the bet said: no build that a person can install serves the source, so both halves of the statement hold on paper and in a test double alone, and the double takes no line. For: where I gave it lines, the double did what the contract's sentences on references say, clause by clause (`cargo run --offline --bin probe`, parts A to G; my result table lists each sentence).
+
+**What I would change.** (1) In the README, behind the sentence at 1329 to 1333, the two commands as typed above, and the words that the daemon test's report is held by the test and not printed. (2) In the row `denied`, one sentence: "For a `write`, a Find or a Read of `host_references` under a Bind whose answer lists no capability for it, no new Bind of that build changes the answer." (3) The lead's, while new work is paused: an example beside `resumed_task` that serves the scripted provider line by line on standard input and output, so that a host that is a program, in any language, has something to send a `refer` to before a build serves the source, and a test double afterwards. `research/outside-h423/second/src/bridge.rs` is 185 lines and names the gateway by an argument; as an example it would read one gateway's lines.
+
+**What this leaves unestablished.** The program road of `ThroughProgram`, which carries version 2's case files through a client that is a program: seat h414 walks it beside me and I left it alone; it runs the case files' lines and no day of a host's own. Whether a host's developer would have found the daemon's test without reading its source.

@@ -1,0 +1,11 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.93s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 1 test
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it has been running for over 60 seconds
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 121.25s
+
+exit 0

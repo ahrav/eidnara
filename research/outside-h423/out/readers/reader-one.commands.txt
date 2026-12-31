@@ -1,0 +1,27 @@
+wc -l /data/tsw/checkout/docs/portable-contract.md /data/tsw/checkout/README.md /data/tsw/checkout/crates/portable-conformance/src/lib.rs; grep -n 'host_references' /data/tsw/checkout/docs/portable-contract.md
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/checkout/docs/portable-contract.md | head -200
+sed -n '1,60p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '100,235p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '235,400p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '400,560p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '560,730p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '730,900p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '985,1100p' /data/tsw/checkout/docs/portable-contract.md
+grep -n -i 'reference' /data/tsw/checkout/docs/portable-contract.md | cut -c1-260
+sed -n '1140,1240p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '1240,1300p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1500
+sed -n '1300,1400p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1500
+sed -n '1500,1640p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1800
+grep -n '^#' /data/tsw/checkout/docs/portable-contract.md; sed -n '1936,1960p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+sed -n '1848,1936p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+sed -n '1008,1130p' /data/tsw/checkout/README.md | cut -c1-2000
+sed -n '1130,1260p' /data/tsw/checkout/README.md | cut -c1-2200
+sed -n '1260,1464p' /data/tsw/checkout/README.md | cut -c1-2200
+sed -n '1,110p' /data/tsw/checkout/crates/portable-conformance/src/lib.rs
+grep -n '`order`\|hand-in\|hand in\|hands in\|handed in' /data/tsw/checkout/docs/portable-contract.md | cut -c1-300; sed -n '60,98p' /data/tsw/checkout/docs/portable-contract.md
+grep -n -i 'connections\|four gateways\|at a time\|at once' /data/tsw/checkout/docs/portable-contract.md | cut -c1-320
+sed -n '1806,1826p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1200; sed -n '1965,1985p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1500; sed -n '1456,1474p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-1200
+sed -n '1008,1464p' /data/tsw/checkout/README.md | grep -n -o -i '.\{120\}host_references.\{160\}\|.\{100\}`refer`.\{100\}\|.\{120\}with_write.\{200\}' | cut -c1-520; grep -n -i 'workspace identity' /data/tsw/checkout/docs/portable-contract.md | cut -c1-240
+grep -n 'fixtures-version-2\|with_write\|lists no `write` yet\|host_references\|To build the client from a checkout\|cargo test --locked\|binds version 1 alone\|No release' /data/tsw/checkout/README.md | cut -c1-260; grep -n 'with_write\|host_references\|both_versions' /data/tsw/checkout/crates/portable-conformance/src/lib.rs | head -20 | cut -c1-200; grep -n 'No `write` yet\|serves no `reference` source\|fifteen gateways\|A gateway process holds one binding\|denied`, as one that holds' /data/tsw/checkout/docs/portable-contract.md | cut -c1-200
+cd /data/tsw/checkout/docs; grep -n 'So a host that takes a workspace\|From the instant it writes an `end`\|\*\*No listing\|whatever key or `write_id` it names\|The bound holds for a `reference` source\|A `write` needs more than the capability\|binds at most four\|A `write` answers `denied` for an unknown handle\|A source that an `end` has ended counts here\|A handle is valid in\|what it may do is the binding\|drops every key, revision and text\|does not reach `host_records`\|tells them apart in its keys\|compares that record' portable-contract.md | cut -c1-160
+cd /data/tsw/checkout/docs; grep -n 'a host that is to follow it ends the\|gateway and binds a new one\|has the file repaired\|Bind names the workspace, the principal\|The setting that turns memory off\|reach `host_records`: a binding\|retires no reference\|Until the host retires it\|says nothing of the host\|For this source a `write_id`\|does not settle whether\|A host hands in no field\|Behind a `retire` a provider keeps\|the store stands. A host hands\|no content, no length\|carries the key and the revision as handed in' portable-contract.md | cut -c1-170

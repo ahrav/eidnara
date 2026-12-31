@@ -1,0 +1,12 @@
+ScriptedProvider::optional_operations().with_write(): passed=true cases=83 pass=83 not_served=0 failed=0 contract_version=1 build="scripted-provider-0.1.0" host_revision="h423-host-day" bound_versions={1, 2}
+ScriptedProvider::both_versions(): passed=true cases=83 pass=41 not_served=42 failed=0 contract_version=1 build="scripted-provider-0.1.0" host_revision="h423-host-day" bound_versions={1, 2}
+  not served: the pair of a pointer names no record of memory and the pair of a record no pointer, so a  :: Capability(Needed { source: "host_references", operation: Write })
+  not served: Bind lists host_references with the class reference, and a pointer that is handed in is fo :: Capability(Needed { source: "host_references", operation: Write })
+  not served: a refer takes sixteen fields of 512 bytes together and none at all, and one byte more or a :: Capability(Needed { source: "host_references", operation: Write })
+  not served: host_references takes no put and no correct, no other source takes a refer, none of them l :: Capability(Needed { source: "host_references", operation: Write })
+  not served: a retire takes one pointer out and leaves the other, a hand-in at a higher order brings it :: Capability(Needed { source: "host_references", operation: Write })
+  not served: a pointer is found by its own fields under the principal it was handed in for, in that wor :: Capability(Needed { source: "host_references", operation: Write })
+  not served: a refer takes effect above the last order of its key alone, one sent again answers as the  :: Capability(Needed { source: "host_references", operation: Write })
+  not served: a Read of host_references is denied alike for a key that stands, a retired key and one nev :: Capability(Needed { source: "host_references", operation: Write })
+  not served: host_references reports stale wherever a term was searched, with a result and without, com :: Capability(Needed { source: "host_references", operation: Write })
+  not served: a Find past the scan bound over the pointers of its principal reports partial with scan_bo :: Capability(Needed { source: "host_references", operation: Write })

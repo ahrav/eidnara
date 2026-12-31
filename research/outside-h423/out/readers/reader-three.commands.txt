@@ -1,0 +1,34 @@
+wc -l /data/tsw/checkout/docs/portable-contract.md /data/tsw/checkout/README.md /data/tsw/checkout/crates/portable-conformance/src/lib.rs; grep -n 'host_references' /data/tsw/checkout/docs/portable-contract.md | head -200
+grep -n -i 'refer\b\|`refer`\|retire' /data/tsw/checkout/docs/portable-contract.md | head -300
+grep -n "caller's action for each word\|^#\+ " /data/tsw/checkout/docs/portable-contract.md | head -200
+sed -n '1,76p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '98,192p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '193,360p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '354,460p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '520,612p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '612,700p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '700,895p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '990,1090p' /data/tsw/checkout/docs/portable-contract.md
+sed -n '1155,1232p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-6000
+sed -n '1232,1362p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-5000
+sed -n '1362,1475p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-4000
+sed -n '1475,1640p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-4000
+grep -n -i 'reference' /data/tsw/checkout/docs/portable-contract.md | cut -c1-260
+sed -n '1848,1965p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-5000
+sed -n '1008,1130p' /data/tsw/checkout/README.md | cut -c1-3000
+sed -n '1130,1290p' /data/tsw/checkout/README.md | cut -c1-3000
+sed -n '1290,1464p' /data/tsw/checkout/README.md | cut -c1-3500
+sed -n '1,110p' /data/tsw/checkout/crates/portable-conformance/src/lib.rs | cut -c1-3000
+sed -n '1008,1464p' /data/tsw/checkout/README.md | grep -n -o -i '.\{120\}cargo [a-z]*.\{160\}' | cut -c1-420; echo ----; sed -n '1008,1464p' /data/tsw/checkout/README.md | grep -n -o -i '.\{200\}host_references.\{200\}'; echo ---; sed -n '1008,1464p' /data/tsw/checkout/README.md | grep -n -o -i '.\{100\}\(refer\b\|retire\|ScriptedProvider\|with_write\).\{100\}' | cut -c1-300
+sed -n '1008,1464p' /data/tsw/checkout/README.md | grep -n -i 'cargo \|host_references\|ScriptedProvider\|with_write\|fixtures_version_2\|fixtures-version-2' | cut -c1-330
+grep -n -i 'hand-in\|hands in\|handed in\|hand in\|handed them\|hands it\|hand it' /data/tsw/checkout/docs/portable-contract.md | cut -c1-400
+grep -n -i 'five connections\|four gateways\|fifteen\|sixteen\|at a time\|at once\|fifth gateway' /data/tsw/checkout/docs/portable-contract.md | cut -c1-500
+sed -n '1812,1847p' /data/tsw/checkout/docs/portable-contract.md | cut -c1-2500
+grep -n -i 'takes a workspace\|access ends\|leaves\b\|take.* from a principal\|from its principal\|for that principal' /data/tsw/checkout/docs/portable-contract.md | cut -c1-300
+grep -n -i '`order`\|\border\b' /data/tsw/checkout/docs/portable-contract.md | cut -c1-260
+grep -n -i 'forward' /data/tsw/checkout/docs/portable-contract.md | cut -c1-320
+grep -n 'No `write` yet\|This build serves no `reference`\|Version 2 beside version 1' /data/tsw/checkout/docs/portable-contract.md | cut -c1-200; grep -n "Version 2's cases stand\|whose gateway binds version 2\|host_references\|mode that serves a .write.\|No release\$\|names these cases yet\|the contract crate's own client has no\|Explicit memory waits\|The mode serves no source\|cargo test --locked -p portable-conformance" /data/tsw/checkout/README.md | cut -c1-220
+cd /data/tsw/checkout/docs; grep -n 'counts here as one that Bind.s .sources. does not list\|A `write` passes this step only on\|where the build.s capability for that source lists `write`\|A `write` answers `denied` for an unknown handle\|one further `denied`, for a binding made\|A gateway process holds one binding\|A handle is valid in the\|Without `source`, `end` ends the binding\|and holds the handle answers `denied`\|A `write` under it answers `denied`\|It answers a `write` `denied` too\|a client sends it only where\|ends the\s*$\|gateway and binds a new one\|A host reads it in Bind.s answer before\|sends anything under the source' portable-contract.md | cut -c1-200
+cd /data/tsw/checkout; grep -n 'Taking a person out\|It serves `memory` alone\|The mode serves no source that takes candidates\|What this release gives' README.md docs/portable-contract.md | cut -c1-160; grep -n 'reads an absent `retention`\|A host sends no `write` of content\|A host hands in no field\|keeps a field as it was sent\|Behind a `retire` a provider keeps\|identifiers and the metadata the host permits\|A key is an opaque string\|it writes no `write_id`\|no key of a `write` there\|a key it receives is a value' docs/portable-contract.md | cut -c1-200
+cd /data/tsw/checkout; head -110 crates/portable-conformance/src/lib.rs | grep -n 'fifth gateway\|with_write\|host_references\|which lists no `write`\|statements it holds in memory\|states the host.s own key\|pair that stands'; grep -n 'which binds version 1 alone\|To see Bind, Find and Read answer\|cases that need `capture`' README.md | cut -c1-160; grep -n 'So a host that takes a workspace\|a host that grants\|An `end` is final\|From the instant it writes an `end`\|The host drops every key\|not an enumeration interface\|The setting that turns memory off does not\|`complete` for it speaks\|A `reference` source reports `stale`' docs/portable-contract.md | cut -c1-140
+cd /data/tsw/checkout/docs; grep -n 'compares that record.s revision\|own, and a result returns both\|`complete` \| Find source report\|^| `denied` | Find, Read\|five connections for all\|binds at most four gateways\|binds at most fifteen\|`order` has the bounds\|a key and revision pair outlives\|no member of it names a workspace\|the handle either: what it may do\|every name but `memory` and `host_references`\|fewer results in the whole answer than the limit means' portable-contract.md | cut -c1-150

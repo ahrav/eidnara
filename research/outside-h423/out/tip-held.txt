@@ -1,0 +1,3 @@
+held 15 gateways, bound 15; one more Bind answered after 0.02 s: {"request_id":"b-more","version":2,"handle":"@H@","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"team-a","principal":"reader-more"}}
+held 16 gateways, bound 16; one more Bind answered after 1.02 s: {"request_id":"b-more","refusal":"daemon_busy"}
+held 16 gateways, bound 16; one more Bind answered after 1.01 s: {"request_id":"b-more","refusal":"daemon_busy"}
