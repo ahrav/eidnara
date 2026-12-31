@@ -2,6 +2,7 @@
 //! person on the same root, and what a served delete drops of this process.
 
 use super::super::named_files_tests::{NOTES, observed_use, write as write_named_files};
+use super::super::question_and_act_tests::{ASKED, a_runtime, leave_at};
 use super::super::source_capture_tests::{live, pi_request, settle};
 use super::*;
 use kernel::source_identity::OccurrenceClass::Messages;
@@ -22,13 +23,6 @@ enum Place {
 }
 
 const PLACES: [Place; 2] = [Place::AtTheGate, Place::BehindTheKernelStep];
-
-fn a_runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
 
 /// The delete of `ses` on `route` with `beside` run at `place` of it, which is handed what a held gate guards: the
 /// delete's answer, or its error's text. A delete that is refused at the gate has not come as far as the other place. One
@@ -1046,11 +1040,8 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
             window["lineage_switched"] = json!(true);
             window["is_subagent"] = json!(true);
             // A pass asks ahead of its turn in the lane, and again once it has it.
-            let (asked, core) = ("lineage_asked:ses".to_owned(), Arc::clone(&handler.core));
-            let first = asked.clone();
-            let last = move || drop(core.step_hooks.lock().unwrap().insert(asked, beside));
-            let mut hooks = handler.step_hooks.lock().unwrap();
-            hooks.insert(first, Box::new(last));
+            let core = Arc::clone(&handler.core);
+            leave_at(&handler, ASKED, move || leave_at(&core, ASKED, beside));
         }
         let passed = runtime.block_on(accepted_pass(&handler, DELETING, window));
         assert_eq!(passed["committed"], json!(commits), "{passed}");
@@ -1058,14 +1049,18 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
             !holds_a_root(&handler),
             "held: {is_held}, commits: {commits}, {person:?}"
         );
-        let rows = rows_of(&store, "ses");
-        assert_eq!(rows.2, root_values(&other, &[]), "{person:?}");
+        assert_eq!(
+            rows_of(&store, "ses").2,
+            root_values(&other, &[]),
+            "{person:?}"
+        );
+        let stands = held(&handler, &store);
         handler.bind_route(test_route(DELETING), binding);
         for act in [status_with_segments(), delete_ses()] {
             let answer = runtime.block_on(answer_on(&handler, DELETING, act));
             assert_eq!(answer, ANOTHER_ROOTS_SESSION, "commits: {commits}");
         }
-        assert_eq!(rows_of(&store, "ses"), rows);
+        assert!(held(&handler, &store) == stands, "commits: {commits}");
         assert_eq!(waiting(&store, &queue), [TUESDAY]);
     }
 }
@@ -1117,7 +1112,12 @@ fn a_delete_of_another_session_leaves_unproven_only_what_nothing_else_proves() {
             assert_eq!(passed["committed"], json!(is_first && at == 0), "{passed}");
             assert_eq!(holds_a_root(&handler), holds, "first: {is_first}");
             let notes = runtime.block_on(answer_on(&handler, NOBODYS, read_notes.clone()));
-            assert_eq!(notes.contains("\"isError\":false"), is_served, "{notes}");
+            if is_served {
+                assert!(notes.contains("\"isError\":false"), "{notes}");
+            } else {
+                let unresolved = format!("session_unresolved: {SESSION_UNRESOLVED_MESSAGE}");
+                assert_eq!(notes, unresolved);
+            }
         }
     }
 }

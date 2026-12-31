@@ -2109,7 +2109,7 @@ struct FacadeScope {
     /// The route's binding and the store, as they stood ahead of the lineage question: the handler acts on the store that was asked.
     binding: SessionBinding,
     store: Option<Arc<MemoryStore>>,
-    /// The count of first marks and first rows ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
+    /// The store's count ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
     /// names, since the question is not asked there, and behind a bind of the route's authority that changed a row, which the
     /// request had settled ahead of it.
     asked: Option<Option<u64>>,
@@ -4005,8 +4005,8 @@ struct PassStart {
     pass_load: Result<ModuleMeta, MemoryStoreError>,
     derived: Option<DerivedLease>,
     lineage_root: PathBuf,
-    /// A delete that moved the count since can have taken the session that the question found, so the pass then leaves no
-    /// proof of its root in this process, and writes no mark by itself where the delete was of this session.
+    /// A delete that moved the count since can have taken the session that the question found, so the pass then adds no
+    /// proof of its root to what this process holds, and writes no mark by itself where the delete was of this session.
     deletes: u64,
 }
 
@@ -8352,8 +8352,8 @@ impl HandlerCore {
         Ok((session_id, binding))
     }
 
-    /// The store's count of first marks and of first rows of a root, which a request reads ahead of its lineage question and
-    /// `ask_again` compares; `None` with no store open.
+    /// The store's count of what can give a session lineage ([`MemoryStore::first_marks`]), which a request reads ahead of its
+    /// lineage question and `ask_again` compares; `None` with no store open.
     fn first_marks(&self) -> Option<u64> {
         self.store().map(|store| store.first_marks())
     }
@@ -8361,17 +8361,21 @@ impl HandlerCore {
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
     /// route: behind the built answer of one that only answers, and ahead of the first write of one that
     /// writes: directly, but for `session.delete`, whose wait for a thread and for the capture gate stands behind it. `asked` is `first_marks` as it stood ahead of that question. Where the count has moved since, or a store has opened, a
-    /// first accepted transform of another person, or a first row of another project, can have made the session theirs, so
-    /// the question is asked once more, and its answer settles the act. A request that asked no question or has written
-    /// already (`None`), and one whose session this process holds proven on the route's root, with the mark of the person
-    /// that the route names, compare nothing. The time from here to the write stays open.
+    /// first accepted transform of another person, or a first row of another project, can have made the session theirs. So
+    /// can an accepted pass that commits nothing, which moves no count and gives another root lineage in this process alone.
+    /// The question is then asked once more, and its answer settles the act. A request that asked no question or has written
+    /// already (`None`) compares nothing. One whose session this process holds proven on the route's root, with the mark of
+    /// the person that the route names, asks no second question. The time from here to the write stays open.
     async fn ask_again(
         &self,
         asked: Option<Option<u64>>,
         binding: &SessionBinding,
     ) -> Result<(), PreparedOutcome> {
-        if asked.is_some_and(|asked| asked != self.first_marks())
-            && !self.process_serves(&binding.session, &binding.reader(), true)
+        let reader = binding.reader();
+        if asked.is_some_and(|asked| {
+            asked != self.first_marks()
+                || self.session_lineage_on_another_root(&binding.session, reader.root())
+        }) && !self.process_serves(&binding.session, &reader, true)
         {
             self.ask_lineage(&binding.session, binding).await?;
         }
@@ -19559,7 +19563,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. It is also how often `first_transform` runs a descent whose copy first marks or first rows keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.

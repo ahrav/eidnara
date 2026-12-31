@@ -11,7 +11,7 @@ use super::*;
 /// what a wrap-up answers early and its work, and ahead of each run of the transform for `fork`, which holds the copy. The
 /// last is a step of the transform's own, behind its projection and ahead of what it reads for the copy: its hooks are of the
 /// process, so the session is named by one test alone.
-const ASKED: &str = "lineage_asked:ses";
+pub(super) const ASKED: &str = "lineage_asked:ses";
 const BOUND: &str = "session_bound:ses";
 const FACADE_ASKED: &str = "facade_asked:ses";
 const AUTHORITY_LOOKED: &str = "authority_looked:ses";
@@ -26,10 +26,18 @@ const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
 const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
 
 /// Leaves `hook` at `step` for the next request of `handler` that comes there. A hook can leave another.
-fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'static) {
+pub(super) fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'static) {
     let mut hooks = handler.step_hooks.lock().unwrap();
     hooks.insert(step.to_owned(), Box::new(hook));
 }
+/// A runtime for one thread of a test's own.
+pub(super) fn a_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
 /// Alice's first accepted pass on `ses`, whole, on a thread and a runtime of its own, which ends with the jobs that the pass
 /// starts. It can stand in a hook.
 fn her_first_pass(handler: &Arc<Handler>) -> impl Fn() + Send + Sync + 'static {
@@ -45,10 +53,7 @@ fn her_first_pass_behind(
     move || {
         let (handler, ahead) = (Arc::clone(&handler), ahead.clone());
         let passed = std::thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
+            let runtime = a_runtime();
             if let Some((channel, request)) = ahead {
                 let answer = runtime.block_on(answer_on(&handler, channel, request));
                 assert!(answer.contains("\"ok\":true"), "{answer}");
@@ -415,11 +420,17 @@ async fn a_descent_copies_nothing_of_a_conversation_deleted_and_made_anew_ahead_
     accepted_pass(&handler, HIS, stored_window()).await;
     let marks = store.first_marks();
     let deleted_and_made_anew = her_first_pass_behind(&handler, Some((HIS, delete_ses())));
-    leave_at(&handler, AHEAD_OF_THE_COPY, deleted_and_made_anew);
+    let (stored, behind) = (Arc::clone(&store), Arc::new(Mutex::new(None)));
+    let saw = Arc::clone(&behind);
+    leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+        deleted_and_made_anew();
+        *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
+    });
     let answer = answer_on(&handler, HIS_FORK, descent_from_ses()).await;
     assert_eq!(answer, ANOTHER_ROOTS_SESSION);
     assert_eq!(store.first_marks(), marks + 2, "the hook ran");
-    assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+    passes_settled(&handler).await;
+    assert!(Some(rows_of_each_table(&store)) == *behind.lock().unwrap());
     assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
 }
 
@@ -534,9 +545,18 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
         if attempted < overtaken {
             assert!(answer.starts_with("store_unavailable: "), "{answer}");
             assert_eq!(copied, (None, 0, Vec::new()));
+            passes_settled(&handler).await;
+            let mut rows = rows_of_each_table(&store).into_iter();
+            let of_the_fork = |(_, rows): (_, Vec<String>)| {
+                rows.into_iter().find(|row| row.contains("Text(\"fork\")"))
+            };
+            assert_eq!(rows.find_map(of_the_fork), None);
         } else {
             assert!(answer.contains("\"lineage_descent_disposition\":\"descended\""));
             assert_eq!(copied.1, 3);
+            let rows = rows_of_each_table(&store);
+            let mut rows = rows.iter().flat_map(|(_, rows)| rows);
+            assert!(rows.any(|row| row.contains("Text(\"fork\")")), "the look");
         }
     }
 }
@@ -868,7 +888,8 @@ async fn refuse_a_descent_that_captures(transient_tools: transient::TransientToo
     assert!(served.contains("\"ok\":true"), "{served}");
 }
 
-/// A route that names nobody, and whose session this process holds proven on the root, asks nothing again, whatever moves
+/// A route that names nobody, and whose session this process holds proven on the root, asks no second question, whatever
+/// moves
 /// the count: the stored state that a second question reads first is out of reach by then, and the status is served. Where
 /// the process has forgotten the lineage, as behind a delete, the second question finds it on another root and the status is
 /// refused. It rejects a compare for every route, and one for a route alone that names a person.
@@ -1063,12 +1084,11 @@ async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_ma
             accepted_pass(&handler, OTHER, stored_window()).await;
         }
         let (beside, stored) = (Arc::clone(&handler), Arc::clone(&store));
+        let behind = Arc::new(Mutex::new(None));
+        let saw = Arc::clone(&behind);
         leave_at(&handler, AHEAD_OF_THE_COPY, move || {
             let made = std::thread::spawn(move || {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .unwrap();
+                let runtime = a_runtime();
                 if is_own_at_the_question {
                     let deleted = runtime.block_on(answer_on(&beside, OTHER, delete_ses()));
                     assert!(deleted.contains("\"ok\":true"), "{deleted}");
@@ -1079,11 +1099,51 @@ async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_ma
             assert_eq!(made.join().unwrap()["committed"], json!(true));
             let segments = [stored_comp(1, 1, 2, "m2", "the first segment")];
             stored.append_history_segments("ses", &segments).unwrap();
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
         });
         let answer = answer_on(&handler, OTHERS_FORK, descent_from_ses()).await;
         assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{is_own_at_the_question}");
-        assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+        passes_settled(&handler).await;
+        let behind = behind.lock().unwrap().take().expect("the hook ran");
+        assert!(
+            rows_of_each_table(&store) == behind,
+            "{is_own_at_the_question}"
+        );
         let (_, segments, roots) = rows_of(&store, "ses");
         assert_eq!((segments, roots), (1, root_values(&root, &[])));
+    }
+}
+
+/// An accepted pass that commits nothing gives its root lineage in this process alone and moves no count. It is the first
+/// pass of the id, on the first project's route, and stands behind the question of the other project's call: the call is
+/// refused and makes no row. It rejects a compare by the count alone.
+#[tokio::test(flavor = "current_thread")]
+async fn an_act_is_refused_where_a_pass_that_commits_nothing_stands_behind_its_question() {
+    const MAKING: u16 = 7;
+    for (step, act) in [
+        (BOUND, todo_of_ses()),
+        (BOUND, status_with_segments()),
+        (FACADE_ASKED, facade_call("eidnara_note", note_write())),
+    ] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        bind_ses(&handler, MAKING, &root);
+        let mut window = request(vec![ck("m1", 1, "a")]);
+        window["lineage_switched"] = json!(true);
+        window["is_subagent"] = json!(true);
+        let (beside, behind) = (Arc::clone(&handler), Arc::new(Mutex::new(None)));
+        let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
+        leave_at(&handler, step, move || {
+            let pass = std::thread::spawn(move || {
+                a_runtime().block_on(accepted_pass(&beside, MAKING, window))
+            });
+            assert_eq!(pass.join().unwrap()["committed"], json!(false));
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
+        });
+        let answer = answer_on(&handler, OTHER, act.clone()).await;
+        let behind = behind.lock().unwrap().take().expect("the hook ran");
+        assert_eq!(store.first_marks(), 0);
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{act}");
+        assert!(rows_of_each_table(&store) == behind, "{act}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
     }
 }

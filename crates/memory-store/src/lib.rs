@@ -7485,9 +7485,9 @@ pub enum MemoryStoreError {
     /// The caller re-loads and re-steps.
     #[error("cas conflict: expected {expected:?}, found {found}")]
     CasConflict { expected: Option<u64>, found: u64 },
-    /// A person's first mark on some session, or a root's first row of one, was written behind the question that the
-    /// descent's caller asked: nothing was copied, and the caller asks again.
-    #[error("a first mark or a first row overtook the lineage descent")]
+    /// The store's count, [`MemoryStore::first_marks`], moved behind the question that the descent's caller asked: nothing
+    /// was copied. The caller asks again, or gives up where that has happened too often.
+    #[error("another write overtook the lineage descent")]
     DescentOvertaken,
     /// An authority transition was requested from the wrong durable state.
     #[error("authority state mismatch: expected {expected}, found {found}")]
@@ -9165,13 +9165,15 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// How many first marks of a person on a session, and first rows of a root's lineage, this process has written. It moves
-    /// in the write transaction of the mark or the row, by one for each of the two, and that transaction holds the store's
-    /// connection until its commit. A descent moves it by one each time it writes, also where its root's row stood or where it
-    /// ends with no copy, which can make its target's stored state without a root. So a
-    /// caller that reads the count ahead of a question to this store and finds it the same behind an act knows that no
-    /// session which the question found without lineage or without a mark holds one in what the act read. A transaction
-    /// that fails behind its row has moved the count too, which costs a question.
+    /// How often this open store has written what can give a session lineage: a person's first mark on it, a root's first row
+    /// of it, or its stored state beside a row of the root that stood without it. The count starts at zero with each opening,
+    /// so only counts of one `MemoryStore` compare. It moves in the write transaction, by one for the mark and by one for the
+    /// rest, and that transaction holds the store's connection until its commit. A descent moves it by one each time it
+    /// writes, also where its root's row stood or where it ends with no copy, which can make its target's stored state
+    /// without a root. So a caller that reads the count ahead of a question to this store and finds it the same behind an act
+    /// knows that no session which the question found without lineage or without a mark holds one in what the act read. Stored
+    /// state that a call makes with no root of its own is not counted. A transaction that fails behind its row has moved the
+    /// count too, which costs an act a question and a descent a run.
     pub fn first_marks(&self) -> u64 {
         self.first_marks.load(Ordering::SeqCst)
     }
@@ -13244,7 +13246,8 @@ impl MemoryStore {
                          observed_at = excluded.observed_at",
                 )?
                 .execute(params![session_id, project_root, created_at_ms])?;
-                self.first_marks.fetch_add(u64::from(!stored), Ordering::SeqCst);
+                self.first_marks
+                    .fetch_add(u64::from(!stored || current == NO_ROW), Ordering::SeqCst);
                 let person = pass.as_ref().and_then(|pass| pass.person.as_deref());
                 if let Some(person) = person.or(made_by.and_then(|route| route.person)) {
                     mark_session_root(tx, &self.first_marks, session_id, project_root, person)?;
@@ -25632,12 +25635,13 @@ mod tests {
         assert_eq!(ask(), (Some(false), Vec::new()));
     }
 
-    /// The count moves by one where a person's first mark on a session is written, and by one where a root's row is new, by
-    /// a pass that commits, by the mark of one that had nothing to, or by a route's call that makes the session's row, and
-    /// by nothing else: no later pass of hers or of nobody, no mark on a session with no cache row. It has moved while the
-    /// store still holds its connection behind the write's commit, so no reader of the row finds the count of before; a
-    /// transaction that fails behind the row has moved it too. It rejects a count that moves behind the write, and a
-    /// write that moves no count. For a descent's copy `a_descent_stores_its_canonical_root_in_the_commit_of_its_copy` holds
+    /// The count moves by one where a person's first mark on a session is written, and by one where a root's row is new or
+    /// turns visible with the session's stored state, by a pass that commits, by the mark of one that had nothing to, or by a
+    /// route's call that makes the session's row, and by nothing else: no later pass of hers or of nobody, no mark on a
+    /// session with no cache row. It has moved while the store still holds its connection behind the write's commit, so no
+    /// reader of the row finds the count of before; a transaction that fails behind the row has moved it too. It rejects a
+    /// count that moves behind the write, a write that moves no count, one that goes by the root's row or by the stored state
+    /// alone, and a sync that counts on a row that stands. For a descent's copy `a_descent_stores_its_canonical_root_in_the_commit_of_its_copy` holds
     /// it.
     #[test]
     fn the_count_moves_where_a_first_mark_is_written() {
@@ -25674,7 +25678,15 @@ mod tests {
                 .apply_state_sync_by_route(request, by(person))
                 .unwrap();
         };
-        let writes: [(&str, u64, &dyn Fn()); 16] = [
+        for (session, person) in [
+            ("lost-list", None),
+            ("lost-sync", None),
+            ("lost-mark", Some(HERS)),
+        ] {
+            pass(session, person);
+            drop_state(&store, session);
+        }
+        let writes: [(&str, u64, &dyn Fn()); 20] = [
             ("nobody's first pass", 1, &|| pass("ses", None)),
             ("her first mark", 1, &|| pass("ses", Some(HERS))),
             ("her next pass", 0, &|| pass("ses", Some(HERS))),
@@ -25696,6 +25708,22 @@ mod tests {
             }),
             ("her flush of nobody's row", 0, &|| {
                 flush("sync", Some(HERS))
+            }),
+            (
+                "nobody's pass on a new root of a row that stands",
+                1,
+                &|| {
+                    pass_at(&store, "ses", "/root-c", None, 1).unwrap();
+                },
+            ),
+            ("a list beside a root that lost the state", 1, &|| {
+                todo("lost-list", None)
+            }),
+            ("a sync beside a root that lost the state", 1, &|| {
+                sync("lost-sync", None)
+            }),
+            ("her pass beside her mark that lost the state", 1, &|| {
+                pass("lost-mark", Some(HERS))
             }),
         ];
         for (write, moves, run) in writes {
@@ -39704,6 +39732,35 @@ mod lineage_descent_tests {
         assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
         // Each descent that writes counts, also one that finds the root's row, and has counted while its commit holds the connection.
         assert_eq!((seen.get(), store.first_marks()), (Some(1), 1));
+
+        // The first copy onto a target that had neither state nor a root's row.
+        seed_lineage(&store, "C", 10);
+        let hops = direct_hop("C", "D", 2);
+        let (at_the_commit, counted) = (seen.clone(), store.clone());
+        storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
+        let copied = store.descend_lineage(LineageDescentRequest {
+            project_root: root.to_str(),
+            target_key: "D",
+            expected_target_row_version: None,
+            edge_id: 43,
+            prior_key: "C",
+            prior_epoch: 1,
+            new_epoch: 2,
+            constituents: &hops,
+            compaction_observed: true,
+            anchor: Some(&anchor),
+            now_ms: 10,
+            knows_shape: &|_| true,
+            first_marks: Some(1),
+        });
+        assert_eq!(
+            copied.unwrap().disposition,
+            LineageDescentDisposition::Descended
+        );
+        assert!(store.has_history_segments("D").unwrap());
+        let roots_of_d = store.knows_transform_session_root("D", root.to_str().unwrap());
+        assert!(roots_of_d.unwrap());
+        assert_eq!((seen.get(), store.first_marks()), (Some(2), 2));
     }
 
     /// A descendant adopts the source's identity rows, and a full-session recomp clears them.
