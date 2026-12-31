@@ -1,0 +1,19 @@
+BOUND	deleted-session record/1 deletes, then bob at the last project	1 project 0: a typed rule, ahead of its delete	{"jobs":["6d85a75be6ee278c4cc72227b071251707ee5695a7f029377e532567a9b4badc"],"state":"accepted"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	2 project 0: session.delete	{"deleted_rows":7,"ok":true}
+BOUND	deleted-session record/1 deletes, then bob at the last project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	deleted-session record/1 deletes, then bob at the last project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	6 rows of memory_capture_jobs (message|abandoned)	[]
+BOUND	deleted-session record/5 deletes, then a further project	1 project 4: a typed rule, ahead of its delete	{"jobs":["fa875b1bf2c6c9670d40ef3596bbb8e1aa2ef7f57d3a78407e7b0c6ece426ee2"],"state":"accepted"}
+BOUND	deleted-session record/5 deletes, then a further project	2 project 4: session.delete	{"deleted_rows":6,"ok":true}
+BOUND	deleted-session record/5 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	deleted-session record/5 deletes, then a further project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
+BOUND	deleted-session record/5 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+BOUND	deleted-session record/5 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	[]
+BOUND	deleted-session record/4 deletes, then a further project	1 project 3: a typed rule, ahead of its delete	{"jobs":["230497ea8112c9e75ed496285e86a4f26abe598870e7ed541648abaf2b0e27e5"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	2 project 3: session.delete	{"deleted_rows":6,"ok":true}
+BOUND	deleted-session record/4 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	deleted-session record/4 deletes, then a further project	4 the next holder's typed rule	{"jobs":["db50fe4d993bdb2640421975d4230c1b9fe559b703f19413e1e24dfbfca663e1"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"}
+BOUND	deleted-session record/4 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	["u9|false"]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 5028 filtered out; finished in 0.55s

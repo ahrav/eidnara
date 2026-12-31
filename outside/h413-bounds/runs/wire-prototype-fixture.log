@@ -1,0 +1,36 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+────────────
+ Nextest run ID f4fcf523-f975-453d-99b9-061b5d09cb85 with nextest profile: default
+    Starting 2 tests across 1 binary
+        PASS [   0.710s] (1/2) daemon::bounds_census_wire bounds_census_wire_another_persons_first_page_parks_the_owners_passes
+        PASS [   0.722s] (2/2) daemon::bounds_census_wire bounds_census_wire_a_second_roots_first_page_parks_the_owners_passes
+────────────
+     Summary [   0.722s] 2 tests run: 2 passed, 0 skipped
+        PASS [   0.710s] (1/2) daemon::bounds_census_wire bounds_census_wire_another_persons_first_page_parks_the_owners_passes
+  stdout ───
+
+    running 1 test
+    WIREsame root, another person1 the owner's first pass{"action":"HARD","base_revision":"bounds-census-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"no_fire":"native_authority","reason":"nat
+    WIREsame root, another person2 the foreign route's own unpaged passterminal: host returned a terminal error (message redacted) (host.session_unresolved)
+    WIREsame root, another person3 the foreign route's page 0 of 3{"next_expected_index":1,"ok":true,"staged":true}
+    WIREsame root, another person4 the owner's unpaged pass behind it{"action":"SOFT+","base_revision":"bounds-census-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"no_fire":"native_authority","reason":"n
+    WIREsame root, another person5 the control's unpaged pass (another root, another id){"action":"HARD","base_revision":"bounds-census-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"no_fire":"native_authority","reason":"nat
+    test bounds_census_wire_another_persons_first_page_parks_the_owners_passes ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.70s
+
+
+        PASS [   0.722s] (2/2) daemon::bounds_census_wire bounds_census_wire_a_second_roots_first_page_parks_the_owners_passes
+  stdout ───
+
+    running 1 test
+    WIREsecond root, no names1 the owner's first pass{"action":"HARD","base_revision":"bounds-census-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"no_fire":"native_authority","reason":"nat
+    WIREsecond root, no names2 the foreign route's own unpaged passterminal: host returned a terminal error (message redacted) (host.session_unresolved)
+    WIREsecond root, no names3 the foreign route's page 0 of 3{"next_expected_index":1,"ok":true,"staged":true}
+    WIREsecond root, no names4 the owner's unpaged pass behind it{"action":"SOFT+","base_revision":"bounds-census-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"no_fire":"native_authority","reason":"n
+    WIREsecond root, no names5 the control's unpaged pass (another root, another id){"action":"HARD","base_revision":"bounds-census-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"no_fire":"native_authority","reason":"nat
+    test bounds_census_wire_a_second_roots_first_page_parks_the_owners_passes ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.72s
+
+

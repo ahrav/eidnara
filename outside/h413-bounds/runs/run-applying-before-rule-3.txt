@@ -1,0 +1,6 @@
+# The run of bounds_census_a_foreign_series_of_one_page_holds_the_owners_pass_while_its_question_waits at 07:17 UTC on 31 December, on the branch at 86a03f0101 with the test added (the prototype's first two rules, which do not touch a series that applies; the default branch's lib.rs has the same lines for this path).
+BOUND	page-collector/applying behind the lineage question	1 the foreign series of one page, polled 200 times	pending_transform_count=1 total_staged_bytes=653
+BOUND	page-collector/applying behind the lineage question	2 the owner's unpaged pass meanwhile	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/applying behind the lineage question	3 the foreign series, once the store answers	session_unresolved: this session is not open on this route; start a new session.
+BOUND	page-collector/applying behind the lineage question	4 the owner's unpaged pass behind it	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5031 filtered out; finished in 0.12s

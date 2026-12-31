@@ -1,0 +1,98 @@
+thread 'tests::bounds_census_tests::a_series_of_another_reader_takes_no_pass_from_the_sessions_own_route' (339682) panicked at crates/daemon/src/./bounds_census_tests.rs:430:9:
+the owner's pass behind a parked page: authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+thread 'tests::bounds_census_tests::a_series_that_applies_for_another_reader_holds_no_pass_of_the_sessions_own_route_back' (339704) panicked at crates/daemon/src/./bounds_census_tests.rs:790:9:
+assertion `left == right` failed: the owner's pass while a foreign series applies
+  left: Some("authority_transform_page_in_progress: transform is blocked until all transform pages arrive")
+ right: None
+BOUND	page-collector/owner's series	1 the owner's page 0 of 2, series own-1	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/owner's series	2 the second root's page 0 of 2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/owner's series	3 the owner's page 1 of 2, series own-1	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/owner's series	4 the second root's page 0 of 2, sent again	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/owner's series	5 the owner's page 0 of 2, series own-2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/owner's series	6 the owner's page 1 of 2, series own-2	authority_transform_page_attempt_mismatch: transform page generation or envelope changed during collection
+BOUND	page-collector/owner's series	7 the daemon's lines of ended series	[]
+BOUND	seed-collector/second root, no names	1 the owner's seed batch 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	seed-collector/second root, no names	1a the collector	sessions=1 total_staged_bytes=213
+BOUND	seed-collector/second root, no names	2 the foreign route's seed batch 0 of 2, a seed id of its own	session_unresolved: this session is not open on this route; start a new session.
+BOUND	seed-collector/second root, no names	2a the collector	sessions=1 total_staged_bytes=213
+BOUND	seed-collector/second root, no names	3 the owner's seed batch 1 of 2	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agen
+BOUND	seed-collector/same root, another person	1 the owner's seed batch 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	seed-collector/same root, another person	1a the collector	sessions=1 total_staged_bytes=213
+BOUND	seed-collector/same root, another person	2 the foreign route's seed batch 0 of 2, a seed id of its own	session_unresolved: this session is not open on this route; start a new session.
+BOUND	seed-collector/same root, another person	2a the collector	sessions=1 total_staged_bytes=213
+BOUND	seed-collector/same root, another person	3 the owner's seed batch 1 of 2	{"auto_search_hint_skipped":0,"drop_seeds_skipped":0,"emergency_latches_seeded":false,"note_nudge_anchors_seeded":0,"ok":true,"pending_agent_drops_seeded":0,"pending_agen
+BOUND	page-collector/applying behind the lineage question, second root, no names	1 the foreign series of one page, polled 200 times	pending_transform_count=1 total_staged_bytes=653
+BOUND	page-collector/applying behind the lineage question, second root, no names	2 the owner's unpaged pass meanwhile	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/applying behind the lineage question, second root, no names	3 the foreign series, once the store answers	session_unresolved: this session is not open on this route; start a new session.
+BOUND	page-collector/applying behind the lineage question, second root, no names	4 the owner's unpaged pass, once the store answers	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+BOUND	page-collector/applying behind the lineage question, same root, another person	1 the foreign series of one page, polled 200 times	pending_transform_count=1 total_staged_bytes=653
+BOUND	page-collector/applying behind the lineage question, same root, another person	2 the owner's unpaged pass meanwhile	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/applying behind the lineage question, same root, another person	3 the foreign series, once the store answers	session_unresolved: this session is not open on this route; start a new session.
+BOUND	page-collector/applying behind the lineage question, same root, another person	4 the owner's unpaged pass, once the store answers	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+BOUND	page-collector/128 MiB of pages a data root	3 the loud session's series, one page short	pages staged=261 of 512401 bytes each, pending_transform_count=1 total_staged_bytes=133737073
+BOUND	page-collector/128 MiB of pages a data root	4 the quiet tenant's page 0 of 2, of the same size	authority_transform_page_buffer_overflow: transform page staging exceeded the handler-wide byte cap
+BOUND	page-collector/128 MiB of pages a data root	5 the quiet tenant's page 0 of 2, of one short message	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/128 MiB of pages a data root	6 the quiet tenant's unpaged pass	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/second root, no names	0 the foreign route's own unpaged pass	session_unresolved: this session is not open on this route; start a new session.
+BOUND	page-collector/second root, no names	1 the owner's unpaged pass, nothing parked	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+BOUND	page-collector/second root, no names	2 the foreign route's page 0 of 3	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/second root, no names	2a the coordinator	pending_transform_count=1 total_staged_bytes=421
+BOUND	page-collector/second root, no names	3 the owner's unpaged pass behind it	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/second root, no names	3a the control's unpaged pass (another session id)	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/second root, no names	4 the owner's unpaged pass 9 min 59 s later	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/second root, no names	5 the foreign route's page 1 of 3, at 9 min 59 s	{"next_expected_index":2,"ok":true,"staged":true}
+BOUND	page-collector/second root, no names	6 the owner's unpaged pass 19 min 58 s after the first page	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/second root, no names	7 the owner's unpaged pass 20 min after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+BOUND	page-collector/second root, no names	8 the foreign route's whole series of one page	session_unresolved: this session is not open on this route; start a new session.
+BOUND	deleted-session record/1 deletes, then bob at the last project	1 project 0: a typed rule, ahead of its delete	{"jobs":["3ece5d42ee4e8b6e00fbc5f61fa4ac7b9ac100e4cd66c663ef0ae3bb9a41bf52"],"state":"accepted"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	2 project 0: session.delete	{"deleted_rows":7,"ok":true}
+BOUND	deleted-session record/1 deletes, then bob at the last project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	deleted-session record/1 deletes, then bob at the last project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+BOUND	deleted-session record/1 deletes, then bob at the last project	6 rows of memory_capture_jobs (message|abandoned)	[]
+BOUND	deleted-session record/5 deletes, then a further project	1 project 4: a typed rule, ahead of its delete	{"jobs":["ef6501bf15f78a946d8ec3cefe02164ad14c0b1393eaa6134b923b64932494f7"],"state":"accepted"}
+BOUND	deleted-session record/5 deletes, then a further project	2 project 4: session.delete	{"deleted_rows":6,"ok":true}
+BOUND	deleted-session record/5 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	deleted-session record/5 deletes, then a further project	4 the next holder's typed rule	{"jobs":[],"state":"accepted"}
+BOUND	deleted-session record/5 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+BOUND	deleted-session record/5 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	[]
+BOUND	deleted-session record/4 deletes, then a further project	1 project 3: a typed rule, ahead of its delete	{"jobs":["76e4141d62975743c48a462c65add2436b9ffedbbececa64bffd1cb4d81b51e5"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	2 project 3: session.delete	{"deleted_rows":6,"ok":true}
+BOUND	deleted-session record/4 deletes, then a further project	3 the next holder's first pass under the id	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	deleted-session record/4 deletes, then a further project	4 the next holder's typed rule	{"jobs":["b29c51eb2b99c0f4caeb3de0bdb31a23d71ae400e02d40fd439a141d852808d5"],"state":"accepted"}
+BOUND	deleted-session record/4 deletes, then a further project	5 the next holder's status	{"completed":0,"failed":0,"pending":1,"prepared":0,"state":"available"}
+BOUND	deleted-session record/4 deletes, then a further project	6 rows of memory_capture_jobs (message|abandoned)	["u9|false"]
+BOUND	page-collector/same root, another person	0 the foreign route's own unpaged pass	session_unresolved: this session is not open on this route; start a new session.
+BOUND	page-collector/same root, another person	1 the owner's unpaged pass, nothing parked	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+BOUND	page-collector/same root, another person	2 the foreign route's page 0 of 3	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/same root, another person	2a the coordinator	pending_transform_count=1 total_staged_bytes=421
+BOUND	page-collector/same root, another person	3 the owner's unpaged pass behind it	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/same root, another person	3a the control's unpaged pass (another session id)	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/same root, another person	4 the owner's unpaged pass 9 min 59 s later	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/same root, another person	5 the foreign route's page 1 of 3, at 9 min 59 s	{"next_expected_index":2,"ok":true,"staged":true}
+BOUND	page-collector/same root, another person	6 the owner's unpaged pass 19 min 58 s after the first page	authority_transform_page_in_progress: transform is blocked until all transform pages arrive
+BOUND	page-collector/same root, another person	7 the owner's unpaged pass 20 min after the first page	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","first_divergence":{"approx_token_depth":37,"block_id_n
+BOUND	page-collector/same root, another person	8 the foreign route's whole series of one page	session_unresolved: this session is not open on this route; start a new session.
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1a reader p0: one message more	{"accepted":[],"state":"queue_full"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1b reader p0: status	{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1 reader p7: the last of 32 requests of 32 messages	{"jobs":["8a7b4b04ea0d89eb5c7a5f407d5c793c953235458d0dae941eebcc32637bddce","0074b72651d05c2aa31a4a60d8d8959aea1ab90e3d13413d27676ab1cab59953","3af639bfe621070351f304fa3d
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1a reader p7: one message more	{"accepted":[],"state":"queue_full"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	1b reader p7: status	{"completed":0,"failed":0,"pending":1024,"prepared":0,"state":"available"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	2 a ninth reader at the same root: one message	{"accepted":[],"state":"queue_full"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	2a the ninth reader: status	{"completed":0,"failed":0,"pending":0,"prepared":0,"state":"available"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	3 a route of another root, no name: one message	{"accepted":[],"state":"queue_full"}
+BOUND	capture queue/1,024 a reader inside 8,192 a data root	4 waiting rows of memory_capture_jobs	8192
+BOUND	page-collector/128 MiB of pages a data root	1 the loud session's series	pages staged=261 pending_transform_count=0 total_staged_bytes=0
+BOUND	page-collector/128 MiB of pages a data root	2 the loud session's next page	authority_transform_page_buffer_overflow: transform page staging exceeded the handler-wide byte cap
+BOUND	page-collector/128 MiB of pages a data root	2a the coordinator behind the refusal	pending_transform_count=0 total_staged_bytes=0
+BOUND	transform admission/16 passes a data root	1 the quiet tenant's pass, no place taken	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	transform admission/16 passes a data root	2 places taken	16
+BOUND	transform admission/16 passes a data root	3 the quiet tenant's pass	queue_full: transform admission capacity is exhausted
+BOUND	transform admission/16 passes a data root	4 the quiet tenant's pass, the places free again	{"action":"SOFT+","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"SOFT+","history_summarizer":{"fired":false,"keeps_failing":fal
+BOUND	page-collector/64 series a data root	1 the loud tenant's session 0: page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/64 series a data root	1 the loud tenant's session 63: page 0 of 2	{"next_expected_index":1,"ok":true,"staged":true}
+BOUND	page-collector/64 series a data root	2 the coordinator	pending_transform_count=64 total_staged_bytes=26166
+BOUND	page-collector/64 series a data root	3 the quiet tenant's page 0 of 2 (another root, another id)	authority_transform_page_buffer_overflow: transform page staging exceeded the handler-wide byte cap
+BOUND	page-collector/64 series a data root	4 the quiet tenant's unpaged pass	{"action":"HARD","base_revision":"test-base","boundary":null,"boundary_id":"","committed":true,"decision":"HARD","history_summarizer":{"fired":false,"keeps_failing":false
+BOUND	page-collector/64 series a data root	5 the first root's session: page 0 of 2	authority_transform_page_buffer_overflow: transform page staging exceeded the handler-wide byte cap
+test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 5018 filtered out; finished in 67.36s

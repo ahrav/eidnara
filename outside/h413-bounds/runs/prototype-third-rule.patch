@@ -1,0 +1,80 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index bd73b2c212..7847c6fb8d 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -1559,6 +1559,8 @@ struct TransformPageSession {
+     completed: Option<CompletedTransformPage>,
+     /// Cleared by a discard during `Applying`, so `finish_apply` retains no response.
+     retains_result: bool,
++    /// The route whose last page set the newest series applying, which the unpaged check reads while one applies.
++    applying_route: Option<RouteHandle>,
+ }
+ 
+ impl Default for TransformPageSession {
+@@ -1567,6 +1569,7 @@ impl Default for TransformPageSession {
+             phase: TransformPagePhase::Idle,
+             completed: None,
+             retains_result: true,
++            applying_route: None,
+         }
+     }
+ }
+@@ -1732,6 +1735,13 @@ impl TransformPageCoordinator {
+         }
+     }
+ 
++    /// Notes the route whose last page has just set the session's series applying.
++    fn note_applying(&mut self, session_id: &str, route: RouteHandle) {
++        if let Some(session) = self.sessions.get_mut(session_id) {
++            session.applying_route = Some(route);
++        }
++    }
++
+     /// Evicts the oldest completed responses until `bytes` fits under the completed budget.
+     /// Returns false when `bytes` exceeds the whole budget and cannot be retained.
+     fn reserve_completed_bytes(&mut self, bytes: usize) -> bool {
+@@ -1944,6 +1954,7 @@ impl TransformPageCoordinator {
+                             bytes: page_bytes,
+                         },
+                     );
++                    self.note_applying(session_id, route);
+                     Ok(TransformPageStageAction::Apply {
+                         pages: vec![page],
+                         transform_id,
+@@ -2044,6 +2055,7 @@ impl TransformPageCoordinator {
+                             bytes,
+                         },
+                     );
++                    self.note_applying(session_id, route);
+                     Ok(TransformPageStageAction::Apply {
+                         pages,
+                         transform_id: active_id,
+@@ -5712,6 +5724,28 @@ impl HandlerCore {
+                 {
+                     Some(pending.sequence)
+                 }
++                // A series that applies for a route of another reader has yet to ask the lineage rule, as its pages
++                // asked none: it holds this pass back no more than its collection would, and the pass leaves it as it is.
++                Some(TransformPagePhase::Applying { .. })
++                    if pages
++                        .sessions
++                        .get(session_id)
++                        .and_then(|entry| entry.applying_route)
++                        .is_some_and(|applying| {
++                            applying != route
++                                && self
++                                    .bindings
++                                    .lock()
++                                    .expect("bindings mutex")
++                                    .get(&applying)
++                                    .is_some_and(|bound| {
++                                        bound.session == session_id
++                                            && bound.reader().reader_key() != reader
++                                    })
++                        }) =>
++                {
++                    None
++                }
+                 _ => {
+                     return Err(PreparedOutcome::Error {
+                         code: "authority_transform_page_in_progress".to_string(),
