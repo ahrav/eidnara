@@ -2732,6 +2732,50 @@ fn a_script_has_no_program_until_one_is_named_and_a_changed_one_fails_the_start(
     }
 }
 
+/// A launcher whose first bytes cannot be read gives no provider, and the error names it. The provider's `sha256sum` is a
+/// stand-in of this test's own, which puts a directory in the launcher's place behind the sum: a directory opens, and its
+/// read fails. The `PATH` that finds it is that of a process of its own, which runs this test again. Rejects a constructor
+/// that takes such a launcher for a script.
+#[test]
+fn a_launcher_whose_first_bytes_cannot_be_read_gives_no_provider() {
+    const LAUNCHER: &str = "PORTABLE_BUILD_LAUNCHER_THAT_IS_SWAPPED";
+    let Some(launcher) = std::env::var_os(LAUNCHER) else {
+        let scratch = private_dir();
+        let bin = scratch.path().join("bin");
+        std::fs::create_dir(&bin).expect("a directory for the stand-in");
+        let swap = format!(
+            "#!/bin/sh\nPATH=\"${{PATH#*:}}\" sha256sum && rm \"${LAUNCHER}\" && mkdir \"${LAUNCHER}\"\n"
+        );
+        write_program(&bin.join("sha256sum"), &swap);
+        std::fs::create_dir(scratch.path().join("data")).expect("the data root");
+        let launcher = scratch.path().join("launcher");
+        std::fs::write(&launcher, "\x7fELF").expect("a compiled launcher");
+        let mut path = bin.into_os_string();
+        path.push(":");
+        path.push(std::env::var_os("PATH").expect("a `PATH`"));
+        let again = Command::new(std::env::current_exe().expect("this test's program"))
+            .arg("--exact")
+            .arg("a_launcher_whose_first_bytes_cannot_be_read_gives_no_provider")
+            .env(LAUNCHER, launcher)
+            .env("PATH", path)
+            .output()
+            .expect("the test runs again");
+        let said = String::from_utf8_lossy(&again.stdout);
+        assert!(said.contains("1 passed; 0 failed"), "{again:?}");
+        return;
+    };
+    let launcher = PathBuf::from(launcher);
+    let launch = Launch {
+        launcher: launcher.clone(),
+        ..Launch::default()
+    };
+    let refused = BuildProvider::new(launch, &launcher.with_file_name("data")).err();
+    assert!(launcher.is_dir(), "the stand-in swapped the launcher");
+    let read = std::fs::read(&launcher).expect_err("a directory's read");
+    let said = format!("the launcher: {read}");
+    assert_eq!(refused, Some(ProviderError(said)));
+}
+
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
 /// nothing and keeps the child that holds the binding, which answers the next line. A retryable refusal of a Bind line
 /// the contract does not decode is not resent either, while one of a well-formed Bind on a gateway that holds no
