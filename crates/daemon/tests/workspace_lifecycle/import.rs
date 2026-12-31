@@ -1023,6 +1023,64 @@ async fn a_project_is_imported_by_the_directory_of_a_clone() {
     }
 }
 
+/// The project's own file under the second root turns its memory off, and that root has no seeding marker. The import by
+/// the project's directory is done all the same. A binding that is made while memory is off finds nothing and reads each
+/// pair as missing, and one made once the file turns memory on reads both memories, hers among them.
+///
+/// Rejects an import that the switch refuses or that asks for the marker there, and one whose write lets a binding that is
+/// made while memory is off read.
+#[tokio::test]
+async fn an_import_writes_into_a_project_whose_memory_is_off() {
+    let roots = roots();
+    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    let source = unmapped_root(SUBJECT);
+    put(
+        &daemons[0],
+        &source,
+        "note",
+        vec![insert("note", "lantern")],
+    )
+    .await;
+    put_for(&daemons[0], &source, "alice", &["hers".to_owned()]).await;
+    exported(&roots.from, &NAMED, &roots.file);
+    let project = roots.state.path().join("project");
+    for directory in [".git", ".eidnara"] {
+        std::fs::create_dir_all(project.join(directory)).unwrap();
+    }
+    let project = std::fs::canonicalize(project).unwrap();
+    let memory = |enabled: bool| {
+        let file = json!({"memory": {"enabled": enabled}}).to_string();
+        std::fs::write(project.join(".eidnara/eidnara.jsonc"), file).unwrap();
+    };
+    memory(false);
+    let named = [
+        "--workspace",
+        "desk",
+        "--directory",
+        project.to_str().unwrap(),
+    ];
+    let import = import_of(&roots.to, &named, &roots.file, &["alice=ada"]);
+    assert_eq!(import, done([2, 2, 1], 0));
+    assert!(!roots.to.join("eidnara/portable-seeding.marker").exists());
+    let mapped = json!({"directory": project, "existing_project": true});
+    let look = || {
+        let asked = ask_as(&roots.to, &mapped, "ada", |handle| {
+            let reads = ["note", "hers"].map(|key| read(key, handle, key, 1));
+            [&[find("f-1", handle, "lantern0001")], &reads[..]].concat()
+        });
+        let answers = parsed(&asked);
+        let found = answers[0]["results"].as_array().expect("results").len();
+        let outcomes = [1, 2].map(|at| answers[at]["outcome"].as_str().unwrap().to_owned());
+        (found, outcomes)
+    };
+    assert_eq!(look(), (0, ["missing", "missing"].map(str::to_owned)));
+    memory(true);
+    assert_eq!(look(), (1, ["content", "content"].map(str::to_owned)));
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
 /// The first line goes to a host of the test's own, which reads as an open workspace that holds nothing and does not
 /// establish what became of the write: the operator is told so, and that the same command goes on. It goes on its author's
 /// route, once. The write has one operation and no token; its key and its digest are worked by `sha256sum`. An error ahead
