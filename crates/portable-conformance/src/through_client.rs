@@ -302,7 +302,6 @@ impl Seen {
     }
 }
 
-/// Takes `mutex` whether or not a thread panicked while it held it.
 /// The entry of [`Provider::through`] for `what` stood between, with the variations its far ends wrote under.
 pub(crate) fn between(what: &str, vary: &[Variation]) -> String {
     let named: Vec<String> = vary.iter().map(|it| format!("{it:?}")).collect();
@@ -312,6 +311,7 @@ pub(crate) fn between(what: &str, vary: &[Variation]) -> String {
     }
 }
 
+/// Takes `mutex` whether or not a thread panicked while it held it.
 pub(crate) fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
