@@ -1,5 +1,5 @@
 //! Capture on the route of a contract host. The portable gateway opens it under the harness `cli`, and the host runs the
-//! work that it takes on a model of its own.
+//! work that it takes on a model of its own. Beside it, what the daemon counts of the work of a plugin's route.
 
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
@@ -1060,4 +1060,316 @@ async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
             assert_eq!(runs().await, started, "{case}, {}", route.session);
         }
     }
+}
+
+/// The project's rows of `model_usage` in the status of `host`, `null` where it has none.
+async fn counted_for_the_project(host: &Host<'_>) -> Value {
+    let request = host.request("session.status", json!({}));
+    let answer = host.handler.dispatch_value(test_route(host.route), request);
+    tool_body(answer.await)["model_usage"]["project"].clone()
+}
+
+/// The project's `extraction` row of `calls` calls that reported no tokens.
+fn unreported_row(calls: u64, refused: u64) -> Value {
+    json!([{"kind": "extraction", "calls": calls, "unreported": calls, "refused": refused}])
+}
+
+/// A plugin runs its extraction itself, and the daemon counts it by the submit that settles its lease. Each count is
+/// worked by hand from the submits. Rejects a count kept in a plugin, one of a session or a harness, one ahead of the
+/// lease's check, and a missing tally read as zeros.
+#[tokio::test]
+async fn a_plugins_extraction_is_counted_once_for_each_lease_and_read_by_each_session() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "first"));
+    let other = Host::bind(&handler, 8, binding_of(&project, "opencode", "second"));
+    assert_eq!(counted_for_the_project(&plugin).await, Value::Null);
+
+    let usage = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+    let negative = json!({"input": -31, "output": 17, "cache_read": 5, "cache_write": 2});
+    let fifth = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2, "total": 55});
+    let row = |[calls, unreported, refused, reported]: [u64; 4]| {
+        let mut row = json!({"kind": "extraction", "calls": calls, "unreported": unreported, "refused": refused});
+        if reported > 0 {
+            row["input"] = json!(31 * reported);
+            row["output"] = json!(17 * reported);
+            row["cache_read"] = json!(5 * reported);
+            row["cache_write"] = json!(2 * reported);
+        }
+        json!([row])
+    };
+    // What the submit says beside its lease, the answer, and what it adds to the calls, the calls without a report, the
+    // refused ones and the reported ones.
+    let mut counts = [0; 4];
+    for (index, (said, answer, added)) in [
+        (json!({}), "processed", [1, 1, 0, 0]),
+        (json!({"usage": usage}), "processed", [1, 0, 0, 1]),
+        (json!({"usage": negative}), "processed", [1, 1, 0, 0]),
+        (json!({"usage": fifth}), "processed", [1, 1, 0, 0]),
+        (json!({"usage": 31}), "processed", [1, 1, 0, 0]),
+        (
+            json!({"error": "cancelled", "usage": usage}),
+            "pending",
+            [0; 4],
+        ),
+        (json!({"error": "provider_unavailable"}), "pending", [0; 4]),
+        (
+            json!({"error": "provider_unavailable", "usage": negative}),
+            "pending",
+            [0; 4],
+        ),
+        (
+            json!({"error": "provider_unavailable", "usage": usage}),
+            "pending",
+            [1, 0, 0, 1],
+        ),
+        (json!({"error": "model_failed"}), "pending", [1, 1, 0, 0]),
+        (json!({"error": "output_limit"}), "pending", [1, 1, 1, 0]),
+        (
+            json!({"error": "output_limit", "usage": usage}),
+            "pending",
+            [1, 0, 1, 1],
+        ),
+        (
+            json!({"output": "no document", "usage": usage}),
+            "processed",
+            [1, 0, 1, 1],
+        ),
+        (
+            json!({"output": json!({"version": 1, "decisions": []}).to_string()}),
+            "processed",
+            [1, 1, 1, 0],
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let case = said.to_string();
+        for (count, added) in counts.iter_mut().zip(added) {
+            *count += added;
+        }
+        plugin
+            .offer(&format!("m{index}"), "user", "Now fix the test.")
+            .await;
+        let work = plugin.work().await;
+        let mut fields = json!({"lease": work["lease"]});
+        if said.get("error").is_none() {
+            fields["model"] = work["model"].clone();
+            fields["output"] = json!(extraction(&work, json!([])).to_string());
+        }
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(said.as_object().unwrap().clone());
+        let settled = tool_body(plugin.submit(fields.clone()).await);
+        assert_eq!(settled["state"], answer, "{case}: {settled}");
+        assert_eq!(
+            counted_for_the_project(&plugin).await,
+            row(counts),
+            "{case}"
+        );
+        let again = tool_body(plugin.submit(fields).await);
+        assert_eq!(again["state"], "stale", "{case}: {again}");
+        // A session of the other harness, on a route of its own, reads the same row, and the second submit is in none.
+        assert_eq!(counted_for_the_project(&other).await, row(counts), "{case}");
+    }
+    let elsewhere = binding_of(&project.join("other-project"), "pi", "first");
+    assert!(handler.model_usage.status(&elsewhere).is_none());
+}
+
+/// Rejects a count ahead of the check of the lease's model, an invalid report that takes its answer along, and a refusal
+/// of an answer of which a part was taken.
+#[tokio::test]
+async fn an_invalid_report_costs_no_answer_and_a_part_taken_is_no_refusal() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+    plugin.offer("stated", "user", STATED).await;
+    let work = plugin.work().await;
+    let output = extraction(&work, said_by_the_user(STATED)).to_string();
+    let invalid = json!({"input": -31, "output": 17, "cache_read": 5, "cache_write": 2});
+    let mut fields =
+        json!({"lease": work["lease"], "model": "other/model", "output": output, "usage": invalid});
+    let refused = plugin.submit(fields.clone()).await;
+    assert!(matches!(refused, PreparedOutcome::Error { .. }));
+    assert_eq!(counted_for_the_project(&plugin).await, Value::Null);
+    fields["model"] = work["model"].clone();
+    let settled = tool_body(plugin.submit(fields).await);
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(summaries(&handler, &project), [STATED_BY_THE_USER]);
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(1, 0));
+
+    plugin.offer("m1", "user", "Now fix the test.").await;
+    plugin.offer("m2", "user", "Then run it.").await;
+    let work = plugin.work().await;
+    let mut output = extraction(&work, json!([]));
+    let decisions = output["decisions"].as_array_mut().unwrap();
+    assert_eq!(decisions.len(), 2, "{work}");
+    decisions.truncate(1);
+    assert_eq!(plugin.answer(&work, &output).await["state"], "processed");
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(2, 0));
+}
+
+/// The parser's refusal stands also where the store then fails, and a store that fails refuses nothing. Rejects a refusal
+/// that is noted behind the store's write, and one that takes the store's failure for it.
+#[tokio::test]
+async fn a_refused_answer_is_counted_so_where_the_store_fails_behind_it() {
+    for (answer, refused) in [("no document", 1), ("no decision", 1), ("stated", 0)] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+        plugin.offer("m1", "user", STATED).await;
+        let work = plugin.work().await;
+        sql(
+            &store,
+            "CREATE TRIGGER no_end BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'written'); END",
+        );
+        let output = match answer {
+            "no document" => json!(answer),
+            "no decision" => json!({"version": 1, "decisions": []}),
+            _ => extraction(&work, said_by_the_user(STATED)),
+        };
+        let settled = plugin.answer(&work, &output).await;
+        assert_eq!(settled["state"], "store_failed", "{settled}");
+        assert_eq!(
+            counted_for_the_project(&plugin).await,
+            unreported_row(1, refused),
+            "{answer}"
+        );
+    }
+}
+
+/// Rejects a count of an answer whose lease has ended, and one that then misses the lease that follows it.
+#[tokio::test]
+async fn a_plugins_answer_under_an_ended_lease_is_no_call() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+    plugin.offer("m1", "user", STATED).await;
+    let first = plugin.work().await;
+    handler.native_capture.lock().unwrap().expire_all_for_test();
+    let usage = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+    let output = extraction(&first, json!([])).to_string();
+    let fields =
+        json!({"lease": first["lease"], "model": first["model"], "output": output, "usage": usage});
+    let late = tool_body(plugin.submit(fields).await);
+    assert_eq!(late["state"], "stale", "{late}");
+    assert_eq!(counted_for_the_project(&plugin).await, Value::Null);
+    sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+    let second = plugin.work().await;
+    let settled = plugin
+        .answer(&second, &extraction(&second, json!([])))
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(1, 0));
+}
+
+/// The row adds up the calls of each harness and each principal of the project. Rejects a count under the key of the
+/// capture queue, which each of the two has for itself, and a count of Pi's leases alone.
+#[tokio::test]
+async fn the_calls_of_two_harnesses_and_principals_are_one_row() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, harness, principal: Option<&str>| {
+        let binding = SessionBinding {
+            principal: principal.map(str::to_owned),
+            ..binding_of(&project, harness, harness)
+        };
+        Host::bind(&handler, route, binding)
+    };
+    let pi = bind(7, "pi", Some("ada"));
+    let opencode = bind(8, "opencode", Some("grace"));
+    for (plugin, usage) in [
+        (
+            &pi,
+            json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2}),
+        ),
+        (
+            &opencode,
+            json!({"input": 100, "output": 40, "cache_read": 7, "cache_write": 1}),
+        ),
+    ] {
+        plugin.offer("m1", "user", "Now fix the test.").await;
+        let work = plugin.work().await;
+        let output = extraction(&work, json!([])).to_string();
+        let fields = json!({"lease": work["lease"], "model": work["model"], "output": output, "usage": usage});
+        let settled = tool_body(plugin.submit(fields).await);
+        assert_eq!(settled["state"], "processed", "{settled}");
+    }
+    let row = json!([{"kind": "extraction", "calls": 2, "unreported": 0, "refused": 0,
+        "input": 131, "output": 57, "cache_read": 12, "cache_write": 3}]);
+    for reader in [&pi, &opencode, &bind(9, "pi", None)] {
+        assert_eq!(counted_for_the_project(reader).await, row);
+    }
+}
+
+/// A statement reading and a change reading are calls of the same row, and an answer to one that the parser takes
+/// nothing of is refused. Rejects a count of extractions alone, and a refusal that only the extraction's parser notes.
+#[tokio::test]
+async fn a_plugins_readings_are_counted_with_its_extractions() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let mut binding = binding_of(&project, "pi", "ses");
+    binding.config.statement_reading = reads_statements();
+    let plugin = Host::bind(&handler, 7, binding);
+    let no_document = json!("no document");
+    let no_statements = json!({"statements": []});
+
+    plugin
+        .offer("m1", "user", "House rules:\n- squash before merging")
+        .await;
+    let (asked, _) = drain(&plugin).await;
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(2, 0));
+
+    plugin
+        .offer("m2", "user", "no squash before merging from now on")
+        .await;
+    for (system, answer, counted) in [
+        (
+            STATEMENT_READING_SYSTEM_PROMPT,
+            &no_statements,
+            unreported_row(3, 0),
+        ),
+        (
+            STATEMENT_CHANGE_SYSTEM_PROMPT,
+            &no_document,
+            unreported_row(4, 1),
+        ),
+    ] {
+        let work = plugin.work().await;
+        assert_eq!(work["system"], system);
+        assert_eq!(plugin.answer(&work, answer).await["state"], "processed");
+        assert_eq!(counted_for_the_project(&plugin).await, counted);
+    }
+    drain(&plugin).await;
+
+    plugin.offer("m3", "user", "Now fix the test.").await;
+    let work = plugin.work().await;
+    assert_eq!(work["system"], STATEMENT_READING_SYSTEM_PROMPT);
+    plugin.answer(&work, &no_document).await;
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(6, 2));
+}
+
+/// A contract host counts the work that it takes on its own meter. Rejects a host's lease counted for the project, with
+/// its report or as a call without one; the plugin's lease beside it is counted.
+#[tokio::test]
+async fn a_hosts_lease_is_counted_for_no_project() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let host = Host::bind(
+        &handler,
+        7,
+        binding_of(&project, OBSERVATIONAL_HARNESS, "host"),
+    );
+    let plugin = Host::bind(&handler, 8, binding_of(&project, "pi", "plugin"));
+    let usage = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+    for (id, extra) in [("m1", json!({})), ("m2", json!({"usage": usage}))] {
+        host.offer(id, "user", "Now fix the test.").await;
+        let work = host.work().await;
+        let mut fields =
+            json!({"lease": work["lease"], "output": extraction(&work, json!([])).to_string()});
+        let extra = extra.as_object().unwrap().clone();
+        fields.as_object_mut().unwrap().extend(extra);
+        let settled = tool_body(host.submit(fields).await);
+        assert_eq!(settled["state"], "processed", "{settled}");
+        assert_eq!(counted_for_the_project(&host).await, Value::Null, "{id}");
+    }
+    plugin.offer("m3", "user", "Now fix the test.").await;
+    let work = plugin.work().await;
+    plugin.answer(&work, &extraction(&work, json!([]))).await;
+    assert_eq!(counted_for_the_project(&host).await, unreported_row(1, 0));
 }

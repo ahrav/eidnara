@@ -465,6 +465,7 @@ mod tests {
             speaker: Some(crate::memory_capture::Speaker::User),
             stands_alone: false,
             lead: None,
+            typed_before: None,
         }
     }
 

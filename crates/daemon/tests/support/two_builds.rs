@@ -50,12 +50,7 @@ pub fn opened(daemon: Option<&Path>, scene: &Scene, workspace: &str) -> BuildPro
     };
     let mut provider = provider.expect("the build's provider");
     provider.open(None).expect("the daemon starts");
-    let stated = Statement::Workspace {
-        workspace: workspace.to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
+    let stated = Statement::workspace(workspace);
     provider.seed(&stated).expect("the workspace is stated");
     provider
 }

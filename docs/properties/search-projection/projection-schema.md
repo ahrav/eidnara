@@ -235,7 +235,7 @@ Indexes:
 
 ## `embedding_jobs`
 
-Durable embedding work and retry accounting. A pending row is the crash source for the process-local job table. An episode is one finite grant of attempts under one deadline; only an explicit authorization reference opens another, and a stop reason holds the row until one arrives. An admitted row names the host incarnation holding it; work held by any other incarnation returns to pending.
+Durable embedding work and retry accounting. A pending row is the crash source for the process-local job table. An episode is one finite grant of attempts under one deadline; only an explicit authorization reference opens another, and a stop reason holds the row until one arrives or the occurrence's tombstone makes the row obsolete. An admitted row names the host incarnation holding it; work held by any other incarnation returns to pending.
 
 | Column | Type | Not null | Primary key | Column constraints |
 | --- | --- | --- | --- | --- |
@@ -332,7 +332,9 @@ Indexes:
 
 Each row records completed removal for one authoritative source revision or
 old-consumer barrier. Recovery compares every field against the bounded kernel
-inventory, including satisfied barriers and invalidated source revisions.
+inventory, including satisfied barriers and invalidated source revisions, but
+for the digest of a source whose address the kernel has overwritten since, behind
+an erase (`crates/kernel/src/consumer_obligations.rs#confirms`).
 Missing or extra rows refuse acknowledgement even when the count matches.
 
 | Column | Type | Not null | Primary key | Column constraints |

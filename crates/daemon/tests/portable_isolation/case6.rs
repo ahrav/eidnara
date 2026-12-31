@@ -1,13 +1,16 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use host_runtime::CallError;
 use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
-use super::harness::{BEACON, Session, Site, Table, Who, content, ended, found, real_build, set};
+use super::harness::{
+    ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, real_build, set,
+};
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
 /// tool's own test holds it to them.
@@ -23,17 +26,21 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 21] = [
+const NAMES: [&str; 29] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
-    "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21",
+    "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
+    "6.26", "6.27", "6.28", "6.29",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
 /// project path. Under one data root the two are one: each reads the other's memory, and a second write of a name
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
 /// they are apart, and a key of one names another record under the other. Under one data root an organization that
-/// names its workspace by an id of its own is apart from the other whatever path the two share. Of two projects whose
-/// plugins' routes carry one session id there, the second is refused each call, and the first's session stands.
+/// names its workspace by an id of its own is apart from the other whatever path the two share, also where the two ids
+/// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the second is refused
+/// each call of 6.11 to 6.21, and the first's session stands. Capture's queue keeps the messages of the two apart, but
+/// where the session has had passes on both. And a deletion by a project on which it has had a pass takes what waits of
+/// the other's under the id too.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -263,7 +270,28 @@ async fn case6_identical_names() {
     ended(globex);
 
     one_session_id(&one, &other, &mut table).await;
+    ids_that_read_alike(&one, &mut table).await;
+    typed_messages(&one, &other, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// Rows 6.22 to 6.25. Two organizations of one data root name their workspaces by ids that read alike. A build that
+/// folds either id in the workspace's root fails here.
+async fn ids_that_read_alike(site: &Site, table: &mut Table) {
+    for (name, (what, first, second)) in ["6.22", "6.23", "6.24", "6.25"].into_iter().zip(ALIKE) {
+        let [one, other] = [first, second].map(|workspace| Who::new(workspace, "admin"));
+        (site.keeps_apart(name, [&one, &other], SeedStanding::Authored)).await;
+        let [first, second] = [first, second].map(str::escape_default);
+        table.same(
+            name,
+            &format!(
+                "one data root, {what}: under the workspace ids `{first}` and `{second}` each writes a note to its \
+                 workspace under one note name; the second looks for them and reads the first's by its key, then the first does"
+            ),
+            "each finds its own alone, and the first's is `missing` to the second",
+            "nothing of the first's",
+        );
+    }
 }
 
 /// The refusal of a route on whose project root the session has no lineage while it has some on another.
@@ -545,5 +573,261 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
          behind a pass there and on a session that has sent none",
         if real_build() { on_a_build } else { acts },
         "none refused as another project's, and no row of the first's changes",
+    );
+}
+
+/// What the first project's user types under the shared session id, and what the second's does.
+const FIRSTS: (&str, &str) = ("t-1", "Name each falcon branch after its ticket.");
+const SECONDS: (&str, &str) = ("t-2", "Sort the heron headings by name.");
+/// What the first project's agent says in a pass, which the daemon queues from Pi's transform alone.
+const REPLY: (&str, &str) = ("m-4", "The falcon branch is named after its ticket.");
+
+/// One run of a probe of [`typed_messages`]: the two projects' routes carry the session id `id`, the first's at `site`
+/// and the second's at `daemon`, which is another data root's in the control. The id opens with the probe's name, and
+/// so does the message of each of its assertions.
+struct Run<'a> {
+    site: &'a Site,
+    daemon: &'a Site,
+    apart: bool,
+    plugin: (&'static str, &'static str),
+    id: String,
+    roots: [PathBuf; 2],
+}
+
+/// The runs of the probe `name`: for each plugin the control and then the two projects under one data root.
+fn runs<'a>(name: &str, site: &'a Site, own: &'a Site) -> Vec<Run<'a>> {
+    let mut runs = Vec::new();
+    for plugin in PLUGINS {
+        for (daemon, apart) in [(own, true), (site, false)] {
+            let id = format!(
+                "{name}-{}-{}",
+                plugin.0,
+                if apart { "apart" } else { "one" }
+            );
+            let roots = [
+                site.project(&format!("acme-{id}")),
+                daemon.project(&format!("globex-{id}")),
+            ];
+            runs.push(Run {
+                site,
+                daemon,
+                apart,
+                plugin,
+                id,
+                roots,
+            });
+        }
+    }
+    runs
+}
+
+impl Run<'_> {
+    /// The first project's session and the second's.
+    async fn sessions(&self) -> [Session<'_>; 2] {
+        let [first, second] = &self.roots;
+        [
+            Session::open(self.site, first, self.plugin, &self.id, None).await,
+            Session::open(self.daemon, second, self.plugin, &self.id, None).await,
+        ]
+    }
+}
+
+/// The queue's rows of `messages`, in the order of their ids.
+fn queue(messages: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = messages
+        .iter()
+        .map(|(id, text)| ((*id).to_owned(), (*text).to_owned()));
+    owned.collect()
+}
+
+/// Offers a later message on `session`, whose id was deleted for its project: the daemon takes it and stores nothing.
+async fn kept_out(session: &Session<'_>) {
+    let late = session.offer("t-4", "Sort them by date.").await;
+    let stored_nothing = json!({"state": "accepted", "jobs": []});
+    assert_eq!(late, stored_nothing, "{}: a late message", session.id);
+}
+
+/// Deletes `session` and gives the count of rows that the answer names.
+async fn deleted(session: &Session<'_>) -> Option<u64> {
+    let answer = session.call("session.delete", json!({})).await;
+    let answer = answer.unwrap_or_else(|error| panic!("{}: no delete: {error}", session.id));
+    assert_eq!(answer["ok"], true, "{}: {answer}", session.id);
+    answer["deleted_rows"].as_u64()
+}
+
+/// Holds what waits in the queue of `session`'s project to `messages`, and the capture work that it is given to their
+/// texts. A real build's daemon has no model here and gives no work.
+async fn works_on(session: &Session<'_>, messages: &[(&str, &str)]) {
+    assert_eq!(session.queued_here(), queue(messages), "{}", session.id);
+    if real_build() {
+        return;
+    }
+    let offered = session.offered(&session.next_work().await);
+    let offered = offered.iter().map(|message| &message["text"]);
+    assert!(
+        offered.eq(messages.iter().map(|(_, text)| text)),
+        "{}: work on other texts",
+        session.id
+    );
+}
+
+/// A window that shows what the store holds of a session that said [`SAID`], which lets a pass of another project's
+/// route in.
+const MOVED: [(&str, &str); 4] = [SAID[0], SAID[1], SAID[2], ("m-5", "Sort the headings.")];
+
+/// Rows 6.26 to 6.29. What the users of the two projects type under one session id waits in one queue of the data root.
+/// Each probe runs its calls first with the second project under a data root of its own, which is its control. The last
+/// calls of 6.26 alone have none, since no message of another project can wait there.
+async fn typed_messages(site: &Site, own: &Site, table: &mut Table) {
+    behind_a_hand_in(site, own, table).await;
+    behind_a_delete(site, own, table).await;
+    behind_a_deleted_session(site, own, table).await;
+    with_passes_on_both(site, own, table).await;
+}
+
+/// Rejects a queue that knows a session by its id alone, and work that crosses from one project to the other; and once
+/// the session has had passes on both, a hand-in that never refuses, a delete of the route's own rows alone, and a count
+/// of the other project's.
+async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
+    const ALSO: (&str, &str) = ("t-3", "Keep the heron list short.");
+    for run in runs("6.26", site, own) {
+        let [first, second] = run.sessions().await;
+        first.say(&SAID).await;
+        second.taken(SECONDS).await;
+        second.taken(ALSO).await;
+        first.taken(FIRSTS).await;
+        works_on(&first, &[FIRSTS]).await;
+        works_on(&second, &[SECONDS, ALSO]).await;
+        if run.apart {
+            continue;
+        }
+        second.say(&MOVED).await;
+        for session in [&first, &second] {
+            let refused = session.offer("t-4", "Sort them once more.").await;
+            assert_eq!(refused["state"], "project_mismatch", "{}", run.id);
+            let held = queue(&[FIRSTS, SECONDS, ALSO]);
+            assert_eq!(session.queued(), held, "{}", run.id);
+        }
+        // The answer counts each of the session's rows but the first's message: its own two among them.
+        let rows: usize = second.rows().values().map(Vec::len).sum();
+        let count = deleted(&second).await;
+        assert_eq!(count, Some(rows as u64 - 1), "{}", run.id);
+        assert_eq!(second.queued(), queue(&[]), "{}", run.id);
+    }
+    table.same(
+        "6.26",
+        "the routes of 6.12: behind a pass of the first's the second hands in two messages its user typed, and then the \
+         first does one; under one data root the second then sends a pass that shows the session's messages, each hands \
+         in one more, and the second sends `session.delete`",
+        "each is `accepted` with one job, and each project's queue holds its own alone, as where the second has a data \
+         root of its own; behind the passes on both each further one is `project_mismatch`, and the delete takes what \
+         waits of both and counts none of the first's",
+        "the first's is taken as if the second had handed in none, until the session has moved from the one project to \
+         the other",
+    );
+}
+
+/// Rejects a delete by the id alone, and a count of another project's row.
+async fn behind_a_delete(site: &Site, own: &Site, table: &mut Table) {
+    for run in runs("6.27", site, own) {
+        let [first, second] = run.sessions().await;
+        first.taken(FIRSTS).await;
+        assert_eq!(deleted(&second).await, Some(0), "{}", run.id);
+        assert_eq!(first.queued(), queue(&[FIRSTS]), "{}", run.id);
+        works_on(&first, &[FIRSTS]).await;
+    }
+    table.same(
+        "6.27",
+        "the routes of 6.12, with no pass of either: the first hands in a message, and the second sends `session.delete`",
+        "the delete counts no row, and the first's message stays in its project's queue, as where the second has a data \
+         root of its own",
+        "the first's message stays, and the second's answer tells nothing of it",
+    );
+}
+
+/// Rejects a list of deleted sessions that keeps the id alone, at the hand-in and at the checkpoint of Pi's transform.
+async fn behind_a_deleted_session(site: &Site, own: &Site, table: &mut Table) {
+    for run in runs("6.28", site, own) {
+        let [first, second] = run.sessions().await;
+        second.say(&OWN_ID).await;
+        assert!(deleted(&second).await > Some(0), "{}", run.id);
+        // Its passes' route holds the session on its root until the daemon has unbound it, which the close does not wait
+        // for. Until then the first's calls are refused as another project's.
+        second.close().await;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while let Err(refused) = first.call("session.status", json!({})).await {
+            let waits = refused.code() == UNRESOLVED && Instant::now() < deadline;
+            assert!(waits, "{}: behind the close: {refused}", run.id);
+        }
+        let mut pass = first.window(&SAID);
+        let mut held = vec![FIRSTS];
+        if run.plugin.0 == "pi" {
+            // With no time: capture passes over what was said ahead of the last change of the user's file, by the clock.
+            let rows = pass["native_messages"].as_array_mut();
+            rows.expect("6.28: the pass's rows").push(
+                json!({"type": "message", "id": REPLY.0, "parentId": "m-3", "message": {
+                    "role": "assistant", "content": [{"type": "text", "text": REPLY.1}],
+                    "api": "anthropic-messages", "provider": "anthropic", "model": "m", "usage": {},
+                    "stopReason": "stop",
+                }}),
+            );
+            held.insert(0, REPLY);
+        }
+        first.commit(pass).await;
+        first.taken(FIRSTS).await;
+        let second = Session::open(run.daemon, &run.roots[1], run.plugin, &run.id, None).await;
+        kept_out(&second).await;
+        // The pass's answer does not wait for the queue's write, so the queue is asked behind further calls.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while first.queued() != queue(&held) && Instant::now() < deadline {
+            first.call("session.status", json!({})).await.ok();
+        }
+        assert_eq!(first.queued(), queue(&held), "{}", run.id);
+    }
+    table.same(
+        "6.28",
+        "the routes of 6.12: the second sends a pass and `session.delete`; then the first sends a pass, in which Pi's \
+         agent replies, and hands in a message, and the second hands in one more",
+        "the first's message and the reply are queued, and the second's is `accepted` with no job, as where the second \
+         has a data root of its own",
+        "the deletion keeps out the later messages of the second's session and none of the first's",
+    );
+}
+
+/// Rejects a hand-in that never refuses, a delete of the route's own rows alone, and a deletion that is for the route's
+/// own project alone.
+async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
+    for run in runs("6.29", site, own) {
+        let [first, second] = run.sessions().await;
+        first.say(&SAID).await;
+        first.taken(FIRSTS).await;
+        second.say(&MOVED).await;
+        if run.apart {
+            second.taken(SECONDS).await;
+            assert!(deleted(&second).await > Some(0), "{}", run.id);
+            assert_eq!(second.queued(), queue(&[]), "{}", run.id);
+            assert_eq!(first.queued(), queue(&[FIRSTS]), "{}", run.id);
+            first.taken(("t-3", "Sort them once more.")).await;
+            continue;
+        }
+        let refused = second.offer(SECONDS.0, SECONDS.1).await;
+        assert_eq!(
+            refused,
+            json!({"state": "project_mismatch", "accepted": []}),
+            "{}",
+            run.id
+        );
+        assert_eq!(first.queued(), queue(&[FIRSTS]), "{}", run.id);
+        assert!(deleted(&second).await > Some(0), "{}", run.id);
+        kept_out(&first).await;
+        assert_eq!(first.queued(), queue(&[]), "{}", run.id);
+    }
+    table.same(
+        "6.29",
+        "the routes of 6.12: behind a pass and a message of the first's the second sends a pass that shows the \
+         session's messages, hands in a message and sends `session.delete`, and the first hands in one more",
+        "`project_mismatch`, and the delete takes the first's waiting message and keeps out its later one; under a data \
+         root of its own the second's is taken, and its delete leaves the first's",
+        "one session, which has moved from the one project to the other: either deletes it whole",
     );
 }

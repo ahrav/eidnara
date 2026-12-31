@@ -13,10 +13,10 @@ slice or shared LocalEmbeddings EvalBudget bridge exists at the pinned revision.
 
 - `crates/daemon/src/lib.rs:4328-4331` starts the existing MemoryClassifierScheduler
   after store open with the daemon cancellation token and task admission owner.
-- `crates/daemon/src/memory_classifier_scheduler.rs:248-315` races cancellation with the
+- `crates/daemon/src/memory_classifier_scheduler.rs:240-307` races cancellation with the
   whole tick and sleeps after deferred/retained work rather than busy retrying.
 - `crates/daemon/src/memory_classifier_scheduler.rs#REVIEW_USER_MEMORIES_TASK`
-  names the review-user-memories task, one of the scheduler's three identities.
+  names the review-user-memories task, one of the scheduler's two identities.
 - `crates/kernel/src/applicability/checkout.rs#EvalBudget` defines cloneable
   EvalBudget, sticky cancellation, absolute deadline, and BudgetExhausted.
 - `crates/kernel/src/open.rs#install_progress_handler` installs SQLite progress privately;

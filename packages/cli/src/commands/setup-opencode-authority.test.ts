@@ -1306,6 +1306,28 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain("Eidnara runs with a warning");
     });
 
+    it.each([
+        ["stays off behind a no", false, 1],
+        ["is on again behind a yes", true, 0],
+    ])("OpenCode's compaction %s where setup is run again with `compaction.enabled` false", async (_, yes, status) => {
+        const history_summarizer = { model: MODEL };
+        const compaction = { enabled: false };
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer, compaction }));
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const prompts = new ScriptedPrompts([false, false, yes], ["keep"]);
+        expect(await runSetup(false, { io: prompts })).toBe(status);
+        expect(prompts.confirmDefaults.at(-1)?.[0]).toBe(
+            "Apply automatic conflict fixes to your OpenCode and OMO config files?",
+        );
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: yes, prune: false });
+        const kept = readJson(eidnaraConfig);
+        expect(kept.history_summarizer).toEqual(history_summarizer);
+        expect(kept.compaction).toEqual(compaction);
+    });
+
     it("a declined repair under Eidnara folds leaves OpenCode's compaction on and reports it", async () => {
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: true } }));
         writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
