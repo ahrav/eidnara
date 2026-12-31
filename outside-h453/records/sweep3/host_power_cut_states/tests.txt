@@ -1,0 +1,3 @@
+a_daemon_starts_behind_a_cut
+a_daemon_takes_memories_and_ends
+the_states_a_power_cut_may_leave_start_and_serve_what_the_run_was_answered

@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test h453::h453_a_gateway_is_killed_while_a_find_is_in_flight ... h453 killed-in-flight, the Find ahead of the kill: results=0 sources=[{"freshness":"current","gap":"read_interrupted","outcome":"partial","source":"memory"}]
+h453 killed-in-flight, the next gateway's Find: results=0 sources=[{"freshness":"current","gap":"read_interrupted","outcome":"partial","source":"memory"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 8.19s
+

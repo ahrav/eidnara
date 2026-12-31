@@ -97,7 +97,9 @@ impl Build {
             .env_clear()
             .env("XDG_DATA_HOME", self.data_root())
             .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
-            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            // The outside seat h453: the history of operations follows the process.
+            .envs(std::env::var_os(op_history::VARIABLE).map(|file| (op_history::VARIABLE, file)));
         command
     }
 

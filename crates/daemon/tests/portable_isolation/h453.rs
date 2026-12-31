@@ -202,3 +202,251 @@ async fn h453_a_correction_lands_while_a_find_is_in_flight() {
     println!("h453 correction-in-flight, a Read of the first revision: {old}");
     println!("h453 correction-in-flight, a Read of the second revision: {new}");
 }
+
+/// The site's daemon is ended with SIGKILL while a writer sends one statement behind another, `H453_ROUNDS` times, each
+/// at another instant. Behind each start the statement that had no answer is sent again twice, and each statement
+/// that had one is sent again once: a repeat answers the memory of its first send, and at the end the workspace
+/// holds one memory for each statement. Whether a kernel commit was in flight at a kill stands in the history.
+#[tokio::test]
+async fn h453_a_daemon_is_killed_while_a_writer_commits() {
+    use std::cell::Cell;
+
+    use portable_gateway::{SeedMemory, SeedStanding, SeedStatement, Written, seed_as};
+    let rounds = std::env::var("H453_ROUNDS").ok();
+    let rounds: u64 = rounds.and_then(|rounds| rounds.parse().ok()).unwrap_or(6);
+    let mut site = Site::start().await;
+    let bob = Who::new("team-x", "bob");
+    let bind = bob.request("seed");
+    let text = |number: u64| format!("note {number} of the harbor ledger");
+    let put = async |site: &Site, number: u64| {
+        let (name, text) = (format!("n-{number}"), text(number));
+        let statement = SeedStatement::Put {
+            name: &name,
+            memory: SeedMemory::tool("DECISION", &text),
+            writer: "bob",
+        };
+        seed_as(&site.config(), &bind, &statement, SeedStanding::Authored).await
+    };
+    let mut written: Vec<(u64, Written)> = Vec::new();
+    let (mut next, mut unanswered_rounds) = (0_u64, 0_u64);
+    for round in 0..rounds {
+        let wait = Duration::from_millis(15 + (round * 7) % 45);
+        let stop = Cell::new(false);
+        let config = site.config();
+        let writer = async {
+            let mut acknowledged = Vec::new();
+            let mut number = next;
+            while !stop.get() {
+                let (name, text) = (format!("n-{number}"), text(number));
+                let statement = SeedStatement::Put {
+                    name: &name,
+                    memory: SeedMemory::tool("DECISION", &text),
+                    writer: "bob",
+                };
+                op_history::mark("test", "put", &name);
+                match seed_as(&config, &bind, &statement, SeedStanding::Authored).await {
+                    Ok(memory) => {
+                        op_history::mark("test", "acknowledged", &name);
+                        acknowledged.push((number, memory));
+                        number += 1;
+                    }
+                    Err(error) => {
+                        op_history::mark("test", "unanswered", &format!("{name} {error:?}"));
+                        return (acknowledged, Some(number));
+                    }
+                }
+            }
+            (acknowledged, None)
+        };
+        let killer = async {
+            tokio::time::sleep(wait).await;
+            stop.set(true);
+            op_history::mark(
+                "test",
+                "kill",
+                &format!("round={round} after_ms={}", wait.as_millis()),
+            );
+            site.kill_and_start_again().await;
+            op_history::mark("test", "started_again", "");
+        };
+        let ((acknowledged, unanswered), ()) = tokio::join!(writer, killer);
+        next += acknowledged.len() as u64;
+        written.extend(acknowledged);
+        if let Some(number) = unanswered {
+            unanswered_rounds += 1;
+            op_history::mark("test", "again", &format!("n-{number}"));
+            let first = put(&site, number)
+                .await
+                .expect("the statement with no answer, sent again");
+            let second = put(&site, number)
+                .await
+                .expect("the same statement, a third time");
+            assert_eq!(
+                first, second,
+                "a repeat answers the memory of the send before it"
+            );
+            written.push((number, first));
+            next += 1;
+        }
+        // Each statement that was answered ahead of the kill answers the same memory behind it.
+        for (number, memory) in &written {
+            let again = put(&site, *number)
+                .await
+                .expect("an answered statement, sent again");
+            assert_eq!(
+                &again, memory,
+                "n-{number} answers another memory behind the kill"
+            );
+        }
+    }
+    let held = site
+        .plugin_read(&portable_gateway::unmapped_root("team-x"))
+        .await;
+    let mut summaries: Vec<&String> = held.memories.values().collect();
+    summaries.sort();
+    let mut expected: Vec<String> = (0..next).map(text).collect();
+    expected.sort();
+    assert_eq!(
+        summaries,
+        expected.iter().collect::<Vec<_>>(),
+        "one memory for each statement"
+    );
+    println!(
+        "h453 killed-while-committing: rounds={rounds} statements={next} rounds_with_a_statement_unanswered={unanswered_rounds} memories={}",
+        held.memories.len()
+    );
+}
+
+/// The site's daemon is ended with SIGKILL while a plugin's route offers one typed message behind another to capture,
+/// `H453_ROUNDS` times. Behind each start the offer that had no answer is sent again twice and each offer that had
+/// one is sent again once: a repeat answers the job of its first send, and at the end capture's queue holds each
+/// message once. Whether a `memory.capture` was in flight at a kill stands in the history.
+#[tokio::test]
+async fn h453_a_daemon_is_killed_while_typed_messages_are_offered() {
+    use std::cell::Cell;
+    use std::path::Path;
+
+    use daemon::kernel_route_fixtures::{route_identity, route_request};
+    use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
+
+    use super::harness::Session;
+    use super::support::direct_host::try_request_json;
+
+    const SESSION: &str = "h453-typed";
+    async fn route(connection_file: &Path, project: &Path) -> (Client, ClientRoute) {
+        let client = Client::connect(connection_file.to_path_buf()).await;
+        let client = client.expect("the writer's client connects");
+        let target = RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let mut identity = route_identity(project, "pi", SESSION);
+        identity.principal = Some("alice".to_owned());
+        let route = client.open_route(target, identity).await;
+        (client, route.expect("the writer's route opens"))
+    }
+    let offer = |project: &Path, number: u64| {
+        let mut capture = route_request("memory.capture", SESSION, project);
+        let text = format!("Keep rule {number} of the harbor ledger.");
+        capture["messages"] =
+            json!([{"id": format!("typed-{number}"), "role": "user", "text": text}]);
+        capture
+    };
+    let rounds = std::env::var("H453_ROUNDS").ok();
+    let rounds: u64 = rounds.and_then(|rounds| rounds.parse().ok()).unwrap_or(6);
+    let mut site = Site::start().await;
+    site.name_a_model();
+    let project = site.project("berth-app");
+    let connection_file = site.config().connection_file().to_path_buf();
+    let mut answered: Vec<(u64, Value)> = Vec::new();
+    let (mut next, mut unanswered_rounds) = (0_u64, 0_u64);
+    for round in 0..rounds {
+        let wait = Duration::from_millis(10 + (round * 7) % 45);
+        let stop = Cell::new(false);
+        let (client, open) = route(&connection_file, &project).await;
+        let writer = async {
+            let mut taken = Vec::new();
+            let mut number = next;
+            while !stop.get() {
+                op_history::mark("test", "offer", &format!("typed-{number}"));
+                match try_request_json(&client, open, offer(&project, number)).await {
+                    Ok(answer) => {
+                        assert_eq!(answer["state"], "accepted", "typed-{number}: {answer}");
+                        taken.push((number, answer));
+                        number += 1;
+                    }
+                    Err(error) => {
+                        op_history::mark(
+                            "test",
+                            "unanswered",
+                            &format!("typed-{number} {}", error.code()),
+                        );
+                        return (taken, Some(number));
+                    }
+                }
+            }
+            (taken, None)
+        };
+        let killer = async {
+            tokio::time::sleep(wait).await;
+            stop.set(true);
+            op_history::mark(
+                "test",
+                "kill",
+                &format!("round={round} after_ms={}", wait.as_millis()),
+            );
+            site.kill_and_start_again().await;
+            op_history::mark("test", "started_again", "");
+        };
+        let ((taken, unanswered), ()) = tokio::join!(writer, killer);
+        next += taken.len() as u64;
+        answered.extend(taken);
+        let (client, open) = route(&connection_file, &project).await;
+        let again = async |number: u64| {
+            let answer = try_request_json(&client, open, offer(&project, number)).await;
+            answer.unwrap_or_else(|error| panic!("typed-{number}, offered again: {error}"))
+        };
+        if let Some(number) = unanswered {
+            unanswered_rounds += 1;
+            op_history::mark("test", "again", &format!("typed-{number}"));
+            let (first, second) = (again(number).await, again(number).await);
+            assert_eq!(first["state"], "accepted", "typed-{number}: {first}");
+            assert_eq!(
+                first, second,
+                "a repeat answers the job of the offer before it"
+            );
+            answered.push((number, first));
+            next += 1;
+        }
+        for (number, answer) in &answered {
+            assert_eq!(
+                &again(*number).await,
+                answer,
+                "typed-{number} answers another job behind the kill"
+            );
+        }
+    }
+    let session = Session::open(
+        &site,
+        &project,
+        ("pi", "owned-llmrunner"),
+        SESSION,
+        Some("alice"),
+    )
+    .await;
+    let queued = session.queued();
+    let mut expected: Vec<(String, String)> = (0..next)
+        .map(|number| {
+            (
+                format!("typed-{number}"),
+                format!("Keep rule {number} of the harbor ledger."),
+            )
+        })
+        .collect();
+    expected.sort();
+    assert_eq!(queued, expected, "capture's queue holds each message once");
+    println!(
+        "h453 killed-while-offering: rounds={rounds} messages={next} rounds_with_an_offer_unanswered={unanswered_rounds} queued={}",
+        queued.len()
+    );
+}

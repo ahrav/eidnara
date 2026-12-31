@@ -388,6 +388,26 @@ impl Site {
         site
     }
 
+    /// The outside seat h453: ends the site's fixture daemon with SIGKILL, starts another on the same root and waits
+    /// for its store. The fixture's start blocks the thread that calls it.
+    pub async fn kill_and_start_again(&mut self) {
+        static STARTS: AtomicU64 = AtomicU64::new(0);
+        let fixture = self.daemon.downcast_mut::<Fixture>();
+        let fixture = fixture.expect("the site's daemon is the fixture daemon");
+        fixture.0.kill();
+        let log = std::fs::OpenOptions::new()
+            .append(true)
+            .open(self.root.join("daemon.log"));
+        let launch = Launch::at(self.root.clone()).config_home(&self.config_home);
+        fixture.0 = launch.stderr(log.expect("the daemon's log").into()).start();
+        let client = Client::connect(self.connection_file.clone()).await;
+        self.client = client.expect("the test's client connects");
+        let again = STARTS.fetch_add(1, Ordering::Relaxed);
+        let project = self.project(&format!("readiness-again-{again}"));
+        let route = open_route(&self.client, &project, "opencode", "readiness", None).await;
+        wait_for_store(&self.client, route, "readiness").await;
+    }
+
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
     /// nothing the probes send calls it. A real build's daemon does not read the tier.
     pub fn name_a_model(&self) {
