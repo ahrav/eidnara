@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
 
-Seat h458 (explore, fields; statement O2.1; bet of 17:00 UTC on 31 December). Build: `cargo build --locked -p daemon --bin eidnara-host` (debug profile, stripped) at the default branch's `d515c65a30`, program file sha256 `3bc0a138…971c7f`; host x86_64; one data root `$S/k` with configuration home and home of its own. Every row is one run but R3 (two runs, equal lines). The lines sent and answered stand whole in `~/research/outside/runs.log` (622 lines) and on the branch `eid-outside/eid-1/outside-h458-fields` under `outside-h458-fields/`; the row's name is the log's heading.
+Seat h458 (explore, fields; statement O2.1; bet of 17:00 UTC on 31 December). Build: `cargo build --locked -p daemon --bin eidnara-host` (debug profile, stripped) at the default branch's `d515c65a30`, program file sha256 `3bc0a138…971c7f`; host x86_64; one data root `$S/k` with configuration home and home of its own. Every row is one run but R3 (two runs, equal lines). The lines sent and answered stand whole in `~/research/outside/runs.log` and on the branch `eid-outside/eid-1/outside-h458-fields` under `outside-h458-fields/`; the row's name is the log's heading.
 
 **What the host kept.** For the rows C and R, seven pairs of the unmapped workspace `ws-h` (Bind: versions `[1,2]`, principal `alice`, host session `s-1`) and the position `store fdaac6ec79c5a4ee38f7b0d15ac660da, seq 13, tx 5173094e…, chain d30c2666…`. For the rows M, two pairs of the workspace `alpha` mapped to the Git checkout `$S/p/alpha` (`existing_project: true`) and the position `seq 23, tx b5d8a72f…, chain 3fbd1a20…` of the same store.
 
@@ -27,10 +27,13 @@ Seat h458 (explore, fields; statement O2.1; bet of 17:00 UTC on 31 December). Bu
 | M-C1 | a new gateway, the mapped Bind | 2 / 0 / 0 | continues | continues | continues | (not read) |
 | M-R3, at once | the copy made before the correction put back, one other correction; read at 17:16:18 | 1 / 0 / 1 | behind | behind | behind | seq 22 |
 | M-R3, 32 s later | nothing sent; the daemon's own `claim-retire` commit has landed; read at 17:16:50 | 1 / 0 / 1 | **continues** | **continues** | diverged | seq 23, tx b5d8a72f… (the kept one), chain 9258d913… |
+| R7 | the Kernel store's file alone put back from copy A, the side record `acknowledged-commits` left (not a README step) | Read `unavailable`, Find `unavailable` | (the store does not open) | | | the file holds 9 commits, the record names 17 |
 
 A bold `continues` is a check that passed while a kept pair answered `content` with another text.
 
-**Sums.** 13 rows, 12 scenarios. In 5 scenarios (R1, R3, R4, R5, M-R3) kept pairs answered `content` with another text: 13 pairs of 30 read. In 1 (R2) the host was told `changed` to an earlier text and `missing`. Id and position: wrong in 4 of the 6 non-continuations (R3, R4, R5, M-R3 once the daemon's commit had landed). Id, position and tip transaction id: wrong in 2 (R4, M-R3). The chain: wrong in 0. No check raised an alarm in the 5 controls and the 3 holds of the copy's own position.
+**R7, the product's own check.** Where the store's file alone goes back and its side record stays, the daemon refuses the store: its log says `kernel store open failed after 0.01s: kernel store identity could not be established safely: ".../kernel.sqlite" does not hold every commit that ".../acknowledged-commits" records as acknowledged`, `status` says `kernel_unavailable`, Bind still answers `bound`, and a Read and a Find answer `unavailable`. That check compares a position (`crates/kernel/src/commit_record.rs`: "It compares a position, not pages"), and the README's two acts replace `context` whole, record and all, so it has nothing to hold the store against in R2 to R5.
+
+**Sums.** 14 rows, 13 scenarios. In 5 scenarios (R1, R3, R4, R5, M-R3) kept pairs answered `content` with another text: 13 pairs of 30 read. In 1 (R2) the host was told `changed` to an earlier text and `missing`. Id and position: wrong in 4 of the 6 non-continuations whose store opened (R3, R4, R5, M-R3 once the daemon's commit had landed). Id, position and tip transaction id: wrong in 2 (R4, M-R3). The chain: wrong in 0. No check raised an alarm in the 5 controls and the 3 holds of the copy's own position.
 
 **What a host can read today (row S of the log).** Bind's answer with the handle masked, the gateway's line of the bound Bind with its two times masked, and `host status`, taken at state B and behind R3: 969 bytes each, `cmp` exits 0, sha256 `bef4506ceb47c873…` both. The three lines:
 

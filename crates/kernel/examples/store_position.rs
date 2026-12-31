@@ -143,6 +143,49 @@ fn check(connection: &Connection, kept: &Position) -> rusqlite::Result<[&'static
     Ok(["continues", by_tx, by_chain])
 }
 
+const SCOPED_TAG: &[u8] = b"eidnara.store.position.scoped.v0\0";
+
+/// The position of one workspace in a store: the count of the commits that hold a change of a decision under one of
+/// `scopes`, and a chain over those commits alone, each numbered by its place among them and not by the store's
+/// commit sequence. It moves with no commit of another workspace and with none of the daemon's own, so a count and a
+/// chain that are equal to the kept ones say that nothing of the workspace's memory was written since. With
+/// `through`, the chain stops behind that many commits.
+fn scoped(
+    connection: &Connection,
+    scopes: &[String],
+    through: Option<i64>,
+) -> rusqlite::Result<(String, i64, String)> {
+    let incarnation = incarnation(connection)?;
+    let mut sorted = scopes.to_vec();
+    sorted.sort();
+    let mut start = Sha256::new()
+        .chain_update(SCOPED_TAG)
+        .chain_update(incarnation.as_bytes());
+    for scope in &sorted {
+        start.update((scope.len() as u64).to_be_bytes());
+        start.update(scope.as_bytes());
+    }
+    let mut value: [u8; 32] = start.finalize().into();
+    let marks = vec!["?"; sorted.len()].join(",");
+    let mut statement = connection.prepare(&format!(
+        "SELECT DISTINCT c.commit_seq,c.transaction_id FROM decisions d \
+         JOIN change_event e ON e.object_id=d.object_id \
+         JOIN commit_log c ON c.commit_seq=e.commit_seq \
+         WHERE d.scope_id IN ({marks}) ORDER BY c.commit_seq"
+    ))?;
+    let mut rows = statement.query(rusqlite::params_from_iter(sorted.iter()))?;
+    let mut count = 0;
+    while let Some(row) = rows.next()? {
+        if through.is_some_and(|through| count >= through) {
+            break;
+        }
+        let tx: String = row.get(1)?;
+        count += 1;
+        value = chain_step(&value, count, &tx);
+    }
+    Ok((store_id(&incarnation), count, hex(&value)))
+}
+
 fn run(arguments: &[String]) -> Result<(), String> {
     let failed = |error: rusqlite::Error| error.to_string();
     match arguments {
@@ -164,8 +207,35 @@ fn run(arguments: &[String]) -> Result<(), String> {
             );
             Ok(())
         }
+        [command, path, scopes @ ..] if command == "scoped" && !scopes.is_empty() => {
+            let connection = open(path).map_err(failed)?;
+            let (store, count, chain) = scoped(&connection, scopes, None).map_err(failed)?;
+            println!("{{\"store\":\"{store}\",\"count\":{count},\"chain\":\"{chain}\"}}");
+            Ok(())
+        }
+        [command, path, store, count, chain, scopes @ ..]
+            if command == "scoped-check" && !scopes.is_empty() =>
+        {
+            let kept: i64 = (count.parse()).map_err(|_| "count is no integer".to_owned())?;
+            let connection = open(path).map_err(failed)?;
+            let (now_store, now_count, _) = scoped(&connection, scopes, None).map_err(failed)?;
+            let (_, at_count, at_chain) =
+                scoped(&connection, scopes, Some(kept)).map_err(failed)?;
+            let word = if &now_store != store {
+                "other_store"
+            } else if now_count < kept {
+                "behind"
+            } else if at_count == kept && &at_chain == chain {
+                "continues"
+            } else {
+                "diverged"
+            };
+            println!("{{\"scoped\":\"{word}\"}}");
+            Ok(())
+        }
         _ => Err(
-            "usage: store_position position <kernel.sqlite> | check <kernel.sqlite> <store> <seq> <tx> <chain>"
+            "usage: store_position position <kernel.sqlite> | check <kernel.sqlite> <store> <seq> <tx> <chain> \
+             | scoped <kernel.sqlite> <scope id>... | scoped-check <kernel.sqlite> <store> <count> <chain> <scope id>..."
                 .to_owned(),
         ),
     }

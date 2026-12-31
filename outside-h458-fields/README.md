@@ -22,6 +22,7 @@ chain into the Kernel, the daemon's `kernel.project.show`, the gateway's line of
 | `envr.sh`, `bindtime.sh`, `measure.sh` | the two release builds on one data root, and the time of thirty bound Binds a set |
 | `measure-kr.out`, `measure-kr3.out`, `measure-kr5.out`, `measure-final.out` | a Bind's time on the tip's and the prototype's release build at about 10, 1,000 and 100,000 commits |
 | `cost.out` | the three runs of `store_position_cost` at 1,000 to 1,000,000 commits |
+| `seedbig.sh`, `scoped-cost.out` | a release root of 10,000 and 10 memories in two workspaces, and the time of one workspace's chain on it |
 
 The standalone reader is `crates/kernel/examples/store_position.rs` (read-only), and the timing harness of its cost
 is `crates/kernel/examples/store_position_cost.rs`; no check runs either. The prototype in the product is

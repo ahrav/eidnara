@@ -1,0 +1,15 @@
+-- run 1
+empty process (usage error)            min=2421 median=2715 max=3030 (microseconds, whole process)
+position, 10,174 commits               min=9177 median=9851 max=10031 (microseconds, whole process)
+scoped ws-small, 10 of its commits     min=3839 median=4101 max=4226 (microseconds, whole process)
+scoped ws-big, 10,000 of its commits   min=18742 median=19819 max=20177 (microseconds, whole process)
+-- run 2
+empty process (usage error)            min=2257 median=2564 max=2760 (microseconds, whole process)
+position, 10,174 commits               min=9293 median=9840 max=9992 (microseconds, whole process)
+scoped ws-small, 10 of its commits     min=3848 median=4013 max=4327 (microseconds, whole process)
+scoped ws-big, 10,000 of its commits   min=19164 median=19795 max=20125 (microseconds, whole process)
+-- run 3
+empty process (usage error)            min=2403 median=2578 max=2795 (microseconds, whole process)
+position, 10,174 commits               min=9382 median=9709 max=10057 (microseconds, whole process)
+scoped ws-small, 10 of its commits     min=3891 median=3931 max=4291 (microseconds, whole process)
+scoped ws-big, 10,000 of its commits   min=19326 median=19806 max=19922 (microseconds, whole process)
