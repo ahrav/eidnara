@@ -110,6 +110,9 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
+    /// The result of a transient tool, or a block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
+    pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.
     /// Ignored user text contributes to the live-prompt floor, protecting the current user prompt.
     pub ignored: bool,
@@ -441,6 +444,18 @@ pub fn derive_protected_tail_token_target(ctx: &BoundaryContext) -> ProtectedTai
         trigger_budget,
         reserve,
     }
+}
+
+/// The target of a window that holds nothing yet. Its `ceiling_n` and its `effective_floor` are those of every usage.
+pub(crate) fn derive_resting_tail_token_target(
+    context_limit: f64,
+    execute_threshold_percentage: f64,
+) -> ProtectedTailTokenTarget {
+    derive_protected_tail_token_target(&BoundaryContext {
+        context_limit,
+        execute_threshold_percentage,
+        ..Default::default()
+    })
 }
 
 /// The resolver uses original pre-reduction message bytes to resolve the protected-tail boundary.
@@ -1830,7 +1845,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
         .collect()
 }
 
-/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]).
+/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]), and so does each withheld call.
 fn tool_call_parts(
     blocks: &[BoundaryBlock],
     pairs: &ToolPairs,
@@ -1840,7 +1855,8 @@ fn tool_call_parts(
     for block in blocks {
         match &block.kind {
             SelKind::ToolCall { name, input }
-                if bare_calls && !pairs.answered_in_message.contains(block.id.as_ref()) =>
+                if block.withheld
+                    || (bare_calls && !pairs.answered_in_message.contains(block.id.as_ref())) =>
             {
                 let summary = crate::history_summarizer_chunk::format_tool_summary(name, input);
                 summaries.push((summary, false));
@@ -2034,6 +2050,7 @@ mod tests {
                         text: Cow::Owned(block.original.clone()),
                         original_token_count: estimate_tokens(&block.original),
                         rendered: block.rendered.clone(),
+                        withheld: false,
                         ignored: block.ignored.unwrap_or(false),
                     })
                     .collect(),
@@ -2272,6 +2289,7 @@ mod tests {
                 text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2296,6 +2314,7 @@ mod tests {
                 text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("{\"description\":\"run build\"}"),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2316,6 +2335,7 @@ mod tests {
                 text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("signed reasoning"),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             },
         );
@@ -2341,6 +2361,7 @@ mod tests {
                 text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2410,6 +2431,48 @@ mod tests {
             load_once(&std::sync::OnceLock::new(), || None),
             PrepareLead::DEFAULT
         );
+    }
+
+    /// A summary takes the message that the user typed last from the forced level on, at a small window and at a large one,
+    /// while the agent still works on it. Below that level no summary takes it here.
+    #[test]
+    fn a_summary_takes_the_message_typed_last_at_the_forced_level() {
+        // Each word of the text is a token of its own.
+        let tokens = |count: usize| "apple ".repeat(count);
+        let small = vec![
+            text_msg(1, Role::User, "Read the file."),
+            tool_call_msg(2, "read"),
+            tool_result_msg(3, "read", &tokens(1_000)),
+            text_msg(4, Role::Assistant, "It lists apples."),
+            text_msg(5, Role::User, "Now count them, and keep the list in order."),
+            tool_call_msg(6, "count"),
+            tool_result_msg(7, "count", &tokens(1_500)),
+        ];
+        let mut large = vec![text_msg(1, Role::User, "Read each file.")];
+        for call in 0..17 {
+            let arc = format!("read-{call}");
+            large.push(tool_call_msg(2 * call + 2, &arc));
+            large.push(tool_result_msg(2 * call + 3, &arc, &tokens(10_000)));
+        }
+        let cases = [
+            (&small, 20_000.0, 5, 84.0, false),
+            (&small, 20_000.0, 5, 85.0, true),
+            (&small, 20_000.0, 5, 95.0, true),
+            (&large, 200_000.0, 1, 85.0, true),
+        ];
+        for (messages, limit, typed, usage, is_taken) in cases {
+            let mut trigger = TriggerContext::default();
+            trigger.boundary.context_limit = limit;
+            trigger.boundary.usage_percentage = usage;
+            trigger.boundary.usage_input_tokens = limit * usage / 100.0;
+            let decision = check_history_segment_trigger(messages, &trigger);
+            let end = decision.consume_through_ordinal;
+            assert_eq!(
+                end.is_some_and(|end| end >= typed),
+                is_taken,
+                "{limit} {usage}: {end:?}"
+            );
+        }
     }
 
     #[test]
@@ -2725,6 +2788,7 @@ mod tests {
                     text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens("{}"),
                     rendered: None,
+                    withheld: false,
                     ignored: false,
                 })
                 .collect(),
@@ -2749,6 +2813,7 @@ mod tests {
                     text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens(&"result ".repeat(3_000)),
                     rendered: None,
+                    withheld: false,
                     ignored: false,
                 })
                 .collect(),
@@ -3144,6 +3209,7 @@ mod digest_tests {
                         text: Cow::Borrowed(block.text()),
                         original_token_count: estimate_tokens(&block.bytes),
                         rendered: None,
+                        withheld: false,
                         ignored: false,
                     })
                     .collect(),

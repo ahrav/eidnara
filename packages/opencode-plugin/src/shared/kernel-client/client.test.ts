@@ -5,6 +5,7 @@ import * as logger from "../logger";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
+    type DispositionOperation,
     deriveObjectId,
     deriveOperationKey,
     deriveRequestDigest,
@@ -21,7 +22,12 @@ import {
 import { renderToolStateText } from "./render";
 import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
 import { stateKey } from "./state";
-import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
+import {
+    type DispositionEvent,
+    MAX_COMMIT_OPERATIONS,
+    MAX_COMMIT_TOKENS,
+    MAX_READ_OBJECT_IDS,
+} from "./wire";
 
 const PROJECT = "/repo/project";
 const SESSION = "session-a";
@@ -170,6 +176,128 @@ const intent = {
 };
 
 describe("KernelClient gating", () => {
+    test("where memory is off, the user's list and marks go out and every other call ends at the gate", async () => {
+        const transport = new FakeTransport();
+        const off = client(transport, false);
+        const mark = (event: DispositionEvent, more: Partial<DispositionOperation> = {}) =>
+            ({ op: "disposition", object_id: "mem_a", event, ...more }) as const;
+        const events = ["mark_stale", "explicit_reject", "quarantine"] as const;
+        const cited = { evidence_id: "evidence-1" };
+        const read = { surface: "explicit_search", objectIds: ["mem_a"] } as const;
+        const gated = [
+            off.read(read),
+            ...[off, off.forUserList()].flatMap((asked) => [
+                asked.create(spec, intent),
+                asked.revise("mem_a", spec, intent),
+                asked.archive("mem_a", intent),
+                asked.commit({ ...intent, operations: [] }),
+                asked.query({ query: "clippy", destination: "local" }),
+                asked.candidates({ decisionObjectId: "mem_a" }),
+                asked.chainHeads({ objectIds: ["mem_a"] }),
+                asked.staleMarks({ objectIds: ["mem_a"] }),
+                asked.contestMarks({ objectIds: ["mem_a"] }),
+            ]),
+            ...[
+                [mark("mark_disputed", cited)],
+                [mark("contradict", cited)],
+                ...events.map((event) => [mark(event, { approval_object_id: "approval-1" })]),
+                Array(1) as DispositionOperation[],
+                [mark("mark_stale"), mark("mark_disputed", cited)],
+                [mark("mark_disputed", cited), mark("mark_stale")],
+            ].flatMap((operations) => [
+                off.commit({ ...intent, operations }),
+                off.previewDispositions({ ...intent, operations }),
+            ]),
+            off.commit({
+                ...intent,
+                operations: [mark("mark_stale"), { op: "insert_decision", spec }],
+            }),
+        ];
+        for (const { state } of await Promise.all(gated)) {
+            expect(state).toEqual({ kind: "disabled" });
+        }
+        expect(off.connectionIdentity()).toBeUndefined();
+        expect(transport.calls).toEqual([]);
+
+        for (const event of events) {
+            const operations = [mark(event, { approval_object_id: null as never })];
+            transport.queue(previewReply(4, "mem_a"), commitReply(5, false, "mem_a"));
+            await off.previewDispositions({ ...intent, operations });
+            const { state } = await off.commit({ ...intent, operations });
+            expect(state).toEqual({ kind: "available" });
+        }
+        // A mark replaces no memory, so its commit reads no target ahead of it, also with no token held.
+        expect(transport.calls.map(({ method }) => method)).toEqual(Array(6).fill("kernel.commit"));
+        expect(
+            transport.bodies("kernel.commit").map(({ preview, tokens, operations }) => ({
+                preview,
+                tokens,
+                event: (operations as DispositionOperation[])[0]?.event,
+            })),
+        ).toEqual(
+            events.flatMap((event) => [
+                { preview: true, tokens: [], event },
+                { preview: undefined, tokens: [], event },
+            ]),
+        );
+
+        transport.queue(...[1, 2, 3].map(() => readReply(4, "mem_a")));
+        expect((await off.forUserList().read(read)).state).toEqual({ kind: "available" });
+        const on = client(transport);
+        await on.forUserList().read(read);
+        await on.read(read);
+        expect(transport.bodies("kernel.read").map((body) => body.user_list)).toEqual([
+            true,
+            undefined,
+            undefined,
+        ]);
+        expect([off.tokens.get(PROJECT, "mem_a"), on.tokens.size(PROJECT)]).toEqual([undefined, 1]);
+    });
+
+    test("a batch with a hole in it is refused by the daemon's word, and not by a throw", async () => {
+        const refusal = new HostCallError("terminal", "invalid type: null", "invalid_params");
+        const transport = new FakeTransport().queue(refusal, refusal, refusal);
+        const on = client(transport);
+        const batch = { ...intent, operations: Array(1) as DispositionOperation[] };
+        for (const { state } of [
+            await on.previewDispositions(batch),
+            await on.commit(batch),
+            await on.commit({ ...batch, tokens: [] }),
+        ]) {
+            expect(state).toEqual({ kind: "invalid", reason: "invalid_input" });
+        }
+    });
+
+    test("the client of the user's list keeps what its client was made with", async () => {
+        const transport = new FakeTransport().queue(readReply(4, "mem_a"));
+        const options: KernelClientOptions = {
+            transport,
+            enabled: false,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+        };
+        const off = new KernelClient(options);
+        Object.assign(options, {
+            transport: new FakeTransport(),
+            enabled: true,
+            sessionId: "another",
+            projectRoot: "/repo/another",
+            userList: true,
+        });
+        const read = { surface: "explicit_search" } as const;
+        expect((await off.read(read)).state).toEqual({ kind: "disabled" });
+        const asked = off.forUserList();
+        expect(asked.tokens).toBe(off.tokens);
+        expect((await asked.read(read)).state).toEqual({ kind: "available" });
+        expect(transport.bodies("kernel.read")).toEqual([
+            expect.objectContaining({
+                session_id: SESSION,
+                project_root: PROJECT,
+                user_list: true,
+            }),
+        ]);
+    });
+
     test("disabled returns before any transport work", async () => {
         const transport = new FakeTransport();
         transport.fileExists = false;
@@ -324,9 +452,12 @@ describe("KernelClient transport mapping", () => {
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
     });
 
-    test("an admission_policy refusal or a used key settles a first send and leaves a reissued write outcome_unknown", async () => {
-        // A route whose memory is off refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
+    test("a refusal ahead of the receipt or a used key settles a first send and leaves a reissued write outcome_unknown", async () => {
+        // A route whose memory is off, or whose window holds a transient result, refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
         const refused = { state: { kind: "invalid", reason: "admission_policy" } };
+        const withheld = {
+            state: { kind: "invalid", reason: "unsupported_retention", path: "memory_write" },
+        };
         // A used key behind a reissue can be that of the first send, applied and its memory erased since.
         const used = { state: { kind: "invalid", reason: "operation_key_reused" } };
         // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
@@ -339,6 +470,8 @@ describe("KernelClient transport mapping", () => {
         const unknown = { kind: "unavailable", reason: "outcome_unknown" };
         for (const [replies, state] of [
             [[refused], refused.state],
+            [[withheld], withheld.state],
+            [[lost(), withheld], unknown],
             [[unbound, refused], refused.state],
             [[lost(), refused], unknown],
             [[used], used.state],

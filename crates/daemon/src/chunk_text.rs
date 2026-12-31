@@ -439,7 +439,7 @@ pub(crate) fn is_attached_by_an_editor(block: &crate::wire::WireBlock) -> bool {
 /// `opencode` namespace of the block and leaves the part's `synthetic` flag out, so a part that is
 /// marked `synthetic` alone reads as typed here; the codec's mark
 /// ([`crate::wire::WireBlock::not_typed`]) keeps such a part out of the lift evidence.
-fn opencode_metadata(block: &crate::wire::WireBlock) -> Option<&Value> {
+pub(crate) fn opencode_metadata(block: &crate::wire::WireBlock) -> Option<&Value> {
     block
         .provider_extras
         .get(crate::codec::opencode::HARNESS)
