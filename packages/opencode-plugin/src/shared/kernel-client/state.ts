@@ -207,7 +207,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The named object does not exist, is not live, or is not scoped to this project.",
     },
     "invalid:already_exists": {
-        tool: "The write named an id the registry already holds; retrying the same write cannot succeed.",
+        tool: "The write named an id the registry already holds.",
     },
     "invalid:revision_not_advanced": {
         tool: "The successor's source revision does not exceed its predecessor's; use a higher revision.",
