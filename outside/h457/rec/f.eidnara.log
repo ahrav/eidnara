@@ -1,0 +1,6 @@
+2026-12-31T18:42:16Z daemon: the user's configuration file /data/tsw/tmp/h457.uzp8jB/f/config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T18:42:16Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T18:42:16Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T18:42:26Z daemon: search lifecycle rebuild completed: attempt=registration-ba2ed301ae54414ff83f64eb6e258a33 consumer=search-projection cause=Registration target=2 elapsed_ms=104
+2026-12-31T18:42:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=7 elapsed_ms=unknown
+2026-12-31T18:43:16Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=11 elapsed_ms=unknown

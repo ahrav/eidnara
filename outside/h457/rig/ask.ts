@@ -9,7 +9,7 @@ const bind: Record<string, unknown> = {
     request_id: "launch",
     versions: process.env.ASK_V2 === "1" ? [1, 2] : [1],
     workspace,
-    principal: "me",
+    principal: process.env.ASK_PRINCIPAL ?? "me",
     host_session: "tools-1",
     sources: ["memory"],
     operations: ["find", "read"],

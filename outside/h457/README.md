@@ -21,7 +21,7 @@ and the moved clock). The paths in the records are those of the seat's scratch d
 - `rig/clockshim.c`: after seat h303's, a clock for one process (`LD_PRELOAD`, `H457_CLOCK_OFFSET_SECONDS`).
 - `rec/<person>.transcript`: every step by its label. Persons `s` (standard installation), `r`, `b`, `c`, `d`, `e` (the
   operator's road with ranked search; copies put back), `p1` (Pi, source capture, ranked search; the moved clock), `p2`
-  (the same on a standard installation), `p3` (the first session at a person's speed), `p4` (second runs).
+  (the same on a standard installation), `p3` (the first session at a person's speed), `p4` (second runs), `f` (two principals of one workspace).
   `rec/<person>.eidnara.log`: the daemon's log of that person. `rec/p*-sessions/`: what Pi answered. `rec/pidelete-*`: the
   screens of the sessions' deletions.
 

@@ -100,3 +100,16 @@ Words: "erase" is `eidnara-host workspace erase-record --workspace <ws> --key <i
 - The documented road stops or misleads at: the setup of ranked search (no document, no release file); `not_current` and four more answers that the linked section does not hold; `search disable` that answers `refused` and disables; the `abandon` sentence that ends in `pending`; the wait for `current`, which reads `current` in the dead ends too.
 
 **Limits.** One run a row on one host; unmapped workspaces written by the seeding statement (test support); ranked search set up with the repository's test-only records; no kill and no fault was laid; times are those of an idle 96-core machine with at most six memories.
+
+**I. Added 18:44 UTC: the same bytes kept for two principals of one workspace (person f, ranked search set up; `f.transcript`).** The seeding statement with `"author":"alice","own":true` and with `"author":"bob","own":true`, the same sentence.
+
+| Step | What | Answer | Count |
+| --- | --- | --- | --- |
+| f07 | tool mode, versions 1 and 2, as `alice`, as `bob`, as `me` | each of the two finds and reads its own (`"scope":"principal"`); `me` finds nothing | 1, 1, 0 |
+| f08 | scan | an own memory publishes no artifact and stands in no search file | words 3 in the Kernel's log alone |
+| f10 to f13 | erase of alice's with `--principal alice`, by the road | `pending` `search_projection`; `recorded`; `current`; `done` | |
+| f14 | tool mode as `alice`; as `bob` | none, `missing`; bob's whole, `content` | |
+| f15, f16 | erase of bob's key with no `--principal`; with `--principal alice` | no line on standard output; "no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. ..."; status 1 | bob's stands (f17) |
+| f19 to f22 | erase of bob's with `--principal bob`, by the road; scan | `pending`, `recorded`, `done`; `wendral none`, digest `none` | 0, 0 |
+
+Identical bytes under two principals' grants: met (the erase of one leaves the other read whole, and a command that names the wrong principal or none writes nothing, as the README says).
