@@ -1555,7 +1555,7 @@ fn each_example_line_of_the_document_decodes() {
             }
         }
     }
-    assert_eq!(lines, 9, "the document's example lines");
+    assert_eq!(lines, 10, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
     assert_eq!(reached, 1, "the document's answer to a `reach`");
     assert_eq!(ended, 1, "the document's answer to an `end`");

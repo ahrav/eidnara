@@ -406,7 +406,7 @@ const PROPERTY_SENTENCES: [(&str, &str); 25] = [
         "I1",
         "On a version 1 binding this build omits `retention`, as does the pinned build.",
     ),
-    ("R2", "This build serves no `reference` source."),
+    ("R2", "Its tool mode serves no `reference` source."),
     (
         "R2",
         "For a candidate returned from `host_records`, Find returns the key and revision as sent, and the host \
