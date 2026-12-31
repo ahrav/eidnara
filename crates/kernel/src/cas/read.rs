@@ -26,7 +26,7 @@ impl KernelStore {
 
     /// The stored byte length of the artifact `handle` names, or `None` when [`Self::read_artifact`] would refuse the reference: no live evidence row pairs that evidence id with that digest, or the digest carries a purge tombstone. Reads metadata only, so a caller can bound a read before issuing it.
     ///
-    /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read.
+    /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read or the stored length is below zero.
     pub fn artifact_byte_length(
         &self,
         handle: &ArtifactHandle,
@@ -48,14 +48,17 @@ impl KernelStore {
             )
             .optional()
             .map_err(metadata_unavailable)?;
-        Ok(length.map(|length| u64::try_from(length).unwrap_or(0)))
+        length
+            .map(u64::try_from)
+            .transpose()
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))
     }
 
     /// Reads and verifies an artifact referenced by live evidence.
     ///
     /// The metadata snapshot must contain the exact evidence and digest pair, and no purge tombstone may exist. Object reads reject links and non-regular files, enforce the object size cap, and verify the SHA-256 digest before returning bytes.
     ///
-    /// Returns `InvalidInput` for malformed digests, `ReferenceUnavailable` for stale or tombstoned references, `MissingObject` for inaccessible storage, and `CorruptObject` for oversized or digest-mismatched content.
+    /// Returns `InvalidInput` for malformed digests, `ReferenceUnavailable` for stale or tombstoned references and when metadata cannot be read, `MissingObject` for inaccessible storage, and `CorruptObject` for oversized or digest-mismatched content.
     pub fn read_artifact(&self, handle: &ArtifactHandle) -> Result<Vec<u8>, ArtifactError> {
         if !is_artifact_digest(&handle.digest) {
             return Err(ArtifactError::new(ArtifactErrorKind::InvalidInput));
@@ -141,6 +144,8 @@ impl KernelStore {
     /// and folds every holder's rows; a reader that answers one project asks
     /// [`Self::artifact_egress_facts_for`]. The digest alone is read of
     /// `handle`: an answer says nothing of its evidence id.
+    ///
+    /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read.
     pub fn artifact_egress_facts(
         &self,
         handle: &ArtifactHandle,
