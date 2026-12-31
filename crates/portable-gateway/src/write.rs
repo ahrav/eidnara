@@ -155,6 +155,39 @@ fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool 
         || provenance.applies_to.as_deref() != written
 }
 
+/// Whether memory is on for the route of `source`: by the configuration that the route was opened with, which the daemon
+/// does not ask of a command-line client's commit, and by no archive of the workspace, which an operator sets and ends
+/// at any time. So each write asks, and the tool mode asks once behind its launch. A read of no object at snapshot 1
+/// answers snapshot 0 where memory
+/// is off. An `unavailable` state, as of a store that is not open or holds no commit, does not say that it is off, so the
+/// write goes on, and the daemon refuses its commit where an archive stands. Only the two shapes that the daemon gives
+/// are a verdict: a whole page of no row, which names no position to read on from, and a state alone with its reason.
+/// `None` where the call failed, was not sent for want of time, or answered neither shape.
+pub(crate) async fn memory_is_on<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Option<bool> {
+    let left = Some(budget.left()).filter(|left| !left.is_zero())?;
+    let rows = Rows::Objects {
+        ids: &[],
+        as_of: Some(1),
+    };
+    let answer = daemon.read(source.route, rows, left).await;
+    let page: Value = decoded(budget, source.is_own, answer, |_| true).ok()??;
+    let is_whole =
+        page["rows"] == json!([]) && page["truncated"] == false && page["next"].is_null();
+    let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
+    let reason = page["state"]["reason"].as_str().unwrap_or_default();
+    let is_bare = page.as_object().is_some_and(|it| it.len() == 1) && !reason.is_empty();
+    match (page["state"]["kind"].as_str(), known_as_of) {
+        (Some(AVAILABLE), Some(0)) => Some(false),
+        (Some(AVAILABLE), Some(1)) => Some(true),
+        (Some("unavailable"), _) if is_bare => Some(true),
+        _ => None,
+    }
+}
+
 /// `None` is `unavailable` throughout: a call failed, was not sent for want of time, or answered what does not say
 /// whether the write took effect.
 impl<D: Daemon> Sending<'_, D> {
@@ -176,32 +209,9 @@ impl<D: Daemon> Sending<'_, D> {
         .await
     }
 
-    /// Whether memory is on for the binding's route: by the configuration that the route was opened with, which the daemon
-    /// does not ask of a command-line client's commit, and by no archive of the workspace, which an operator sets and ends
-    /// at any time. So each write asks. A read of no object at snapshot 1 answers snapshot 0 where memory
-    /// is off. An `unavailable` state, as of a store that is not open or holds no commit, does not say that it is off, so the
-    /// write goes on, and the daemon refuses its commit where an archive stands. Only the two shapes that the daemon gives
-    /// are a verdict: a whole page of no row, which names no position to read on from, and a state alone with its reason.
+    /// [`memory_is_on`] of the binding's route, within the write's budget.
     async fn memory_is_on(&self) -> Option<bool> {
-        let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
-        let rows = Rows::Objects {
-            ids: &[],
-            as_of: Some(1),
-        };
-        let source = &self.writer.source;
-        let answer = self.daemon.read(source.route, rows, left).await;
-        let page: Value = decoded(self.budget, source.is_own, answer, |_| true).ok()??;
-        let is_whole =
-            page["rows"] == json!([]) && page["truncated"] == false && page["next"].is_null();
-        let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
-        let reason = page["state"]["reason"].as_str().unwrap_or_default();
-        let is_bare = page.as_object().is_some_and(|it| it.len() == 1) && !reason.is_empty();
-        match (page["state"]["kind"].as_str(), known_as_of) {
-            (Some(AVAILABLE), Some(0)) => Some(false),
-            (Some(AVAILABLE), Some(1)) => Some(true),
-            (Some("unavailable"), _) if is_bare => Some(true),
-            _ => None,
-        }
+        memory_is_on(self.daemon, &self.writer.source, self.budget).await
     }
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {

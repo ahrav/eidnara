@@ -5849,6 +5849,16 @@ async fn tool_replies(
     let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
     let launch = ToolLaunch::new(bind, 1000).unwrap();
     let (mut output, mut log) = (Vec::new(), Vec::new());
+    // The launch asks once, ahead of every call, whether its binding reaches its memory: a read of no head at snapshot 1,
+    // which the double answers with a page that gives no verdict, so the launch's line holds no `memory`.
+    let ahead = heads(0, &[]);
+    fixture
+        .double
+        .script
+        .lock()
+        .unwrap()
+        .steps
+        .push_front(ahead);
     let served = serve_tools(
         &mut fixture.gateway,
         &launch,
@@ -5857,6 +5867,12 @@ async fn tool_replies(
         &mut log,
     )
     .await;
+    // It stands right behind the open of the Bind's route, and the calls that a test looks at are those behind it.
+    let asked = fixture.double.script.lock().unwrap().calls.remove(1);
+    assert!(
+        matches!(&asked, Call::Heads(ids, Some(1), _) if ids.is_empty()),
+        "{asked:?}"
+    );
     (served.unwrap(), json_lines(output), json_lines(log))
 }
 

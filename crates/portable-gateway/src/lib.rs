@@ -999,6 +999,21 @@ impl<D: Daemon> Gateway<D> {
         WriteAnswer { request_id, body }
     }
 
+    /// Whether the binding that `handle` names reaches its own memory at this instant, by the question that a `write` asks
+    /// ahead of its commit: `Some(false)` where its route was opened while memory was off or its workspace is archived,
+    /// `None` where the binding lists no `memory` or the daemon gave no verdict within `deadline_ms` from `received`.
+    /// It reads no record and tells nothing of what the memory holds.
+    pub(crate) async fn reaches_memory(
+        &self,
+        handle: &str,
+        deadline_ms: u32,
+        received: std::time::Instant,
+    ) -> Option<bool> {
+        let source = self.binding(handle).ok()?.memory_of(MEMORY_SOURCE)?;
+        let budget = find::Budget::starting(received, deadline_ms, &self.clock, &self.met)?;
+        write::memory_is_on(&self.daemon, &source, &budget).await
+    }
+
     /// Answers a `capture` `denied`, whatever it holds and whatever the binding allows, since this build serves none. The
     /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
     /// request is kept but its id in the answer.

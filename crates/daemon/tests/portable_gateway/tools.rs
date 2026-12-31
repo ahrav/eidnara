@@ -1975,7 +1975,9 @@ async fn a_call_that_the_launch_withheld_is_denied() {
 
 /// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
 /// off finds nothing and reads `missing`, also where memory is on ahead of its first call, and a new server with the same
-/// launch serves the memory. A mode that opened its route again at a call would follow the switch.
+/// launch serves the memory. A mode that opened its route again at a call would follow the switch. The line of the launch
+/// on standard error holds `"memory":"off"` for the first server and no such member for the second, and no result of
+/// either tells them apart but by what it finds. A mode whose launch reads the same for both fails.
 #[tokio::test]
 async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let daemon = Daemon::start().await;
@@ -2014,7 +2016,13 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
-    assert_eq!((off.finish().0, on.finish().0), (0, 0));
+    // The launch's line alone tells the two servers apart: `off` on the one that reaches no memory, no member on the other.
+    let (off, on) = (off.finish(), on.finish());
+    assert_eq!((off.0, on.0), (0, 0));
+    let launched = |log: &str| notes(log)[0].clone();
+    assert_eq!(launched(&off.2)["memory"], "off", "{}", off.2);
+    assert_eq!(launched(&on.2).get("memory"), None, "{}", on.2);
+    assert_eq!(launched(&on.2)["outcome"], launched(&off.2)["outcome"]);
 }
 
 /// The keys that a `memory_find` of `query` returns, its source `complete`, from the server that `line` starts in a shell.

@@ -78,7 +78,9 @@ pub async fn serve_tools<D: Daemon>(
     mut output: impl Write,
     mut log: impl Write,
 ) -> io::Result<Option<Served>> {
-    let Some((launched, handle)) = bind(gateway, &launch.bind, &mut log).await? else {
+    let Some((launched, handle)) =
+        bind(gateway, &launch.bind, launch.deadline_ms, &mut log).await?
+    else {
         return Ok(None);
     };
     // No call's id is the launch's.
@@ -159,10 +161,15 @@ pub async fn serve_tools<D: Daemon>(
 }
 
 /// Binds from the launch's text and logs the answer; the Bind's request id and the binding's handle, or `None` where the
-/// Bind is refused.
+/// Bind is refused. Behind a bound answer it asks once, within `deadline_ms`, what a `write` asks ahead of its commit:
+/// whether the binding reaches its memory. Where the answer is no, the line holds `"memory":"off"`: the binding was
+/// made while memory was off, or the workspace is archived at the launch, and each Find then answers as in an empty
+/// memory. The line is the launch's owner's and no block of a result. A launch that lists no `memory`, one whose
+/// question gets no verdict and one whose binding reaches its memory hold no such member.
 async fn bind<D: Daemon>(
     gateway: &mut Gateway<D>,
     bind: &str,
+    deadline_ms: u32,
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
@@ -186,6 +193,13 @@ async fn bind<D: Daemon>(
         _ => None,
     };
     let bound = member("request_id").zip(member("handle"));
+    let reaches = match &bound {
+        Some((_, handle)) => {
+            let asked = (gateway.clock)();
+            gateway.reaches_memory(handle, deadline_ms, asked).await
+        }
+        None => None,
+    };
     // The rest of the answer names the workspace and the principal, which the log does not hold.
     answer.retain(|member, _| ["version", "capabilities", "versions"].contains(&member.as_str()));
     let mapped = answered.mapped;
@@ -197,6 +211,7 @@ async fn bind<D: Daemon>(
         answered,
         mapped,
         data_root: gateway.config.data_root.as_deref(),
+        memory: (reaches == Some(false)).then_some("off"),
         answer,
     };
     note(log, &launched);
@@ -214,6 +229,9 @@ struct Launched<'a> {
     mapped: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data_root: Option<&'a str>,
+    /// `off` where the binding reaches none of its memory at the launch, and else absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory: Option<&'static str>,
     #[serde(flatten)]
     answer: Map<String, Value>,
 }
