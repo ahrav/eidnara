@@ -1,5 +1,9 @@
 H409 cases: 134 files; landed: 119 pass
-H409 cases: fence (count anew false): 119 pass
-H409 cases: fence (count anew true): 118 pass
+H409 cases: fence (from the Bind on false, count anew false): 119 pass
+H409 cases: fence (from the Bind on false, count anew true): 118 pass
 H409 cases: reference-handed-in-again.json: landed Pass; behind the fence Fail { step: Some(19), reason: "expected the `write` to answer Missing { equal_to: None }, it answers written" }
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.18s
+H409 cases: fence (from the Bind on true, count anew false): 118 pass
+H409 cases: reference-of-its-principal.json: landed Pass; behind the fence Fail { step: Some(34), reason: "expected the `write` to answer WrittenReference, it answers denied" }
+H409 cases: fence (from the Bind on true, count anew true): 117 pass
+H409 cases: reference-handed-in-again.json: landed Pass; behind the fence Fail { step: Some(19), reason: "expected the `write` to answer Missing { equal_to: None }, it answers written" }
+H409 cases: reference-of-its-principal.json: landed Pass; behind the fence Fail { step: Some(34), reason: "expected the `write` to answer WrittenReference, it answers denied" }

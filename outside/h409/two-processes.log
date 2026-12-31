@@ -1,0 +1,202 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `release` profile [optimized] target(s) in 2.85s
+     Running tests/outside_h409.rs (target/release/deps/outside_h409-df00aee7ba007d12)
+
+running 1 test
+H409 two processes: Bounds { events: 5, faults: 1, restarts: 1, resends: 1, decides: 2, count: 1000 }, events 1 to 5
+H409 two processes: landed, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 2.64 Binds a schedule | 0 s
+H409 two processes: landed, two processes, one count | events 2 | 416 schedules | Agrees/settled 412, Dead/settled 4 | 2.73 Binds a schedule | 0 s
+H409 shortest Dead that the host holds as settled (landed, two processes, one count, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 0 has stopped for good; process 1 goes on in its place at the next change of the record
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 1 works)
+H409     retire(revision 1) -> missing()
+H409     the held refer(revision 1, order 1001, fields 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, closed to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: landed, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3596, Dead/settled 18, Lost/settled 16 | 2.85 Binds a schedule | 0 s
+H409 shortest Lost that the host holds as settled (landed, two processes, one count, events 3):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 0 works)
+H409     retire(revision 1) -> no answer (held by its gateway; the host binds a new one)
+H409     retire(revision 1) -> written
+H409   Open: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1002, fields 1) -> written
+H409     the held retire(revision 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, open to the reader; a Find names nothing; the host holds the key as settled
+H409 two processes: landed, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28710, Dead/settled 104, Lost/settled 120 | 2.95 Binds a schedule | 1 s
+H409 two processes: landed, two processes, one count | events 5 | 223236 schedules | Agrees/settled 221844, Dead/settled 592, Lost/settled 800 | 3.03 Binds a schedule | 14 s
+H409 two processes: landed, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 2.64 Binds a schedule | 0 s
+H409 two processes: landed, two processes, a count each | events 2 | 451 schedules | Agrees/open 2, Agrees/settled 386, Dead/settled 6, Stale/open 34, Stale/settled 23 | 2.73 Binds a schedule | 0 s
+H409 shortest Dead that the host holds as settled (landed, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 0 has stopped for good; process 1 goes on in its place at the next change of the record
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 1 works)
+H409     retire(revision 1) -> missing()
+H409     the held refer(revision 1, order 1001, fields 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, closed to the reader; a Find names revision 1; the host holds the key as settled
+H409 shortest Stale that the host holds as settled (landed, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (process 1 works)
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: landed, two processes, a count each | events 3 | 4428 schedules | Agrees/open 22, Agrees/settled 3514, Dead/settled 31, Stale/open 467, Stale/settled 198, Lost/open 183, Lost/settled 13 | 2.85 Binds a schedule | 0 s
+H409 shortest Lost that the host holds as settled (landed, two processes, a count each, events 3):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 0 works)
+H409     retire(revision 1) -> no answer (held by its gateway; the host binds a new one)
+H409     retire(revision 1) -> written
+H409   Open: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1002, fields 1) -> written
+H409     the held retire(revision 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, open to the reader; a Find names nothing; the host holds the key as settled
+H409 two processes: landed, two processes, a count each | events 4 | 38794 schedules | Agrees/open 162, Agrees/settled 29195, Dead/settled 182, Stale/open 4436, Stale/settled 1627, Lost/open 3102, Lost/settled 90 | 2.96 Binds a schedule | 2 s
+H409 two processes: landed, two processes, a count each | events 5 | 322201 schedules | Agrees/open 1046, Agrees/settled 235035, Dead/settled 1040, Stale/open 36780, Stale/settled 13438, Lost/open 34299, Lost/settled 563 | 3.05 Binds a schedule | 24 s
+H409 two processes: order named, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 2.64 Binds a schedule | 0 s
+H409 two processes: order named, two processes, one count | events 2 | 416 schedules | Agrees/settled 416 | 2.73 Binds a schedule | 0 s
+H409 two processes: order named, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3630 | 2.85 Binds a schedule | 0 s
+H409 two processes: order named, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28934 | 2.95 Binds a schedule | 1 s
+H409 two processes: order named, two processes, one count | events 5 | 223236 schedules | Agrees/settled 223236 | 3.03 Binds a schedule | 14 s
+H409 two processes: order named, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 2.64 Binds a schedule | 0 s
+H409 two processes: order named, two processes, a count each | events 2 | 484 schedules | Agrees/settled 476, Dead/settled 4, Stale/settled 4 | 2.73 Binds a schedule | 0 s
+H409 shortest Dead that the host holds as settled (order named, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 0 has stopped for good; process 1 goes on in its place at the next change of the record
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 1 works)
+H409     retire(revision 1, order 1) -> missing(order 1)
+H409     the held refer(revision 1, order 1001, fields 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, closed to the reader; a Find names revision 1; the host holds the key as settled
+H409 shortest Stale that the host holds as settled (order named, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 0 has stopped for good; process 1 goes on in its place at the next change of the record
+H409   Change: the record is at revision 2 with fields 2, open to the reader (process 1 works)
+H409     refer(revision 2, order 1, fields 2) -> written
+H409     the held refer(revision 1, order 1001, fields 1) reaches the store -> written
+H409   at rest: the record is at revision 2 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: order named, two processes, a count each | events 3 | 4541 schedules | Agrees/settled 4503, Dead/settled 18, Stale/settled 18, Lost/settled 2 | 2.85 Binds a schedule | 0 s
+H409 shortest Lost that the host holds as settled (order named, two processes, a count each, events 3):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 1 works)
+H409     refer(revision 1, order 1, fields 1) -> written
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 0 works)
+H409     retire(revision 1, order 1001) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 0 has stopped for good; process 1 goes on in its place at the next change of the record
+H409   Open: the record is at revision 1 with fields 1, open to the reader (process 1 works)
+H409     refer(revision 1, order 2, fields 1) -> written
+H409     the held retire(revision 1, order 1001) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, open to the reader; a Find names nothing; the host holds the key as settled
+H409 two processes: order named, two processes, a count each | events 4 | 38527 schedules | Agrees/settled 38357, Dead/settled 84, Stale/settled 78, Lost/settled 8 | 2.95 Binds a schedule | 2 s
+H409 two processes: order named, two processes, a count each | events 5 | 311482 schedules | Agrees/settled 310818, Dead/settled 336, Stale/settled 290, Lost/settled 38 | 3.04 Binds a schedule | 21 s
+H409 two processes: fence at a write, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 2.79 Binds a schedule | 0 s
+H409 two processes: fence at a write, two processes, one count | events 2 | 416 schedules | Agrees/settled 414, Dead/settled 2 | 3.01 Binds a schedule | 0 s
+H409 shortest Dead that the host holds as settled (fence at a write, two processes, one count, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 1 works)
+H409     refer(revision 1, order 1001, fields 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 1 has stopped for good; process 0 goes on in its place at the next change of the record
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 0 works)
+H409     retire(revision 1) -> missing()
+H409     the held refer(revision 1, order 1001, fields 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, closed to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: fence at a write, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3623, Dead/settled 5, Lost/settled 2 | 3.40 Binds a schedule | 0 s
+H409 shortest Lost that the host holds as settled (fence at a write, two processes, one count, events 3):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 1 works)
+H409     retire(revision 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 1 has stopped for good; process 0 goes on in its place at the next change of the record
+H409   Open: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1002, fields 1) -> written
+H409     the held retire(revision 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, open to the reader; a Find names nothing; the host holds the key as settled
+H409 two processes: fence at a write, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28914, Dead/settled 14, Lost/settled 6 | 3.85 Binds a schedule | 2 s
+H409 two processes: fence at a write, two processes, one count | events 5 | 223236 schedules | Agrees/settled 223176, Dead/settled 40, Lost/settled 20 | 4.34 Binds a schedule | 19 s
+H409 two processes: fence at a write, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 2.79 Binds a schedule | 0 s
+H409 two processes: fence at a write, two processes, a count each | events 2 | 451 schedules | Agrees/settled 390, Dead/settled 2, Stale/open 39, Stale/settled 20 | 3.04 Binds a schedule | 0 s
+H409 shortest Dead that the host holds as settled (fence at a write, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 1 works)
+H409     refer(revision 1, order 1, fields 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 1 has stopped for good; process 0 goes on in its place at the next change of the record
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 0 works)
+H409     retire(revision 1) -> missing()
+H409     the held refer(revision 1, order 1, fields 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, closed to the reader; a Find names revision 1; the host holds the key as settled
+H409 shortest Stale that the host holds as settled (fence at a write, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (process 1 works)
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: fence at a write, two processes, a count each | events 3 | 4428 schedules | Agrees/settled 3531, Dead/settled 1, Stale/open 510, Stale/settled 174, Lost/open 210, Lost/settled 2 | 3.44 Binds a schedule | 0 s
+H409 shortest Lost that the host holds as settled (fence at a write, two processes, a count each, events 3):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Close: the record is at revision 1 with fields 1, closed to the reader (process 1 works)
+H409     retire(revision 1) -> no answer (held by its gateway; the host binds a new one); the host ends here
+H409   process 1 has stopped for good; process 0 goes on in its place at the next change of the record
+H409   Open: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1002, fields 1) -> written
+H409     the held retire(revision 1) reaches the store -> written
+H409   at rest: the record is at revision 1 with fields 1, open to the reader; a Find names nothing; the host holds the key as settled
+H409 two processes: fence at a write, two processes, a count each | events 4 | 38794 schedules | Agrees/settled 29202, Stale/open 4698, Stale/settled 1465, Lost/open 3423, Lost/settled 6 | 3.90 Binds a schedule | 3 s
+H409 two processes: fence at a write, two processes, a count each | events 5 | 322201 schedules | Agrees/settled 234380, Stale/open 38184, Stale/settled 12516, Lost/open 37101, Lost/settled 20 | 4.40 Binds a schedule | 32 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 3.21 Binds a schedule | 0 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, one count | events 2 | 416 schedules | Agrees/settled 416 | 3.33 Binds a schedule | 0 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3630 | 3.62 Binds a schedule | 0 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28934 | 4.01 Binds a schedule | 2 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, one count | events 5 | 223236 schedules | Agrees/settled 223236 | 4.46 Binds a schedule | 19 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 3.21 Binds a schedule | 0 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, a count each | events 2 | 451 schedules | Agrees/settled 392, Stale/open 39, Stale/settled 20 | 3.34 Binds a schedule | 0 s
+H409 shortest Stale that the host holds as settled (fence at a write, a new Bind at a takeover, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (process 1 works)
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, a count each | events 3 | 4428 schedules | Agrees/settled 3534, Stale/open 510, Stale/settled 174, Lost/open 210 | 3.64 Binds a schedule | 0 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, a count each | events 4 | 38794 schedules | Agrees/settled 29208, Stale/open 4698, Stale/settled 1465, Lost/open 3423 | 4.04 Binds a schedule | 3 s
+H409 two processes: fence at a write, a new Bind at a takeover, two processes, a count each | events 5 | 322201 schedules | Agrees/settled 234400, Stale/open 38184, Stale/settled 12516, Lost/open 37101 | 4.50 Binds a schedule | 32 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 3.21 Binds a schedule | 0 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, one count | events 2 | 416 schedules | Agrees/settled 416 | 3.33 Binds a schedule | 0 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3630 | 3.62 Binds a schedule | 0 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28934 | 4.01 Binds a schedule | 2 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, one count | events 5 | 223236 schedules | Agrees/settled 223236 | 4.46 Binds a schedule | 19 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 3.21 Binds a schedule | 0 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, a count each | events 2 | 416 schedules | Agrees/settled 416 | 3.33 Binds a schedule | 0 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, a count each | events 3 | 3630 schedules | Agrees/settled 3630 | 3.62 Binds a schedule | 0 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, a count each | events 4 | 28934 schedules | Agrees/settled 28934 | 4.01 Binds a schedule | 2 s
+H409 two processes: fence at a write, count anew, a new Bind at a takeover, two processes, a count each | events 5 | 223236 schedules | Agrees/settled 223236 | 4.46 Binds a schedule | 19 s
+H409 two processes: fence at the Bind, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 3.25 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, two processes, one count | events 2 | 416 schedules | Agrees/settled 416 | 3.65 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3630 | 4.11 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28934 | 4.59 Binds a schedule | 2 s
+H409 two processes: fence at the Bind, two processes, one count | events 5 | 223236 schedules | Agrees/settled 223236 | 5.10 Binds a schedule | 21 s
+H409 two processes: fence at the Bind, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 3.25 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, two processes, a count each | events 2 | 451 schedules | Agrees/settled 396, Stale/open 37, Stale/settled 18 | 3.76 Binds a schedule | 0 s
+H409 shortest Stale that the host holds as settled (fence at the Bind, two processes, a count each, events 2):
+H409   Change: the record is at revision 1 with fields 1, open to the reader (process 0 works)
+H409     refer(revision 1, order 1001, fields 1) -> written (denied on its gateway; sent again on a new one)
+H409   Fields: the record is at revision 1 with fields 2, open to the reader (process 1 works)
+H409     refer(revision 1, order 1, fields 2) -> changed(revision 1) (denied on its gateway; sent again on a new one)
+H409   at rest: the record is at revision 1 with fields 2, open to the reader; a Find names revision 1; the host holds the key as settled
+H409 two processes: fence at the Bind, two processes, a count each | events 3 | 4428 schedules | Agrees/settled 3539, Stale/open 509, Stale/settled 176, Lost/open 204 | 4.32 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, two processes, a count each | events 4 | 38794 schedules | Agrees/settled 29164, Stale/open 4729, Stale/settled 1492, Lost/open 3409 | 4.82 Binds a schedule | 3 s
+H409 two processes: fence at the Bind, two processes, a count each | events 5 | 322201 schedules | Agrees/settled 233936, Stale/open 38451, Stale/settled 12683, Lost/open 37131 | 5.33 Binds a schedule | 35 s
+H409 two processes: fence at the Bind, count anew, two processes, one count | events 1 | 28 schedules | Agrees/settled 28 | 3.25 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, count anew, two processes, one count | events 2 | 416 schedules | Agrees/settled 416 | 3.65 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, count anew, two processes, one count | events 3 | 3630 schedules | Agrees/settled 3630 | 4.11 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, count anew, two processes, one count | events 4 | 28934 schedules | Agrees/settled 28934 | 4.59 Binds a schedule | 2 s
+H409 two processes: fence at the Bind, count anew, two processes, one count | events 5 | 223236 schedules | Agrees/settled 223236 | 5.10 Binds a schedule | 21 s
+H409 two processes: fence at the Bind, count anew, two processes, a count each | events 1 | 28 schedules | Agrees/settled 28 | 3.25 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, count anew, two processes, a count each | events 2 | 416 schedules | Agrees/settled 416 | 3.65 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, count anew, two processes, a count each | events 3 | 3630 schedules | Agrees/settled 3630 | 4.11 Binds a schedule | 0 s
+H409 two processes: fence at the Bind, count anew, two processes, a count each | events 4 | 28934 schedules | Agrees/settled 28934 | 4.59 Binds a schedule | 2 s
+H409 two processes: fence at the Bind, count anew, two processes, a count each | events 5 | 223236 schedules | Agrees/settled 223236 | 5.10 Binds a schedule | 21 s
+test h409_two_processes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 39.60s
+

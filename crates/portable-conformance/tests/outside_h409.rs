@@ -105,7 +105,8 @@ enum Rule {
     Named,
     /// The second prototype, in the scripted provider behind `with_fence`: the gateway bound last is the one writer of a
     /// principal's references, and with `anew` its hand-ins begin a key's order anew.
-    Fence { anew: bool },
+    /// With `at_bind` it is the writer from its Bind on, else from its first `write` of a reference.
+    Fence { at_bind: bool, anew: bool },
 }
 
 #[derive(Debug, Default)]
@@ -194,7 +195,7 @@ impl World {
     fn new(rule: Rule) -> Self {
         let provider = ScriptedProvider::both_versions().with_write();
         let provider = match rule {
-            Rule::Fence { anew } => provider.with_fence(anew),
+            Rule::Fence { at_bind, anew } => provider.with_fence(at_bind, anew),
             Rule::Landed | Rule::Named => provider,
         };
         let mut world = Self {
@@ -402,7 +403,10 @@ fn h409_count() {
             row.push(sends.map_or(over, |(sends, order)| format!("{sends} (order {order})")));
         }
         // The second prototype: the host binds a new gateway, on which its count begins anew.
-        let mut world = World::new(Rule::Fence { anew: true });
+        let mut world = World::new(Rule::Fence {
+            at_bind: true,
+            anew: true,
+        });
         assert_eq!(world.deliver(0, &handed), Answer::Written);
         let gateway = world.bind();
         let anew = world.deliver(gateway, &refer(2, 2, 2)).line();
@@ -604,6 +608,12 @@ struct Kind {
     /// The rule of the store. Under [`Rule::Named`] the host takes the order that an answer names, and its `retire`
     /// carries its count.
     rule: Rule,
+    /// Whether the host is two processes, each with a gateway and its own unanswered lines, of which either may do the
+    /// work behind a change of the record; and whether the two share one count.
+    two: bool,
+    shared: bool,
+    /// Whether the process that goes on in the place of one that stopped binds a new gateway first.
+    takeover_binds: bool,
 }
 
 /// What one schedule may hold.
@@ -718,24 +728,41 @@ struct Host {
     /// The last revision and the last tag that the record had.
     revision: u64,
     tag: u32,
-    count: u64,
-    /// The hand-ins with no answer.
-    unknown: Vec<Form>,
+    /// The count of each process of the host, or of both at the first place where they share one.
+    counts: [u64; 2],
+    /// The hand-ins with no answer that each process holds.
+    unknowns: [Vec<Form>; 2],
     /// Whether the host holds the store as settled for the key.
     settled: bool,
-    gateway: usize,
+    /// The gateway of each process, and the process that works now.
+    gateways: [usize; 2],
+    active: usize,
+    /// The process that stopped for good inside its work, where the host is two.
+    stopped: Option<usize>,
+    /// The process that goes on has not worked yet since the other stopped.
+    waits: bool,
 }
 
 impl Host {
+    fn count(&mut self) -> &mut u64 {
+        let at = if self.kind.shared { 0 } else { self.active };
+        &mut self.counts[at]
+    }
+
+    fn unknown(&mut self) -> &mut Vec<Form> {
+        &mut self.unknowns[self.active]
+    }
+
     fn next(&mut self) -> u64 {
-        self.count += 1;
-        self.count
+        *self.count() += 1;
+        *self.count()
     }
 
     /// The prototype's host takes the order that an answer names, where it is above its count.
     fn takes(&mut self, named: Option<u64>) {
         if self.kind.rule == Rule::Named {
-            self.count = self.count.max(named.unwrap_or(0));
+            let count = self.count();
+            *count = (*count).max(named.unwrap_or(0));
         }
     }
 
@@ -786,15 +813,40 @@ impl Host {
     /// Brings the store to the record, as the caller's action table gives it.
     fn sync(&mut self, sim: &mut Sim<'_>) {
         self.settled = false;
+        self.waits = false;
         match self.record {
             Some((revision, tag, true)) => self.hands_in(sim, revision, tag),
             _ => self.takes_out(sim),
         }
+        if sim.down && self.kind.two {
+            // The other process of the host goes on in the place of the one that stopped, and holds none of its lines.
+            sim.down = false;
+            self.stopped = Some(self.active);
+            self.active = 1 - self.active;
+            if self.kind.takeover_binds {
+                self.gateways[self.active] = sim.world.bind();
+            }
+            let (stopped, goes_on) = (1 - self.active, self.active);
+            // It goes on at once, or at the next change of the record.
+            let at_once = sim.tape.choose(2) == 0;
+            let when = if at_once {
+                "at once"
+            } else {
+                "at the next change of the record"
+            };
+            (sim.trace).push(format!(
+                "process {stopped} has stopped for good; process {goes_on} goes on in its place {when}"
+            ));
+            self.waits = !at_once;
+            if at_once {
+                self.sync(sim);
+            }
+        }
     }
 
     fn keeps(&mut self, form: &Form) {
-        if !self.unknown.contains(form) {
-            self.unknown.push(form.clone());
+        if !self.unknown().contains(form) {
+            self.unknown().push(form.clone());
         }
     }
 
@@ -802,13 +854,13 @@ impl Host {
     fn restarts(&mut self, sim: &mut Sim<'_>) {
         sim.down = false;
         if !self.kind.keeps_count {
-            self.count = 0;
+            *self.count() = 0;
         }
         if !self.kind.keeps_lines {
-            self.unknown.clear();
+            self.unknown().clear();
         }
-        self.gateway = sim.world.bind();
-        let (count, lines) = (self.count, self.unknown.len());
+        self.gateways[self.active] = sim.world.bind();
+        let (count, lines) = (*self.count(), self.unknown().len());
         (sim.trace).push(format!("the host starts again: its count stands at {count}, and it keeps {lines} hand-ins with no answer"));
         self.sync(sim);
     }
@@ -821,14 +873,14 @@ impl Host {
         let mut form = refer(revision, self.next(), tag);
         let (mut resends, mut decides) = (0, 0);
         loop {
-            let answer = sim.send(&mut self.gateway, &form);
+            let answer = sim.send(&mut self.gateways[self.active], &form);
             if sim.down {
                 return self.keeps(&form);
             }
             let named = match answer {
                 Answer::Written => {
                     // A hand-in below one that was `written` is barred by the rule, whatever became of it.
-                    self.unknown.clear();
+                    self.unknown().clear();
                     self.settled = true;
                     return;
                 }
@@ -836,7 +888,7 @@ impl Host {
                     revision: stands, ..
                 } if stands == revision && !self.kind.careful => {
                     // The pair that stands is the record's own.
-                    self.unknown.retain(|kept| *kept != form);
+                    self.unknown().retain(|kept| *kept != form);
                     self.settled = true;
                     return;
                 }
@@ -850,7 +902,7 @@ impl Host {
                     continue;
                 }
             };
-            self.unknown.retain(|kept| *kept != form);
+            self.unknown().retain(|kept| *kept != form);
             self.takes(named);
             if decides == sim.bounds.decides {
                 return;
@@ -863,10 +915,10 @@ impl Host {
     /// Takes the reference out. Ahead of the `retire` each hand-in with no answer is sent again, and the `retire` waits
     /// unless each is answered; a `retire` that is `changed` is decided again for the pair that stands.
     fn takes_out(&mut self, sim: &mut Sim<'_>) {
-        for form in self.unknown.clone() {
+        for form in self.unknown().clone() {
             let mut resends = 0;
             loop {
-                let answer = sim.send(&mut self.gateway, &form);
+                let answer = sim.send(&mut self.gateways[self.active], &form);
                 if sim.down {
                     return;
                 }
@@ -880,14 +932,17 @@ impl Host {
                     }
                 }
             }
-            self.unknown.retain(|kept| *kept != form);
+            self.unknown().retain(|kept| *kept != form);
         }
         let mut revision = self.revision;
         let (mut resends, mut decides) = (0, 0);
         let mut order = (self.kind.rule == Rule::Named).then_some(0);
         order = order.map(|_| self.next());
         loop {
-            let answer = sim.send(&mut self.gateway, &Form::Retire { revision, order });
+            let answer = sim.send(
+                &mut self.gateways[self.active],
+                &Form::Retire { revision, order },
+            );
             if sim.down {
                 return;
             }
@@ -935,10 +990,13 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
         record: None,
         revision: 0,
         tag: 0,
-        count: bounds.count,
-        unknown: Vec::new(),
+        counts: [bounds.count, 0],
+        unknowns: [Vec::new(), Vec::new()],
         settled: true,
-        gateway: 0,
+        gateways: [0, 0],
+        active: 0,
+        stopped: None,
+        waits: false,
     };
     let mut sim = Sim {
         world,
@@ -950,6 +1008,9 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
         down: false,
         trace: Vec::new(),
     };
+    if kind.two {
+        host.gateways[1] = sim.world.bind();
+    }
     for _ in 0..bounds.events {
         // A host that ended inside its work starts again here, or behind the next change of its record.
         if sim.down && sim.tape.choose(2) == 0 {
@@ -965,7 +1026,18 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
             }
             _ => {
                 let down = if sim.down { " (the host is down)" } else { "" };
-                (sim.trace).push(format!("{event:?}: the record is {}{down}", host.says()));
+                let works = if kind.two {
+                    // Either process of the host may do the work behind this change.
+                    host.active = match host.stopped {
+                        Some(stopped) => 1 - stopped,
+                        None => sim.tape.choose(2) as usize,
+                    };
+                    format!(" (process {} works)", host.active)
+                } else {
+                    String::new()
+                };
+                let says = host.says();
+                (sim.trace).push(format!("{event:?}: the record is {says}{down}{works}"));
                 if !sim.down {
                     host.sync(&mut sim);
                 }
@@ -974,6 +1046,10 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
     }
     while sim.down {
         host.restarts(&mut sim);
+    }
+    if host.waits {
+        // The process that goes on has not worked since the other stopped: it brings the store to the record now.
+        host.sync(&mut sim);
     }
     sim.arrivals();
     let wanted = host.record.filter(|record| record.2);
@@ -1000,22 +1076,28 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
     (end, host.settled, trace)
 }
 
+/// The ends of a run's schedules, each with whether the host holds the key as settled: their count, and the schedule
+/// of the fewest lines.
+type Ends = BTreeMap<(End, bool), (u64, Vec<String>)>;
+
 /// Every schedule inside the bounds, by its end and by whether the host holds the key as settled: the count, and the
-/// schedule of the fewest lines.
-fn explore(kind: Kind, bounds: Bounds) -> BTreeMap<(End, bool), (u64, Vec<String>)> {
+/// schedule of the fewest lines. Beside them, the Binds of all the schedules together.
+fn explore(kind: Kind, bounds: Bounds) -> (Ends, u64) {
     let mut world = World::new(kind.rule);
     let mut tape = Tape::default();
-    let mut ends: BTreeMap<(End, bool), (u64, Vec<String>)> = BTreeMap::new();
+    let mut ends = Ends::new();
+    let mut binds = 0;
     loop {
         world.reset(kind.rule);
         let (end, settled, trace) = one(&mut world, &mut tape, kind, bounds);
+        binds += world.handles.len() as u64;
         let entry = ends.entry((end, settled)).or_insert((0, trace.clone()));
         entry.0 += 1;
         if trace.len() < entry.1.len() {
             entry.1 = trace;
         }
         if !tape.advance() {
-            return ends;
+            return (ends, binds);
         }
     }
 }
@@ -1028,78 +1110,49 @@ fn setting(name: &str, default: u64) -> u64 {
 }
 
 fn kinds() -> Vec<Kind> {
-    let kind = |name, keeps_count, keeps_lines, careful, rule| Kind {
-        name,
-        keeps_count,
-        keeps_lines,
-        careful,
-        rule,
-    };
-    let (landed, named) = (Rule::Landed, Rule::Named);
-    let (fence, anew) = (Rule::Fence { anew: false }, Rule::Fence { anew: true });
-    vec![
-        kind("landed, keeps count and lines", true, true, false, landed),
-        kind(
-            "landed, keeps count, loses lines",
-            true,
-            false,
-            false,
-            landed,
-        ),
-        kind("landed, loses count and lines", false, false, false, landed),
-        kind(
-            "landed, loses count and lines, careful",
-            false,
-            false,
-            true,
-            landed,
-        ),
-        kind(
-            "order named, keeps count and lines",
-            true,
-            true,
-            true,
-            named,
-        ),
-        kind(
-            "order named, keeps count, loses lines",
-            true,
-            false,
-            true,
-            named,
-        ),
-        kind(
-            "order named, loses count and lines",
-            false,
-            false,
-            true,
-            named,
-        ),
-        kind("fence, keeps count and lines", true, true, false, fence),
-        kind("fence, keeps count, loses lines", true, false, false, fence),
-        kind("fence, loses count and lines", false, false, false, fence),
-        kind(
-            "fence and count anew, keeps count and lines",
-            true,
-            true,
-            false,
-            anew,
-        ),
-        kind(
-            "fence and count anew, keeps count, loses lines",
-            true,
-            false,
-            false,
-            anew,
-        ),
-        kind(
-            "fence and count anew, loses count and lines",
-            false,
-            false,
-            false,
-            anew,
-        ),
-    ]
+    let fence = |at_bind, anew| Rule::Fence { at_bind, anew };
+    let rules = [
+        ("landed", Rule::Landed),
+        ("order named", Rule::Named),
+        ("fence at a write", fence(false, false)),
+        ("fence at a write, count anew", fence(false, true)),
+        ("fence at the Bind", fence(true, false)),
+        ("fence at the Bind, count anew", fence(true, true)),
+    ];
+    let hosts = [
+        ("keeps count and lines", true, true),
+        ("keeps count, loses lines", true, false),
+        ("loses count and lines", false, false),
+    ];
+    let mut kinds = Vec::new();
+    for (rule_name, rule) in rules {
+        for (host_name, keeps_count, keeps_lines) in hosts {
+            let name: &'static str = format!("{rule_name}, {host_name}").leak();
+            kinds.push(Kind {
+                name,
+                keeps_count,
+                keeps_lines,
+                careful: rule == Rule::Named,
+                rule,
+                two: false,
+                shared: true,
+                takeover_binds: false,
+            });
+        }
+        if rule == Rule::Landed {
+            kinds.push(Kind {
+                name: "landed, loses count and lines, careful",
+                keeps_count: false,
+                keeps_lines: false,
+                careful: true,
+                rule,
+                two: false,
+                shared: true,
+                takeover_binds: false,
+            });
+        }
+    }
+    kinds
 }
 
 fn bounds(events: u64, faults: u64, restarts: u64) -> Bounds {
@@ -1113,7 +1166,7 @@ fn bounds(events: u64, faults: u64, restarts: u64) -> Bounds {
     }
 }
 
-fn cells(ends: &BTreeMap<(End, bool), (u64, Vec<String>)>) -> String {
+fn cells(ends: &Ends) -> String {
     let cell = |((end, settled), (count, _)): (&(End, bool), &(u64, Vec<String>))| {
         let holds = if *settled { "settled" } else { "open" };
         format!("{end:?}/{holds} {count}")
@@ -1122,10 +1175,10 @@ fn cells(ends: &BTreeMap<(End, bool), (u64, Vec<String>)>) -> String {
 }
 
 /// Runs `of` for each kind on a thread of its own, and prints what each gave in the kinds' order.
-fn each_kind(of: impl Fn(Kind) -> Vec<String> + Sync) {
+fn each_kind(kinds: Vec<Kind>, of: impl Fn(Kind) -> Vec<String> + Sync) {
     let lines: Vec<Vec<String>> = std::thread::scope(|scope| {
         let of = &of;
-        let running: Vec<_> = (kinds().into_iter())
+        let running: Vec<_> = (kinds.into_iter())
             .map(|kind| scope.spawn(move || of(kind)))
             .collect();
         (running.into_iter())
@@ -1137,37 +1190,43 @@ fn each_kind(of: impl Fn(Kind) -> Vec<String> + Sync) {
     }
 }
 
+/// The lines of one kind: for each count of events up to the bounds', the schedules by their end and the Binds a
+/// schedule took, and the shortest schedule of each wrong end that the host holds as settled, where it first shows.
+fn by_events(kind: Kind, bounds: Bounds, label: &str) -> Vec<String> {
+    let name = kind.name;
+    let mut lines = Vec::new();
+    let mut shown = Vec::new();
+    for events in 1..=bounds.events {
+        let started = std::time::Instant::now();
+        let (ends, binds) = explore(kind, Bounds { events, ..bounds });
+        let total: u64 = ends.values().map(|(count, _)| count).sum();
+        let (cells, took) = (cells(&ends), started.elapsed().as_secs());
+        let hundredths = binds * 100 / total;
+        let binds = format!("{}.{:02}", hundredths / 100, hundredths % 100);
+        lines.push(format!(
+            "H409 {label}: {name} | events {events} | {total} schedules | {cells} | {binds} Binds a schedule | {took} s"
+        ));
+        for ((end, settled), (_, trace)) in &ends {
+            if *end == End::Agrees || !settled || shown.contains(end) {
+                continue;
+            }
+            shown.push(*end);
+            lines.push(format!(
+                "H409 shortest {end:?} that the host holds as settled ({name}, events {events}):"
+            ));
+            lines.extend(trace.iter().map(|line| format!("H409   {line}")));
+        }
+    }
+    lines
+}
+
 /// Every schedule of a small host over one key, by its end, at the landed rule and at the prototypes'.
 #[test]
 #[ignore = "a measurement of an outside seat"]
 fn h409_schedules() {
     let bounds = bounds(4, 2, 1);
     println!("H409 schedules: {bounds:?}, events 1 to {}", bounds.events);
-    each_kind(|kind| {
-        let name = kind.name;
-        let mut lines = Vec::new();
-        let mut shown = Vec::new();
-        for events in 1..=bounds.events {
-            let started = std::time::Instant::now();
-            let ends = explore(kind, Bounds { events, ..bounds });
-            let total: u64 = ends.values().map(|(count, _)| count).sum();
-            let (cells, took) = (cells(&ends), started.elapsed().as_secs());
-            lines.push(format!(
-                "H409 schedules: {name} | events {events} | {total} schedules | {cells} | {took} s"
-            ));
-            for ((end, settled), (_, trace)) in &ends {
-                if *end == End::Agrees || !settled || shown.contains(end) {
-                    continue;
-                }
-                shown.push(*end);
-                lines.push(format!(
-                    "H409 shortest {end:?} that the host holds as settled ({name}, events {events}):"
-                ));
-                lines.extend(trace.iter().map(|line| format!("H409   {line}")));
-            }
-        }
-        lines
-    });
+    each_kind(kinds(), |kind| by_events(kind, bounds, "schedules"));
 }
 
 /// Schedules drawn at random inside wider bounds than every schedule can be run in, by their end.
@@ -1177,9 +1236,9 @@ fn h409_sampled() {
     let bounds = bounds(8, 3, 2);
     let samples = setting("H409_SAMPLES", 1_000_000);
     println!("H409 sampled: {bounds:?}, {samples} schedules a kind");
-    each_kind(|kind| {
+    each_kind(kinds(), |kind| {
         let mut world = World::new(kind.rule);
-        let mut ends: BTreeMap<(End, bool), (u64, Vec<String>)> = BTreeMap::new();
+        let mut ends = Ends::new();
         for seed in 1..=samples {
             world.reset(kind.rule);
             let mut tape = Tape::sampled(seed);
@@ -1198,7 +1257,11 @@ fn h409_sampled() {
 #[test]
 #[ignore = "a measurement of an outside seat"]
 fn h409_two_writers() {
-    for rule in [Rule::Landed, Rule::Fence { anew: false }] {
+    let fence = |at_bind| Rule::Fence {
+        at_bind,
+        anew: false,
+    };
+    for rule in [Rule::Landed, fence(false), fence(true)] {
         let mut world = World::new(rule);
         let second = world.bind();
         let mut lines = Vec::new();
@@ -1249,7 +1312,10 @@ fn h409_delete() {
 #[test]
 #[ignore = "a measurement of an outside seat"]
 fn h409_fence_is_one_principals() {
-    let mut world = World::new(Rule::Fence { anew: false });
+    let mut world = World::new(Rule::Fence {
+        at_bind: true,
+        anew: false,
+    });
     let mut lines = Vec::new();
     let mut sends = |world: &mut World, gateway: usize, of: &str, order: u64| {
         let form = refer(1, order, 1);
@@ -1307,13 +1373,13 @@ fn h409_cases() {
         cases.len(),
         passes(&landed)
     );
-    for anew in [false, true] {
+    for (at_bind, anew) in [(false, false), (false, true), (true, false), (true, true)] {
         let mut provider = ScriptedProvider::both_versions()
             .with_write()
-            .with_fence(anew);
+            .with_fence(at_bind, anew);
         let fenced = results(&mut provider);
         println!(
-            "H409 cases: fence (count anew {anew}): {} pass",
+            "H409 cases: fence (from the Bind on {at_bind}, count anew {anew}): {} pass",
             passes(&fenced)
         );
         for ((file, landed), fenced) in files.iter().zip(&landed).zip(&fenced) {
@@ -1323,4 +1389,52 @@ fn h409_cases() {
             }
         }
     }
+}
+
+/// A host of two processes, each with a gateway of its own, of which either may do the work behind a change of the
+/// record, and of which one may stop for good inside its work while the other goes on: every schedule by its end, and
+/// the Binds a schedule takes, with one count for both and with a count each.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_two_processes() {
+    let bounds = bounds(5, 1, 1);
+    let fence = |at_bind, anew| Rule::Fence { at_bind, anew };
+    let rules = [
+        ("landed", Rule::Landed, false),
+        ("order named", Rule::Named, false),
+        ("fence at a write", fence(false, false), false),
+        (
+            "fence at a write, a new Bind at a takeover",
+            fence(false, false),
+            true,
+        ),
+        (
+            "fence at a write, count anew, a new Bind at a takeover",
+            fence(false, true),
+            true,
+        ),
+        ("fence at the Bind", fence(true, false), false),
+        ("fence at the Bind, count anew", fence(true, true), false),
+    ];
+    let mut kinds = Vec::new();
+    for (rule_name, rule, takeover_binds) in rules {
+        for (count_name, shared) in [("one count", true), ("a count each", false)] {
+            let name: &'static str = format!("{rule_name}, two processes, {count_name}").leak();
+            kinds.push(Kind {
+                name,
+                keeps_count: true,
+                keeps_lines: true,
+                careful: rule == Rule::Named,
+                rule,
+                two: true,
+                shared,
+                takeover_binds,
+            });
+        }
+    }
+    println!(
+        "H409 two processes: {bounds:?}, events 1 to {}",
+        bounds.events
+    );
+    each_kind(kinds, |kind| by_events(kind, bounds, "two processes"));
 }

@@ -94,8 +94,9 @@ pub struct ScriptedProvider {
     capabilities: Vec<Capability>,
     store: Store,
     /// An outside seat's prototype, off unless [`with_fence`](Self::with_fence) turned it: whether the gateway bound
-    /// last is the one writer of a principal's references, and whether its hand-ins begin a key's order anew.
-    fence: Option<bool>,
+    /// last is the one writer of a principal's references from its Bind on, or from its first `write` of one, and
+    /// whether its hand-ins begin a key's order anew.
+    fence: Option<(bool, bool)>,
 }
 
 /// The memory a workspace reaches: its own, or the memory of the existing project at a directory.
@@ -296,14 +297,15 @@ impl ScriptedProvider {
     }
 
     /// An outside seat's prototype, which no case of this crate holds. The same provider, on which the gateway bound
-    /// last, among those that sent a `write` of [`HOST_REFERENCES_SOURCE`] for a memory and a principal, is the one
-    /// writer of their references: a `write` of the source on a gateway bound ahead of it is `denied` and changes
-    /// nothing. With `anew`, a `refer` on a gateway bound behind the one whose `write` last took effect on its key is
-    /// taken whatever its `order`, so a host begins its count anew with each gateway.
+    /// last is the one writer of the references of a memory and a principal: a `write` of [`HOST_REFERENCES_SOURCE`] on
+    /// a gateway bound ahead of it is `denied` and changes nothing. With `at_bind` the last is taken among the gateways
+    /// whose Bind allows that `write`, from its Bind on; else among those that sent such a `write`, from its first. With
+    /// `anew`, a `refer` on a gateway bound behind the one whose `write` last took effect on its key is taken whatever
+    /// its `order`, so a host begins its count anew with each gateway.
     #[must_use]
-    pub fn with_fence(self, anew: bool) -> Self {
+    pub fn with_fence(self, at_bind: bool, anew: bool) -> Self {
         Self {
-            fence: Some(anew),
+            fence: Some((at_bind, anew)),
             ..self
         }
     }
@@ -1075,6 +1077,19 @@ impl Provider for ScriptedProvider {
             principal: request.principal.clone(),
         };
         self.store.binds += 1;
+        // The prototype's fence from the Bind on: the gateway whose Bind allows a `write` of a reference is the writer.
+        let writes = |request: &BindRequest| {
+            version == CONTRACT_VERSION_2
+                && request.operations.iter().any(|word| word == "write")
+                && request
+                    .sources
+                    .iter()
+                    .any(|source| source == HOST_REFERENCES_SOURCE)
+        };
+        if matches!(self.fence, Some((true, _))) && writes(&request) {
+            let writer = (owner.clone(), request.principal.clone());
+            self.store.newest.insert(writer, self.store.binds);
+        }
         let binding = Binding {
             handle: handle.clone(),
             version,
@@ -1176,7 +1191,7 @@ impl Provider for ScriptedProvider {
                 let owner = binding.owner.clone();
                 let principal = binding.request.principal.clone();
                 match self.fence {
-                    Some(anew) => {
+                    Some((_, anew)) => {
                         let bound = binding.bound;
                         (self.store).fenced((owner, principal), &request.form, bound, anew)
                     }
