@@ -13897,6 +13897,7 @@ describe("a capture that met a start refused for good", () => {
         ["a damaged package", "stopped", "native_payload_invalid", false, INCOMPLETE],
         ["an update", "stopped", "native_payload_invalid", true, NOT_HANDED_IN],
         ["a daemon of another build", "running", "incompatible_daemon", false, NOT_HANDED_IN],
+        ["one behind a damaged package", "running", "native_payload_invalid", false, NOT_HANDED_IN],
         // `host.connection_file` can name one, and no start looks at that.
         ["one that was met with no state", undefined, "incompatible_daemon", false, NOT_HANDED_IN],
     ] as const;
@@ -14027,6 +14028,83 @@ describe("a capture that met a start refused for good", () => {
         }
         await screen.move(20_000);
         expect(screen.said()).toEqual([]);
+    });
+
+    // Rejects one latch for all projects, a second warning behind an accepted checkpoint whose drain still waits, and a
+    // drain of one project that ends the outage of another.
+    it("is told of once in each project until a drain of that project has ended with no work left", async () => {
+        useTempDataHome("capture-start-refused-projects-");
+        const answers: Record<string, string> = {};
+        const fake = createFakeModuleClient(({ method, projectRoot }) => {
+            const drained = answers[projectRoot];
+            if (drained === undefined) throw refused;
+            return { state: method === "memory.capture.next" ? drained : "accepted" };
+        });
+        const client = createClientMock();
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+            data: hostSession(path.id, `/${path.id.split("-")[0]}`),
+        })) as never;
+        const time = { created: Date.now() };
+        const parts = [{ type: "text", text: "Name each branch by its ticket." }];
+        client.session.messages = mock(async ({ path }: { path: { id: string } }) => ({
+            data: [
+                { info: { id: `typed-${path.id}`, role: "user", sessionID: path.id, time }, parts },
+            ],
+        })) as never;
+        const showToast = mock(async (_toast: { body: TuiToast }) => ({ data: true }));
+        client.tui.showToast = showToast as never;
+        const deps = createDeps({ client, ...withNotice(fake.client) });
+        const hook = requireHook(createEidnaraHook(deps));
+        const warned = async (sessionID: string, drained?: string) => {
+            const projectRoot = `/${sessionID.split("-")[0]}`;
+            if (drained === undefined) delete answers[projectRoot];
+            else answers[projectRoot] = drained;
+            showToast.mockClear();
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+            expect(fake.calls.at(-1)?.projectRoot).toBe(projectRoot);
+            return showToast.mock.calls.map(([{ body }]) => body as unknown);
+        };
+        expect(await warned("one-a")).toEqual([NOT_HANDED_IN]);
+        expect(await warned("two-a")).toEqual([NOT_HANDED_IN]);
+        expect(await warned("one-a", "pending")).toEqual([]);
+        expect(await warned("one-b")).toEqual([]);
+        expect(await warned("one-b", "ready")).toEqual([]);
+        expect(await warned("one-c")).toEqual([NOT_HANDED_IN]);
+        expect(await warned("two-b")).toEqual([]);
+    });
+
+    // Rejects a warning made at the submit, which the checkpoint can still make good.
+    it.each([
+        ["at a compaction", "session.compacted", false, [NOT_HANDED_IN]],
+        ["not for the typing alone, where the checkpoint is taken", "session.idle", true, []],
+    ])("is told of %s", async (_name, type, isCuredBehindTheSubmit, warnings) => {
+        useTempDataHome("capture-start-refused-event-");
+        let isCured = false;
+        const fake = createFakeModuleClient(({ method }) => {
+            if (!isCured) throw refused;
+            return { state: method === "memory.capture.next" ? "ready" : "accepted" };
+        });
+        const client = createClientMock(undefined, "/project");
+        const info = {
+            id: "typed",
+            role: "user",
+            sessionID: SESSION,
+            time: { created: Date.now() },
+        };
+        const parts = [{ type: "text", text: "Name each branch by its ticket." }];
+        client.session.messages = mock(async () => ({ data: [{ info, parts }] })) as never;
+        const deps = createDeps({ client, ...withNotice(fake.client) });
+        const hook = requireHook(createEidnaraHook(deps));
+        await hook["chat.message"]({ sessionID: SESSION }, { message: info, parts });
+        for (let turn = 0; turn < 10; turn += 1) await Bun.sleep(0);
+        expect(fake.calls.map(({ method }) => method)).toEqual(["memory.capture"]);
+        isCured = isCuredBehindTheSubmit;
+        await hook.event({ event: { type, properties: { sessionID: SESSION } } });
+        await hook.memoryCaptureDrain.settle();
+        expect(fake.calls.length).toBeGreaterThan(1);
+        const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
+        expect(calls.map(([{ body }]) => body)).toEqual(warnings);
     });
 
     // Rejects an offer under another session's name, and a text that is lost once the daemon is back.
