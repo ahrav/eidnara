@@ -154,11 +154,11 @@ describe("the ids of a write", () => {
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
         const again = await call("create", { category: "NAMING", content: CONTENT });
         expect(again).toStartWith("Error: The operation key was already used");
-        // The create, and behind its refusal the same operations under the digest that a build before `statedDigest` took of them.
+        // No row stands under the id that this build derives, so no commit of that build's bytes follows the refusal.
         const keys = transport.calls
             .filter(({ method }) => method === "kernel.commit")
             .map(({ body }) => (body as Commit).intent.operation_key);
-        expect(keys).toEqual([CALL_KEY, CALL_KEY, CALL_KEY]);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
         const got = await call("get", { objectIds: [objectId] });
         expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
@@ -206,6 +206,77 @@ describe("the ids of a write", () => {
         const again = JSON.parse(await run(client, action, args, "call-1")) as CommitReply;
         expect(again).toEqual({ ...sent, outcome: "already applied" });
         expect(JSON.stringify([...kernel.objects])).toBe(stored);
+    });
+
+    // Rejects a rebuilt commit that goes out for any call under the id: the receipt of the earlier build answers the bytes of its own call, so a call of other words under the id would be told that it was applied.
+    test.each([
+        ["create", { category: "NAMING", content: "Both." }, { content: "Other words." }],
+        ["create", { category: "NAMING", content: "Both." }, { reason: "another reason" }],
+        ["revise", { objectId: "mem_a", content: "Both." }, { content: "Other words." }],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." },
+            { content: "Other words." },
+        ],
+    ] as const)("a %s of other words under a tool-call id that the build before this one used is refused (%j, then %j)", async (action, args, other) => {
+        const seeded = () => {
+            const made = harness();
+            for (const object_id of ["mem_a", "mem_b"]) {
+                made.kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "." });
+            }
+            return made;
+        };
+        const scratch = seeded();
+        const sent = JSON.parse(await run(scratch.client, action, args, "call-1")) as CommitReply;
+        const { operations } = scratch.transport.calls.findLast(
+            ({ method }) => method === "kernel.commit",
+        )?.body as { operations: CommitOperation[] };
+        const { kernel, client } = seeded();
+        const first = await client.commit({
+            actor: EIDNARA_MEMORY_ACTOR,
+            operationId: `${SESSION}\u001fcall-1`,
+            cause: "call-1",
+            operations,
+        });
+        expect(first.state.kind).toBe("available");
+        const stored = JSON.stringify([...kernel.objects]);
+        const answer = await run(client, action, { ...args, ...other }, "call-1").catch(
+            (thrown: unknown) => `Error: ${(thrown as Error).message}`,
+        );
+        expect(answer).toStartWith("Error: ");
+        expect(answer).toContain(
+            `A call with this tool-call id has already written ${sent.objectId}.`,
+        );
+        expect(JSON.stringify([...kernel.objects])).toBe(stored);
+    });
+
+    // Rejects a rebuilt create that states this day's generated expiry: the earlier build's bytes hold the expiry of its own day, which the row keeps.
+    test("a rejected approach that the build before this one created on an earlier day answers as already applied", async () => {
+        const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        try {
+            setSystemTime(new Date("2026-01-01T12:00:00Z"));
+            const scratch = harness();
+            const sent = JSON.parse(
+                await run(scratch.client, "create", args, "call-1"),
+            ) as CommitReply;
+            const { operations } = scratch.transport.calls[0]?.body as {
+                operations: CommitOperation[];
+            };
+            const { kernel, client } = harness();
+            const first = await client.commit({
+                actor: EIDNARA_MEMORY_ACTOR,
+                operationId: `${SESSION}\u001fcall-1`,
+                cause: "call-1",
+                operations,
+            });
+            expect(first.state.kind).toBe("available");
+            setSystemTime(new Date("2026-01-03T12:00:00Z"));
+            const again = JSON.parse(await run(client, "create", args, "call-1")) as CommitReply;
+            expect(again).toEqual({ ...sent, outcome: "already applied" });
+            expect(kernel.liveRows()).toHaveLength(1);
+        } finally {
+            setSystemTime();
+        }
     });
 
     test.each([

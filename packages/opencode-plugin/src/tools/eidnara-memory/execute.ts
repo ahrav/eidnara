@@ -1044,18 +1044,28 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         };
         const result = await client.create(spec, createMutation);
         const written = writtenMemory(client, spec);
-        if (isKeySpent(result)) {
-            const operations: CommitOperation[] = [{ op: "insert_decision", spec }];
-            const earlier = await earlierBuildDelivery(client, createMutation, [], operations);
-            if (earlier) return renderCommit(action, earlier, [], written);
-        }
         let answer = renderCommit(action, result, [], written);
-        // The key is spent under another digest: other arguments, another build's delivery, or a revise or a merge under this tool-call id. Where a row stands under the id that this call writes under, the refusal names it.
+        // The key is spent under another digest: other arguments, an earlier build's delivery, or a revise or a merge under this tool-call id. Where a row stands under the id that this call writes under, the refusal names it.
         if (isKeySpent(result)) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
-            if (read.ok && read.rows.some((row) => row.object.object_id === spec.object_id)) {
-                answer = `${answer} ${unmatchedWriteText(spec.object_id)}`;
+            const row = read.ok
+                ? read.rows.find(({ object }) => object.object_id === spec.object_id)
+                : undefined;
+            // An earlier build's create wrote the row at revision 1, for the reader that this call names, with the words that this call states; its generated expiry is the row's.
+            if (
+                row?.decision &&
+                row.object.source_revision === 1 &&
+                isOwnRow(row) === isOwn &&
+                row.decision.payload.rationale === rationaleOf(args) &&
+                replayMatchesSuccessor(args, row, generatedExpiry)
+            ) {
+                const { summary, rationale } = row.decision.payload;
+                const stored = { ...spec, payload: { summary, rationale } };
+                const operations: CommitOperation[] = [{ op: "insert_decision", spec: stored }];
+                const earlier = await earlierBuildDelivery(client, createMutation, [], operations);
+                if (earlier) return renderCommit(action, earlier, [], written);
             }
+            if (row) answer = `${answer} ${unmatchedWriteText(spec.object_id)}`;
         }
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
         // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
@@ -1071,6 +1081,9 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         replayMatchesSuccessor(args, newest, generatedExpiry);
     const unserved = (gone: readonly string[], targets: readonly string[], connection?: string) =>
         unservedText(client, gone, targets, readsAsAsked, signal, connection);
+    // Whether the row that an earlier build's revise or merge wrote under this call's id holds what this call states: a call of other words under the id is another one, and is left to the refusal.
+    const readsAsStated = (successor: ReadRow) =>
+        replayMatchesSuccessor(args, successor, generatedExpiry);
 
     if (action === "archive") {
         const target = requireTarget(args);
@@ -1132,7 +1145,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, [], written);
             }
             const successor = read.rows.find((row) => row.object.object_id === writtenId);
-            if (isKeySpent(probe) && successor) {
+            if (isKeySpent(probe) && successor && readsAsStated(successor)) {
                 const spec = earlierBuildSpec(identity, successor);
                 const operations: CommitOperation[] = [
                     { op: "supersede_decision", replaced_object_id: target, spec },
@@ -1232,7 +1245,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             return renderCommit(action, probe, [], earlierWritten(client, read.rows, writtenId));
         }
         const successor = read.rows.find((row) => row.object.object_id === writtenId);
-        if (isKeySpent(probe) && successor) {
+        if (isKeySpent(probe) && successor && readsAsStated(successor)) {
             const spec = earlierBuildSpec(identity, successor);
             const operations: CommitOperation[] = targets.map((id) => ({
                 op: "supersede_decision",
