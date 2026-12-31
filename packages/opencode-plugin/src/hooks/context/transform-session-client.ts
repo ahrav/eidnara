@@ -1019,6 +1019,11 @@ export interface TransformPassSource {
      */
     withTextAhead?(value: unknown, text: string): unknown;
     /**
+     * One of the harness's own messages without the memories that the daemon told beside it: the value itself where it has
+     * none, and `undefined` where what it was told cannot be taken out whole.
+     */
+    withoutToldMemory?(value: unknown): unknown;
+    /**
      * Whether the model has refused the session's latest request as too long. A harness that makes room by itself behind
      * a refusal leaves it out.
      */
@@ -2219,7 +2224,14 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (isWithoutMemory && !cutMemory(source, served)) return false;
+                if (isWithoutMemory) {
+                    if (!cutMemory(source, served)) return false;
+                    for (let at = 0; at < prefix && source.withoutToldMemory; at += 1) {
+                        const cut = source.withoutToldMemory(served[at]);
+                        if (cut === undefined) return false;
+                        served[at] = cut;
+                    }
+                }
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;

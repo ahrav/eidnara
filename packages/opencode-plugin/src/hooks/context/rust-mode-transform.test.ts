@@ -5121,6 +5121,48 @@ describe("fail-open after an applied pass", () => {
         });
     }
 
+    it("a_refusal_that_stays_serves_no_memory_that_was_told_beside_a_users_message", async () => {
+        const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
+        const MEMORY = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+        const TOLD = "\n\n<project-memory-added>\nmem_2: Tag it.\n</project-memory-added>";
+        const ahead = (text: string) => ({
+            info: { role: "user", sessionID: "ses" },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        for (const [behind, isCut] of [
+            [TOLD, true],
+            [TOLD.replace("</project-memory-added>", "[masked]"), false],
+        ] as const) {
+            const sessionId = `rust-fail-open-told-${isCut}-${Date.now()}`;
+            const rows = rawRows(5);
+            let fault: Error | undefined;
+            const { client } = recordingClient(
+                (request) => {
+                    if (fault) throw fault;
+                    const [told] = rowMessages(
+                        sessionId,
+                        rows.slice(2, 3),
+                        (row) => `message ${row.id}${behind}`,
+                    );
+                    return recipeResponse(request, [ahead(`${HISTORY}\n\n${MEMORY}`), told]);
+                },
+                undefined,
+                () => ({ anchors: [] }),
+            );
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const send = async (count: number) => {
+                const own = rowMessages(sessionId, rows.slice(0, count));
+                const output = { messages: [...own] as unknown[] };
+                await transform.run(sessionId, output);
+                return { own, sent: output.messages };
+            };
+            expect(JSON.stringify((await send(3)).sent)).toContain("mem_2: Tag it.");
+            fault = Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+            const { own, sent } = await send(5);
+            expect(sent).toEqual(isCut ? [ahead(HISTORY), ...own.slice(2)] : own);
+        }
+    });
+
     it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
         const [SUMMARY, RULE, LATER] = [
             "Tags ship.",

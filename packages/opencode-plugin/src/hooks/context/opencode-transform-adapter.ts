@@ -44,6 +44,7 @@ import {
     resolveModelKey,
     resolveTrustedContextLimit,
 } from "./event-resolvers";
+import { withoutAddedMemory } from "./history-blocks";
 import { encodeOpenCodeMessagesToCk } from "./module-wire";
 import {
     findLastAssistantModelFromOpenCodeDb,
@@ -868,6 +869,21 @@ export function createRustModeTransform(
                 const message = value as MessageLike;
                 const [part, ...others] = message.parts as object[];
                 return others.length > 0 ? undefined : { ...message, parts: [{ ...part, text }] };
+            },
+            withoutToldMemory(value) {
+                const parts = readOwnDataProperty(value, "parts");
+                const role = readOwnDataProperty(readOwnDataProperty(value, "info"), "role");
+                if (role !== "user" || !Array.isArray(parts)) return value;
+                const rests = parts.map((part) => {
+                    const text = readOwnDataProperty(part, "text");
+                    if (typeof text !== "string") return part;
+                    const rest = withoutAddedMemory(text);
+                    if (rest === text) return part;
+                    return rest === undefined ? undefined : { ...part, text: rest };
+                });
+                if (rests.includes(undefined)) return undefined;
+                const isWhole = rests.every((rest, at) => rest === parts[at]);
+                return isWhole ? value : { ...(value as MessageLike), parts: rests };
             },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>

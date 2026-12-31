@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { lacksHistory, summariesSince, withoutMemoryBlock } from "./history-blocks";
+import {
+    lacksHistory,
+    summariesSince,
+    withoutAddedMemory,
+    withoutMemoryBlock,
+} from "./history-blocks";
 
 const PLACEHOLDER = "<REDACTED:secret>";
 const block = (tag: string, ...rows: string[]) => `<${tag}>\n${rows.join("\n\n")}\n</${tag}>`;
@@ -36,6 +41,17 @@ describe("the block of the project's memory", () => {
             [`<session-history>\n${TOLD} [masked]\n</project-memory>`, undefined],
         ])
             expect([text, withoutMemoryBlock(text as string)]).toEqual([text, rest]);
+    });
+
+    it("told beside a user's message is cut with its element, and not where a mask took a tag of it", () => {
+        const told = "\n\n<project-memory-added>\nmem_2: Tag it.\n</project-memory-added>";
+        for (const [text, rest] of [
+            [`Go on.${told}`, "Go on."],
+            ["Go on.", "Go on."],
+            [`Go on.${told.replace("</project-memory-added>", "[masked]")}`, undefined],
+            [`Go on.${told.replace("<project-memory-added>", "[masked]")}`, undefined],
+        ])
+            expect([text, withoutAddedMemory(text as string)]).toEqual([text, rest]);
     });
 });
 

@@ -34,6 +34,17 @@ export function withoutMemoryBlock(m0: string): string | undefined {
 }
 
 /**
+ * A text of a user's message without the `<project-memory-added>` element that the daemon put behind it, or `undefined`
+ * where a tag of one is left: a mask can take the other tag along and leave rows behind it.
+ */
+export function withoutAddedMemory(text: string): string | undefined {
+    const opening = text.lastIndexOf("\n\n<project-memory-added>\n");
+    const isWhole = opening >= 0 && text.endsWith("\n</project-memory-added>");
+    const rest = isWhole ? text.slice(0, opening) : text;
+    return /<\/?project-memory-added>/.test(rest) ? undefined : rest;
+}
+
+/**
  * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
  * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where
  * `isNext` takes what stands behind it for what the daemon puts there.
