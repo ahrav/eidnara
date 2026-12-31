@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
+import type { CaptureQueue } from "../../shared/capture-queue";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
 import {
@@ -56,6 +57,7 @@ import {
 } from "../../shared/host-lifecycle/contract";
 import {
     bedrockEndpointObservation,
+    memoryCaptureObservation,
     withStartedSettings,
 } from "../../shared/host-lifecycle/managed-policy";
 import {
@@ -239,6 +241,24 @@ function claimVersion(
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
 const bedrockEndpoints = new Map<string, ShownEndpoint>();
 const BEDROCK_QUESTION_MS = 2_000;
+const QUEUE_QUESTION_MS = 500;
+
+/** The metrics of `host.status` over `client`, or `undefined` of a daemon that does not answer in `timeoutMs`. */
+async function hostMetrics(
+    client: HostClient,
+    timeoutMs: number,
+    expectedDaemonId: Uint8Array | undefined,
+): Promise<Record<string, unknown> | undefined> {
+    try {
+        const { metrics } = await client.hostStatus({
+            timeoutMs,
+            ...(expectedDaemonId ? { expectedDaemonId } : {}),
+        });
+        return metrics;
+    } catch {
+        return undefined;
+    }
+}
 
 /**
  * The address that the daemon behind `client` calls Bedrock at. `undefined` of one that does not answer, or has not
@@ -252,16 +272,10 @@ async function bedrockEndpointOf(
     const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
     let endpoint = bedrockEndpoints.get(daemon());
     if (endpoint === undefined) {
-        try {
-            const { metrics } = await client.hostStatus({
-                timeoutMs,
-                ...(expectedDaemonId ? { expectedDaemonId } : {}),
-            });
-            endpoint = bedrockEndpointObservation(metrics);
-            if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
-        } catch {
-            // The route that opens next meets the same daemon, and its failure has the words for it.
-        }
+        // Of one that does not answer, the route that opens next has the words: it meets the same daemon.
+        const metrics = await hostMetrics(client, timeoutMs, expectedDaemonId);
+        endpoint = metrics && bedrockEndpointObservation(metrics);
+        if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
     }
     return endpoint;
 }
@@ -1944,6 +1958,17 @@ export class HostModuleTransport {
         this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     }
 
+    /**
+     * The last sample that the daemon of the live connection has of its capture queue. A client that has lost its connection
+     * would dial for it, and can meet another daemon, so it is not asked.
+     */
+    async captureQueue(): Promise<CaptureQueue | undefined> {
+        if (!this.client?.authenticated) return undefined;
+        const daemonId = this.connectionCertification?.expectedDaemonId ?? this.metDaemonId;
+        const metrics = await hostMetrics(this.client, QUEUE_QUESTION_MS, daemonId);
+        return metrics && memoryCaptureObservation(metrics);
+    }
+
     private async demandManagedReadiness(
         deadline?: Deadline,
         signal?: AbortSignal,
@@ -2419,6 +2444,7 @@ export function createHostModuleClient(
         personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
+        captureQueue: () => transport.captureQueue(),
         endBackoff: () => transport.endBackoff(),
         awaitsFirstStart: () => transport.awaitsFirstStart(),
         disconnect: () => transport.disconnect(),

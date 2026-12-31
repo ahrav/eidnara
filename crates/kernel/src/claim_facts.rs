@@ -62,6 +62,8 @@ pub enum ClaimFactsError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SupportingApproval {
     pub object_id: String,
+    /// Whether the stored rows of the approval's chain are valid at the snapshot. True is not enough for support: the
+    /// serving read and an admission also ask for the class that the approval's project gave the cited bytes.
     pub valid_at_snapshot: bool,
 }
 
