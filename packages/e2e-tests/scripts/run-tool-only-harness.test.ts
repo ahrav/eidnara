@@ -150,6 +150,8 @@ const streamOf = (servers: unknown, messages: object[], last: object = {}) =>
 /** A line of the file in which the harness keeps the tool server's log. */
 const logged = (offered: string) =>
     JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
+/** Such a line where the harness wrote it ahead of the tool server's `initialize` line. */
+const LAUNCHED = JSON.stringify({ error: '{"event":"answered","outcome":"bound"}\n' });
 
 describe("the scripted answers", () => {
     const answer = (tools: string[], ...content: unknown[]) => {
@@ -268,10 +270,11 @@ describe("the event stream of the harness's run", () => {
     });
 });
 
-it("reads the revision a client opened with, and throws where the log has none", () => {
+it("reads the revision a client opened with, and throws where its line names none", () => {
     expect(offeredRevision(logged('"2025-06-18"'))).toBe("2025-06-18");
     expect(() => offeredRevision(logged("null"))).toThrow("no revision");
-    expect(() => offeredRevision("")).toThrow("no revision");
+    expect(offeredRevision(LAUNCHED)).toBeUndefined();
+    expect(offeredRevision("")).toBeUndefined();
 });
 
 describe("the README's lines", () => {
@@ -361,6 +364,7 @@ describe("the script, run whole in a scripted world", () => {
         npm: 'mkdir -p "$prefix/bin" && cp claude "$prefix/bin/claude"',
         version: VERSION,
         turn: "cat stream",
+        log: logged('"2025-06-18"'),
         seed: "cat receipt",
         stop: `echo '{"ok":true}'`,
         servers: [server] as unknown,
@@ -390,7 +394,7 @@ describe("the script, run whole in a scripted world", () => {
      * and what the script left in its temporary directory.
      */
     const run = (changes: Partial<typeof sound> = {}) => {
-        const { npm, version, turn, seed, stop, servers, harness, reference } = {
+        const { npm, version, turn, log, seed, stop, servers, harness, reference } = {
             ...sound,
             ...changes,
         };
@@ -414,7 +418,7 @@ describe("the script, run whole in a scripted world", () => {
             file("payload/payload/model/gte-modernbert-base-f32/manifest.json", "{}\n");
             file("receipt", `{"object_id":"${KEY}","revision":7}\n`);
             file("stream", `${streamOf(servers, messages)}\n`);
-            file("log", logged('"2025-06-18"'));
+            file("log", log);
             file("answers", `${bound}\n${reference.find}\n${reference.read}\n`);
             // The harness's first request to the model, which the scripted endpoint must answer with the Find's call.
             file(
@@ -479,12 +483,20 @@ esac`,
         }
     };
 
-    it("exits 0 in a sound world, starts each program once and in order, and leaves nothing", () => {
-        const { said, ...seen } = run();
-        expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
+    it.each<[string, Partial<typeof sound>, string]>([
+        ["a sound world", {}, "\nprotocol revision the harness opened with: 2025-06-18\n"],
+        [
+            "a world whose harness logs the launch's line alone",
+            { log: LAUNCHED },
+            "\nthe harness's log holds no `initialize` line of the tool server's\n",
+        ],
+    ])("exits 0 in %s, starts each program once and in order, and leaves nothing", (_name, changes, says) => {
+        const { said, ...seen } = run(changes);
         expect(said).toEndWith(
             "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
         );
+        expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
+        expect(said).toContain(says);
         expect(said).toContain(KEY);
         expect(said).not.toContain(HANDLE);
     });
@@ -522,6 +534,13 @@ esac`,
         [
             "a Read of another revision in the harness",
             other,
+            "NO: the harness's results",
+            WHOLE,
+            [],
+        ],
+        [
+            "that Read where the harness logs the launch's line alone",
+            { ...other, log: LAUNCHED },
             "NO: the harness's results",
             WHOLE,
             [],
