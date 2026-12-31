@@ -3090,7 +3090,11 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     /** The tool with every action admitted, in a context whose `ask` records each question and then answers it. */
     function asking(
         answer: () => void = () => {},
-        resolveSessionDirectory: (sessionId: string) => string = () => ROOT,
+        resolveSessionDirectory: (
+            sessionId: string,
+            directory?: string,
+            isRead?: boolean,
+        ) => Promise<string> = async () => ROOT,
     ) {
         const { kernel, kernelClient, transport } = harness();
         const asked: unknown[] = [];
@@ -3138,12 +3142,10 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         const tool = asking(() => {
             throw rejection;
         });
-        const outcome = await tool.execute(createArgs("Refused."), "call-ask-reject").then(
-            (text) => ({ text }),
-            (error: unknown) => ({ error }),
-        );
         // OpenCode ends the turn by the error's class, which an equal message does not show.
-        expect("error" in outcome && outcome.error).toBe(rejection);
+        await expect(tool.execute(createArgs("Refused."), "call-ask-reject")).rejects.toBe(
+            rejection,
+        );
         expect(tool.transport.calls).toHaveLength(0);
     });
 
@@ -3154,8 +3156,8 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             () => {
                 deleted = true;
             },
-            () => {
-                if (deleted) throw refusal;
+            async (_sessionId, _directory, isRead) => {
+                if (deleted && !isRead) throw refusal;
                 return ROOT;
             },
         );
