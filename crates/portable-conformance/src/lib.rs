@@ -50,7 +50,7 @@
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
 //! carries version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-three of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-four of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -63,8 +63,9 @@
 //! where a source of derived state may answer `stale`. `coverage-of-each-source` and
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
-//! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
-//! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
+//! which a build may leave out. `erased-behind-a-restart` needs an operator's erase of one memory, and
+//! `deleted-beside-a-workspace` and `reference-behind-a-delete` a delete of one workspace's, which are no operations of the
+//! contract, so a provider without them fails each.
 //! A case that expects `work` expects it at the first ask behind an `offer`, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice` and `capture-work-of-another-binding`. The second to the

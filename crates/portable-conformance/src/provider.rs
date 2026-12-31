@@ -253,7 +253,8 @@ pub enum Statement {
     /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
     Erase { key: String, revision: u64 },
     /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
-    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
+    /// those that a principal keeps for itself among them, and of no other workspace's. It takes each reference that was
+    /// handed in for the workspace too, whose order stands as behind a `retire`. It is complete as an erase is.
     Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.

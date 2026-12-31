@@ -150,8 +150,10 @@ enum Fault {
     CountsEveryPrincipal,
     CountsEveryWorkspace,
     CountsRetired,
-    /// A delete of the workspace leaves what was handed in for it, or takes its orders too, or bars its keys for good.
+    /// A delete of a workspace leaves what was handed in for it, takes what was handed in for another too, takes the orders
+    /// too, or bars the keys for good.
     LeavesPointersAtADelete,
+    TakesEveryPointerAtADelete,
     ForgetsTheOrderAtADelete,
     BarsAKeyAtADelete,
 }
@@ -173,8 +175,8 @@ struct Faulty {
     stored: Option<Stored>,
     /// How many `write`s came ahead of the latest restart.
     restarted: Option<usize>,
-    /// How many came ahead of the latest delete.
-    deleted: Option<usize>,
+    /// The workspace of the latest delete, and how many came ahead of it.
+    deleted: Option<(String, usize)>,
 }
 
 impl Faulty {
@@ -272,8 +274,8 @@ impl Provider for Faulty {
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
         let stored = self.inner.seed(statement)?;
-        if matches!(statement, Statement::Delete { .. }) {
-            self.deleted = Some(self.writes.len());
+        if let Statement::Delete { workspace } = statement {
+            self.deleted = Some((workspace.clone(), self.writes.len()));
         }
         if !self.shares_a_key() {
             return Ok(stored);
@@ -669,7 +671,14 @@ impl Provider for Faulty {
             Fault::CutsAheadOfTheOwner if theirs.len() < sent.request.limit as usize => {}
             Fault::CutsAheadOfTheOwner => results.clear(),
             Fault::LosesAtARestart if self.restarted == Some(self.writes.len()) => results.clear(),
-            Fault::LeavesPointersAtADelete if self.deleted == Some(self.writes.len()) => {
+            Fault::TakesEveryPointerAtADelete
+                if (self.deleted.iter()).any(|(deleted, _)| *deleted != own.workspace) =>
+            {
+                results.clear();
+            }
+            Fault::LeavesPointersAtADelete
+                if (self.deleted.iter()).any(|(_, ahead)| *ahead == self.writes.len()) =>
+            {
                 let left = self.writes.iter().map(|(_, write, _)| &write.form);
                 let left = left.filter_map(|form| match form {
                     WriteForm::Refer(it) => Some((it.key.clone(), it.revision)),
@@ -820,7 +829,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 89] = {
+const ROWS: [(Fault, &str, usize); 90] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -930,9 +939,10 @@ const ROWS: [(Fault, &str, usize); 89] = {
         (Fault::SaysCurrent, scan, 6),
         (Fault::RetiresAcrossSources("memory"), beside, 6),
         (Fault::RetiresAcrossSources(SOURCE), beside, 6),
-        (Fault::LeavesPointersAtADelete, delete, 7),
-        (Fault::ForgetsTheOrderAtADelete, delete, 8),
-        (Fault::BarsAKeyAtADelete, delete, 9),
+        (Fault::LeavesPointersAtADelete, delete, 11),
+        (Fault::ForgetsTheOrderAtADelete, delete, 12),
+        (Fault::BarsAKeyAtADelete, delete, 13),
+        (Fault::TakesEveryPointerAtADelete, delete, 16),
     ]
 };
 
