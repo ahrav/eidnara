@@ -2577,4 +2577,30 @@ async fn outside_h424_a_persons_own_word_shares_her_typed_rule_and_keeps_her_nam
         hers.len()
     );
     assert_eq!([rows.len(), hers.len()], [4, 2]);
+
+    // A statement of her own that she took out by her own mark is not served as approved, and no word moves it.
+    rig.state(ALICE, ("m3", "user", PNPM), |_| classed(PNPM, "lasting"))
+        .await;
+    let tip = kernel.tip().unwrap();
+    let mut taken_out = Vec::new();
+    for object in kernel.known_as_of(tip).unwrap().objects {
+        let id = [object.object_id];
+        let held = kernel.decisions_for_objects_as_of(&id, tip).unwrap();
+        let holds = |row: &kernel::DecisionRow| row.payload.summary.contains(PNPM);
+        if object.domain_id == "memory" && held.first().is_some_and(holds) {
+            taken_out.extend(id);
+        }
+    }
+    assert_eq!(taken_out.len(), 1, "{taken_out:?}");
+    rig.reject(ALICE_LATER, PNPM).await;
+    let tip = kernel.tip().unwrap();
+    let word = share_of(
+        &taken_out[0],
+        ALICE_LATER,
+        "her word on a statement that she rejected",
+        "user",
+    )
+    .await;
+    assert_eq!(word, "invalid:admission_policy");
+    assert_eq!(kernel.tip().unwrap(), tip, "a refused share writes nothing");
 }

@@ -15,6 +15,7 @@ H424 share | typed again under her name, behind the share | stored | memory unde
 H424 share | typed again under her name, behind the share | stored | memory under alice's scope, author=Some("alice") applies_to=Some("alice")
 H424 share | typed again under her name, behind the share | stored | user-statements under the project's scope, author=Some("alice") applies_to=None
 H424 share | typed again under her name, behind the share | stored | user-statements under alice's scope, author=Some("alice") applies_to=Some("alice")
-H424 share | typed again under her name, behind the share | block of alice-2 (alice) | 2 line(s): ["User stated: Write my hand-off notes in French and address them to Alice.", "(for this user alone) User stated: Write my hand-off notes in French and address th
+H424 share | typed again under her name, behind the share | block of alice-2 (alice) | 2 line(s): ["(for this user alone) User stated: Write my hand-off notes in French and address them to Alice.", "User stated: Write my hand-off notes in French and address th
 H424 share | typed again under her name, behind the share | rows that hold the rule: 4; lines in her block: 2
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5089 filtered out; finished in 0.61s
+H424 share | her word on a statement that she rejected | invalid:admission_policy
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5089 filtered out; finished in 0.62s
