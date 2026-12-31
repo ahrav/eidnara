@@ -1,0 +1,12 @@
+diff --git a/crates/daemon/tests/portable_build.rs b/crates/daemon/tests/portable_build.rs
+index f88a6cda1c..f931a9004c 100644
+--- a/crates/daemon/tests/portable_build.rs
++++ b/crates/daemon/tests/portable_build.rs
+@@ -134,6 +134,7 @@ impl Build {
+             env: vec![
+                 ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+                 ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
++                ("EIDNARA_ORGANIZATION".into(), "acme".into()),
+             ],
+         }
+     }

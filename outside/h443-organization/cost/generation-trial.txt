@@ -1,0 +1,14 @@
+# Seat h443, 16:22 to 16:25 UTC on 31 December 2026. The tip's release build (sha256 4358caab...) under its production
+# payload, started by the README's line. One run of each first start; six second starts.
+# 1. A fresh data root r1: start exit=0, 2556 ms; stopped.
+# 2. Three more fresh data roots, each with the generation directory of r1 placed under
+#    eidnara/lifecycle/generations/<digest> ahead of the start, and nothing else of r1:
+hardlink:  cp -al                  start exit=0 ms=2560 state=running started ; disk used grew by 707170304 bytes ; model.onnx 1 links inode 25391889 (r1: inode 386417613)
+reflink:   cp -a --reflink=always  start exit=0 ms=2530 state=running started ; disk used grew by 707190784 bytes ; model.onnx 1 links inode 302182257
+plaincopy: cp -a                   start exit=0 ms=2532 state=running started ; disk used grew by 707190784 bytes ; model.onnx 1 links inode 579389428
+#    Each bound a Bind afterwards and stopped. The start replaced the placed generation by a copy of its own in all
+#    three: a new inode, one link, 707 MB more used on the volume (df --output=used, after sync).
+# 3. Second starts of r1, which holds its staged generation, its current-profile.json and its generation check:
+second start of r1 with its arguments: 346, 349, 346 ms
+start of r1 with no argument:          345, 345, 345 ms
+#    So about 2.2 s of a first start of 2.5 s go with the staging of the copy.

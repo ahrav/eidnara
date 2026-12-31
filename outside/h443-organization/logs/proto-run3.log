@@ -1,0 +1,58 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.17s
+────────────
+ Nextest run ID 3d0ef376-3dca-457b-b5f6-2a2c5a6996e6 with nextest profile: ci
+    Starting 5 tests across 1 binary (34 tests skipped)
+        PASS [  11.680s] (1/5) daemon::portable_isolation organization::a_reach_stays_inside_the_launchs_organization
+        PASS [  11.835s] (2/5) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+        PASS [  11.880s] (3/5) daemon::portable_isolation organization::a_mapped_project_is_one_memory_under_every_organization
+        PASS [  12.079s] (4/5) daemon::portable_isolation organization::an_organization_is_answered_beside_its_twin_as_it_is_alone
+        PASS [  19.886s] (5/5) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+────────────
+     Summary [  19.886s] 5 tests run: 5 passed, 34 skipped
+        PASS [  11.680s] (1/5) daemon::portable_isolation organization::a_reach_stays_inside_the_launchs_organization
+  stdout ───
+
+    running 1 test
+    test organization::a_reach_stays_inside_the_launchs_organization ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 11.67s
+
+
+        PASS [  11.835s] (2/5) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+  stdout ───
+
+    running 1 test
+    test organization::two_organizations_of_one_data_root_send_one_bind ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 11.83s
+
+
+        PASS [  11.880s] (3/5) daemon::portable_isolation organization::a_mapped_project_is_one_memory_under_every_organization
+  stdout ───
+
+    running 1 test
+    test organization::a_mapped_project_is_one_memory_under_every_organization ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 11.87s
+
+
+        PASS [  12.079s] (4/5) daemon::portable_isolation organization::an_organization_is_answered_beside_its_twin_as_it_is_alone
+  stdout ───
+
+    running 1 test
+    test organization::an_organization_is_answered_beside_its_twin_as_it_is_alone ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 12.07s
+
+
+        PASS [  19.886s] (5/5) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+  stdout ───
+
+    running 1 test
+    test organization::generated_lives_are_answered_beside_a_twin_as_alone ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 19.88s
+
+
+exit=0

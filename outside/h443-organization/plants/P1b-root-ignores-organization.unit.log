@@ -1,0 +1,33 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.54s
+────────────
+ Nextest run ID f09cee1a-d647-4b49-995f-3bb4505da143 with nextest profile: ci
+    Starting 3 tests across 3 binaries (45 tests skipped)
+        PASS [   0.005s] (1/3) portable-gateway identity::tests::an_organization_has_roots_and_sessions_of_its_own
+        PASS [   0.006s] (2/3) portable-gateway identity::tests::a_value_outside_the_bound_names_no_organization
+        FAIL [   0.007s] (3/3) portable-gateway route::tests::a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization
+  stdout ───
+
+    running 1 test
+    test route::tests::a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization ... FAILED
+
+    failures:
+
+    failures:
+        route::tests::a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 44 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'route::tests::a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization' (47446) panicked at crates/portable-gateway/src/route.rs:1091:9:
+    assertion `left == right` failed
+      left: ("/proc/eidnara-workspace/./c537d46f4cb4a58c7124f34e91d866282c6c910f507045e96e44074f29fcb9bf", "gw-eda80a552bcda25206bcb30588a70808a399da724ec7895ddf7da1a7d308192f", Some("admin"))
+     right: ("/proc/eidnara-workspace/./5346c0c5f85a0087214228603a69435d04f492322b8eb330a905b5d1c28ce3cc", "gw-eda80a552bcda25206bcb30588a70808a399da724ec7895ddf7da1a7d308192f", Some("admin"))
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.008s] 3 tests run: 2 passed, 1 failed, 45 skipped
+        FAIL [   0.007s] (3/3) portable-gateway route::tests::a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization
+error: test run failed
+unit-exit=100

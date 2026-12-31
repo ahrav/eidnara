@@ -1,0 +1,33 @@
+seed-a	1	{"object_id":"mem_995fe586cc7d326a72e39151a65348bc","revision":1}
+find	1	neighbour=0	hit	n=50	p50_us=535	p95_us=599	min_us=520	max_us=609	answers_with_a_result=60	outcomes=     60 complete 
+find	1	neighbour=0	miss	n=50	p50_us=137	p95_us=152	min_us=130	max_us=158	answers_with_a_result=0	outcomes=     60 complete 
+filled	1	2000	10 s	show: {"memories":2000,"kept_for_one_person":0,"state":"open"}
+find	1	neighbour=2000	hit	n=50	p50_us=619	p95_us=699	min_us=569	max_us=724	answers_with_a_result=60	outcomes=     60 complete 
+find	1	neighbour=2000	miss	n=50	p50_us=156	p95_us=184	min_us=141	max_us=204	answers_with_a_result=0	outcomes=     60 complete 
+filled	1	10000	60 s	show: {"memories":10000,"kept_for_one_person":0,"state":"open"}
+find	1	neighbour=10000	hit	n=50	p50_us=664	p95_us=853	min_us=591	max_us=1054	answers_with_a_result=60	outcomes=     60 complete 
+find	1	neighbour=10000	miss	n=50	p50_us=166	p95_us=220	min_us=152	max_us=476	answers_with_a_result=0	outcomes=     60 complete 
+bytes	1	176803877
+exit	1	0
+seed-a	2	{"object_id":"mem_995fe586cc7d326a72e39151a65348bc","revision":1}
+find	2	neighbour=0	hit	n=50	p50_us=550	p95_us=607	min_us=534	max_us=636	answers_with_a_result=60	outcomes=     60 complete 
+find	2	neighbour=0	miss	n=50	p50_us=145	p95_us=159	min_us=138	max_us=321	answers_with_a_result=0	outcomes=     60 complete 
+filled	2	2000	9 s	show: {"memories":2000,"kept_for_one_person":0,"state":"open"}
+find	2	neighbour=2000	hit	n=50	p50_us=616	p95_us=677	min_us=583	max_us=708	answers_with_a_result=60	outcomes=     60 complete 
+find	2	neighbour=2000	miss	n=50	p50_us=155	p95_us=169	min_us=146	max_us=209	answers_with_a_result=0	outcomes=     60 complete 
+filled	2	10000	64 s	show: {"memories":10000,"kept_for_one_person":0,"state":"open"}
+find	2	neighbour=10000	hit	n=50	p50_us=628	p95_us=718	min_us=568	max_us=764	answers_with_a_result=60	outcomes=     60 complete 
+find	2	neighbour=10000	miss	n=50	p50_us=158	p95_us=174	min_us=136	max_us=184	answers_with_a_result=0	outcomes=     60 complete 
+bytes	2	184960757
+exit	2	0
+seed-a	3	{"object_id":"mem_995fe586cc7d326a72e39151a65348bc","revision":1}
+find	3	neighbour=0	hit	n=50	p50_us=476	p95_us=523	min_us=464	max_us=539	answers_with_a_result=60	outcomes=     60 complete 
+find	3	neighbour=0	miss	n=50	p50_us=140	p95_us=149	min_us=136	max_us=159	answers_with_a_result=0	outcomes=     60 complete 
+filled	3	2000	10 s	show: {"memories":2000,"kept_for_one_person":0,"state":"open"}
+find	3	neighbour=2000	hit	n=50	p50_us=623	p95_us=674	min_us=584	max_us=684	answers_with_a_result=60	outcomes=     60 complete 
+find	3	neighbour=2000	miss	n=50	p50_us=155	p95_us=178	min_us=141	max_us=203	answers_with_a_result=0	outcomes=     60 complete 
+filled	3	10000	64 s	show: {"memories":10000,"kept_for_one_person":0,"state":"open"}
+find	3	neighbour=10000	hit	n=50	p50_us=632	p95_us=715	min_us=578	max_us=726	answers_with_a_result=60	outcomes=     60 complete 
+find	3	neighbour=10000	miss	n=50	p50_us=158	p95_us=185	min_us=140	max_us=352	answers_with_a_result=0	outcomes=     60 complete 
+bytes	3	186173377
+exit	3	0

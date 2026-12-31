@@ -1,0 +1,24 @@
+## build: e5a9414ea77b35d5
+## case same: A writes "the harbor opens at six", B writes "the harbor opens at six"
+A: {"object_id":"mem_e6d7f0e0ac923c2c350b0b1e6751929c","revision":1}
+B: {"object_id":"mem_f673ea879ef815b2e7ccf7a314def9a1","revision":1}
+B's delete, first answer (exit 1): {"cause":"claim_artifacts","joined":[],"state":"pending"}
+B's delete, last answer (exit 0, try 11): {"joined":[],"state":"done"}
+A's show: {"memories":1,"kept_for_one_person":0,"state":"open"}
+A's client: {"event":"answered","request_id":"c3","outcome":"content","duration_us":2132,"wait_us":25}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory",
+B's show: {"memories":0,"kept_for_one_person":0,"state":"open"}
+B's client: {"request_id":"c2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reference_client: the Find named no result
+## case other: A writes "the harbor opens at six", B writes "the harbor opens at nine"
+A: {"object_id":"mem_e6d7f0e0ac923c2c350b0b1e6751929c","revision":1}
+B: {"object_id":"mem_f673ea879ef815b2e7ccf7a314def9a1","revision":1}
+B's delete, first answer (exit 1): {"cause":"claim_artifacts","joined":[],"state":"pending"}
+B's delete, last answer (exit 0, try 11): {"joined":[],"state":"done"}
+A's show: {"memories":1,"kept_for_one_person":0,"state":"open"}
+A's client: {"event":"answered","request_id":"c3","outcome":"content","duration_us":1845,"wait_us":39}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory",
+B's show: {"memories":0,"kept_for_one_person":0,"state":"open"}
+B's client: {"request_id":"c2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reference_client: the Find named no result
+script-exit=0

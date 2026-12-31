@@ -1,0 +1,4 @@
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/checkout/target/host-inputs
+exit=0
+Thu Dec 31 14:20:38 UTC 2026

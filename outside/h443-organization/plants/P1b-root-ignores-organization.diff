@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/identity.rs b/crates/portable-gateway/src/identity.rs
+index 0732883d1e..43324c6080 100644
+--- a/crates/portable-gateway/src/identity.rs
++++ b/crates/portable-gateway/src/identity.rs
+@@ -238,7 +238,7 @@ impl<'a> Identity<'a> {
+                 Err(Refusal::ReservedPathPresent)
+             }
+             Statement::Unmapped => Ok(match config.organization() {
+-                Some(organization) => organization_root(organization, self.workspace),
++                Some(_) => unmapped_root(self.workspace),
+                 None => unmapped_root(self.workspace),
+             }),
+         }

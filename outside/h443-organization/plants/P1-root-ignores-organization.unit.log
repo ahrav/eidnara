@@ -1,0 +1,9 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.51s
+────────────
+ Nextest run ID 9e5b8e63-6891-4163-aebb-d3f2d2b72db8 with nextest profile: ci
+    Starting 1 test across 3 binaries (46 tests skipped)
+        PASS [   0.005s] (1/1) portable-gateway identity::tests::an_organization_has_roots_and_sessions_of_its_own
+────────────
+     Summary [   0.006s] 1 test run: 1 passed, 46 skipped
+unit-exit=0

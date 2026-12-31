@@ -1,0 +1,33 @@
+## build: e97aa1b6280ea4e4 /data/tsw/tmp/h443.hxwF8f/bin/eidnara-host-proto-debug
+## organizations: A=- B=-; data root /data/tsw/tmp/h443.hxwF8f/bh/proto-none/data
+## host start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+## A seeds the note first (sent again while the store starts)
+{"object_id":"mem_0f636002085af83afb14462a82143fda","revision":1}
+exit=0 tries=1
+## B seeds the note first, with its own text
+eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+exit=1
+## A runs the reference client: ws-1 harbor
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7405,"wait_us":689,"data_root":"/data/tsw/tmp/h443.hxwF8f/bh/proto-none/data"}
+{"request_id":"c1","version":1,"handle":"28dbc6a4a4222e14d9a4ae1c9e9fce5a528b8d51d1df2a22adf974ab3fae4b73","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"reference-client"}}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":6609,"wait_us":31}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2156,"wait_us":27}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"acme: the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"event":"input_ended"}
+exit=0
+## B runs the reference client: ws-1 harbor
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":7597,"wait_us":753,"data_root":"/data/tsw/tmp/h443.hxwF8f/bh/proto-none/data"}
+{"request_id":"c1","version":1,"handle":"a7b3cfef63ccf25c077ef248f21b2f02cf44cd4db98e11d82e1ecbf93cee7854","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"reference-client"}}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":3838,"wait_us":32}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2048,"wait_us":33}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"acme: the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+{"event":"input_ended"}
+exit=0
+## host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+script-exit=0

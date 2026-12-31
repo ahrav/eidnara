@@ -1,0 +1,38 @@
+## zebrine-org wrote {"object_id":"mem_e6d7f0e0ac923c2c350b0b1e6751929c","revision":1} ; quagga-org wrote {"object_id":"mem_f673ea879ef815b2e7ccf7a314def9a1","revision":1}
+## 1. zebrine-org erases by the key of quagga-org's note: workspace erase-record --workspace ws-1 --key <B's key> --operator op-1
+eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.; data root: 
+exit=1
+## quagga-org's client behind it:
+{"request_id":"c2","results":[{"source":"memory","key":"mem_f673ea879ef815b2e7ccf7a314def9a1","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2185,"wait_us":26}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the quagga harbor opens at nine","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+## 2. zebrine-org archives its workspace: workspace archive --workspace ws-1 --operator op-1
+{"state":"archived","at":"2026-12-31T15:38:28Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator2/data
+exit=0
+## workspace show as zebrine-org: {"memories":1,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-31T15:38:28Z"}
+## the client as zebrine-org:
+{"request_id":"c2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reference_client: the Find named no result
+## workspace show as quagga-org: {"memories":1,"kept_for_one_person":0,"state":"open"}
+## the client as quagga-org:
+{"request_id":"c2","results":[{"source":"memory","key":"mem_f673ea879ef815b2e7ccf7a314def9a1","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2136,"wait_us":25}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the quagga harbor opens at nine","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+## 3. zebrine-org exports its archived workspace: workspace export --workspace ws-1 --operator op-1 --to <file>
+{"records":1,"revisions":1,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator2/data
+exit=0
+the export holds 3 lines, 423 bytes; lines with 'zebrine harbor': 1; lines with 'quagga harbor': 0; with quagga-org's key: 0
+## 4. quagga-org exports, whose workspace is not archived:
+eidnara-host workspace: archive the workspace first; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator2/data
+exit=1
+## 5. zebrine-org restores: workspace restore --workspace ws-1 --operator op-1
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator2/data
+exit=0
+## the client as zebrine-org behind the restore:
+{"request_id":"c2","results":[{"source":"memory","key":"mem_e6d7f0e0ac923c2c350b0b1e6751929c","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":2015,"wait_us":33}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the zebrine harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+script-exit=0

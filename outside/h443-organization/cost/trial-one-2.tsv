@@ -1,0 +1,9 @@
+start	one	2	0	1	2558
+seed	one	2	0	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	2	0	2	17	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+daemon	one	2	0	idle	1	172920	138992	33928	0	170647	138992	31655	0	10	32	707206456
+daemon	one	2	0	bound	1	172992	139000	33928	64	170670	139000	31638	32	12	60	707206456
+daemon	one	2	0	settled	1	139096	104720	34312	64	136806	104720	32054	32	12	62	707490980
+gateway	one	2	0	1	17	bound	16	1
+gateway	one	2	0	2	17	bound	6	1
+sum	one	2	0	daemons=1	start_ms=2558	seed_ms=35	pss_idle_kb=170647	pss_bound_kb=170669	pss_settled_kb=136806	gw_pss_kb=17103	threads=10	fds=32	bytes=707206456	bound=2	refused=0	bind_ms=34	find_ms=22	found=2	cpu_ticks_10s=1	stop_ms=237

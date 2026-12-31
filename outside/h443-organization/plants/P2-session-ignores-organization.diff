@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/identity.rs b/crates/portable-gateway/src/identity.rs
+index 0732883d1e..7e61db3006 100644
+--- a/crates/portable-gateway/src/identity.rs
++++ b/crates/portable-gateway/src/identity.rs
+@@ -211,7 +211,7 @@ impl<'a> Identity<'a> {
+     /// The internal session of the workspace, the principal and the host session, under the organization that the
+     /// gateway of `config` was launched for, where it was launched for one.
+     pub(crate) fn session(&self, config: &GatewayConfig) -> String {
+-        match config.organization() {
++        match config.organization().filter(|_| false) {
+             Some(organization) => organization_session(
+                 organization,
+                 self.workspace,

@@ -1,0 +1,689 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.18s
+────────────
+ Nextest run ID 8bc983dc-bc58-4570-a7f9-02b979799f38 with nextest profile: ci
+    Starting 680 tests across 32 binaries
+        PASS [   0.007s] (  1/680) portable-conformance case::tests::a_snapshot_holds_no_pair_of_a_reference_and_leaves_them_to_the_case
+        PASS [   0.008s] (  2/680) portable-conformance through_client::tests::a_far_end_fails_a_version_past_its_highest_in_the_answer_to_its_bind_alone
+        PASS [   0.008s] (  3/680) portable-conformance ancestry::tests::the_root_a_relative_path_and_all_from_the_first_managed_name_down_are_held_strictly
+        PASS [   0.009s] (  4/680) portable-conformance case::tests::the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_longer_holds
+        PASS [   0.010s] (  5/680) portable-conformance case::tests::an_entry_is_refused_once_its_directory_s_path_names_another_directory
+        PASS [   0.010s] (  6/680) portable-conformance scripted::tests::a_provider_that_lists_no_write_of_memory_takes_a_refer
+        PASS [   0.010s] (  7/680) portable-conformance through_client::tests::a_capture_is_handed_on_as_it_was_decoded
+        PASS [   0.010s] (  8/680) portable-conformance scripted::tests::a_part_offered_to_two_stores_is_held_once_in_each
+        PASS [   0.010s] (  9/680) portable-conformance scripted::tests::a_part_offered_on_two_standing_gateways_of_the_same_names_is_held_once
+        PASS [   0.010s] ( 10/680) portable-conformance through_client::tests::the_far_end_refuses_a_reach_and_an_end_by_itself_and_serves_the_next_line
+        PASS [   0.011s] ( 11/680) portable-conformance through_client::tests::an_answer_of_version_2_reads_as_itself_under_every_variation
+        PASS [   0.011s] ( 12/680) portable-conformance through_program::tests::a_provider_is_late_from_nine_tenths_of_its_wait
+        PASS [   0.011s] ( 13/680) portable-conformance through_client::tests::a_line_behind_the_retirement_reaches_no_provider_and_is_not_counted
+        PASS [   0.011s] ( 14/680) portable-conformance scripted::tests::a_lease_ends_by_its_own_result_or_at_a_restart_alone
+        PASS [   0.011s] ( 15/680) portable-conformance scripted::tests::a_retired_reference_leaves_its_order_and_no_receipt
+        PASS [   0.011s] ( 16/680) portable-conformance through_client::tests::a_far_end_of_version_2_varies_the_answers_to_its_requests
+        PASS [   0.009s] ( 17/680) portable-conformance::cases the_suite_links_the_contract_crate_serde_and_getrandom_alone
+        PASS [   0.012s] ( 18/680) portable-conformance case::tests::the_reference_provider_serves_the_copy_s_source_to_a_gateway_bound_to_it_behind_a_close
+        PASS [   0.011s] ( 19/680) portable-conformance::cases a_sent_request_carries_its_extra_members_on_the_line
+        PASS [   0.012s] ( 20/680) portable-conformance::behind_the_end a_name_that_was_closed_behind_a_restart_is_bound_and_served_again
+        PASS [   0.012s] ( 21/680) portable-conformance scripted::tests::an_offer_that_is_not_accepted_and_one_in_another_request_leave_no_part
+        PASS [   0.012s] ( 22/680) portable-conformance::cases a_case_file_that_is_a_link_is_refused_though_its_target_loads
+        PASS [   0.012s] ( 23/680) portable-conformance::cases a_case_with_no_call_an_uncompared_empty_call_or_a_capability_of_no_source_name_is_refused
+        PASS [   0.013s] ( 24/680) portable-conformance::cases a_directory_with_no_case_another_entry_or_two_cases_of_one_name_is_refused
+        PASS [   0.013s] ( 25/680) portable-conformance scripted::tests::each_part_of_its_own_makes_one_further_piece
+        PASS [   0.013s] ( 26/680) portable-conformance::cases a_case_holds_at_most_four_gateways_bound_at_once
+        PASS [   0.013s] ( 27/680) portable-conformance::cases l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss
+        PASS [   0.013s] ( 28/680) portable-conformance::cases a_store_behind_on_a_source_comes_after_the_bind_that_classes_the_case
+        PASS [   0.014s] ( 29/680) portable-conformance case::tests::a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_states_a_count
+        PASS [   0.012s] ( 30/680) portable-conformance::cases l18_a_read_of_content_equals_no_read_made_before_a_caution_or_a_hide_of_its_memory
+        PASS [   0.014s] ( 31/680) portable-conformance::cases a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused
+        PASS [   0.015s] ( 32/680) portable-conformance case::tests::equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution
+        PASS [   0.015s] ( 33/680) portable-conformance scripted::tests::a_statement_is_the_users_own_only_where_the_part_is_the_users_and_the_model_says_so
+        PASS [   0.015s] ( 34/680) portable-conformance::behind_the_end an_answer_that_a_case_leaves_open_on_an_old_gateway_is_held_to_the_lost_store
+        PASS [   0.007s] ( 35/680) portable-conformance::scripted a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_binding_s_memory
+        PASS [   0.013s] ( 36/680) portable-conformance::cases l9_l10_a_find_or_read_expects_no_record_a_binding_or_the_empty_query_rules_out
+        PASS [   0.007s] ( 37/680) portable-conformance::scripted a_hide_takes_the_memory_it_names_and_no_other_out_of_every_source
+        PASS [   0.007s] ( 38/680) portable-conformance::scripted a_copy_behind_fills_the_place_of_a_retired_or_hidden_record_with_the_next_record_it_copied
+        PASS [   0.006s] ( 39/680) portable-conformance::scripted a_provider_built_without_the_cautioned_source_refuses_a_caution_and_a_hide
+        PASS [   0.017s] ( 40/680) portable-conformance scripted::tests::a_part_is_held_once_for_its_three_names_and_its_three_members
+        PASS [   0.007s] ( 41/680) portable-conformance::scripted a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it
+        PASS [   0.007s] ( 42/680) portable-conformance::scripted a_find_cut_at_a_limit_holds_the_head_of_the_same_find_at_a_wider_limit
+        PASS [   0.017s] ( 43/680) portable-conformance::cases an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it
+        PASS [   0.015s] ( 44/680) portable-conformance::cases l4_l5_a_find_behind_the_loss_expects_a_result_only_of_a_source_that_can_give_one
+        PASS [   0.007s] ( 45/680) portable-conformance::scripted a_request_whose_line_yields_no_request_id_is_refused_with_none
+        PASS [   0.007s] ( 46/680) portable-conformance::scripted a_read_at_a_revision_the_provider_never_gave_answers_changed
+        PASS [   0.007s] ( 47/680) portable-conformance::scripted a_reach_behind_a_restart_finds_the_store_lost_to_the_old_binding_alone
+        PASS [   0.019s] ( 48/680) portable-conformance through_client::tests::each_line_ahead_of_an_answer_is_the_one_worked_by_hand_under_the_pending_id
+        PASS [   0.020s] ( 49/680) portable-conformance build_provider::tests::a_dropped_provider_frees_its_data_root_while_a_copy_of_its_lease_stands
+        PASS [   0.019s] ( 50/680) portable-conformance::cases an_unknown_member_in_any_object_of_a_case_file_is_refused
+        PASS [   0.008s] ( 51/680) portable-conformance::scripted a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it
+        PASS [   0.008s] ( 52/680) portable-conformance::scripted a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_was
+        PASS [   0.007s] ( 53/680) portable-conformance::scripted a_store_opened_again_holds_no_memory_and_no_binding_of_the_store_before
+        PASS [   0.009s] ( 54/680) portable-conformance::scripted a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions
+        PASS [   0.007s] ( 55/680) portable-conformance::scripted an_unavailable_store_takes_no_memory_write
+        PASS [   0.008s] ( 56/680) portable-conformance::scripted a_write_is_listed_and_served_in_its_mode_alone
+        PASS [   0.007s] ( 57/680) portable-conformance::scripted candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
+        PASS [   0.008s] ( 58/680) portable-conformance::scripted candidates_and_memories_make_one_list_with_one_cut
+        PASS [   0.008s] ( 59/680) portable-conformance::scripted an_end_of_the_binding_drops_what_the_provider_held_of_it
+        PASS [   0.019s] ( 60/680) portable-conformance::cases l1_a_class_that_needs_a_found_answer_is_answered_to_one_list_of_sources
+        PASS [   0.019s] ( 61/680) portable-conformance::cases the_sample_cases_load_in_the_order_of_their_file_names
+        PASS [   0.021s] ( 62/680) portable-conformance::cases check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet
+        PASS [   0.007s] ( 63/680) portable-conformance::scripted the_handle_of_a_closed_binding_is_denied_and_the_next_bind_gives_another
+        PASS [   0.010s] ( 64/680) portable-conformance::scripted a_writer_past_the_bound_is_not_served
+        PASS [   0.022s] ( 65/680) portable-conformance::cases check_refuses_calls_whose_equal_answers_meet_conflicting_expectations
+        PASS [   0.010s] ( 66/680) portable-conformance::scripted a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_s_label
+        PASS [   0.021s] ( 67/680) portable-conformance::cases l17_a_refused_find_joins_across_a_hide_and_under_a_scan_bound_no_other_does
+        PASS [   0.012s] ( 68/680) portable-conformance::scripted a_second_source_that_answers_another_workspace_s_pair_in_place_of_the_binding_s_own_fails
+        PASS [   0.007s] ( 69/680) portable-conformance::scripted writes_to_a_memory_the_binding_does_not_reach_change_no_pair_and_no_answer_of_the_binding
+        PASS [   0.022s] ( 70/680) portable-conformance::cases l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied
+        PASS [   0.023s] ( 71/680) portable-conformance::cases l19_an_all_or_none_list_loads_where_no_provider_may_find_some_of_it
+        PASS [   0.025s] ( 72/680) portable-conformance::cases l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other
+        PASS [   0.009s] ( 73/680) portable-conformance::suite a_binding_is_at_the_expected_version_and_at_the_highest_that_a_refusal_showed_served
+        PASS [   0.008s] ( 74/680) portable-conformance::suite a_case_with_no_call_supplies_no_pass_to_a_run_whose_other_cases_are_not_served
+        PASS [   0.007s] ( 75/680) portable-conformance::suite a_find_of_no_term_behind_a_copy_is_current_on_the_stub
+        PASS [   0.019s] ( 76/680) portable-conformance::scripted a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it
+        PASS [   0.012s] ( 77/680) portable-conformance::suite a_bind_answer_that_breaks_the_contract_tells_of_no_version_it_passed_by
+        PASS [   0.009s] ( 78/680) portable-conformance::suite a_denied_report_the_longest_of_three_chained_finds_states_needs_no_find_of_its_source
+        PASS [   0.031s] ( 79/680) portable-conformance scripted::tests::the_parts_that_a_prompt_does_not_hold_make_a_further_piece
+        PASS [   0.012s] ( 80/680) portable-conformance::suite a_caution_or_a_hide_names_the_latest_pair_and_fails_its_case_where_the_provider_fails
+        PASS [   0.009s] ( 81/680) portable-conformance::suite a_memory_a_find_labels_is_found_under_its_current_pair
+        PASS [   0.009s] ( 82/680) portable-conformance::suite a_malformed_read_refused_with_another_word_fails_where_its_case_states_no_outcome
+        PASS [   0.012s] ( 83/680) portable-conformance::suite a_later_bind_answer_lists_what_the_first_lists
+        PASS [   0.007s] ( 84/680) portable-conformance::suite a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_call
+        PASS [   0.012s] ( 85/680) portable-conformance::suite a_memory_is_found_in_the_memory_source_alone_and_the_reports_keep_the_requested_order
+        PASS [   0.011s] ( 86/680) portable-conformance::suite a_refused_case_file_fails_the_suite_before_any_call
+        PASS [   0.016s] ( 87/680) portable-conformance::suite a_case_whose_joined_calls_force_a_source_denied_needs_it_not_and_passes_on_memory_alone
+        PASS [   0.019s] ( 88/680) portable-conformance::suite a_bounded_scan_reads_the_rows_latest_write_first
+        PASS [   0.037s] ( 89/680) portable-conformance::cases a_case_file_of_1048576_bytes_loads_and_one_byte_more_is_refused
+        PASS [   0.019s] ( 90/680) portable-conformance::suite a_case_that_lacks_a_version_leaves_the_next_one_paired_with_the_capability_it_was_denied
+        PASS [   0.011s] ( 91/680) portable-conformance::suite a_version_that_a_bind_was_bound_at_is_served_whatever_its_step_finds
+        PASS [   0.036s] ( 92/680) portable-conformance::reach every_reach_case_passes_on_the_scripted_provider
+        PASS [   0.036s] ( 93/680) portable-conformance::cases l16_finds_are_joined_across_a_caution_or_a_hide_where_each_names_every_memory_it_finds
+        PASS [   0.010s] ( 94/680) portable-conformance::suite an_erase_or_a_delete_that_the_provider_fails_or_answers_with_a_pair_fails_its_case_at_that_step
+        PASS [   0.038s] ( 95/680) portable-conformance::cases l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahead_of_it
+        PASS [   0.013s] ( 96/680) portable-conformance::suite an_all_or_none_list_fails_a_stub_that_finds_some_of_it
+        PASS [   0.013s] ( 97/680) portable-conformance::suite an_answer_that_another_workspace_moves_differs_from_the_answer_it_equals
+        PASS [   0.023s] ( 98/680) portable-conformance::suite a_case_stopped_ahead_of_its_first_step_stays_failed_and_one_stopped_at_a_statement_does_not
+        PASS [   0.042s] ( 99/680) portable-conformance::cases a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing
+        PASS [   0.021s] (100/680) portable-conformance::suite a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_label
+        PASS [   0.009s] (101/680) portable-conformance::suite reads_of_a_corrected_memory_across_the_loss_pass_on_a_provider_that_follows_no_correction
+        PASS [   0.020s] (102/680) portable-conformance::suite a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound
+        PASS [   0.026s] (103/680) portable-conformance::suite a_build_that_serves_both_versions_and_refuses_one_bind_for_its_version_fails
+        PASS [   0.029s] (104/680) portable-conformance::scripted the_run_holds_a_hidden_memory_out_of_the_results_of_every_source
+        PASS [   0.009s] (105/680) portable-conformance::suite the_first_accepted_bind_alone_classes_a_case_and_a_case_that_needs_no_capability_runs
+        PASS [   0.030s] (106/680) portable-conformance::scripted the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_states_nothing_of_it
+        PASS [   0.008s] (107/680) portable-conformance::suite the_need_for_find_on_the_cautioned_source_stands_next_after_the_named_one_ahead_of_its_calls
+        PASS [   0.038s] (108/680) portable-conformance::scripted a_bind_answer_lists_the_four_words_alike_and_names_what_the_binding_lacks_without_infer
+        PASS [   0.017s] (109/680) portable-conformance::suite an_answer_to_a_bind_that_never_came_to_the_choice_of_the_version_tells_of_none
+        PASS [   0.007s] (110/680) portable-conformance::suite two_gateways_bound_at_once_hold_two_handles
+        PASS [   0.027s] (111/680) portable-conformance::suite a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_sources
+        PASS [   0.030s] (112/680) portable-conformance::suite a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_uses
+        PASS [   0.022s] (113/680) portable-conformance::suite a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory
+        PASS [   0.007s] (114/680) portable-conformance::through_client a_close_reaches_the_provider_for_a_gateway_a_raw_step_of_its_case_reached
+        PASS [   0.010s] (115/680) portable-conformance::through_client a_bind_waits_as_long_as_the_wrapped_provider_says
+        PASS [   0.010s] (116/680) portable-conformance::through_client a_client_whose_making_fails_leaves_no_line_to_a_later_case
+        PASS [   0.011s] (117/680) portable-conformance::through_client a_client_that_writes_no_line_for_a_sent_step_is_listed_off_its_route
+        PASS [   0.014s] (118/680) portable-conformance::suite unavailable_reads_joined_across_a_write_pass_on_a_provider_that_follows_no_correction
+        PASS [   0.011s] (119/680) portable-conformance::through_client a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route
+        PASS [   0.008s] (120/680) portable-conformance::through_client a_line_the_client_writes_in_its_own_drop_is_listed
+        PASS [   0.010s] (121/680) portable-conformance::through_client a_line_the_client_gave_up_on_reaches_no_provider_behind_the_gateway_s_close
+        PASS [   0.012s] (122/680) portable-conformance::through_client a_failure_of_the_provider_behind_the_client_s_line_fails_the_step
+        PASS [   0.022s] (123/680) portable-conformance::suite the_ahead_read_of_a_hidden_key_sends_a_revision_the_key_never_held
+        PASS [   0.009s] (124/680) portable-conformance::through_client a_line_written_outside_any_step_is_listed
+        PASS [   0.011s] (125/680) portable-conformance::through_client a_line_the_client_writes_in_two_parts_is_one_line
+        PASS [   0.021s] (126/680) portable-conformance::suite the_suite_sends_an_unwritten_key_outside_the_keys_the_provider_issued
+        PASS [   0.008s] (127/680) portable-conformance::through_client a_provider_that_binds_version_2_fails_the_bind_through_a_client
+        PASS [   0.029s] (128/680) portable-conformance::suite one_sample_case_passes_one_fails_and_one_is_not_served
+        PASS [   0.024s] (129/680) portable-conformance::suite the_results_of_memory_in_one_answer_are_all_of_the_records_or_all_of_the_copy_behind_them
+        PASS [   0.020s] (130/680) portable-conformance::through_client a_client_that_answers_a_read_from_what_it_holds_fails_the_case_behind_a_correction
+        PASS [   0.008s] (131/680) portable-conformance::through_client a_step_whose_request_id_alone_is_at_fault_goes_raw_and_reaches_no_client
+        PASS [   0.042s] (132/680) portable-conformance::suite a_find_behind_the_loss_of_the_store_holds_no_result_of_a_source_that_depends_on_it
+        PASS [   0.044s] (133/680) portable-conformance::suite a_failed_case_stays_failed_where_the_build_serves_its_version_or_no_answer_told_of_it
+        PASS [   0.019s] (134/680) portable-conformance::through_client a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider
+        PASS [   0.011s] (135/680) portable-conformance::through_client an_answer_under_another_id_than_its_line_s_keeps_it_and_fails_the_case
+        PASS [   0.042s] (136/680) portable-conformance::suite a_result_of_a_memory_past_a_field_s_bound_fails_where_the_find_states_no_count
+        PASS [   0.029s] (137/680) portable-conformance::suite the_scan_bound_restart_correction_isolation_and_refusal_cases_pass
+        PASS [   0.011s] (138/680) portable-conformance::through_client an_unpaired_answer_under_the_case_s_own_id_fails_the_step
+        PASS [   0.015s] (139/680) portable-conformance::through_client a_refusal_of_the_client_s_own_gets_the_case_s_id_under_an_id_within_the_contract_s_bounds
+        PASS [   0.007s] (140/680) portable-conformance::through_client the_comparison_names_a_differing_case_and_each_case_out_of_place
+        PASS [   0.010s] (141/680) portable-conformance::through_client dropping_the_adapter_drops_the_provider_on_the_dropping_thread
+        PASS [   0.051s] (142/680) portable-conformance::suite a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reuses_a_revision
+        PASS [   0.015s] (143/680) portable-conformance::through_client an_earlier_answer_delivered_with_no_line_fails_the_case
+        PASS [   0.009s] (144/680) portable-conformance::through_client the_far_end_answers_a_refused_line_as_a_provider_does
+        PASS [   0.012s] (145/680) portable-conformance::through_client each_of_bind_s_outcomes_of_the_client_s_own_fails_the_step_and_names_it
+        PASS [   0.034s] (146/680) portable-conformance::suite the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_behind_it
+        PASS [   0.050s] (147/680) portable-conformance::suite a_provider_root_out_of_bounds_fails_every_case_before_any_step
+        PASS [   0.011s] (148/680) portable-conformance::through_client the_client_s_own_unavailable_becomes_a_provider_s_answer_and_is_counted
+        PASS [   0.011s] (149/680) portable-conformance::through_client the_next_open_retires_a_client_that_its_case_left_open
+        PASS [   0.018s] (150/680) portable-conformance::through_client an_answer_under_the_id_the_client_was_given_fails_the_case
+        PASS [   0.015s] (151/680) portable-conformance::through_client bytes_added_outside_any_step_to_a_line_left_unended_are_listed
+        PASS [   0.052s] (152/680) portable-conformance::suite a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_fails
+        PASS [   0.061s] (153/680) portable-conformance::suite a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_shows_a_record_out_of_reach
+        PASS [   0.022s] (154/680) portable-conformance::through_client another_request_in_place_of_a_find_with_candidates_fails_the_step
+        PASS [   0.025s] (155/680) portable-conformance::through_client an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_client
+        PASS [   0.048s] (156/680) portable-conformance::suite no_sample_case_or_test_holds_a_key_handle_or_revision_the_provider_issued
+        PASS [   0.060s] (157/680) portable-conformance::suite an_honest_provider_passes_cases_at_the_bounds_over_two_gateways_and_of_one_project
+        PASS [   0.092s] (158/680) portable-conformance::cases a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges
+        PASS [   0.016s] (159/680) portable-conformance::through_program a_program_that_closed_its_input_takes_no_line
+        PASS [   0.101s] (160/680) portable-conformance::cases l14_a_caution_or_a_hide_names_a_memory_that_stands_behind_the_classing_bind
+        PASS [   0.104s] (161/680) portable-conformance build_provider::tests::the_marker_is_laid_as_a_new_file_and_through_no_link
+        PASS [   0.040s] (162/680) portable-conformance::through_program a_binding_that_the_far_end_cannot_carry_fails_in_the_far_end_s_own_name
+        PASS [   0.075s] (163/680) portable-conformance::suite the_file_of_a_retired_memory_passes_on_the_stub_and_fails_each_wrong_provider
+        PASS [   0.110s] (164/680) portable-conformance::references the_loader_weighs_the_form_ahead_of_the_version_and_no_write_id_of_a_reference
+        PASS [   0.112s] (165/680) portable-conformance::cases check_refuses_a_case_that_expects_a_word_the_contract_never_sends
+        PASS [   0.113s] (166/680) portable-conformance::cases a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link
+        PASS [   0.111s] (167/680) portable-conformance::references bind_lists_host_references_under_version_2_alone
+        PASS [   0.112s] (168/680) portable-conformance::references the_scripted_provider_ranks_references_by_their_fields
+        PASS [   0.077s] (169/680) portable-conformance::suite the_report_names_the_contract_version_the_build_and_the_host_revision
+        PASS [   0.115s] (170/680) portable-conformance::cases a_file_with_an_unknown_statement_field_or_word_or_an_unmeetable_expectation_is_refused
+        PASS [   0.115s] (171/680) portable-conformance::cases an_extra_member_that_names_any_field_of_its_request_is_refused
+        PASS [   0.113s] (172/680) portable-conformance::references a_find_with_candidates_loads_where_a_build_may_take_them
+        PASS [   0.113s] (173/680) portable-conformance::references an_unwritten_key_is_none_that_a_refer_handed_in
+        PASS [   0.115s] (174/680) portable-conformance::cases l13_a_find_expects_no_rejected_approach_that_has_expired
+        PASS [   0.114s] (175/680) portable-conformance::references a_restart_leaves_the_references_lost_to_the_binding_ahead_of_it
+        PASS [   0.114s] (176/680) portable-conformance::references a_capability_of_version_2_is_of_memory_or_of_a_name_that_begins_host
+        PASS [   0.117s] (177/680) portable-conformance::cases check_refuses_what_the_workspace_the_store_or_the_capability_rules_out
+        PASS [   0.038s] (178/680) portable-conformance::through_program a_program_that_ends_with_no_answer_fails_its_step_at_its_end
+        PASS [   0.007s] (179/680) portable-conformance::through_program a_scratch_directory_leaves_what_stands_at_its_name
+        PASS [   0.118s] (180/680) portable-conformance::references a_memory_and_a_reference_may_share_a_key
+        PASS [   0.120s] (181/680) portable-conformance::cases check_refuses_each_case_no_answer_can_meet
+        PASS [   0.119s] (182/680) portable-conformance::cases l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands
+        PASS [   0.125s] (183/680) portable-conformance::references version_1_lists_no_host_references
+        PASS [   0.018s] (184/680) portable-conformance::through_program a_write_that_a_case_sends_twice_arrives_twice
+        PASS [   0.042s] (185/680) portable-conformance::cases check_refuses_each_find_and_read_expectation_no_answer_can_meet
+        PASS [   0.145s] (186/680) portable-conformance::references the_loader_refuses_a_reference_that_no_answer_can_meet
+        PASS [   0.152s] (187/680) portable-conformance::release a_release_whose_build_file_has_another_sum_gives_no_provider
+        PASS [   0.065s] (188/680) portable-conformance::through_program a_program_that_follows_changed_ahead_of_its_answer_is_not_told_by_its_later_read
+        PASS [   0.134s] (189/680) portable-conformance::suite a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
+        PASS [   0.061s] (190/680) portable-conformance::through_program an_answer_line_past_the_contract_s_bound_fails_its_step_at_the_bound
+        PASS [   0.178s] (191/680) portable-conformance::references a_wrong_result_fails_a_find_that_states_a_count_alone
+        PASS [   0.009s] (192/680) portable-conformance::version_2 a_call_that_is_answered_where_no_binding_allows_it_fails_behind_a_list_of_version_1
+        PASS [   0.148s] (193/680) portable-conformance::through_client a_byte_added_to_a_line_left_unended_over_the_line_bound_is_listed
+        PASS [   0.177s] (194/680) portable-conformance::scripted the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build
+        PASS [   0.017s] (195/680) portable-conformance::version_2 a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bind
+        PASS [   0.039s] (196/680) portable-conformance::version_2 a_build_that_lists_a_word_under_one_version_alone_fails_a_run_that_binds_both
+        PASS [   0.136s] (197/680) portable-conformance::through_client the_far_end_refuses_a_line_over_the_bound_and_serves_the_next
+        PASS [   0.009s] (198/680) portable-conformance::version_2 a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not_denied
+        PASS [   0.009s] (199/680) portable-conformance::version_2 a_class_that_changes_between_two_cases_fails_the_second
+        PASS [   0.192s] (200/680) portable-conformance::scripted a_provider_that_ranks_matching_records_latest_write_first_passes_the_stale_scan_bound_file
+        PASS [   0.013s] (201/680) portable-conformance::version_2 a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs
+        PASS [   0.008s] (202/680) portable-conformance::version_2 a_correct_of_a_pair_at_the_last_revision_is_not_written
+        PASS [   0.012s] (203/680) portable-conformance::version_2 a_copy_of_memory_keeps_the_author_of_its_revision_behind_a_correct
+        PASS [   0.160s] (204/680) portable-conformance::through_client a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close
+        PASS [   0.012s] (205/680) portable-conformance::version_2 a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase_neither
+        PASS [   0.024s] (206/680) portable-conformance::version_2 a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_step
+        PASS [   0.011s] (207/680) portable-conformance::version_2 a_reach_answers_as_the_versions_that_the_answers_ahead_of_it_show
+        PASS [   0.013s] (208/680) portable-conformance::version_2 a_refused_source_is_denied_with_and_without_the_hosts_candidates
+        PASS [   0.015s] (209/680) portable-conformance::version_2 a_put_s_record_passes_under_any_source_kind_and_lineage
+        PASS [   0.011s] (210/680) portable-conformance::version_2 a_statement_that_a_result_left_is_no_result_behind_a_delete
+        PASS [   0.185s] (211/680) portable-conformance::suite the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider
+        PASS [   0.007s] (212/680) portable-conformance::version_2 a_write_refused_with_another_word_than_its_case_expects_fails
+        PASS [   0.016s] (213/680) portable-conformance::version_2 a_report_lists_each_version_that_a_failing_case_bound
+        PASS [   0.009s] (214/680) portable-conformance::version_2 a_write_sent_again_arrives_as_the_first_but_for_the_request_id_and_the_handle
+        PASS [   0.015s] (215/680) portable-conformance::version_2 a_write_on_a_binding_of_an_existing_project_moves_a_record_of_the_project
+        PASS [   0.012s] (216/680) portable-conformance::version_2 a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not_denied
+        PASS [   0.023s] (217/680) portable-conformance::version_2 a_write_arrives_at_its_gateway_under_the_handle_the_source_and_the_write_id_of_its_step
+        PASS [   0.031s] (218/680) portable-conformance::version_2 a_statement_of_a_result_is_found_only_where_the_case_counts_it_and_reads_as_it_was_found
+        PASS [   0.013s] (219/680) portable-conformance::version_2 a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved
+        PASS [   0.013s] (220/680) portable-conformance::version_2 an_answer_that_shows_version_2_keeps_a_refused_bind_of_another_case_failed
+        PASS [   0.025s] (221/680) portable-conformance::version_2 a_wrong_answer_to_a_write_fails_its_case_at_that_step
+        PASS [   0.032s] (222/680) portable-conformance::version_2 a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_expects
+        PASS [   0.026s] (223/680) portable-conformance::version_2 an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less
+        PASS [   0.039s] (224/680) portable-conformance::version_2 a_wrong_answer_to_a_capture_fails_its_case_at_that_step
+        PASS [   0.022s] (225/680) portable-conformance::version_2 an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_out_by_the_form
+        PASS [   0.039s] (226/680) portable-conformance::version_2 a_wrong_answer_to_a_reach_fails_its_case_at_that_step
+        PASS [   0.263s] (227/680) portable-conformance case::tests::each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provider
+        PASS [   0.006s] (228/680) portable-conformance::version_2 the_scripted_provider_refuses_an_erase_of_an_own_memory_and_a_delete_of_a_project
+        PASS [   0.187s] (229/680) portable-conformance::through_program a_program_s_line_longer_than_any_line_ahead_is_left_to_the_contract_s_decoder
+        PASS [   0.006s] (230/680) portable-conformance::version_2_checks a_capture_step_is_closed_but_for_its_parts
+        PASS [   0.012s] (231/680) portable-conformance::version_2 the_versions_that_refusals_list_agree_with_every_answer_of_the_case
+        PASS [   0.024s] (232/680) portable-conformance::version_2 the_loader_holds_an_own_memory_to_its_reader
+        PASS [   0.272s] (233/680) portable-conformance::cases the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads
+        PASS [   0.013s] (234/680) portable-conformance::version_2_checks a_bind_expects_under_unsupported_only_what_a_binding_of_version_2_can_lack
+        PASS [   0.008s] (235/680) portable-conformance::version_2_checks a_gateway_whose_binding_an_end_has_ended_takes_no_place_among_the_bound
+        PASS [   0.009s] (236/680) portable-conformance::version_2_checks a_find_of_version_2_carries_the_host_s_records_beside_an_alias
+        PASS [   0.007s] (237/680) portable-conformance::version_2_checks a_reach_step_is_closed_and_its_line_holds_each_extra_member
+        PASS [   0.024s] (238/680) portable-conformance::version_2 what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_workspace_holds
+        PASS [   0.068s] (239/680) portable-conformance::version_2 a_wrong_answer_to_an_end_fails_its_case_at_that_step
+        PASS [   0.006s] (240/680) portable-conformance::version_2_checks a_write_step_holds_its_own_members_or_again_and_never_both
+        PASS [   0.006s] (241/680) portable-conformance::version_2_checks a_write_step_is_closed_and_its_line_holds_each_extra_member
+        PASS [   0.006s] (242/680) portable-conformance::version_2_checks a_write_that_names_no_memory_or_names_one_beside_a_refusal_does_not_decode
+        PASS [   0.262s] (243/680) portable-conformance::through_client a_provider_failure_behind_the_client_s_own_unavailable_fails_the_gateway_s_next_step
+        PASS [   0.028s] (244/680) portable-conformance::version_2_checks a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing
+        PASS [   0.068s] (245/680) portable-conformance::version_2 leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts
+        PASS [   0.035s] (246/680) portable-conformance::version_2_checks a_write_moves_the_memory_it_names_for_each_step_behind_it
+        PASS [   0.009s] (247/680) portable-conformance::version_2_checks an_alias_of_the_derived_source_s_name_answers_from_the_records
+        PASS [   0.007s] (248/680) portable-conformance::version_2_checks an_end_step_is_closed_and_its_line_holds_each_extra_member
+        PASS [   0.324s] (249/680) portable-conformance::clients_reading a_case_passes_over_an_added_member_and_fails_at_an_unknown_word
+        PASS [   0.012s] (250/680) portable-conformance::version_2_checks an_end_shows_which_versions_the_build_serves
+        PASS [   0.015s] (251/680) portable-conformance::version_2_checks an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call
+        PASS [   0.066s] (252/680) portable-conformance::version_2_checks a_capture_expects_only_a_word_that_some_build_answers_it_with
+        PASS [   0.009s] (253/680) portable-conformance::version_2_checks at_limit_1_a_memory_of_two_sources_stands_under_the_one_the_find_names_first
+        PASS [   0.009s] (254/680) portable-conformance::version_2_checks joined_reads_are_held_to_the_records_of_their_source
+        PASS [   0.009s] (255/680) portable-conformance::version_2_checks the_bind_answers_of_two_versions_may_list_other_capabilities
+        PASS [   0.062s] (256/680) portable-conformance::version_2_checks a_reach_of_sixteen_entries_maps_each
+        PASS [   0.058s] (257/680) portable-conformance::version_2_checks a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with
+        PASS [   0.016s] (258/680) portable-conformance::version_2_checks each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none
+        PASS [   0.006s] (259/680) portable-contract answer::tests::every_outcome_a_provider_encodes_decodes_back
+        PASS [   0.006s] (260/680) portable-contract client::tests::a_cancel_reaches_the_client_s_own_refusal
+        PASS [   0.012s] (261/680) portable-conformance::version_2_checks the_host_s_own_records_stand_beside_an_alias_each_under_its_own_rule
+        PASS [   0.006s] (262/680) portable-contract client::tests::a_cancel_whose_wake_finds_the_slot_full_ends_the_wait_at_the_next_event
+        PASS [   0.345s] (263/680) portable-conformance::cases a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory
+        PASS [   0.016s] (264/680) portable-conformance::version_2_checks the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding
+        PASS [   0.006s] (265/680) portable-contract client::tests::a_cancel_wins_over_an_end_and_the_end_is_kept
+        PASS [   0.006s] (266/680) portable-contract client::tests::a_held_line_is_not_handed_over_behind_the_latch
+        PASS [   0.005s] (267/680) portable-contract client::tests::a_line_binds_an_unoffered_version_only_as_the_stable_members_say
+        PASS [   0.007s] (268/680) portable-contract client::tests::a_last_line_with_no_newline_shows_the_end_while_it_waits_on_the_full_slot
+        PASS [   0.006s] (269/680) portable-contract client::tests::a_line_freed_once_its_time_has_passed_is_not_handed_over
+        PASS [   0.006s] (270/680) portable-contract client::tests::a_line_read_once_its_wait_has_passed_is_late
+        PASS [   0.016s] (271/680) portable-conformance::version_2_checks user_stated_stands_where_each_result_can_be_read
+        PASS [   0.006s] (272/680) portable-contract client::tests::a_line_with_no_wait_on_an_idle_writer_is_handed_over
+        PASS [   0.006s] (273/680) portable-contract client::tests::a_refer_of_a_seventeenth_field_is_out_of_range_ahead_of_its_line
+        PASS [   0.005s] (274/680) portable-contract client::tests::a_request_after_the_end_answers_closed_even_when_cancelled
+        PASS [   0.006s] (275/680) portable-contract client::tests::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer
+        PASS [   0.006s] (276/680) portable-contract client::tests::a_request_reads_a_waiting_end_before_it_hands_over_its_line
+        PASS [   0.083s] (277/680) portable-conformance::version_2_checks a_reach_expects_only_a_word_that_some_build_answers_it_with
+        PASS [   0.006s] (278/680) portable-contract client::tests::a_thread_s_end_sets_the_latch_before_it_waits_on_the_full_slot
+        PASS [   0.341s] (279/680) portable-conformance::shared_cases the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds
+        PASS [   0.006s] (280/680) portable-contract client::tests::a_write_reported_while_idle_frees_the_writer
+        PASS [   0.045s] (281/680) portable-conformance::version_2_checks an_end_expects_only_a_word_that_some_build_answers_it_with
+        PASS [   0.032s] (282/680) portable-conformance::version_2_checks the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows
+        PASS [   0.350s] (283/680) portable-conformance::scripted a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider_that_lists_memory_alone
+        PASS [   0.006s] (284/680) portable-contract client::tests::an_answer_decoded_behind_a_cancel_is_dropped
+        PASS [   0.344s] (285/680) portable-conformance::shared_cases the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut
+        PASS [   0.006s] (286/680) portable-contract client::tests::an_end_freed_once_its_wait_has_passed_is_not_handed_over
+        PASS [   0.006s] (287/680) portable-contract client::tests::an_end_or_a_bind_drops_behind_the_start_of_its_wait_and_ahead_of_its_line
+        PASS [   0.006s] (288/680) portable-contract client::tests::the_client_and_its_canceller_cross_threads
+        PASS [   0.006s] (289/680) portable-contract client::tests::the_discard_alone_reports_an_end_latched_during_the_read_that_ends_the_line
+        PASS [   0.006s] (290/680) portable-contract client::tests::the_latch_shows_an_end_that_waits_behind_the_full_slot
+        PASS [   0.006s] (291/680) portable-contract client::tests::the_reader_starts_no_line_behind_the_latch
+        PASS [   0.006s] (292/680) portable-contract client::tests::the_writer_writes_no_line_it_takes_behind_the_latch
+        PASS [   0.006s] (293/680) portable-contract::allocations a_find_answer_costs_its_strings_once_and_the_growth_of_its_two_lists
+        PASS [   0.005s] (294/680) portable-contract::allocations a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list
+        PASS [   0.006s] (295/680) portable-contract::allocations a_read_the_client_refuses_costs_nothing_for_its_key
+        PASS [   0.040s] (296/680) portable-contract client::tests::a_line_with_its_newline_or_a_long_line_s_prefix_sets_no_latch
+        PASS [   0.030s] (297/680) portable-contract client::tests::the_discard_reads_no_more_behind_a_latch_set_while_it_reads_the_line_s_end
+        PASS [   0.030s] (298/680) portable-contract client::tests::the_reader_sends_no_line_over_the_bound_and_resumes_after_its_newline
+        PASS [   0.006s] (299/680) portable-contract::allocations an_answer_to_a_write_costs_its_request_id_and_the_key_of_the_pair_it_carries
+        PASS [   0.394s] (300/680) portable-conformance::behind_the_end each_case_of_a_return_from_an_outage_fails_a_provider_whose_return_leaves_another_state
+        PASS [   0.389s] (301/680) portable-conformance::release the_release_manifest_names_what_the_checkout_holds
+        PASS [   0.007s] (302/680) portable-contract::allocations an_end_the_client_refuses_costs_nothing_for_its_source
+        PASS [   0.005s] (303/680) portable-contract::allocations an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone
+        PASS [   0.006s] (304/680) portable-contract::allocations leased_work_costs_each_of_its_strings_once_and_its_line_nothing_where_a_member_is_missing
+        PASS [   0.010s] (305/680) portable-contract::allocations an_operation_or_retention_word_this_crate_does_not_know_costs_nothing
+        PASS [   0.006s] (306/680) portable-contract::answers a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list
+        PASS [   0.383s] (307/680) portable-conformance::suite a_failed_case_names_the_rule_or_the_bound_its_provider_broke
+        PASS [   0.006s] (308/680) portable-contract::answers a_capability_of_another_json_type_is_dropped_beside_a_valid_one
+        PASS [   0.005s] (309/680) portable-contract::answers a_defined_member_that_the_outcome_does_not_read_keeps_the_rules_of_defined_members
+        PASS [   0.006s] (310/680) portable-contract::answers a_held_refusal_that_is_not_a_string_and_a_word_that_is_no_unicode_are_not_decoded
+        PASS [   0.005s] (311/680) portable-contract::answers a_line_that_holds_a_refusal_reads_from_its_id_word_and_versions_alone
+        PASS [   0.006s] (312/680) portable-contract::answers a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_without_them
+        PASS [   0.006s] (313/680) portable-contract::answers a_marker_object_is_no_gap_freshness_or_provenance_label
+        PASS [   0.051s] (314/680) portable-contract client::tests::the_discard_reads_no_more_behind_a_latch_set_inside_the_line
+        PASS [   0.006s] (315/680) portable-contract::answers a_provenance_with_a_name_of_no_value_does_not_decode
+        PASS [   0.006s] (316/680) portable-contract::answers a_refusal_beside_a_whole_body_reads_as_a_refusal_in_either_order
+        PASS [   0.044s] (317/680) portable-contract::allocations a_line_whose_root_is_no_object_costs_nothing
+        PASS [   0.006s] (318/680) portable-contract::answers a_refusal_is_read_whatever_the_members_it_does_not_read_hold
+        PASS [   0.005s] (319/680) portable-contract::answers a_refusal_word_of_bind_alone_reads_as_unknown_on_find_and_read
+        PASS [   0.006s] (320/680) portable-contract::answers a_refusal_word_of_a_write_reads_as_unknown_on_every_other_answer
+        PASS [   0.056s] (321/680) portable-contract client::tests::the_end_releases_a_thread_blocked_on_the_full_slot
+        PASS [   0.006s] (322/680) portable-contract::answers a_report_that_leaves_out_its_gap_or_freshness_is_not_delivered
+        PASS [   0.066s] (323/680) portable-contract client::tests::a_stale_cancel_while_a_later_request_waits_leaves_it_its_answer
+        PASS [   0.006s] (324/680) portable-contract::answers a_request_id_that_is_not_a_string_makes_the_line_undecodable
+        PASS [   0.006s] (325/680) portable-contract::answers a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
+        PASS [   0.006s] (326/680) portable-contract::answers a_retention_class_is_read_under_version_2_alone
+        PASS [   0.006s] (327/680) portable-contract::answers a_word_is_read_from_the_value_on_the_line_and_never_from_an_object_that_names_one
+        PASS [   0.006s] (328/680) portable-contract::answers a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value
+        PASS [   0.006s] (329/680) portable-contract::answers a_word_that_is_not_a_string_is_no_word
+        PASS [   0.006s] (330/680) portable-contract::answers an_answer_object_that_repeats_a_defined_member_is_not_decoded
+        PASS [   0.006s] (331/680) portable-contract::answers an_answer_line_reads_whatever_its_white_space_and_key_order_and_no_more_than_one_line
+        PASS [   0.006s] (332/680) portable-contract::answers an_answer_object_written_as_a_json_array_is_no_object
+        PASS [   0.006s] (333/680) portable-contract::answers an_escape_of_an_unpaired_surrogate_is_read_only_where_the_client_reads_it
+        PASS [   0.006s] (334/680) portable-contract::answers an_answer_that_lacks_a_member_its_body_requires_is_not_decoded
+        PASS [   0.005s] (335/680) portable-contract::answers an_outcome_that_is_not_a_word_reads_as_unavailable
+        PASS [   0.006s] (336/680) portable-contract::answers an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value
+        PASS [   0.006s] (337/680) portable-contract::answers an_unknown_label_of_a_provenance_reads_as_disputed
+        PASS [   0.006s] (338/680) portable-contract::answers answers_without_a_request_id_or_a_label_encode_without_the_field
+        PASS [   0.007s] (339/680) portable-contract::answers an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone
+        PASS [   0.006s] (340/680) portable-contract::answers bind_answers_decode_and_encode_back
+        PASS [   0.006s] (341/680) portable-contract::answers capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_document_gives_it
+        PASS [   0.006s] (342/680) portable-contract::answers each_unknown_word_decodes_to_its_fallback
+        PASS [   0.007s] (343/680) portable-contract::answers each_example_line_of_the_document_decodes
+        PASS [   0.008s] (344/680) portable-contract::answers each_set_of_the_four_words_decodes_to_itself_and_release_1s_rule_reads_it_as_no_word
+        PASS [   0.006s] (345/680) portable-contract::answers end_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown
+        PASS [   0.006s] (346/680) portable-contract::answers every_member_a_provider_encodes_decodes_back
+        PASS [   0.006s] (347/680) portable-contract::answers find_answers_decode_and_encode_back
+        PASS [   0.006s] (348/680) portable-contract::answers leased_work_decodes_to_its_five_members_and_encodes_back
+        PASS [   0.006s] (349/680) portable-contract::answers nested_answer_objects_are_open_and_an_unknown_refusal_reads_as_not_retryable_everywhere
+        PASS [   0.006s] (350/680) portable-contract::answers reach_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown
+        PASS [   0.005s] (351/680) portable-contract::answers read_answers_decode_and_encode_back
+        PASS [   0.006s] (352/680) portable-contract::answers the_chosen_version_is_the_highest_both_lists_hold
+        PASS [   0.006s] (353/680) portable-contract::answers the_debug_form_of_a_bound_answer_holds_no_handle_and_no_workspace_id
+        PASS [   0.006s] (354/680) portable-contract::answers the_variants_that_only_unknown_words_decode_to_are_never_encoded
+        PASS [   0.006s] (355/680) portable-contract::answers the_scope_the_author_and_the_applicability_decode_and_encode_back
+        PASS [   0.005s] (356/680) portable-contract::answers unknown_fields_and_capabilities_are_ignored
+        PASS [   0.006s] (357/680) portable-contract::answers write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_document_gives_it
+        PASS [   0.007s] (358/680) portable-contract::answers unknown_members_of_any_depth_or_number_leave_the_answer_as_it_reads_without_them
+        PASS [   0.006s] (359/680) portable-contract::bounds each_bound_holds_the_documents_value
+        PASS [   0.006s] (360/680) portable-contract::bounds each_requests_table_lists_its_own_members
+        PASS [   0.007s] (361/680) portable-contract::bounds the_documents_refusal_tables_hold_the_crates_words_and_their_retry
+        PASS [   0.010s] (362/680) portable-contract::child_gateway a_spawned_gateway_answers_through_its_pipes_and_its_exit_ends_the_client
+        PASS [   0.005s] (363/680) portable-contract::child_gateway closing_a_client_over_two_pipes_closes_its_writer
+        PASS [   0.043s] (364/680) portable-contract::answers each_value_of_leased_work_is_held_to_its_bound
+        PASS [   0.226s] (365/680) portable-conformance::version_2 no_case_file_moves_a_user_s_statement_by_a_write
+        PASS [   0.032s] (366/680) portable-contract::bounds the_crate_depends_on_serde_and_serde_json_alone
+        PASS [   0.479s] (367/680) portable-conformance::cases l8_a_prefix_holds_the_first_results_of_its_longer_find
+        PASS [   0.011s] (368/680) portable-contract::child_gateway closing_the_client_ends_the_child_s_input_and_reports_its_exit
+        PASS [   0.010s] (369/680) portable-contract::child_gateway dropping_the_client_stops_the_child
+        PASS [   0.048s] (370/680) portable-contract::bounds the_document_states_each_bound_with_the_constants_value
+        PASS [   0.005s] (371/680) portable-contract::expiry a_carriage_return_before_the_line_feed_parses
+        PASS [   0.005s] (372/680) portable-contract::expiry a_rendered_summary_with_every_label_parses_and_a_bad_line_after_its_expiry_still_fails
+        PASS [   0.005s] (373/680) portable-contract::expiry an_expiry_line_among_the_others_and_a_summary_with_no_final_line_feed_parse
+        PASS [   0.005s] (374/680) portable-contract::expiry an_unparsable_text_never_expires
+        PASS [   0.005s] (375/680) portable-contract::expiry another_category_never_expires
+        PASS [   0.006s] (376/680) portable-contract::expiry expired_at_the_instant_and_not_one_millisecond_before
+        PASS [   0.089s] (377/680) portable-contract::answers each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it
+        PASS [   0.008s] (378/680) portable-contract::expiry no_expiry_line_never_expires
+        PASS [   0.236s] (379/680) portable-conformance::version_2_checks a_write_expects_only_a_word_that_some_build_answers_it_with
+        PASS [   0.120s] (380/680) portable-contract::allocations the_largest_read_answer_costs_each_of_its_strings_once_at_its_own_size
+        PASS [   0.005s] (381/680) portable-contract::expiry optional_labels_blank_lines_and_untrimmed_labels_parse
+        PASS [   0.006s] (382/680) portable-contract::expiry the_category_constant_is_the_plugins_word
+        PASS [   0.006s] (383/680) portable-contract::expiry the_largest_expiry_and_leading_zeros_parse
+        PASS [   0.005s] (384/680) portable-contract::expiry trimming_removes_u_feff_and_keeps_u_0085
+        PASS [   0.006s] (385/680) portable-contract::expiry trimming_removes_exactly_what_ecmascript_trims
+        PASS [   0.009s] (386/680) portable-contract::held a_bind_starts_a_new_holder
+        PASS [   0.059s] (387/680) portable-contract::child_gateway closing_a_client_whose_gateway_had_ended_reports_no_status
+        PASS [   0.007s] (388/680) portable-contract::held a_find_with_no_found_answer_leaves_no_earlier_finds_names
+        PASS [   0.007s] (389/680) portable-contract::held a_key_at_another_revision_and_in_another_source_has_its_own_content
+        PASS [   0.008s] (390/680) portable-contract::held a_cancelled_reach_or_end_is_unsent_and_ends_the_gateway
+        PASS [   0.012s] (391/680) portable-contract::held a_denied_withdraws_what_is_held_of_the_source
+        PASS [   0.007s] (392/680) portable-contract::held a_pair_the_latest_find_does_not_name_has_no_content_and_stays_held_for_a_later_find
+        PASS [   0.009s] (393/680) portable-contract::held a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision
+        PASS [   0.008s] (394/680) portable-contract::held a_reach_and_an_end_are_written_on_a_binding_that_lists_neither
+        PASS [   0.008s] (395/680) portable-contract::held a_reach_or_end_cancelled_while_it_waits_drops_its_answer_and_ends_the_gateway
+        PASS [   0.008s] (396/680) portable-contract::held a_reach_or_end_pending_at_the_end_of_the_output_is_unavailable
+        PASS [   0.009s] (397/680) portable-contract::held a_reach_or_end_takes_the_answer_under_its_own_request_id_alone
+        PASS [   0.531s] (398/680) portable-conformance::scripted every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved
+        PASS [   0.006s] (399/680) portable-contract::held a_reach_out_of_bounds_is_refused_unsent_and_leaves_the_gateway_serving
+        PASS [   0.006s] (400/680) portable-contract::held a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_client_holds
+        PASS [   0.009s] (401/680) portable-contract::held a_withdrawal_opens_no_emptied_holder
+        PASS [   0.006s] (402/680) portable-contract::held an_end_of_a_source_that_no_end_may_name_is_refused_and_changes_nothing
+        PASS [   0.007s] (403/680) portable-contract::held an_end_of_a_source_withdraws_that_source_s_content_for_the_binding_s_life
+        PASS [   0.006s] (404/680) portable-contract::held an_end_out_of_bounds_is_refused_unsent_and_ends_the_gateway
+        PASS [   0.007s] (405/680) portable-contract::held an_end_of_the_binding_withdraws_every_source_s_content
+        PASS [   0.208s] (406/680) portable-contract client::tests::no_answer_pairs_with_a_request_whose_line_was_never_handed_over
+        PASS [   0.006s] (407/680) portable-contract::held content_of_a_host_record_is_never_held
+        PASS [   0.006s] (408/680) portable-contract::held content_read_behind_the_latest_find_stands_beside_the_next_find_alone
+        PASS [   0.191s] (409/680) portable-contract::allocations a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions
+        PASS [   0.006s] (410/680) portable-contract::held every_read_of_a_held_pair_is_sent_and_a_changed_withdraws_nothing_where_a_missing_does
+        PASS [   0.007s] (411/680) portable-contract::held each_ended_source_stays_withdrawn_and_a_source_named_alike_stays_held
+        PASS [   0.008s] (412/680) portable-contract::held every_result_of_a_find_of_the_largest_limit_has_its_content
+        PASS [   0.111s] (413/680) portable-contract::child_gateway closing_the_client_kills_a_child_that_outlives_its_input_at_the_wait_s_end
+        PASS [   0.012s] (414/680) portable-contract::held held_content_stands_beside_a_result_of_a_source_reported_current_alone
+        PASS [   0.023s] (415/680) portable-contract::held content_that_a_later_read_contradicts_stands_no_longer
+        PASS [   0.517s] (416/680) portable-conformance::through_program a_line_the_program_wrote_ahead_of_a_step_fails_that_step
+        PASS [   0.007s] (417/680) portable-contract::held held_content_stands_beside_the_latest_finds_result_under_its_label_alone
+        PASS [   0.007s] (418/680) portable-contract::held more_ended_sources_than_a_bind_lists_leave_nothing_held
+        PASS [   0.007s] (419/680) portable-contract::held no_content_stands_behind_the_gateways_end
+        PASS [   0.006s] (420/680) portable-contract::lines a_defined_string_that_is_no_unicode_text_fails_the_line_also_where_the_answer_takes_nothing_of_it
+        PASS [   0.005s] (421/680) portable-contract::lines a_number_is_a_revision_or_a_version_where_json_reads_it_as_a_whole_number_within_their_bounds
+        PASS [   0.005s] (422/680) portable-contract::lines a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alone
+        PASS [   0.005s] (423/680) portable-contract::lines an_escaped_spelling_of_a_member_s_name_is_that_name
+        PASS [   0.005s] (424/680) portable-contract::lines an_escaped_spelling_of_a_report_s_outcome_is_that_outcome
+        PASS [   0.009s] (425/680) portable-contract::lines a_value_passed_over_closes_each_list_and_object_it_opens_at_any_depth
+        PASS [   0.005s] (426/680) portable-contract::lowering a_term_is_counted_in_either_letter_case_of_a_text_inside_and_outside_ascii
+        PASS [   0.006s] (427/680) portable-contract::plugin_parity the_expiry_vectors
+        PASS [   0.020s] (428/680) portable-contract::lines a_text_reads_alike_at_every_length
+        PASS [   0.537s] (429/680) portable-conformance::through_program a_program_that_ended_ahead_of_its_close_fails_the_close
+        PASS [   0.005s] (430/680) portable-contract::plugin_parity the_plugin_s_copy_of_the_vectors_is_the_crate_s
+        PASS [   0.617s] (431/680) portable-conformance::references each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_fault
+        PASS [   0.006s] (432/680) portable-contract::plugin_parity the_search_vectors
+        PASS [   0.007s] (433/680) portable-contract::plugin_parity the_term_class
+        PASS [   0.006s] (434/680) portable-contract::ranking a_letter_with_a_diacritic_matches_in_both_cases
+        PASS [   0.006s] (435/680) portable-contract::plugin_parity the_term_vectors
+        PASS [   0.005s] (436/680) portable-contract::ranking a_query_with_no_term_gives_no_result
+        PASS [   0.006s] (437/680) portable-contract::ranking a_scan_counts_a_row_within_every_clause_and_none_outside_one
+        PASS [   0.006s] (438/680) portable-contract::ranking a_term_of_a_script_with_no_case_matches
+        PASS [   0.006s] (439/680) portable-contract::ranking a_term_is_at_least_two_utf16_units
+        PASS [   0.005s] (440/680) portable-contract::ranking a_term_with_an_underscore_and_a_digit_stays_whole
+        PASS [   0.006s] (441/680) portable-contract::ranking an_entry_s_place_depends_on_that_entry_alone
+        PASS [   0.005s] (442/680) portable-contract::ranking an_entry_with_no_term_is_no_result
+        PASS [   0.005s] (443/680) portable-contract::ranking counted_entries_rank_alike_and_a_count_of_zero_is_no_result
+        PASS [   0.005s] (444/680) portable-contract::ranking entries_equal_in_all_three_keys_keep_their_input_order
+        PASS [   0.005s] (445/680) portable-contract::ranking equal_counts_order_by_recency_then_by_id_bytes
+        PASS [   0.005s] (446/680) portable-contract::ranking lowering_follows_the_full_unicode_rules_as_javascript_does
+        PASS [   0.005s] (447/680) portable-contract::ranking equal_input_gives_equal_order
+        PASS [   0.278s] (448/680) portable-contract rank::tests::a_matcher_builds_its_automaton_from_the_switch_up_and_within_the_table_bound
+        PASS [   0.005s] (449/680) portable-contract::ranking more_matched_terms_outrank_a_newer_entry
+        PASS [   0.005s] (450/680) portable-contract::ranking terms_are_lowered_split_and_kept_once_in_first_seen_order
+        PASS [   0.005s] (451/680) portable-contract::ranking the_limit_cuts_after_the_order
+        PASS [   0.005s] (452/680) portable-contract::ranking the_recency_ordinal_orders_in_all_its_64_bits
+        PASS [   0.005s] (453/680) portable-contract::ranking vowel_signs_keep_a_word_whole_and_a_virama_splits_it
+        PASS [   0.005s] (454/680) portable-contract::requests a_false_statement_of_a_reach_entry_reads_as_absent
+        PASS [   0.006s] (455/680) portable-contract::requests a_false_statement_reads_as_absent_and_maps_nothing
+        PASS [   0.008s] (456/680) portable-contract::requests a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused
+        PASS [   0.015s] (457/680) portable-contract::requests a_capture_holds_no_member_that_names_an_authority
+        PASS [   0.008s] (458/680) portable-contract::requests a_fault_inside_a_lists_entry_names_the_list_or_no_member
+        PASS [   0.010s] (459/680) portable-contract::requests a_form_of_a_capture_in_any_other_request_is_refused
+        PASS [   0.005s] (460/680) portable-contract::requests a_line_that_is_not_utf8_is_refused_unread
+        PASS [   0.006s] (461/680) portable-contract::requests a_line_of_another_outer_form_is_told_from_one_that_is_no_json
+        PASS [   0.222s] (462/680) portable-contract::bounds the_document_holds_the_sentences_that_state_version_2s_properties
+        PASS [   0.006s] (463/680) portable-contract::requests a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name
+        PASS [   0.006s] (464/680) portable-contract::requests a_request_id_out_of_bounds_is_refused_and_not_echoed
+        PASS [   0.008s] (465/680) portable-contract::requests a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused
+        PASS [   0.008s] (466/680) portable-contract::requests a_reach_is_closed_and_each_of_its_entries_is_bounded
+        PASS [   0.009s] (467/680) portable-contract::requests a_request_that_names_a_retention_class_is_refused
+        PASS [   0.006s] (468/680) portable-contract::requests a_work_and_a_result_decode_to_their_forms_and_encode_back
+        PASS [   0.005s] (469/680) portable-contract::requests a_write_of_a_reference_names_its_write_id_and_a_retire_no_order
+        PASS [   0.006s] (470/680) portable-contract::requests an_end_is_closed_and_names_no_source_of_the_contracts_own
+        PASS [   0.007s] (471/680) portable-contract::requests a_write_of_two_forms_or_of_none_is_refused
+        PASS [   0.013s] (472/680) portable-contract::requests a_write_holds_no_member_that_names_an_authority
+        PASS [   0.007s] (473/680) portable-contract::requests an_escape_of_a_surrogate_outside_a_pair_is_no_text
+        PASS [   0.006s] (474/680) portable-contract::requests an_offer_decodes_to_its_parts_in_their_order_and_encodes_back
+        PASS [   0.008s] (475/680) portable-contract::requests bind_refuses_what_its_fields_do_not_allow
+        PASS [   0.007s] (476/680) portable-contract::requests bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_it_names
+        PASS [   0.012s] (477/680) portable-contract::requests byte_bounds_count_the_decoded_text_and_escapes_decode
+        PASS [   0.006s] (478/680) portable-contract::requests candidates_of_two_sources_may_share_a_key_and_each_holds_its_own_field_bytes
+        PASS [   0.006s] (479/680) portable-contract::requests each_form_of_a_write_decodes_to_its_members_and_encodes_back
+        PASS [   0.006s] (480/680) portable-contract::requests each_request_decodes_to_its_fields_and_encodes_back
+        PASS [   0.712s] (481/680) portable-conformance case::tests::each_release_file_passes_on_the_reference_provider_with_its_fault_and_without
+        PASS [   0.029s] (482/680) portable-contract::requests each_member_at_fault_is_named_with_the_rule_it_broke
+        PASS [   0.009s] (483/680) portable-contract::requests every_member_of_the_request_types_can_be_named
+        PASS [   0.033s] (484/680) portable-contract::requests each_value_of_a_write_is_held_to_its_bound
+        PASS [   0.006s] (485/680) portable-contract::requests find_and_read_hold_no_field_for_a_project_a_user_or_a_harness
+        PASS [   0.036s] (486/680) portable-contract::requests each_value_of_an_offer_is_held_to_its_bound
+        PASS [   0.144s] (487/680) portable-contract::lowering generated_texts_count_as_the_whole_lowering_counts_them
+        PASS [   0.010s] (488/680) portable-contract::requests handles_and_source_names_are_bounded_in_each_request_that_holds_one
+        PASS [   0.006s] (489/680) portable-contract::requests key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever_it_stands
+        PASS [   0.051s] (490/680) portable-contract::requests each_value_of_a_result_is_held_to_its_bound
+        PASS [   0.006s] (491/680) portable-contract::requests the_request_id_is_read_past_an_unknown_deep_value_and_only_as_a_string
+        PASS [   0.009s] (492/680) portable-contract::requests out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted
+        PASS [   0.007s] (493/680) portable-contract::requests unknown_repeated_missing_and_misshapen_fields_are_refused
+        PASS [   0.007s] (494/680) portable-contract::requests the_request_id_of_each_operation_is_bounded_and_read_back
+        PASS [   0.759s] (495/680) portable-conformance::behind_the_end the_case_behind_the_end_fails_a_provider_each_of_whose_faults_the_other_cases_pass
+        PASS [   0.005s] (496/680) portable-contract::requests white_space_and_a_carriage_return_before_the_line_feed_are_allowed
+        PASS [   0.006s] (497/680) portable-contract::term_matcher a_byte_that_ends_one_prefix_keeps_the_suffix_already_read
+        PASS [   0.005s] (498/680) portable-contract::term_matcher a_query_with_no_term_matches_no_text
+        PASS [   0.006s] (499/680) portable-contract::term_matcher a_term_counts_once_however_often_it_occurs
+        PASS [   0.699s] (500/680) portable-conformance::through_client the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider
+        PASS [   0.007s] (501/680) portable-contract::term_matcher a_text_is_lowered_as_the_reference_lowers_it
+        PASS [   0.080s] (502/680) portable-contract::requests candidates_are_bounded_and_belong_to_a_requested_source
+        PASS [   0.008s] (503/680) portable-contract::term_matcher terms_that_end_at_one_byte_each_count
+        PASS [   0.007s] (504/680) portable-contract::transport a_bind_answered_within_its_wait_is_delivered
+        PASS [   0.006s] (505/680) portable-contract::transport a_bind_line_that_holds_a_refusal_is_a_refusal
+        PASS [   0.006s] (506/680) portable-contract::transport a_bind_pending_when_the_output_ends_answers_that_the_gateway_gave_no_answer
+        PASS [   0.006s] (507/680) portable-contract::transport a_bind_with_no_bound_on_its_wait_is_delivered
+        PASS [   0.006s] (508/680) portable-contract::transport a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gateway
+        PASS [   0.006s] (509/680) portable-contract::transport a_binding_of_an_unoffered_version_is_read_from_its_version_ahead_of_the_rest
+        PASS [   0.006s] (510/680) portable-contract::transport a_binding_of_any_offered_version_is_taken
+        PASS [   0.006s] (511/680) portable-contract::transport a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone
+        PASS [   0.006s] (512/680) portable-contract::transport a_cancelled_bind_answers_no_answer_and_ends_the_gateway
+        PASS [   0.801s] (513/680) portable-conformance decoded::tests::the_first_place_that_a_decoding_drops_is_named_in_the_order_of_the_line
+        PASS [   0.006s] (514/680) portable-contract::transport a_failed_write_ends_the_gateway
+        PASS [   0.005s] (515/680) portable-contract::transport a_last_line_with_no_newline_at_the_end_of_the_output_is_delivered
+        PASS [   0.257s] (516/680) portable-contract::held content_answered_at_another_revision_is_not_held
+        PASS [   0.789s] (517/680) portable-conformance::suite each_sample_case_fails_on_a_provider_that_breaks_what_it_checks
+        PASS [   0.006s] (518/680) portable-contract::transport a_line_of_an_unoffered_version_that_binds_no_request_of_the_bind_is_discarded
+        PASS [   0.086s] (519/680) portable-contract::requests the_fault_of_a_line_whose_error_quotes_a_value_allocates_no_more_than_its_refusal
+        PASS [   0.085s] (520/680) portable-contract::term_matcher a_query_of_more_terms_than_the_contract_admits_counts_as_the_reference_counts
+        PASS [   0.314s] (521/680) portable-contract::held a_reach_ends_the_gateway_only_where_the_host_cannot_tell_its_effect
+        PASS [   0.006s] (522/680) portable-contract::transport a_reader_that_panics_ends_the_gateway
+        PASS [   0.006s] (523/680) portable-contract::transport a_refusal_with_no_request_id_is_discarded_and_the_pending_request_runs_on
+        PASS [   0.412s] (524/680) portable-contract::child_gateway a_bind_with_no_answer_stops_the_child
+        PASS [   0.044s] (525/680) portable-contract::transport a_line_over_the_bound_and_an_undecodable_line_are_not_delivered
+        PASS [   0.006s] (526/680) portable-contract::transport a_truncated_last_line_is_not_delivered
+        PASS [   0.005s] (527/680) portable-contract::transport a_valid_refusal_of_a_bind_is_delivered_with_its_versions
+        PASS [   0.314s] (528/680) portable-contract::held an_end_that_is_not_answered_ended_ends_the_gateway
+        PASS [   0.006s] (529/680) portable-contract::transport a_writer_that_panics_ends_the_gateway
+        PASS [   0.006s] (530/680) portable-contract::transport after_the_output_ends_the_pending_and_later_requests_answer_unavailable_and_the_end_is_reported_once
+        PASS [   0.006s] (531/680) portable-contract::transport an_answer_behind_a_cancel_is_dropped
+        PASS [   0.006s] (532/680) portable-contract::transport an_end_seen_while_no_request_is_pending_writes_no_later_line
+        PASS [   0.006s] (533/680) portable-contract::transport an_answer_with_another_request_id_is_discarded_and_the_pending_request_runs_on
+        PASS [   0.006s] (534/680) portable-contract::transport an_unknown_field_is_ignored_and_an_unknown_outcome_reads_as_unavailable
+        PASS [   0.416s] (535/680) portable-contract::child_gateway closing_the_client_ends_the_input_behind_a_writer_that_waits_on_an_unread_answer
+        PASS [   0.006s] (536/680) portable-contract::transport every_request_carries_a_request_id_of_its_own
+        PASS [   0.009s] (537/680) portable-contract::transport every_other_answer_of_a_find_or_a_read_fits_its_request
+        PASS [   0.005s] (538/680) portable-gateway delete::tests::an_answer_establishes_the_act_whose_state_it_gives_and_no_other
+        PASS [   0.019s] (539/680) portable-gateway find::tests::the_contract_document_lists_the_stop_words
+        PASS [   0.005s] (540/680) portable-gateway identity::tests::a_value_outside_the_bound_names_no_organization
+        PASS [   0.156s] (541/680) portable-contract::transport a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is_dropped
+        PASS [   0.006s] (542/680) portable-gateway identity::tests::an_organization_has_roots_and_sessions_of_its_own
+        PASS [   0.006s] (543/680) portable-gateway identity::tests::every_character_of_a_handle_is_random
+        PASS [   0.408s] (544/680) portable-contract::held a_reach_or_end_answered_behind_its_wait_has_no_grace
+        PASS [   0.007s] (545/680) portable-gateway identity::tests::the_root_vectors_the_plugin_runs_too
+        PASS [   0.006s] (546/680) portable-gateway route::tests::a_call_fails_with_its_route_and_its_connection_standing_unless_one_ended
+        PASS [   0.005s] (547/680) portable-gateway route::tests::a_connect_is_busy_only_where_the_client_answers_setup_failed
+        PASS [   0.005s] (548/680) portable-gateway route::tests::a_publication_is_taken_only_where_it_names_the_socket_beside_its_connection_file
+        PASS [   0.006s] (549/680) portable-gateway route::tests::a_route_is_opened_with_the_root_and_the_session_of_the_launchs_organization
+        PASS [   0.005s] (550/680) portable-gateway route::tests::only_an_unsent_or_undispatched_request_took_no_effect
+        PASS [   0.007s] (551/680) portable-gateway route::tests::bind_tries_a_busy_connect_again_inside_the_window_alone
+        PASS [   0.005s] (552/680) portable-gateway seed::tests::a_refusal_the_form_cannot_name_keeps_its_place_and_no_nested_text_is_read
+        PASS [   0.006s] (553/680) portable-gateway route::tests::the_pause_between_two_attempts_yields_to_the_runtime
+        PASS [   0.006s] (554/680) portable-gateway seed::tests::only_a_receipt_shows_a_write_and_only_a_defined_state_shows_none
+        PASS [   0.005s] (555/680) portable-gateway seed::tests::the_key_and_the_request_digest_of_each_statement_are_fixed
+        PASS [   0.012s] (556/680) portable-gateway seed::tests::the_form_of_a_statement_names_what_the_decoder_refuses
+        PASS [   0.020s] (557/680) portable-gateway route::tests::the_contract_document_states_the_window_and_the_pause
+        PASS [   0.206s] (558/680) portable-contract::transport a_bind_answered_behind_its_wait_has_no_grace
+        PASS [   0.006s] (559/680) portable-gateway seed::tests::the_key_of_a_principals_note_holds_its_author_and_its_scope
+        PASS [   0.006s] (560/680) portable-gateway serve::tests::a_line_that_is_not_utf8_is_refused_with_no_request_id_and_the_next_is_served
+        PASS [   0.378s] (561/680) portable-contract::lowering two_characters_outside_ascii_lower_into_ascii_and_no_other
+        PASS [   0.006s] (562/680) portable-gateway serve::tests::a_log_whose_every_write_fails_leaves_every_answer
+        PASS [   0.006s] (563/680) portable-gateway serve::tests::a_reach_ahead_of_any_bind_is_denied_and_a_malformed_one_is_refused
+        PASS [   0.006s] (564/680) portable-gateway serve::tests::a_refused_bind_a_refused_find_and_a_find_of_another_source_are_logged_by_their_words
+        PASS [   0.006s] (565/680) portable-gateway serve::tests::an_arrivals_debug_form_leaves_out_its_line
+        PASS [   0.930s] (566/680) portable-conformance::through_program a_program_that_exits_at_once_has_its_guard
+        PASS [   0.073s] (567/680) portable-gateway serve::tests::a_line_is_within_the_bound_up_to_16_mib_with_its_line_feed
+        PASS [   0.680s] (568/680) portable-contract::allocations a_find_answer_costs_nothing_behind_a_result_that_is_none
+        PASS [   0.040s] (569/680) portable-gateway serve::tests::an_ingress_hands_over_each_line_in_order_with_its_arrival
+        PASS [   0.706s] (570/680) portable-contract client::tests::the_encoding_stops_at_the_line_bound
+        PASS [   0.007s] (571/680) portable-gateway serve::tests::an_ingress_whose_read_fails_hands_the_error_on_once_and_ends
+        PASS [   0.006s] (572/680) portable-gateway serve::tests::an_ingress_whose_reader_panics_ends_with_an_error
+        PASS [   0.006s] (573/680) portable-gateway serve::tests::an_input_that_fails_behind_a_line_ends_serve_arrivals_with_its_error
+        PASS [   0.006s] (574/680) portable-gateway serve::tests::an_input_that_fails_behind_an_answered_line_ends_serve_with_its_error
+        PASS [   0.128s] (575/680) portable-gateway serve::tests::a_dropped_ingress_ends_its_thread
+        PASS [   0.246s] (576/680) portable-contract::transport a_request_the_contract_refuses_is_refused_by_the_client_and_not_written
+        PASS [   0.006s] (577/680) portable-gateway serve::tests::an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged
+        PASS [   0.006s] (578/680) portable-gateway serve::tests::an_output_whose_flush_fails_ends_serve_with_its_error_and_no_answer_logged
+        PASS [   0.306s] (579/680) portable-contract::transport a_find_answered_behind_the_deadline_and_the_grace_is_dropped
+        PASS [   0.299s] (580/680) portable-contract::transport a_line_at_the_bound_is_delivered_and_one_byte_over_it_is_not
+        PASS [   0.006s] (581/680) portable-gateway serve::tests::the_log_names_the_fault_of_each_of_sixteen_refused_lines
+        PASS [   0.006s] (582/680) portable-gateway tools::tests::a_label_without_a_row_reads_as_disputed
+        PASS [   0.006s] (583/680) portable-gateway tools::tests::a_refusal_with_no_sentence_of_its_own_asks_for_a_corrected_call
+        PASS [   0.020s] (584/680) portable-gateway serve::tests::the_contract_document_states_the_grace_a_shed_line_waited_past
+        PASS [   0.127s] (585/680) portable-gateway serve::tests::an_empty_line_waits_behind_a_line_longer_than_the_bound
+        PASS [   0.008s] (586/680) portable-gateway::one_decode a_reach_is_decoded_once
+        PASS [   0.005s] (587/680) portable-gateway::root_parity the_plugin_s_copy_of_the_root_vectors_is_the_crate_s
+        PASS [   1.059s] (588/680) portable-conformance::through_client the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines
+        PASS [   1.111s] (589/680) portable-conformance::scripted on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alone_go_unserved
+        PASS [   0.026s] (590/680) portable-gateway serve::tests::the_log_names_the_fault_of_a_line_too_long_to_be_read_twice
+        PASS [   0.263s] (591/680) portable-contract::transport an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_runs_on
+        PASS [   0.306s] (592/680) portable-contract::transport a_read_answered_behind_the_deadline_and_the_grace_is_dropped
+        PASS [   0.185s] (593/680) portable-gateway serve::tests::a_line_over_the_bound_is_discarded_in_bounded_memory
+        PASS [   0.132s] (594/680) portable-gateway serve::tests::an_ingress_holds_no_more_than_1024_lines_ahead_of_the_gateway
+        PASS [   0.100s] (595/680) portable-gateway serve::tests::each_line_gets_one_answer_and_the_log_names_no_request_text
+        PASS [   0.089s] (596/680) portable-gateway::one_decode a_refused_line_is_decoded_once_for_its_answer_and_its_log
+        PASS [   0.250s] (597/680) portable-gateway serve::tests::an_ingress_counts_a_line_longer_than_its_bound_as_the_whole_bound
+        PASS [   0.748s] (598/680) portable-contract::held a_reach_or_end_that_waits_behind_an_unwritten_line_is_unsent_and_ends_the_gateway
+        PASS [   0.406s] (599/680) portable-contract::transport an_unfit_answer_does_not_stretch_the_wait
+        PASS [   0.886s] (600/680) portable-contract::answers an_answer_over_the_line_bound_or_of_another_shape_is_not_decoded
+        PASS [   0.257s] (601/680) portable-gateway serve::tests::an_ingress_reads_no_further_than_its_bound_ahead_of_the_gateway
+        PASS [   1.270s] (602/680) portable-conformance::through_client a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step
+        PASS [   0.806s] (603/680) portable-contract::held a_record_past_the_bound_is_not_held
+        PASS [   0.509s] (604/680) portable-contract::transport a_result_of_the_sixteenth_source_fits_by_the_word_of_its_own_report
+        PASS [   0.486s] (605/680) portable-contract::transport stray_lines_do_not_stretch_the_wait
+        PASS [   1.057s] (606/680) portable-contract client::tests::an_answer_behind_the_deadline_but_inside_the_grace_is_delivered
+        PASS [   0.369s] (607/680) portable-gateway serve::tests::an_ingress_lets_a_waiting_line_in_only_once_it_fits
+        PASS [   1.401s] (608/680) portable-conformance::suite a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_served
+        PASS [   1.009s] (609/680) portable-contract::child_gateway closing_the_client_with_no_bound_on_its_wait_reports_the_child_s_exit
+        PASS [   1.497s] (610/680) portable-conformance through_client::tests::each_variation_writes_its_line_and_a_line_with_escapes_keeps_its_reading
+        PASS [   1.312s] (611/680) portable-conformance::version_2 version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1
+        PASS [   1.810s] (612/680) portable-conformance::through_program a_bind_the_wrapped_provider_fails_fails_with_its_error
+        PASS [   1.427s] (613/680) portable-contract::bounds the_resolved_graph_of_the_crate_reaches_no_package_of_a_path
+        PASS [   1.810s] (614/680) portable-conformance::through_program a_caller_s_directory_that_others_may_write_is_refused
+        PASS [   1.837s] (615/680) portable-conformance::through_program a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it
+        PASS [   1.838s] (616/680) portable-conformance::through_program a_directory_given_through_a_link_holds_its_pipes_at_the_resolved_path
+        PASS [   1.857s] (617/680) portable-conformance::through_program a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_the_take_apart
+        PASS [   1.823s] (618/680) portable-conformance::through_program a_restart_of_the_store_reaches_the_wrapped_provider
+        PASS [   1.943s] (619/680) portable-conformance build_provider::tests::a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome
+        PASS [   1.179s] (620/680) portable-contract::term_matcher the_longest_query_of_the_contract_counts_as_the_reference_counts
+        PASS [   1.829s] (621/680) portable-conformance::through_program an_answer_that_holds_the_text_of_a_line_ahead_passes_through_a_program
+        PASS [   1.828s] (622/680) portable-conformance::through_program the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_for
+        PASS [   1.830s] (623/680) portable-conformance::through_program the_filter_exits_with_1_where_its_input_fails_to_read
+        PASS [   1.837s] (624/680) portable-conformance::through_program a_varied_failure_names_the_member_and_the_program
+        PASS [   1.841s] (625/680) portable-conformance::through_program the_filter_exits_with_1_behind_a_gateway_that_exits_with_another_status
+        PASS [   1.857s] (626/680) portable-conformance::through_program each_start_of_a_program_has_a_directory_of_pipes_of_its_own
+        PASS [   1.863s] (627/680) portable-conformance::through_program the_filter_answers_unavailable_behind_its_gateway_s_end_and_exits_with_1
+        PASS [   1.872s] (628/680) portable-conformance::through_program the_filter_exits_with_0_behind_a_gateway_that_exits_with_0
+        PASS [   1.849s] (629/680) portable-conformance::through_program the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
+        PASS [   1.352s] (630/680) portable-contract::requests a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unread
+        PASS [   1.896s] (631/680) portable-conformance::through_program the_filter_exits_with_2_on_a_usage_error_and_with_1_where_its_gateway_or_its_output_fails
+        PASS [   1.910s] (632/680) portable-conformance::through_program a_second_client_reads_the_filter_s_line_for_a_result_beside_an_unknown_outcome
+        PASS [   1.904s] (633/680) portable-conformance::through_program the_filter_hands_on_no_binding_of_a_version_it_does_not_serve
+        PASS [   1.935s] (634/680) portable-conformance::through_program no_process_of_a_program_s_group_is_left_behind_a_close_an_open_or_a_drop
+        PASS [   2.112s] (635/680) portable-conformance::scripted a_provider_s_own_choice_of_terms_passes_the_files_that_ask_no_result_of_it
+        PASS [   2.150s] (636/680) portable-conformance::through_program a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_program_named
+        PASS [   2.253s] (637/680) portable-conformance::through_program an_answer_line_of_the_contract_s_longest_is_read_whole
+        PASS [   1.758s] (638/680) portable-contract::requests a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit
+        PASS [   2.338s] (639/680) portable-conformance::through_program the_filter_refuses_an_over_long_line_once_and_serves_the_next
+        PASS [   2.595s] (640/680) portable-conformance::through_client a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named
+        PASS [   2.591s] (641/680) portable-conformance::through_program a_failure_of_the_wrapped_provider_fails_its_step_behind_a_program_that_keeps_serving
+        PASS [   2.522s] (642/680) portable-conformance::version_2 each_case_of_version_2_fails_on_a_provider_with_one_planted_fault
+        PASS [   2.007s] (643/680) portable-contract::transport a_line_the_gateway_does_not_read_bounds_each_call
+        PASS [   3.017s] (644/680) portable-conformance::through_program a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer
+        PASS [   2.363s] (645/680) portable-contract::term_matcher generated_queries_and_texts_count_as_the_reference_counts
+        PASS [   3.165s] (646/680) portable-conformance::through_program the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on_the_scripted_provider
+        PASS [   3.270s] (647/680) portable-conformance::through_program a_find_waits_its_deadline_the_client_grace_and_2_s
+        PASS [   3.270s] (648/680) portable-conformance::through_program a_read_waits_its_deadline_the_client_grace_and_2_s
+        PASS [   3.837s] (649/680) portable-conformance::through_program a_line_behind_its_program_s_end_reaches_no_provider
+        PASS [   3.994s] (650/680) portable-conformance::cases a_chain_of_prefixes_loads_on_a_small_stack_whatever_its_length
+        PASS [   3.690s] (651/680) portable-contract::allocations a_line_at_the_bound_costs_its_answer_alone_whatever_its_other_members_hold
+        PASS [   3.513s] (652/680) portable-contract::transport a_gateway_behind_on_a_cancelled_request_keeps_serving
+        PASS [   4.266s] (653/680) portable-conformance::through_program version_2s_cases_give_the_same_results_through_a_program_on_the_scripted_provider
+        PASS [   4.412s] (654/680) portable-conformance::through_program a_far_end_released_behind_lines_it_refuses_leaves_at_the_bound
+        PASS [   4.413s] (655/680) portable-conformance::through_program a_helper_of_a_program_that_exited_ends_with_its_group_at_the_failed_step
+        PASS [   4.413s] (656/680) portable-conformance::through_program a_program_that_floods_its_output_waits_on_it
+        PASS [   4.587s] (657/680) portable-conformance::through_program a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_bound
+        PASS [   4.819s] (658/680) portable-conformance::through_program a_program_that_starts_its_gateway_command_behind_the_bound_fails_its_step
+        PASS [   5.011s] (659/680) portable-conformance::through_client a_client_that_writes_a_line_for_a_refused_step_is_listed_off_its_route
+        PASS [   5.045s] (660/680) portable-conformance::through_program the_release_cases_give_the_same_results_through_a_program_behind_far_ends_that_vary_their_lines
+        PASS [   6.717s] (661/680) portable-conformance::scripted each_wrong_matching_fails_its_row_of_the_matched_text_file
+        PASS [   7.270s] (662/680) portable-conformance::through_program a_find_with_a_deadline_past_the_contract_s_range_waits_as_the_longest
+        PASS [   7.494s] (663/680) portable-conformance::through_client a_refusal_of_the_client_s_own_under_no_id_fails_a_step_whose_line_yields_none
+        PASS [   7.924s] (664/680) portable-conformance::suite a_line_is_judged_with_the_shortest_request_id_a_run_sends
+        PASS [   7.868s] (665/680) portable-conformance::through_program the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step
+        PASS [   8.018s] (666/680) portable-conformance::through_program a_reach_and_an_end_have_the_wait_of_a_bind
+        PASS [   9.254s] (667/680) portable-conformance::through_client a_find_and_a_read_out_of_range_are_refused_by_the_client_itself_and_reach_no_provider
+        PASS [   9.570s] (668/680) portable-conformance::release a_manifest_with_one_fault_fails_the_check
+        PASS [  11.053s] (669/680) portable-conformance::client_faults the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted_provider
+        PASS [  10.617s] (670/680) portable-contract::lines a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line
+        PASS [  11.689s] (671/680) portable-conformance::release the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists
+        PASS [  11.959s] (672/680) portable-conformance::release the_pinned_build_binds_and_refuses_as_the_contract_says
+        PASS [  12.025s] (673/680) portable-conformance::through_program a_write_and_a_capture_have_the_wait_of_their_own_deadline
+        PASS [  12.107s] (674/680) portable-conformance::through_client the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
+        PASS [  12.337s] (675/680) portable-conformance::suite a_line_over_the_bound_is_refused_without_a_request_id_and_the_case_passes
+        PASS [  12.884s] (676/680) portable-conformance::through_program the_filter_waits_longer_than_10_s_for_a_bind_s_answer
+        PASS [  12.991s] (677/680) portable-conformance::through_program a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_its_step
+        PASS [  14.966s] (678/680) portable-conformance::scripted a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_that_holds_it
+        PASS [  18.748s] (679/680) portable-conformance case::tests::a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider
+        PASS [  24.915s] (680/680) portable-conformance::through_program a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_s
+────────────
+     Summary [  24.990s] 680 tests run: 680 passed, 0 skipped
+exit=0
+Thu Dec 31 16:18:17 UTC 2026

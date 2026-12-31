@@ -1,0 +1,150 @@
+   Compiling smallvec v1.16.0
+   Compiling hashbrown v0.17.1
+   Compiling rustls v0.23.45
+   Compiling memchr v2.8.3
+   Compiling rustix v1.1.4
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling sha1 v0.10.7
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling ort v2.0.0-rc.13
+   Compiling serde_json v1.0.151
+   Compiling aho-corasick v1.1.5
+   Compiling nom v7.1.3
+   Compiling indexmap v2.14.2
+   Compiling regex-automata v0.4.18
+   Compiling darling_core v0.20.11
+   Compiling synstructure v0.14.0
+   Compiling tracing-attributes v0.1.31
+   Compiling aws-smithy-runtime-api-macros v1.1.0
+   Compiling monostate-impl v0.1.18
+   Compiling monostate v0.1.18
+   Compiling serde_derive v1.0.229
+   Compiling tokio-macros v2.7.2
+   Compiling futures-macro v0.3.34
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.6
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.20
+   Compiling tokio v1.53.1
+   Compiling tracing v0.1.44
+   Compiling regex v1.13.1
+   Compiling futures-util v0.3.34
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.3
+   Compiling thiserror v2.0.20
+   Compiling darling_macro v0.20.11
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling tempfile v3.27.0
+   Compiling darling v0.20.11
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling derive_builder_core v0.20.2
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.3.0
+   Compiling icu_locale_core v2.3.0
+   Compiling derive_builder_macro v0.20.2
+   Compiling derive_builder v0.20.2
+   Compiling serde v1.0.229
+   Compiling icu_provider v2.3.1
+   Compiling zeroize v1.9.0
+   Compiling ahash v0.8.12
+   Compiling compact_str v0.9.1
+   Compiling dary_heap v0.3.9
+   Compiling spm_precompiled v0.1.4
+   Compiling safetensors v0.8.0
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling icu_normalizer v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling rustls-pki-types v1.15.1
+   Compiling aws-lc-rs v1.18.1
+   Compiling tokenizers v0.22.2
+   Compiling rustls-native-certs v0.8.4
+   Compiling idna_adapter v1.2.2
+   Compiling rustls-webpki v0.103.15
+   Compiling idna v1.1.0
+   Compiling url v2.5.8
+   Compiling aws-smithy-async v1.3.0
+   Compiling tokio-util v0.7.19
+   Compiling aws-smithy-runtime-api v1.18.0
+   Compiling h2 v0.4.19
+   Compiling aws-smithy-schema v0.2.1
+   Compiling aws-smithy-http v0.64.1
+   Compiling aws-credential-types v1.3.0
+   Compiling aws-smithy-observability v0.3.0
+   Compiling aws-sigv4 v1.6.0
+   Compiling aws-types v1.6.0
+   Compiling aws-smithy-json v0.63.1
+   Compiling aws-smithy-xml v0.62.1
+   Compiling aws-smithy-query v0.62.1
+   Compiling fastembed v6.0.0
+   Compiling hyper v1.11.1
+   Compiling tokio-rustls v0.26.5
+   Compiling hyper-util v0.1.20
+   Compiling hyper-rustls v0.27.10
+   Compiling aws-smithy-http-client v1.4.2
+   Compiling aws-smithy-runtime v1.15.0
+   Compiling aws-runtime v1.10.0
+   Compiling aws-sdk-ssooidc v1.115.0
+   Compiling aws-sdk-sso v1.113.0
+   Compiling aws-sdk-sts v1.118.0
+   Compiling aws-config v1.12.0
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.73s
+────────────
+ Nextest run ID a2e381a2-6d98-4b6f-94db-adf466d1c715 with nextest profile: ci
+    Starting 47 tests across 3 binaries
+        PASS [   0.008s] ( 1/47) portable-gateway route::tests::a_call_fails_with_its_route_and_its_connection_standing_unless_one_ended
+        PASS [   0.008s] ( 2/47) portable-gateway route::tests::a_publication_is_taken_only_where_it_names_the_socket_beside_its_connection_file
+        PASS [   0.008s] ( 3/47) portable-gateway route::tests::a_connect_is_busy_only_where_the_client_answers_setup_failed
+        PASS [   0.008s] ( 4/47) portable-gateway identity::tests::an_organization_has_roots_and_sessions_of_its_own
+        PASS [   0.008s] ( 5/47) portable-gateway identity::tests::a_value_outside_the_bound_names_no_organization
+        PASS [   0.008s] ( 6/47) portable-gateway delete::tests::an_answer_establishes_the_act_whose_state_it_gives_and_no_other
+        PASS [   0.008s] ( 7/47) portable-gateway seed::tests::a_refusal_the_form_cannot_name_keeps_its_place_and_no_nested_text_is_read
+        PASS [   0.008s] ( 8/47) portable-gateway seed::tests::only_a_receipt_shows_a_write_and_only_a_defined_state_shows_none
+        PASS [   0.008s] ( 9/47) portable-gateway serve::tests::a_line_that_is_not_utf8_is_refused_with_no_request_id_and_the_next_is_served
+        PASS [   0.008s] (10/47) portable-gateway::root_parity the_plugin_s_copy_of_the_root_vectors_is_the_crate_s
+        PASS [   0.008s] (11/47) portable-gateway serve::tests::an_arrivals_debug_form_leaves_out_its_line
+        PASS [   0.009s] (12/47) portable-gateway route::tests::only_an_unsent_or_undispatched_request_took_no_effect
+        PASS [   0.009s] (13/47) portable-gateway identity::tests::every_character_of_a_handle_is_random
+        PASS [   0.009s] (14/47) portable-gateway route::tests::bind_tries_a_busy_connect_again_inside_the_window_alone
+        PASS [   0.009s] (15/47) portable-gateway seed::tests::the_key_and_the_request_digest_of_each_statement_are_fixed
+        PASS [   0.009s] (16/47) portable-gateway identity::tests::the_root_vectors_the_plugin_runs_too
+        PASS [   0.009s] (17/47) portable-gateway serve::tests::a_refused_bind_a_refused_find_and_a_find_of_another_source_are_logged_by_their_words
+        PASS [   0.009s] (18/47) portable-gateway serve::tests::an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged
+        PASS [   0.009s] (19/47) portable-gateway serve::tests::an_input_that_fails_behind_an_answered_line_ends_serve_with_its_error
+        PASS [   0.009s] (20/47) portable-gateway serve::tests::an_ingress_whose_read_fails_hands_the_error_on_once_and_ends
+        PASS [   0.009s] (21/47) portable-gateway seed::tests::the_key_of_a_principals_note_holds_its_author_and_its_scope
+        PASS [   0.010s] (22/47) portable-gateway serve::tests::a_log_whose_every_write_fails_leaves_every_answer
+        PASS [   0.010s] (23/47) portable-gateway route::tests::the_pause_between_two_attempts_yields_to_the_runtime
+        PASS [   0.009s] (24/47) portable-gateway serve::tests::an_input_that_fails_behind_a_line_ends_serve_arrivals_with_its_error
+        PASS [   0.009s] (25/47) portable-gateway tools::tests::a_label_without_a_row_reads_as_disputed
+        PASS [   0.009s] (26/47) portable-gateway serve::tests::a_reach_ahead_of_any_bind_is_denied_and_a_malformed_one_is_refused
+        PASS [   0.009s] (27/47) portable-gateway tools::tests::a_refusal_with_no_sentence_of_its_own_asks_for_a_corrected_call
+        PASS [   0.010s] (28/47) portable-gateway serve::tests::an_output_whose_flush_fails_ends_serve_with_its_error_and_no_answer_logged
+        PASS [   0.010s] (29/47) portable-gateway serve::tests::an_ingress_whose_reader_panics_ends_with_an_error
+        PASS [   0.010s] (30/47) portable-gateway serve::tests::the_log_names_the_fault_of_each_of_sixteen_refused_lines
+        PASS [   0.011s] (31/47) portable-gateway::one_decode a_reach_is_decoded_once
+        PASS [   0.014s] (32/47) portable-gateway seed::tests::the_form_of_a_statement_names_what_the_decoder_refuses
+        PASS [   0.022s] (33/47) portable-gateway find::tests::the_contract_document_lists_the_stop_words
+        PASS [   0.023s] (34/47) portable-gateway serve::tests::the_contract_document_states_the_grace_a_shed_line_waited_past
+        PASS [   0.023s] (35/47) portable-gateway route::tests::the_contract_document_states_the_window_and_the_pause
+        PASS [   0.030s] (36/47) portable-gateway serve::tests::the_log_names_the_fault_of_a_line_too_long_to_be_read_twice
+        PASS [   0.042s] (37/47) portable-gateway serve::tests::an_ingress_hands_over_each_line_in_order_with_its_arrival
+        PASS [   0.071s] (38/47) portable-gateway serve::tests::a_line_is_within_the_bound_up_to_16_mib_with_its_line_feed
+        PASS [   0.094s] (39/47) portable-gateway::one_decode a_refused_line_is_decoded_once_for_its_answer_and_its_log
+        PASS [   0.109s] (40/47) portable-gateway serve::tests::each_line_gets_one_answer_and_the_log_names_no_request_text
+        PASS [   0.131s] (41/47) portable-gateway serve::tests::an_empty_line_waits_behind_a_line_longer_than_the_bound
+        PASS [   0.132s] (42/47) portable-gateway serve::tests::a_dropped_ingress_ends_its_thread
+        PASS [   0.133s] (43/47) portable-gateway serve::tests::an_ingress_holds_no_more_than_1024_lines_ahead_of_the_gateway
+        PASS [   0.186s] (44/47) portable-gateway serve::tests::a_line_over_the_bound_is_discarded_in_bounded_memory
+        PASS [   0.253s] (45/47) portable-gateway serve::tests::an_ingress_counts_a_line_longer_than_its_bound_as_the_whole_bound
+        PASS [   0.260s] (46/47) portable-gateway serve::tests::an_ingress_reads_no_further_than_its_bound_ahead_of_the_gateway
+        PASS [   0.369s] (47/47) portable-gateway serve::tests::an_ingress_lets_a_waiting_line_in_only_once_it_fits
+────────────
+     Summary [   0.370s] 47 tests run: 47 passed, 0 skipped
+exit=0

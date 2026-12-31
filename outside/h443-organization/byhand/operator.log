@@ -1,0 +1,56 @@
+## build: e97aa1b6280ea4e4
+## host start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+## zebrine-org seeds first: {"object_id":"mem_e6d7f0e0ac923c2c350b0b1e6751929c","revision":1}
+## quagga-org seeds first: {"object_id":"mem_f673ea879ef815b2e7ccf7a314def9a1","revision":1}
+## a launch that names none seeds first: {"object_id":"mem_0f636002085af83afb14462a82143fda","revision":1}
+## workspace show --workspace ws-1, launched for: zebrine-org
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0
+## workspace show --workspace ws-1, launched for: quagga-org
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0
+## workspace show --workspace ws-1, launched for: -
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0
+## workspace delete-memory --workspace ws-1 --operator op-1, launched for: quagga-org
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0 tries=11
+## workspace show --workspace ws-1 behind the delete, launched for: zebrine-org
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0
+## the reference client behind the delete, launched for: zebrine-org
+{"request_id":"c2","results":[{"source":"memory","key":"mem_e6d7f0e0ac923c2c350b0b1e6751929c","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":1744,"wait_us":30}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+## workspace show --workspace ws-1 behind the delete, launched for: quagga-org
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0
+## the reference client behind the delete, launched for: quagga-org
+{"request_id":"c2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reference_client: the Find named no result
+## workspace show --workspace ws-1 behind the delete, launched for: -
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h443.hxwF8f/bh/operator/data
+exit=0
+## the reference client behind the delete, launched for: -
+{"request_id":"c2","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":1669,"wait_us":29}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at noon","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+## files under the data root that hold an organization's name (grep -rlaF), with the daemon running
+zebrine-org: 0 files
+quagga-org: 0 files
+## host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+## the same search with the daemon stopped, the write-ahead logs settled
+zebrine-org: 0 files
+quagga-org: 0 files
+## and a text that is stored, for the search's own control
+the harbor opens at six: 2 files
+script-exit=0

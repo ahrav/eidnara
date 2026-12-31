@@ -1,0 +1,58 @@
+Diff in /data/tsw/checkout/crates/daemon/tests/portable_isolation/harness.rs:574:
+         standing: SeedStanding,
+     ) -> Result<Written, SeedError> {
+         self.settled(held).await;
+[31m-        let config = (self.config().with_organization(organization)).expect("an organization's name");
+[m[32m+        let config =
+[m[32m+            (self.config().with_organization(organization)).expect("an organization's name");
+[m         let answer = seed_as(&config, &who.request("seed"), statement, standing).await;
+         self.settled(held).await;
+         answer
+Diff in /data/tsw/checkout/crates/daemon/tests/portable_isolation/organization.rs:41:
+ async fn two_organizations_of_one_data_root_send_one_bind() {
+     let site = Site::start().await;
+     let admin = Who::new("main", "admin");
+[31m-    let acme_launch = launch(&site, ("acme", 1), FALCON).await.expect("acme's note");
+[m[32m+    let acme_launch = launch(&site, ("acme", 1), FALCON)
+[m[32m+        .await
+[m[32m+        .expect("acme's note");
+[m     assert_eq!(site.seed_commits(), 1);
+     // 6.2 without an organization: `invalid: operation_key_reused`, nothing written.
+[31m-    let globex_launch = launch(&site, ("globex", 1), HERON).await.expect("globex's note");
+[m[32m+    let globex_launch = launch(&site, ("globex", 1), HERON)
+[m[32m+        .await
+[m[32m+        .expect("globex's note");
+[m     assert_eq!(site.seed_commits(), 2);
+     // 6.3 without an organization: answered with acme's key and revision, nothing written.
+[31m-    let initech_launch = launch(&site, ("initech", 1), FALCON).await.expect("initech's note");
+[m[32m+    let initech_launch = launch(&site, ("initech", 1), FALCON)
+[m[32m+        .await
+[m[32m+        .expect("initech's note");
+[m     assert_eq!(site.seed_commits(), 3);
+     let keys = set(&[&acme_launch, &globex_launch, &initech_launch]);
+     assert_eq!(keys.len(), 3, "three records: {keys:?}");
+Diff in /data/tsw/checkout/crates/daemon/tests/portable_isolation/organization.rs:66:
+     let (mut acme, acme_handle) = site.bound_for(1, "acme", &admin).await;
+     let (mut globex, globex_handle) = site.bound_for(2, "globex", &admin).await;
+     assert_ne!(acme_handle, globex_handle);
+[31m-    assert_eq!(found(&mut acme, &acme_handle, "release"), set(&[&acme_launch]));
+[m     assert_eq!(
+[32m+        found(&mut acme, &acme_handle, "release"),
+[m[32m+        set(&[&acme_launch])
+[m[32m+    );
+[m[32m+    assert_eq!(
+[m         found(&mut globex, &globex_handle, "release"),
+         set(&[&globex_launch])
+     );
+Diff in /data/tsw/checkout/crates/daemon/tests/portable_isolation/organization.rs:116:
+     let (alone, shared) = (Site::start().await, Site::start().await);
+     let by_itself = life(&alone, "acme", FALCON, 1).await;
+ 
+[31m-    launch(&shared, ("globex", 1), HERON).await.expect("globex's note");
+[m[32m+    launch(&shared, ("globex", 1), HERON)
+[m[32m+        .await
+[m[32m+        .expect("globex's note");
+[m     let admin = Who::new("main", "admin");
+     let (twin, _) = shared.bound_for(1, "globex", &admin).await;
+     let beside = life(&shared, "acme", FALCON, 2).await;
+exit=1

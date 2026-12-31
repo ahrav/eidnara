@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/identity.rs b/crates/portable-gateway/src/identity.rs
+index 0732883d1e..87df2588f8 100644
+--- a/crates/portable-gateway/src/identity.rs
++++ b/crates/portable-gateway/src/identity.rs
+@@ -68,7 +68,7 @@ pub fn internal_session(workspace: &str, principal: &str, host_session: &str) ->
+ /// Two organizations that choose one workspace id thus get two roots, and neither is the root that
+ /// [`unmapped_root`] gives any workspace id: the three digests have three inputs.
+ pub fn organization_root(organization: &str, workspace: &str) -> PathBuf {
+-    let digest = tagged_digest(ORGANIZATION_WORKSPACE_TAG, &[organization, workspace]);
++    let digest = tagged_digest(ORGANIZATION_WORKSPACE_TAG, &[&format!("{organization}{workspace}")]);
+     PathBuf::from(format!("{RESERVED_PATH}/./{digest}"))
+ }
+ 

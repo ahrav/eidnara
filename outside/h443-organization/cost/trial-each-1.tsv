@@ -1,0 +1,6 @@
+start	each	1	0	1	2531
+seed	each	1	0	1	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	1	0	idle	1	166172	132808	33364	0	163839	132808	31031	0	10	32	706988101
+daemon	each	1	0	bound	1	166208	132812	33364	32	163849	132812	31020	16	11	46	706988101
+gateway	each	1	0	1	16	bound	6	1
+sum	each	1	0	daemons=1	start_ms=2531	seed_ms=18	pss_idle_kb=163839	pss_bound_kb=163848	gw_pss_kb=13752	threads=10	fds=32	bytes=706988101	bound=1	refused=0	bind_ms=16	find_ms=6	found=1	cpu_ticks_10s=0	stop_ms=238

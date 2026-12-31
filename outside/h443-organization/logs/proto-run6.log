@@ -1,0 +1,14 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.25s
+────────────
+ Nextest run ID bd4d8672-20db-4dd8-bec7-7d87a6d2c425 with nextest profile: ci
+    Starting 5 tests across 1 binary (34 tests skipped)
+        PASS [  11.954s] (1/5) daemon::portable_isolation organization::a_mapped_project_is_one_memory_under_every_organization
+        PASS [  12.084s] (2/5) daemon::portable_isolation organization::a_reach_stays_inside_the_launchs_organization
+        PASS [  12.289s] (3/5) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+        PASS [  12.489s] (4/5) daemon::portable_isolation organization::an_organization_is_answered_beside_its_twin_as_it_is_alone
+        PASS [  20.064s] (5/5) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+────────────
+     Summary [  20.065s] 5 tests run: 5 passed, 34 skipped
+exit=0

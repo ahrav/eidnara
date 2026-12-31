@@ -1,0 +1,154 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.01s
+────────────
+ Nextest run ID d9a24fdf-1d6b-47b8-98ec-584b0c9117f4 with nextest profile: ci
+    Starting 58 tests across 1 binary
+        PASS [   0.009s] ( 1/58) daemon::portable_build a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own
+        PASS [   0.010s] ( 2/58) daemon::portable_build a_data_root_that_is_no_utf_8_is_refused_before_any_start
+        PASS [   0.048s] ( 3/58) daemon::portable_build a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider
+        PASS [   0.062s] ( 4/58) daemon::portable_build a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow
+        PASS [   0.085s] ( 5/58) daemon::portable_build a_line_that_does_not_decode_fails_the_call_in_both_readings
+        PASS [   0.087s] ( 6/58) daemon::portable_build a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced
+        PASS [   0.108s] ( 7/58) daemon::portable_build open_reads_the_status_again_while_the_store_is_starting
+        PASS [   0.135s] ( 8/58) daemon::portable_build an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case
+        PASS [   0.140s] ( 9/58) daemon::portable_build a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail
+        PASS [   0.152s] (10/58) daemon::portable_build a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once
+        PASS [   0.153s] (11/58) daemon::portable_build a_stopped_provider_s_drop_leaves_the_next_run_s_directory
+        PASS [   0.163s] (12/58) daemon::portable_build a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest
+        PASS [   0.167s] (13/58) daemon::portable_build a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone
+        PASS [   0.212s] (14/58) daemon::portable_build a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding
+        PASS [   0.279s] (15/58) daemon::portable_build an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order
+        PASS [   0.288s] (16/58) daemon::portable_build a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer
+        PASS [   0.616s] (17/58) daemon::portable_build a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway
+        PASS [   1.221s] (18/58) daemon::portable_build an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call
+        PASS [   1.459s] (19/58) daemon::portable_build a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root
+        PASS [   3.224s] (20/58) daemon::portable_build a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start
+        PASS [   6.813s] (21/58) daemon::portable_build an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending
+        PASS [   7.624s] (22/58) daemon::portable_build a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call
+        PASS [  10.130s] (23/58) daemon::portable_build a_child_output_past_its_bound_or_held_open_fails_the_start
+        PASS [  12.321s] (24/58) daemon::portable_build resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding
+        PASS [  12.476s] (25/58) daemon::portable_build resumed::behind_a_scripted_gateway_each_end_says_its_line
+        PASS [  13.467s] (26/58) daemon::portable_build the_builds_fixture_is_private_under_an_open_umask
+        PASS [  13.699s] (27/58) daemon::portable_build a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build
+        PASS [  13.735s] (28/58) daemon::portable_build a_memory_corrected_twice_reads_its_latest_text_under_its_first_key
+        PASS [  14.032s] (29/58) daemon::portable_build resumed::a_task_reaches_a_persons_own_record_under_her_name_alone
+        PASS [  14.133s] (30/58) daemon::portable_build a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it
+        FAIL [  14.226s] (31/58) daemon::portable_build a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand
+  stdout ───
+
+    running 1 test
+    test a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand ... FAILED
+
+    failures:
+
+    failures:
+        a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 14.22s
+
+  stderr ───
+
+    thread 'a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand' (1067520) panicked at crates/daemon/tests/portable_build.rs:3862:5:
+    assertion `left == right` failed: {"request_id":"call-1","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+      left: Null
+     right: "mem_ba6b911ccae5cd64f4cacb11190c4b43"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  14.303s] (32/58) daemon::portable_build the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated
+        PASS [  14.411s] (33/58) daemon::portable_build resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project
+        PASS [  14.517s] (34/58) daemon::portable_build a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew
+        PASS [  14.532s] (35/58) daemon::portable_build a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word
+        PASS [  14.580s] (36/58) daemon::portable_build every_reach_case_passes_on_a_real_build
+        PASS [  14.685s] (37/58) daemon::portable_build one_find_over_the_six_scopes_passes_on_a_real_build
+        PASS [  14.763s] (38/58) daemon::portable_build a_directory_name_two_cases_map_reaches_a_project_of_each
+        PASS [  14.830s] (39/58) daemon::portable_build a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word
+        PASS [  14.903s] (40/58) daemon::portable_build the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop
+        PASS [  15.168s] (41/58) daemon::portable_build a_statement_longer_than_one_argument_is_seeded_in_parts
+        PASS [  15.202s] (42/58) daemon::portable_build no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics
+        PASS [  15.337s] (43/58) daemon::portable_build resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text
+        PASS [  18.247s] (44/58) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        FAIL [  18.694s] (45/58) daemon::portable_build host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root
+  stdout ───
+
+    running 1 test
+    test host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root ... FAILED
+
+    failures:
+
+    failures:
+        host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 18.68s
+
+  stderr ───
+
+    thread 'host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root' (1067477) panicked at crates/daemon/tests/portable_build/host_records.rs:110:9:
+    assertion `left == right` failed: {"request_id":"f-2","results":[{"key":"key-heliotrope","revision":3,"source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+      left: Some(1)
+     right: Some(2)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  20.382s] (46/58) daemon::portable_build host_records::a_durable_value_is_found_where_a_transient_one_is_absent
+  stdout ───
+
+    running 1 test
+    test host_records::a_durable_value_is_found_where_a_transient_one_is_absent ... FAILED
+
+    failures:
+
+    failures:
+        host_records::a_durable_value_is_found_where_a_transient_one_is_absent
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 20.37s
+
+  stderr ───
+
+    thread 'host_records::a_durable_value_is_found_where_a_transient_one_is_absent' (1067592) panicked at crates/daemon/tests/portable_build/host_records.rs:203:9:
+    assertion `left == right` failed: {"request_id":"f-1","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+      left: Null
+     right: "memory"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  25.059s] (47/58) daemon::portable_build generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  29.092s] (48/58) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [  47.529s] (49/58) daemon::portable_build the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build
+        SLOW [> 60.000s] (─────) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [  69.253s] (50/58) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        FAIL [   1.620s] (51/58) daemon::portable_build the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon
+  stdout ───
+
+    running 1 test
+    test the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon ... FAILED
+
+    failures:
+
+    failures:
+        the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 1.61s
+
+  stderr ───
+
+    thread 'the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon' (1099395) panicked at crates/daemon/tests/portable_build.rs:429:5:
+    assertion `left == right` failed: [Object {"capabilities": Array [Object {"operations": Array [String("find"), String("read")], "source": String("memory")}, Object {"candidates": Bool(true), "operations": Array [String("find")], "source": String("host_records")}], "handle": String("c28e77db1307ded130e75a2eaf271bd2c6ba8f3c97b6aad72b30224c6422ec99"), "request_id": String("c1"), "scope": Object {"principal": String("reference-client"), "workspace": String("ws-reference")}, "version": Number(1)}, Object {"request_id": String("c2"), "results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}]}]
+      left: 1
+     right: 0
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   2.112s] (52/58) daemon::portable_build the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input
+        PASS [   0.569s] (53/58) daemon::portable_build the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input
+        PASS [  48.237s] (54/58) daemon::portable_build the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place
+        PASS [  58.026s] (55/58) daemon::portable_build the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+        PASS [   2.760s] (56/58) daemon::portable_build the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading
+        PASS [  29.533s] (57/58) daemon::portable_build the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build
+        SLOW [> 60.000s] (─────) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [  61.469s] (58/58) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+────────────
+     Summary [ 241.288s] 58 tests run: 54 passed (2 slow), 4 failed, 0 skipped
+        FAIL [  14.226s] (31/58) daemon::portable_build a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand
+        FAIL [  18.694s] (45/58) daemon::portable_build host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root
+        FAIL [  20.382s] (46/58) daemon::portable_build host_records::a_durable_value_is_found_where_a_transient_one_is_absent
+        FAIL [   1.620s] (51/58) daemon::portable_build the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon
+error: test run failed
+exit=100
+Thu Dec 31 15:52:41 UTC 2026

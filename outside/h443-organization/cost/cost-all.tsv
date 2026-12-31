@@ -1,0 +1,516 @@
+start	each	1	1	1	2525
+seed	each	1	1	1	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	1	1	idle	1	192900	159552	33348	0	190589	159552	31037	0	10	32	706988095
+daemon	each	1	1	bound	1	192956	159576	33348	32	190616	159576	31024	16	11	46	706988095
+daemon	each	1	1	settled	1	141584	107692	33860	32	139285	107692	31577	16	10	47	707301337
+gateway	each	1	1	1	17	bound	16	1
+sum	each	1	1	daemons=1	start_ms=2525	seed_ms=17	pss_idle_kb=190589	pss_bound_kb=190616	pss_settled_kb=139285	gw_pss_kb=13567	threads=10	fds=32	bytes=706988095	bound=1	refused=0	bind_ms=17	find_ms=16	found=1	cpu_ticks_10s=0	stop_ms=237
+exit	each	1	1	0
+start	each	2	1	1	2525
+start	each	2	1	2	2526
+seed	each	2	1	1	19	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	2	1	2	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	2	1	idle	1	138124	105384	32740	0	135757	105384	30373	0	10	32	706988099
+daemon	each	2	1	idle	2	191080	157436	33644	0	188713	157436	31277	0	10	32	706988098
+daemon	each	2	1	bound	1	138180	105408	32740	32	135784	105408	30360	16	11	46	706988099
+daemon	each	2	1	bound	2	191136	157460	33644	32	188740	157460	31264	16	11	46	706988098
+daemon	each	2	1	settled	1	140820	107536	33252	32	138488	107536	30936	16	10	47	707301341
+daemon	each	2	1	settled	2	143364	109240	34092	32	141032	109240	31776	16	10	47	707301340
+gateway	each	2	1	1	16	bound	17	1
+gateway	each	2	1	2	17	bound	16	1
+sum	each	2	1	daemons=2	start_ms=5051	seed_ms=37	pss_idle_kb=324470	pss_bound_kb=324522	pss_settled_kb=279518	gw_pss_kb=17575	threads=20	fds=64	bytes=1413976197	bound=2	refused=0	bind_ms=33	find_ms=33	found=2	cpu_ticks_10s=0	stop_ms=476
+exit	each	2	1	0
+start	each	4	1	1	2520
+start	each	4	1	2	2535
+start	each	4	1	3	2521
+start	each	4	1	4	2524
+seed	each	4	1	1	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	1	2	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	1	3	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	1	4	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	4	1	idle	1	137304	104064	33240	0	134948	104064	30883	0	10	32	706988098
+daemon	each	4	1	idle	2	138396	104444	33952	0	136085	104444	31641	0	10	32	706988098
+daemon	each	4	1	idle	3	139556	105724	33832	0	137183	105724	31459	0	10	32	706988097
+daemon	each	4	1	idle	4	176920	143084	33836	0	174548	143084	31464	0	10	32	706988099
+daemon	each	4	1	bound	1	137344	104072	33240	32	134954	104072	30866	16	11	46	706988098
+daemon	each	4	1	bound	2	138432	104448	33952	32	136063	104448	31599	16	11	46	706988098
+daemon	each	4	1	bound	3	139636	105772	33832	32	137230	105772	31442	16	11	46	706988097
+daemon	each	4	1	bound	4	176956	143088	33836	32	174550	143088	31446	16	11	46	706988099
+daemon	each	4	1	settled	1	146724	112940	33752	32	144374	112940	31418	16	9	47	707301340
+daemon	each	4	1	settled	2	137716	103412	34272	32	135387	103412	31959	16	9	47	707301340
+daemon	each	4	1	settled	3	135168	100920	34216	32	132822	100920	31886	16	10	47	707301339
+daemon	each	4	1	settled	4	142828	108576	34220	32	140478	108576	31886	16	10	47	707301341
+gateway	each	4	1	1	17	bound	6	1
+gateway	each	4	1	2	16	bound	16	1
+gateway	each	4	1	3	16	bound	6	1
+gateway	each	4	1	4	17	bound	17	1
+sum	each	4	1	daemons=4	start_ms=10100	seed_ms=68	pss_idle_kb=582761	pss_bound_kb=582796	pss_settled_kb=553060	gw_pss_kb=23221	threads=40	fds=128	bytes=2827952392	bound=4	refused=0	bind_ms=66	find_ms=45	found=4	cpu_ticks_10s=0	stop_ms=951
+exit	each	4	1	0
+start	each	8	1	1	2532
+start	each	8	1	2	2530
+start	each	8	1	3	2575
+start	each	8	1	4	2533
+start	each	8	1	5	2526
+start	each	8	1	6	2516
+start	each	8	1	7	2521
+start	each	8	1	8	2536
+seed	each	8	1	1	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	2	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	3	15	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	4	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	5	15	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	6	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	7	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	1	8	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	8	1	idle	1	137496	103864	33632	0	135138	103864	31274	0	8	32	706988101
+daemon	each	8	1	idle	2	134856	101516	33340	0	132469	101516	30954	0	8	32	706988099
+daemon	each	8	1	idle	3	135308	102416	32892	0	132959	102416	30543	0	10	32	706988101
+daemon	each	8	1	idle	4	142144	108248	33896	0	139782	108248	31534	0	10	32	706988104
+daemon	each	8	1	idle	5	133760	100332	33428	0	131400	100332	31068	0	10	32	706988107
+daemon	each	8	1	idle	6	138080	104652	33428	0	135720	104652	31068	0	10	32	706988096
+daemon	each	8	1	idle	7	134592	101704	32888	0	132222	101704	30518	0	10	32	706988095
+daemon	each	8	1	idle	8	171540	138804	32736	0	169154	138804	30350	0	10	32	706988104
+daemon	each	8	1	bound	1	137532	103868	33632	32	135131	103868	31247	16	9	46	706988101
+daemon	each	8	1	bound	2	134896	101524	33340	32	132476	101524	30936	16	9	46	706988099
+daemon	each	8	1	bound	3	135344	102420	32892	32	132951	102420	30515	16	11	46	706988101
+daemon	each	8	1	bound	4	142180	108252	33896	32	139780	108252	31512	16	11	46	706988104
+daemon	each	8	1	bound	5	133796	100336	33428	32	131398	100336	31045	16	11	46	706988107
+daemon	each	8	1	bound	6	138116	104656	33428	32	135717	104656	31045	16	11	46	706988096
+daemon	each	8	1	bound	7	134628	101708	32888	32	132224	101708	30500	16	11	46	706988095
+daemon	each	8	1	bound	8	171576	138808	32736	32	169152	138808	30328	16	11	46	706988104
+daemon	each	8	1	settled	1	144736	110624	34080	32	142381	110624	31741	16	9	47	707301343
+daemon	each	8	1	settled	2	130040	96220	33788	32	127658	96220	31422	16	9	47	707301341
+daemon	each	8	1	settled	3	132908	99472	33404	32	130533	99472	31045	16	9	47	707301343
+daemon	each	8	1	settled	4	137644	103268	34344	32	135282	103268	31998	16	9	47	707301346
+daemon	each	8	1	settled	5	131696	97660	34004	32	129335	97660	31660	16	9	47	707301349
+daemon	each	8	1	settled	6	133732	99824	33876	32	131372	99824	31532	16	9	47	707301338
+daemon	each	8	1	settled	7	134732	101300	33400	32	132350	101300	31034	16	10	47	707301337
+daemon	each	8	1	settled	8	132852	99572	33248	32	130490	99572	30902	16	10	47	707301346
+gateway	each	8	1	1	16	bound	6	1
+gateway	each	8	1	2	17	bound	17	1
+gateway	each	8	1	3	17	bound	17	1
+gateway	each	8	1	4	17	bound	6	1
+gateway	each	8	1	5	16	bound	6	1
+gateway	each	8	1	6	17	bound	6	1
+gateway	each	8	1	7	17	bound	6	1
+gateway	each	8	1	8	17	bound	16	1
+sum	each	8	1	daemons=8	start_ms=20269	seed_ms=126	pss_idle_kb=1108841	pss_bound_kb=1108826	pss_settled_kb=1059398	gw_pss_kb=34322	threads=76	fds=256	bytes=5655904807	bound=8	refused=0	bind_ms=134	find_ms=80	found=8	cpu_ticks_10s=1	stop_ms=1899
+exit	each	8	1	0
+start	one	1	1	1	2537
+seed	one	1	1	1	16	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+daemon	one	1	1	idle	1	165472	132604	32868	0	163193	132604	30589	0	10	32	706988096
+daemon	one	1	1	bound	1	165508	132608	32868	32	163201	132608	30577	16	11	46	706988096
+daemon	one	1	1	settled	1	134856	101508	33316	32	132577	101508	31053	16	10	47	707301338
+gateway	one	1	1	1	16	bound	16	1
+sum	one	1	1	daemons=1	start_ms=2537	seed_ms=16	pss_idle_kb=163192	pss_bound_kb=163201	pss_settled_kb=132833	gw_pss_kb=13502	threads=10	fds=32	bytes=706988096	bound=1	refused=0	bind_ms=16	find_ms=16	found=1	cpu_ticks_10s=0	stop_ms=237
+exit	one	1	1	0
+start	one	2	1	1	2563
+seed	one	2	1	1	17	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	2	1	2	14	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+daemon	one	2	1	idle	1	182704	149380	33324	0	180364	149380	30984	0	10	32	707206455
+daemon	one	2	1	bound	1	182776	149388	33324	64	180384	149388	30964	32	12	60	707206455
+daemon	one	2	1	settled	1	139208	105372	33772	64	136872	105372	31468	32	11	62	707523939
+gateway	one	2	1	1	17	bound	16	1
+gateway	one	2	1	2	17	bound	6	1
+sum	one	2	1	daemons=1	start_ms=2563	seed_ms=31	pss_idle_kb=180363	pss_bound_kb=180384	pss_settled_kb=136872	gw_pss_kb=16707	threads=10	fds=32	bytes=707206455	bound=2	refused=0	bind_ms=34	find_ms=22	found=2	cpu_ticks_10s=0	stop_ms=237
+exit	one	2	1	0
+start	one	4	1	1	2517
+seed	one	4	1	1	16	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	4	1	2	14	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	one	4	1	3	15	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	one	4	1	4	14	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+daemon	one	4	1	idle	1	174408	141048	33360	0	172069	141048	31021	0	10	32	707622573
+daemon	one	4	1	bound	1	174612	141124	33360	128	172179	141124	30991	64	14	88	707622573
+daemon	one	4	1	settled	1	141264	107200	33936	128	138867	107200	31603	64	13	92	707973261
+gateway	one	4	1	1	16	bound	15	1
+gateway	one	4	1	2	16	bound	5	1
+gateway	one	4	1	3	17	bound	6	1
+gateway	one	4	1	4	16	bound	6	1
+sum	one	4	1	daemons=1	start_ms=2517	seed_ms=59	pss_idle_kb=172068	pss_bound_kb=172179	pss_settled_kb=138867	gw_pss_kb=22763	threads=10	fds=32	bytes=707622573	bound=4	refused=0	bind_ms=65	find_ms=32	found=4	cpu_ticks_10s=0	stop_ms=237
+exit	one	4	1	0
+start	one	8	1	1	2540
+seed	one	8	1	1	19	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	8	1	2	18	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	one	8	1	3	17	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	one	8	1	4	18	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+seed	one	8	1	5	18	{"object_id":"mem_a5a015f5e351e9b47cb57b008093b299","revision":1}
+seed	one	8	1	6	18	{"object_id":"mem_d0fe3845c2a11c84da463376094a353d","revision":1}
+seed	one	8	1	7	17	{"object_id":"mem_d27146722e06746f4a0901ace7c04215","revision":1}
+seed	one	8	1	8	17	{"object_id":"mem_b14b1f7064604c2f0843e301db1e2efa","revision":1}
+daemon	one	8	1	idle	1	164284	130944	33340	0	161906	130944	30957	0	10	32	708454813
+daemon	one	8	1	bound	1	164596	131000	33340	256	162063	131000	30934	128	18	144	708454813
+daemon	one	8	1	settled	1	139140	104968	33916	256	136645	104968	31549	128	17	152	708880149
+gateway	one	8	1	1	16	bound	16	1
+gateway	one	8	1	2	17	bound	6	1
+gateway	one	8	1	3	17	bound	6	1
+gateway	one	8	1	4	16	bound	6	1
+gateway	one	8	1	5	16	bound	6	1
+gateway	one	8	1	6	17	bound	6	1
+gateway	one	8	1	7	16	bound	6	1
+gateway	one	8	1	8	17	bound	6	1
+sum	one	8	1	daemons=1	start_ms=2540	seed_ms=142	pss_idle_kb=161908	pss_bound_kb=162061	pss_settled_kb=136645	gw_pss_kb=34171	threads=10	fds=32	bytes=708454813	bound=8	refused=0	bind_ms=132	find_ms=58	found=8	cpu_ticks_10s=0	stop_ms=237
+exit	one	8	1	0
+start	seq	8	1	1	2542
+seed	seq	8	1	1	16	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	seq	8	1	2	15	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	seq	8	1	3	15	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	seq	8	1	4	15	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+seed	seq	8	1	5	14	{"object_id":"mem_a5a015f5e351e9b47cb57b008093b299","revision":1}
+seed	seq	8	1	6	15	{"object_id":"mem_d0fe3845c2a11c84da463376094a353d","revision":1}
+seed	seq	8	1	7	15	{"object_id":"mem_d27146722e06746f4a0901ace7c04215","revision":1}
+seed	seq	8	1	8	15	{"object_id":"mem_b14b1f7064604c2f0843e301db1e2efa","revision":1}
+daemon	seq	8	1	idle	1	164316	131000	33316	0	161966	131000	30966	0	10	32	708454814
+gateway	seq	8	1	1	16	bound	6	1
+gateway	seq	8	1	2	16	bound	6	1
+gateway	seq	8	1	3	17	bound	6	1
+gateway	seq	8	1	4	16	bound	5	1
+gateway	seq	8	1	5	17	bound	6	1
+gateway	seq	8	1	6	17	bound	6	1
+gateway	seq	8	1	7	17	bound	6	1
+gateway	seq	8	1	8	17	bound	6	1
+sum	seq	8	1	daemons=1	start_ms=2542	seed_ms=120	pss_idle_kb=161966	pss_bound_kb=0	pss_settled_kb=0	gw_pss_kb=0	threads=10	fds=32	bytes=708454814	bound=8	refused=0	bind_ms=133	find_ms=47	found=8	cpu_ticks_10s=0	stop_ms=237
+exit	seq	8	1	0
+start	each	1	2	1	2533
+seed	each	1	2	1	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	1	2	idle	1	160112	126452	33660	0	157772	126452	31320	0	10	32	706988095
+daemon	each	1	2	bound	1	160168	126476	33660	32	157796	126476	31304	16	11	46	706988095
+daemon	each	1	2	settled	1	136992	102852	34108	32	134665	102852	31797	16	10	47	707301337
+gateway	each	1	2	1	17	bound	16	1
+sum	each	1	2	daemons=1	start_ms=2533	seed_ms=17	pss_idle_kb=157771	pss_bound_kb=157796	pss_settled_kb=134665	gw_pss_kb=13787	threads=10	fds=32	bytes=706988095	bound=1	refused=0	bind_ms=17	find_ms=16	found=1	cpu_ticks_10s=0	stop_ms=238
+exit	each	1	2	0
+start	each	2	2	1	2534
+start	each	2	2	2	2531
+seed	each	2	2	1	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	2	2	2	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	2	2	idle	1	143064	109228	33836	0	140723	109228	31495	0	10	32	706988095
+daemon	each	2	2	idle	2	174528	140860	33668	0	172206	140860	31346	0	10	32	706988100
+daemon	each	2	2	bound	1	143124	109256	33836	32	140751	109256	31479	16	11	46	706988095
+daemon	each	2	2	bound	2	174564	140864	33668	32	172196	140864	31316	16	11	46	706988100
+daemon	each	2	2	settled	1	144056	109804	34220	32	141720	109804	31900	16	10	47	707301337
+daemon	each	2	2	settled	2	135088	100940	34116	32	132753	100940	31797	16	10	47	707301342
+gateway	each	2	2	1	17	bound	7	1
+gateway	each	2	2	2	16	bound	16	1
+sum	each	2	2	daemons=2	start_ms=5065	seed_ms=35	pss_idle_kb=312929	pss_bound_kb=312946	pss_settled_kb=274472	gw_pss_kb=17363	threads=20	fds=64	bytes=1413976195	bound=2	refused=0	bind_ms=33	find_ms=23	found=2	cpu_ticks_10s=0	stop_ms=476
+exit	each	2	2	0
+start	each	4	2	1	2532
+start	each	4	2	2	3839
+start	each	4	2	3	2570
+start	each	4	2	4	2526
+seed	each	4	2	1	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	2	2	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	2	3	19	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	2	4	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	4	2	idle	1	134448	101276	33172	0	132091	101276	30815	0	10	32	706988099
+daemon	each	4	2	idle	2	125412	91960	33452	0	123054	91960	31094	0	10	32	706988098
+daemon	each	4	2	idle	3	134408	101524	32884	0	132047	101524	30523	0	10	32	706988098
+daemon	each	4	2	idle	4	166724	132768	33956	0	164366	132768	31598	0	10	32	706988091
+daemon	each	4	2	bound	1	134484	101280	33172	32	132091	101280	30795	16	11	46	706988099
+daemon	each	4	2	bound	2	125488	92004	33452	32	123098	92004	31078	16	11	46	706988098
+daemon	each	4	2	bound	3	134444	101528	32884	32	132047	101528	30503	16	11	46	706988098
+daemon	each	4	2	bound	4	166760	132772	33956	32	164368	132772	31580	16	11	46	706988091
+daemon	each	4	2	settled	1	140756	106976	33748	32	138394	106976	31402	16	9	47	707301341
+daemon	each	4	2	settled	2	125484	91424	34028	32	123115	91424	31675	16	9	47	707301340
+daemon	each	4	2	settled	3	132040	98676	33332	32	129675	98676	30983	16	10	47	707301340
+daemon	each	4	2	settled	4	136392	101892	34468	32	134032	101892	32124	16	10	47	707301333
+gateway	each	4	2	1	17	bound	6	1
+gateway	each	4	2	2	17	bound	16	1
+gateway	each	4	2	3	16	bound	6	1
+gateway	each	4	2	4	16	bound	6	1
+sum	each	4	2	daemons=4	start_ms=11467	seed_ms=71	pss_idle_kb=551558	pss_bound_kb=551603	pss_settled_kb=525216	gw_pss_kb=23292	threads=40	fds=128	bytes=2827952386	bound=4	refused=0	bind_ms=66	find_ms=34	found=4	cpu_ticks_10s=2	stop_ms=950
+exit	each	4	2	0
+start	each	8	2	1	2535
+start	each	8	2	2	2536
+start	each	8	2	3	2523
+start	each	8	2	4	2528
+start	each	8	2	5	2526
+start	each	8	2	6	2557
+start	each	8	2	7	3990
+start	each	8	2	8	3956
+seed	each	8	2	1	26	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	2	29	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	3	22	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	4	26	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	5	25	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	6	25	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	7	22	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	2	8	25	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	8	2	idle	1	137460	104140	33320	0	135056	104140	30912	0	8	32	706988095
+daemon	each	8	2	idle	2	133956	101084	32872	0	131565	101084	30480	0	8	32	706988099
+daemon	each	8	2	idle	3	140252	106912	33340	0	137866	106912	30953	0	8	32	706988097
+daemon	each	8	2	idle	4	144708	111816	32892	0	142302	111816	30486	0	10	32	706988103
+daemon	each	8	2	idle	5	131596	98864	32732	0	129225	98864	30361	0	10	32	706988094
+daemon	each	8	2	idle	6	132372	98720	33652	0	129984	98720	31263	0	10	32	706988102
+daemon	each	8	2	idle	7	133208	99312	33896	0	130827	99312	31513	0	10	32	706988107
+daemon	each	8	2	idle	8	172060	138696	33364	0	169686	138696	30990	0	10	32	706988099
+daemon	each	8	2	bound	1	137496	104144	33320	32	135064	104144	30904	16	9	46	706988095
+daemon	each	8	2	bound	2	133992	101088	32872	32	131575	101088	30471	16	9	46	706988099
+daemon	each	8	2	bound	3	140292	106920	33340	32	137882	106920	30946	16	9	46	706988097
+daemon	each	8	2	bound	4	144744	111820	32892	32	142314	111820	30478	16	11	46	706988103
+daemon	each	8	2	bound	5	131680	98916	32732	32	129286	98916	30354	16	11	46	706988094
+daemon	each	8	2	bound	6	132408	98724	33652	32	129992	98724	31252	16	11	46	706988102
+daemon	each	8	2	bound	7	133280	99352	33896	32	130869	99352	31501	16	11	46	706988107
+daemon	each	8	2	bound	8	130432	97036	33364	32	128030	97036	30977	16	11	46	706988099
+daemon	each	8	2	settled	1	141968	108232	33704	32	139606	108232	31358	16	10	47	707317817
+daemon	each	8	2	settled	2	133932	100580	33320	32	131564	100580	30968	16	9	47	707301341
+daemon	each	8	2	settled	3	135668	101912	33724	32	133288	101912	31360	16	9	47	707301339
+daemon	each	8	2	settled	4	144728	111292	33404	32	142348	111292	31040	16	9	47	707301345
+daemon	each	8	2	settled	5	132200	98860	33308	32	129839	98860	30963	16	9	47	707301336
+daemon	each	8	2	settled	6	130476	96344	34100	32	128102	96344	31742	16	9	47	707301344
+daemon	each	8	2	settled	7	131272	96896	34344	32	128914	96896	32002	16	10	47	707301349
+daemon	each	8	2	settled	8	128572	94728	33812	32	126204	94728	31460	16	10	47	707301341
+gateway	each	8	2	1	17	bound	6	1
+gateway	each	8	2	2	16	bound	6	1
+gateway	each	8	2	3	17	bound	16	1
+gateway	each	8	2	4	17	bound	6	1
+gateway	each	8	2	5	17	bound	6	1
+gateway	each	8	2	6	16	bound	16	1
+gateway	each	8	2	7	17	bound	16	1
+gateway	each	8	2	8	16	bound	6	1
+sum	each	8	2	daemons=8	start_ms=23151	seed_ms=200	pss_idle_kb=1106508	pss_bound_kb=1065008	pss_settled_kb=1059863	gw_pss_kb=34131	threads=74	fds=256	bytes=5655904796	bound=8	refused=0	bind_ms=133	find_ms=78	found=8	cpu_ticks_10s=1	stop_ms=1902
+exit	each	8	2	0
+start	one	1	2	1	2557
+seed	one	1	2	1	16	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+daemon	one	1	2	idle	1	174168	140804	33364	0	171832	140804	31028	0	10	32	706988098
+daemon	one	1	2	bound	1	174244	140848	33364	32	171881	140848	31017	16	11	46	706988098
+daemon	one	1	2	settled	1	145636	111792	33812	32	143325	111792	31517	16	10	47	707301340
+gateway	one	1	2	1	17	bound	6	1
+sum	one	1	2	daemons=1	start_ms=2557	seed_ms=16	pss_idle_kb=171832	pss_bound_kb=171880	pss_settled_kb=143324	gw_pss_kb=13554	threads=10	fds=32	bytes=706988098	bound=1	refused=0	bind_ms=17	find_ms=6	found=1	cpu_ticks_10s=0	stop_ms=238
+exit	one	1	2	0
+start	one	2	2	1	2532
+seed	one	2	2	1	17	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	2	2	2	16	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+daemon	one	2	2	idle	1	169932	136700	33232	0	167585	136700	30885	0	10	32	707206453
+daemon	one	2	2	bound	1	170004	136708	33232	64	167606	136708	30864	32	12	60	707206453
+daemon	one	2	2	settled	1	142076	108204	33808	64	139741	108204	31505	32	11	62	707523937
+gateway	one	2	2	1	16	bound	6	1
+gateway	one	2	2	2	16	bound	6	1
+sum	one	2	2	daemons=1	start_ms=2532	seed_ms=33	pss_idle_kb=167584	pss_bound_kb=167605	pss_settled_kb=139740	gw_pss_kb=16678	threads=10	fds=32	bytes=707206453	bound=2	refused=0	bind_ms=32	find_ms=12	found=2	cpu_ticks_10s=1	stop_ms=238
+exit	one	2	2	0
+start	one	4	2	1	2530
+seed	one	4	2	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	4	2	2	17	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	one	4	2	3	16	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	one	4	2	4	17	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+daemon	one	4	2	idle	1	199096	165776	33320	0	196756	165776	30980	0	10	32	707622578
+daemon	one	4	2	bound	1	199248	165800	33320	128	196809	165800	30945	64	14	88	707622578
+daemon	one	4	2	settled	1	142496	108536	33832	128	140110	108536	31510	64	13	92	707973266
+gateway	one	4	2	1	17	bound	6	1
+gateway	one	4	2	2	16	bound	6	1
+gateway	one	4	2	3	17	bound	6	1
+gateway	one	4	2	4	17	bound	6	1
+sum	one	4	2	daemons=1	start_ms=2530	seed_ms=68	pss_idle_kb=196756	pss_bound_kb=196809	pss_settled_kb=140110	gw_pss_kb=23077	threads=10	fds=32	bytes=707622578	bound=4	refused=0	bind_ms=67	find_ms=24	found=4	cpu_ticks_10s=0	stop_ms=238
+exit	one	4	2	0
+start	one	8	2	1	2531
+seed	one	8	2	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	8	2	2	17	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	one	8	2	3	17	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	one	8	2	4	16	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+seed	one	8	2	5	16	{"object_id":"mem_a5a015f5e351e9b47cb57b008093b299","revision":1}
+seed	one	8	2	6	18	{"object_id":"mem_d0fe3845c2a11c84da463376094a353d","revision":1}
+seed	one	8	2	7	16	{"object_id":"mem_d27146722e06746f4a0901ace7c04215","revision":1}
+seed	one	8	2	8	17	{"object_id":"mem_b14b1f7064604c2f0843e301db1e2efa","revision":1}
+daemon	one	8	2	idle	1	161792	128624	33168	0	159453	128624	30829	0	10	32	708454808
+daemon	one	8	2	bound	1	162104	128680	33168	256	159598	128680	30790	128	18	144	708454808
+daemon	one	8	2	settled	1	143460	109332	33872	256	140998	109332	31538	128	17	152	708880144
+gateway	one	8	2	1	17	bound	16	1
+gateway	one	8	2	2	16	bound	6	1
+gateway	one	8	2	3	17	bound	5	1
+gateway	one	8	2	4	17	bound	6	1
+gateway	one	8	2	5	18	bound	6	1
+gateway	one	8	2	6	16	bound	6	1
+gateway	one	8	2	7	16	bound	5	1
+gateway	one	8	2	8	17	bound	6	1
+sum	one	8	2	daemons=1	start_ms=2531	seed_ms=135	pss_idle_kb=159452	pss_bound_kb=159598	pss_settled_kb=140997	gw_pss_kb=34407	threads=10	fds=32	bytes=708454808	bound=8	refused=0	bind_ms=134	find_ms=56	found=8	cpu_ticks_10s=0	stop_ms=238
+exit	one	8	2	0
+start	seq	8	2	1	2530
+seed	seq	8	2	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	seq	8	2	2	17	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	seq	8	2	3	17	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	seq	8	2	4	16	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+seed	seq	8	2	5	16	{"object_id":"mem_a5a015f5e351e9b47cb57b008093b299","revision":1}
+seed	seq	8	2	6	16	{"object_id":"mem_d0fe3845c2a11c84da463376094a353d","revision":1}
+seed	seq	8	2	7	16	{"object_id":"mem_d27146722e06746f4a0901ace7c04215","revision":1}
+seed	seq	8	2	8	17	{"object_id":"mem_b14b1f7064604c2f0843e301db1e2efa","revision":1}
+daemon	seq	8	2	idle	1	184800	151476	33324	0	182509	151476	31033	0	10	32	708454819
+gateway	seq	8	2	1	17	bound	6	1
+gateway	seq	8	2	2	17	bound	6	1
+gateway	seq	8	2	3	16	bound	6	1
+gateway	seq	8	2	4	17	bound	6	1
+gateway	seq	8	2	5	17	bound	6	1
+gateway	seq	8	2	6	17	bound	6	1
+gateway	seq	8	2	7	16	bound	5	1
+gateway	seq	8	2	8	17	bound	6	1
+sum	seq	8	2	daemons=1	start_ms=2530	seed_ms=133	pss_idle_kb=182509	pss_bound_kb=0	pss_settled_kb=0	gw_pss_kb=0	threads=10	fds=32	bytes=708454819	bound=8	refused=0	bind_ms=134	find_ms=47	found=8	cpu_ticks_10s=0	stop_ms=238
+exit	seq	8	2	0
+start	each	1	3	1	2521
+seed	each	1	3	1	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	1	3	idle	1	193144	159484	33660	0	190810	159484	31326	0	10	32	706988097
+daemon	each	1	3	bound	1	193180	159488	33660	32	190819	159488	31315	16	11	46	706988097
+daemon	each	1	3	settled	1	143592	109452	34108	32	141259	109452	31791	16	10	47	707301339
+gateway	each	1	3	1	16	bound	6	1
+sum	each	1	3	daemons=1	start_ms=2521	seed_ms=16	pss_idle_kb=190810	pss_bound_kb=190818	pss_settled_kb=141258	gw_pss_kb=13458	threads=10	fds=32	bytes=706988097	bound=1	refused=0	bind_ms=16	find_ms=6	found=1	cpu_ticks_10s=0	stop_ms=237
+exit	each	1	3	0
+start	each	2	3	1	2529
+start	each	2	3	2	2516
+seed	each	2	3	1	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	2	3	2	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	2	3	idle	1	137356	103528	33828	0	135026	103528	31499	0	10	32	706988094
+daemon	each	2	3	idle	2	186048	153316	32732	0	183729	153316	30413	0	10	32	706988093
+daemon	each	2	3	bound	1	137392	103532	33828	32	135025	103532	31477	16	11	46	706988094
+daemon	each	2	3	bound	2	186084	153320	32732	32	183720	153320	30384	16	11	46	706988093
+daemon	each	2	3	settled	1	139112	104868	34212	32	136785	104868	31901	16	10	47	707301336
+daemon	each	2	3	settled	2	136384	103044	33308	32	134068	103044	31008	16	10	47	707301335
+gateway	each	2	3	1	17	bound	6	1
+gateway	each	2	3	2	16	bound	6	1
+sum	each	2	3	daemons=2	start_ms=5045	seed_ms=34	pss_idle_kb=318753	pss_bound_kb=318744	pss_settled_kb=270851	gw_pss_kb=17361	threads=20	fds=64	bytes=1413976187	bound=2	refused=0	bind_ms=33	find_ms=12	found=2	cpu_ticks_10s=0	stop_ms=477
+exit	each	2	3	0
+start	each	4	3	1	2521
+start	each	4	3	2	2518
+start	each	4	3	3	2517
+start	each	4	3	4	2561
+seed	each	4	3	1	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	3	2	16	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	3	3	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	4	3	4	15	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	4	3	idle	1	135888	102992	32896	0	133524	102992	30532	0	10	32	706988097
+daemon	each	4	3	idle	2	141084	107764	33320	0	138747	107764	30983	0	10	32	706988096
+daemon	each	4	3	idle	3	132680	99948	32732	0	130305	99948	30357	0	10	32	706988102
+daemon	each	4	3	idle	4	176884	143056	33828	0	174522	143056	31466	0	10	32	706988099
+daemon	each	4	3	bound	1	135924	102996	32896	32	133519	102996	30507	16	11	46	706988097
+daemon	each	4	3	bound	2	141120	107768	33320	32	138744	107768	30960	16	11	46	706988096
+daemon	each	4	3	bound	3	132716	99952	32732	32	130310	99952	30342	16	11	46	706988102
+daemon	each	4	3	bound	4	176920	143060	33828	32	174525	143060	31450	16	11	46	706988099
+daemon	each	4	3	settled	1	138076	104636	33408	32	135711	104636	31059	16	9	47	707301339
+daemon	each	4	3	settled	2	136712	102912	33768	32	134372	102912	31444	16	9	47	707301338
+daemon	each	4	3	settled	3	130472	97196	33244	32	128126	97196	30914	16	10	47	707301344
+daemon	each	4	3	settled	4	134296	100052	34212	32	131957	100052	31890	16	10	47	707301341
+gateway	each	4	3	1	16	bound	6	1
+gateway	each	4	3	2	17	bound	6	1
+gateway	each	4	3	3	17	bound	6	1
+gateway	each	4	3	4	17	bound	17	1
+sum	each	4	3	daemons=4	start_ms=10117	seed_ms=64	pss_idle_kb=577097	pss_bound_kb=577098	pss_settled_kb=530165	gw_pss_kb=23083	threads=40	fds=128	bytes=2827952394	bound=4	refused=0	bind_ms=67	find_ms=35	found=4	cpu_ticks_10s=1	stop_ms=950
+exit	each	4	3	0
+start	each	8	3	1	2528
+start	each	8	3	2	2528
+start	each	8	3	3	2530
+start	each	8	3	4	2528
+start	each	8	3	5	2524
+start	each	8	3	6	2526
+start	each	8	3	7	2523
+start	each	8	3	8	2523
+seed	each	8	3	1	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	2	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	3	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	4	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	5	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	6	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	7	18	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+seed	each	8	3	8	17	{"object_id":"mem_1f160f0609ccea53706c81535838ca7d","revision":1}
+daemon	each	8	3	idle	1	131676	98912	32764	0	129288	98912	30376	0	8	32	706988097
+daemon	each	8	3	idle	2	134676	100696	33980	0	132286	100696	31589	0	8	32	706988101
+daemon	each	8	3	idle	3	138456	105116	33340	0	136098	105116	30982	0	10	32	706988097
+daemon	each	8	3	idle	4	134676	101036	33640	0	132299	101036	31262	0	10	32	706988100
+daemon	each	8	3	idle	5	136084	102820	33264	0	133698	102820	30878	0	10	32	706988099
+daemon	each	8	3	idle	6	136932	103612	33320	0	134559	103612	30947	0	10	32	706988102
+daemon	each	8	3	idle	7	142324	108496	33828	0	139958	108496	31462	0	10	32	706988099
+daemon	each	8	3	idle	8	172704	138748	33956	0	170338	138748	31590	0	10	32	706988099
+daemon	each	8	3	bound	1	134208	101412	32764	32	131782	101412	30355	16	9	46	706988097
+daemon	each	8	3	bound	2	134712	100700	33980	32	132285	100700	31570	16	9	46	706988101
+daemon	each	8	3	bound	3	138516	105144	33340	32	136108	105144	30948	16	11	46	706988097
+daemon	each	8	3	bound	4	134712	101040	33640	32	132301	101040	31245	16	11	46	706988100
+daemon	each	8	3	bound	5	136140	102844	33264	32	133718	102844	30856	16	11	46	706988099
+daemon	each	8	3	bound	6	137008	103656	33320	32	134600	103656	30928	16	11	46	706988102
+daemon	each	8	3	bound	7	142360	108500	33828	32	139956	108500	31440	16	11	46	706988099
+daemon	each	8	3	bound	8	172740	138752	33956	32	170338	138752	31572	16	11	46	706988099
+daemon	each	8	3	settled	1	139440	106132	33276	32	137056	106132	30908	16	9	47	707301339
+daemon	each	8	3	settled	2	133644	99248	34364	32	131260	99248	31996	16	9	47	707301343
+daemon	each	8	3	settled	3	138780	104896	33852	32	136398	104896	31486	16	9	47	707301339
+daemon	each	8	3	settled	4	134508	100516	33960	32	132143	100516	31611	16	9	47	707301342
+daemon	each	8	3	settled	5	136224	102352	33840	32	133843	102352	31475	16	9	47	707301341
+daemon	each	8	3	settled	6	133936	100136	33768	32	131571	100136	31419	16	9	47	707301344
+daemon	each	8	3	settled	7	141952	107708	34212	32	139599	107708	31875	16	10	47	707301341
+daemon	each	8	3	settled	8	132608	98236	34340	32	130249	98236	31997	16	10	47	707301341
+gateway	each	8	3	1	16	bound	16	1
+gateway	each	8	3	2	16	bound	16	1
+gateway	each	8	3	3	16	bound	6	1
+gateway	each	8	3	4	17	bound	6	1
+gateway	each	8	3	5	16	bound	16	1
+gateway	each	8	3	6	16	bound	6	1
+gateway	each	8	3	7	16	bound	16	1
+gateway	each	8	3	8	17	bound	16	1
+sum	each	8	3	daemons=8	start_ms=20210	seed_ms=141	pss_idle_kb=1108519	pss_bound_kb=1111089	pss_settled_kb=1072119	gw_pss_kb=33892	threads=76	fds=256	bytes=5655904794	bound=8	refused=0	bind_ms=130	find_ms=98	found=8	cpu_ticks_10s=2	stop_ms=1904
+exit	each	8	3	0
+start	one	1	3	1	2530
+seed	one	1	3	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+daemon	one	1	3	idle	1	161616	128720	32896	0	159302	128720	30582	0	10	32	706988093
+daemon	one	1	3	bound	1	161672	128744	32896	32	159317	128744	30557	16	11	46	706988093
+daemon	one	1	3	settled	1	142056	108616	33408	32	139742	108616	31110	16	10	47	707301335
+gateway	one	1	3	1	17	bound	7	1
+sum	one	1	3	daemons=1	start_ms=2530	seed_ms=18	pss_idle_kb=159302	pss_bound_kb=159317	pss_settled_kb=139741	gw_pss_kb=13372	threads=10	fds=32	bytes=706988093	bound=1	refused=0	bind_ms=17	find_ms=7	found=1	cpu_ticks_10s=1	stop_ms=238
+exit	one	1	3	0
+start	one	2	3	1	2530
+seed	one	2	3	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	2	3	2	16	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+daemon	one	2	3	idle	1	164180	130744	33436	0	161852	130744	31108	0	10	32	707206457
+daemon	one	2	3	bound	1	164252	130752	33436	64	161874	130752	31090	32	12	60	707206457
+daemon	one	2	3	settled	1	136392	102380	33948	64	134054	102380	31642	32	11	62	707523941
+gateway	one	2	3	1	16	bound	17	1
+gateway	one	2	3	2	16	bound	7	1
+sum	one	2	3	daemons=1	start_ms=2530	seed_ms=34	pss_idle_kb=161852	pss_bound_kb=161873	pss_settled_kb=134053	gw_pss_kb=16778	threads=10	fds=32	bytes=707206457	bound=2	refused=0	bind_ms=32	find_ms=24	found=2	cpu_ticks_10s=0	stop_ms=237
+exit	one	2	3	0
+start	one	4	3	1	2532
+seed	one	4	3	1	18	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	4	3	2	17	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	one	4	3	3	16	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	one	4	3	4	16	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+daemon	one	4	3	idle	1	178280	144932	33348	0	175967	144932	31035	0	10	32	707622570
+daemon	one	4	3	bound	1	178424	144948	33348	128	175993	144948	30981	64	14	88	707622570
+daemon	one	4	3	settled	1	138812	104760	33924	128	136418	104760	31594	64	13	92	707973258
+gateway	one	4	3	1	17	bound	16	1
+gateway	one	4	3	2	17	bound	6	1
+gateway	one	4	3	3	17	bound	6	1
+gateway	one	4	3	4	16	bound	6	1
+sum	one	4	3	daemons=1	start_ms=2532	seed_ms=67	pss_idle_kb=175966	pss_bound_kb=175992	pss_settled_kb=136418	gw_pss_kb=23026	threads=10	fds=32	bytes=707622570	bound=4	refused=0	bind_ms=67	find_ms=34	found=4	cpu_ticks_10s=0	stop_ms=238
+exit	one	4	3	0
+start	one	8	3	1	2531
+seed	one	8	3	1	19	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	one	8	3	2	16	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	one	8	3	3	16	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	one	8	3	4	16	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+seed	one	8	3	5	17	{"object_id":"mem_a5a015f5e351e9b47cb57b008093b299","revision":1}
+seed	one	8	3	6	17	{"object_id":"mem_d0fe3845c2a11c84da463376094a353d","revision":1}
+seed	one	8	3	7	17	{"object_id":"mem_d27146722e06746f4a0901ace7c04215","revision":1}
+seed	one	8	3	8	16	{"object_id":"mem_b14b1f7064604c2f0843e301db1e2efa","revision":1}
+daemon	one	8	3	idle	1	170344	137104	33240	0	168036	137104	30932	0	10	32	708454819
+daemon	one	8	3	bound	1	170656	137160	33240	256	168165	137160	30877	128	18	144	708454819
+daemon	one	8	3	settled	1	147536	113464	33816	256	145069	113464	31477	128	17	152	708880155
+gateway	one	8	3	1	17	bound	6	1
+gateway	one	8	3	2	17	bound	6	1
+gateway	one	8	3	3	17	bound	6	1
+gateway	one	8	3	4	17	bound	6	1
+gateway	one	8	3	5	17	bound	6	1
+gateway	one	8	3	6	17	bound	6	1
+gateway	one	8	3	7	17	bound	5	1
+gateway	one	8	3	8	17	bound	6	1
+sum	one	8	3	daemons=1	start_ms=2531	seed_ms=134	pss_idle_kb=168036	pss_bound_kb=168165	pss_settled_kb=145069	gw_pss_kb=34257	threads=10	fds=32	bytes=708454819	bound=8	refused=0	bind_ms=136	find_ms=47	found=8	cpu_ticks_10s=0	stop_ms=238
+exit	one	8	3	0
+start	seq	8	3	1	2529
+seed	seq	8	3	1	17	{"object_id":"mem_358adeb33ccf16aa0a642864386f91c7","revision":1}
+seed	seq	8	3	2	17	{"object_id":"mem_7b56e188e6f886b91a5e6bd8e0e966b9","revision":1}
+seed	seq	8	3	3	17	{"object_id":"mem_db0dd46d9ae880bb66375fc93225604b","revision":1}
+seed	seq	8	3	4	17	{"object_id":"mem_b271180a8bca1e07e7044999d4690a25","revision":1}
+seed	seq	8	3	5	16	{"object_id":"mem_a5a015f5e351e9b47cb57b008093b299","revision":1}
+seed	seq	8	3	6	16	{"object_id":"mem_d0fe3845c2a11c84da463376094a353d","revision":1}
+seed	seq	8	3	7	17	{"object_id":"mem_d27146722e06746f4a0901ace7c04215","revision":1}
+seed	seq	8	3	8	17	{"object_id":"mem_b14b1f7064604c2f0843e301db1e2efa","revision":1}
+daemon	seq	8	3	idle	1	159980	126852	33128	0	157670	126852	30818	0	10	32	708454816
+gateway	seq	8	3	1	17	bound	6	1
+gateway	seq	8	3	2	16	bound	6	1
+gateway	seq	8	3	3	17	bound	6	1
+gateway	seq	8	3	4	17	bound	6	1
+gateway	seq	8	3	5	16	bound	6	1
+gateway	seq	8	3	6	17	bound	6	1
+gateway	seq	8	3	7	16	bound	6	1
+gateway	seq	8	3	8	17	bound	6	1
+sum	seq	8	3	daemons=1	start_ms=2529	seed_ms=134	pss_idle_kb=157670	pss_bound_kb=0	pss_settled_kb=0	gw_pss_kb=0	threads=10	fds=32	bytes=708454816	bound=8	refused=0	bind_ms=133	find_ms=48	found=8	cpu_ticks_10s=0	stop_ms=237
+exit	seq	8	3	0

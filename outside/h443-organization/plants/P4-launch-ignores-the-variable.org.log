@@ -1,0 +1,97 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.45s
+────────────
+ Nextest run ID 8993a3df-15a7-47ed-8dfa-84ed7278eda0 with nextest profile: ci
+    Starting 5 tests across 1 binary (34 tests skipped)
+        PASS [  11.935s] (1/5) daemon::portable_isolation organization::a_mapped_project_is_one_memory_under_every_organization
+        FAIL [  11.979s] (2/5) daemon::portable_isolation organization::a_reach_stays_inside_the_launchs_organization
+  stdout ───
+
+    running 1 test
+    test organization::a_reach_stays_inside_the_launchs_organization ... FAILED
+
+    failures:
+
+    failures:
+        organization::a_reach_stays_inside_the_launchs_organization
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out; finished in 11.97s
+
+  stderr ───
+
+    thread 'organization::a_reach_stays_inside_the_launchs_organization' (1605343) panicked at crates/daemon/tests/portable_isolation/organization.rs:181:5:
+    assertion `left == right` failed
+      left: {}
+     right: {("other", "mem_0e66e3a1362326cc05ae1bc781b8d193")}
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  12.220s] (3/5) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+  stdout ───
+
+    running 1 test
+    test organization::two_organizations_of_one_data_root_send_one_bind ... FAILED
+
+    failures:
+
+    failures:
+        organization::two_organizations_of_one_data_root_send_one_bind
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out; finished in 12.21s
+
+  stderr ───
+
+    thread 'organization::two_organizations_of_one_data_root_send_one_bind' (1605344) panicked at crates/daemon/tests/portable_isolation/organization.rs:75:5:
+    assertion `left == right` failed
+      left: {}
+     right: {"mem_64f267e8898039d60435e682a87a6e31"}
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  12.373s] (4/5) daemon::portable_isolation organization::an_organization_is_answered_beside_its_twin_as_it_is_alone
+  stdout ───
+
+    running 1 test
+    test organization::an_organization_is_answered_beside_its_twin_as_it_is_alone ... FAILED
+
+    failures:
+
+    failures:
+        organization::an_organization_is_answered_beside_its_twin_as_it_is_alone
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out; finished in 12.37s
+
+  stderr ───
+
+    thread 'organization::an_organization_is_answered_beside_its_twin_as_it_is_alone' (1605345) panicked at crates/daemon/tests/portable_isolation/organization.rs:136:5:
+    assertion `left == right` failed
+      left: Some(0)
+     right: Some(1)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  19.817s] (5/5) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+  stdout ───
+
+    running 1 test
+    test organization::generated_lives_are_answered_beside_a_twin_as_alone ... FAILED
+
+    failures:
+
+    failures:
+        organization::generated_lives_are_answered_beside_a_twin_as_alone
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out; finished in 19.81s
+
+  stderr ───
+
+    thread 'organization::generated_lives_are_answered_beside_a_twin_as_alone' (1605346) panicked at crates/daemon/tests/portable_isolation/organization.rs:390:5:
+    no Find of the lives named a result
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  19.817s] 5 tests run: 1 passed, 4 failed, 34 skipped
+        FAIL [  11.979s] (2/5) daemon::portable_isolation organization::a_reach_stays_inside_the_launchs_organization
+        FAIL [  12.220s] (3/5) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+        FAIL [  12.373s] (4/5) daemon::portable_isolation organization::an_organization_is_answered_beside_its_twin_as_it_is_alone
+        FAIL [  19.817s] (5/5) daemon::portable_isolation organization::generated_lives_are_answered_beside_a_twin_as_alone
+error: test run failed
+org-exit=100

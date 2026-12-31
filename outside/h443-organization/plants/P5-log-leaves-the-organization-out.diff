@@ -1,0 +1,6 @@
++        let is_bound = answered.outcome == "bound";
+-        line.data_root = root.filter(|_| answered.outcome == "bound");
++        line.data_root = root.filter(|_| is_bound);
++        line.organization = None;
++    #[serde(skip_serializing_if = "Option::is_none")]
++    pub(crate) organization: Option<&'a str>,

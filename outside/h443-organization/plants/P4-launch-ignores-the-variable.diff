@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/lib.rs b/crates/portable-gateway/src/lib.rs
+index c2a530f393..9c485d42e3 100644
+--- a/crates/portable-gateway/src/lib.rs
++++ b/crates/portable-gateway/src/lib.rs
+@@ -334,7 +334,7 @@ impl GatewayConfig {
+     /// `None` serves nothing: a gateway that went on would reach the memory of the launches that name none.
+     pub fn launched(connection_file: impl Into<PathBuf>) -> Option<Self> {
+         let config = Self::new(connection_file);
+-        match std::env::var_os(ORGANIZATION_VARIABLE) {
++        match None::<std::ffi::OsString> {
+             Some(named) => {
+                 (named.to_str()).and_then(|organization| config.with_organization(organization))
+             }

@@ -1,0 +1,38 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.40s
+────────────
+ Nextest run ID c34c3dc3-a2f3-4bc0-a067-f49349c402c9 with nextest profile: ci
+    Starting 1 test across 1 binary (38 tests skipped)
+        FAIL [  11.653s] (1/1) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+  stdout ───
+
+    running 1 test
+    test organization::two_organizations_of_one_data_root_send_one_bind ... FAILED
+
+    failures:
+
+    failures:
+        organization::two_organizations_of_one_data_root_send_one_bind
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out; finished in 11.65s
+
+  stderr ───
+
+    thread 'organization::two_organizations_of_one_data_root_send_one_bind' (1618739) panicked at crates/daemon/tests/portable_isolation/organization.rs:107:9:
+    assertion `left == right` failed: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":8331,"wait_us":909,"data_root":"/data/tsw/tmp/.tmpaes9ra"}
+    {"event":"answered","request_id":"q-0","outcome":"complete","duration_us":7547,"wait_us":55}
+    {"event":"answered","request_id":"q-2","outcome":"content","duration_us":1987,"wait_us":23}
+    {"event":"answered","request_id":"q-4","outcome":"missing","duration_us":817,"wait_us":12}
+    {"event":"answered","request_id":"q-5","outcome":"missing","duration_us":731,"wait_us":10}
+    {"event":"input_ended"}
+
+      left: None
+     right: Some("acme")
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  11.654s] 1 test run: 0 passed, 1 failed, 38 skipped
+        FAIL [  11.653s] (1/1) daemon::portable_isolation organization::two_organizations_of_one_data_root_send_one_bind
+error: test run failed
+org-exit=100
