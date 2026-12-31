@@ -27,7 +27,7 @@ const hash = (...parts: string[]): string =>
     createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 /**
  * The notes of one session begin alike, so one that cannot be read still says whose it is. The person's name is no part
- * of it: a build from before notes held one reads a note under this name alone.
+ * of the file's name: a build from before notes held a person's name reads a note only where its file is named so.
  */
 export const noteFile = ({ sessionId, projectRoot, sessionFile, resolvedFile }: Place): string =>
     join(directory(), `${hash(sessionId)}-${hash(projectRoot, sessionFile, resolvedFile)}.json`);
@@ -78,7 +78,7 @@ function isGone({ sessionFile, resolvedFile }: Place): boolean {
 
 /**
  * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
- * name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
+ * file name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
  * Where the asking session goes by a `name`, what another name noted in this project neither shows a session nor holds
  * one back.
  */
@@ -102,8 +102,8 @@ export function goneSessions(
             places.some(isHere) &&
             places.every((place) => place && place.sessionId !== current && isGone(place)),
     );
-    const nameOf = ([place]: Place[]) => basename(place?.sessionFile ?? "");
+    const fileNameOf = ([place]: Place[]) => basename(place?.sessionFile ?? "");
     const gone = all.filter((places) => places.every(isHere));
-    gone.sort((a, b) => nameOf(b).localeCompare(nameOf(a)));
+    gone.sort((a, b) => fileNameOf(b).localeCompare(fileNameOf(a)));
     return { gone, elsewhere: all.length - gone.length };
 }

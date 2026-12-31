@@ -279,9 +279,10 @@ describe("/eidnara-forget", () => {
     });
 
     it("offers a session only where each noted place of its id is gone, and names them all", async () => {
+        // The place that was noted under no name holds back a session with a name too.
         const copy = opened("twice", { sessionFile: fileIn(sessions, "copy") });
-        const own = opened("twice");
-        const { run, sent } = forgetting();
+        const own = opened("twice", { name: "mira" });
+        const { run, sent } = forgetting(undefined, false, "mira");
         rmSync(own.sessionFile);
         expect((await run()).asked).toBeUndefined();
         rmSync(copy.sessionFile);
@@ -409,6 +410,7 @@ describe("/eidnara-forget", () => {
         expect(asked).toBeUndefined();
         expect(told).not.toContain("Left out");
         expect(sent).toEqual([]);
+        expect((await forgetting(undefined, false, "mira").run()).asked).toBeUndefined();
         // The next turn there writes the damaged note anew.
         noteOpened(lost);
         rmSync(lost.sessionFile);
@@ -511,9 +513,12 @@ describe("the note of where Pi keeps a session", () => {
     it("has the same file name with a name in it and without one", () => {
         const digest = (...parts: string[]) =>
             createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+        symlinkSync(sessions, join(root, "link"));
+        const sessionFile = fileIn(join(root, "link"), "one");
+        const file = `${digest("one")}-${digest(project, sessionFile, fileIn(sessions, "one"))}.json`;
         for (const name of ["mira", undefined]) {
-            const { sessionFile } = opened("one", { name });
-            const file = `${digest("one")}-${digest(project, sessionFile, sessionFile)}.json`;
+            // The first name that a place was noted under stays.
+            for (const by of [name, "otto"]) opened("one", { name: by, sessionFile });
             expect(notes()).toContain(file);
             const note = join(getEidnaraStorageDir(), "opened-pi", file);
             expect(JSON.parse(readFileSync(note, "utf8")).name).toBe(name);

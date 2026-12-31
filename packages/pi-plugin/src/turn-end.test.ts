@@ -288,6 +288,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     rmSync(file);
     await pi.emit("agent_end");
     // The turn noted the name that its session goes by.
+    expect(person.mock.calls).toContainEqual([SESSION, pi.root]);
     person.mockReturnValue(goBy("otto"));
     expect(await forget("yes")).toBe(0);
     person.mockReturnValue(goBy("mira"));
