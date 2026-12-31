@@ -1,0 +1,14 @@
+== tip
+      9 "outcome\":\"applied 
+rows that hold the word (all|live): 9|9
+delivered: 5
+      5   The zqcrowdtip suite must pass before a release.
+== proto
+      4 "outcome\":\"already stored       5 "outcome\":\"applied 
+rows that hold the word (all|live): 5|5
+delivered: 5
+      1   The zqcrowdproto suite writes its report to the reports folder.
+      1   The zqcrowdproto suite runs on every push.
+      1   The zqcrowdproto suite needs Node 24.
+      1   The zqcrowdproto suite must pass before a release.
+      1   The zqcrowdproto suite is skipped on documentation changes.

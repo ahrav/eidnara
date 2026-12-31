@@ -53,6 +53,10 @@ take: the same key inside the store.
   whose 10,000-row pass reused its session names and is void.
 - `rig/store-key.sh`: a key of the words in the store, by SQL on a copy of a store of 100,000 memories.
   `results/store-key.log`, `results/store-key-setup.log`, `results/store-bytes-by-table.txt`.
+- `rig/crowd.sh`, `results/crowd.log`: what five copies of one rule cost a later session's search.
+- `results/e2e-files-that-create-at-the-prototype.txt`: the 17 end-to-end files of the tree in which the agent creates
+  a memory, run once at the prototype's bundles (80 pass, 10 skip, 0 fail).
+- `results/limits-masked.log`: a made-up value of a token's shape, which the store kept as sent in both builds.
 - `results/limits-erase.log`, `results/limits-builds.log`: the id of an erased memory against three guesses of its text,
   and a create across the tip's build and the prototype.
 - `results/real-harnesses-*.log`: the end-to-end test, three runs at the tip's `execute.ts`, three at `39c2a7641e`
@@ -66,6 +70,8 @@ take: the same key inside the store.
 - The same create said again as a new call: twelve of thirteen roads store a second memory at the tip (five calls store
   five); with the prototype three do (a rejected approach and the two seeding roads). Seven other writes and six cells
   behind a correction are equal in both builds, but for one duplicate less. Every cell ran twice a build.
+- Four rules of a word and a fifth created five times: a later search at limit 5 delivers the fifth rule five times at
+  the tip and the five rules once each with the prototype.
 - A real OpenCode 1.19.6 and a real Pi 1.10.0 on one daemon: four creates of the same words leave `4|4` rows at the tip
   and `1|1` with the prototype; the test fails 3 of 3 and passes 3 of 3.
 - Two and four writers at one instant, 40 trials an arm: the tip 2 and 4 rows, a read-and-compare in the client 2 and 4

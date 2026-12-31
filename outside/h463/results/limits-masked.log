@@ -1,0 +1,8 @@
+## tip: a text that holds a made-up value of a token's shape, created twice under two tool-call ids
+{"label":"c1","ms":27.506,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_6709debb094a77c28e37d6bc74a1640d\",\"objects\":[\"mem_6709debb094a77c28e37d6bc74a1640d\"]}"}
+{"label":"c2","ms":5.187,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_a58b9925865b40ed3decdb06a7a6f281\",\"objects\":[\"mem_a58b9925865b40ed3decdb06a7a6f281\"]}"}
+rows that hold the word (all|live): 2|2; the stored text: {"summary":"The zqmasktip staging token is ghp_0123456789abcdefghijklmnopqrstuvwxyzAB.","rationale":"made up for a test"}
+## proto: a text that holds a made-up value of a token's shape, created twice under two tool-call ids
+{"label":"c1","ms":25.391,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_6a7144319c4e22bee6860badf83bb519\",\"objects\":[\"mem_6a7144319c4e22bee6860badf83bb519\"]}"}
+{"label":"c2","ms":6.247,"answer":"{\"action\":\"create\",\"outcome\":\"already stored\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_6a7144319c4e22bee6860badf83bb519\",\"stored\":\"A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.\",\"ob
+rows that hold the word (all|live): 1|1; the stored text: {"summary":"The zqmaskproto staging token is ghp_0123456789abcdefghijklmnopqrstuvwxyzAB.","rationale":"made up for a test"}

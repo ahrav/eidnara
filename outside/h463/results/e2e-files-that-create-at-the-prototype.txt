@@ -1,0 +1,18 @@
+memory-epoch-opencode.test.ts exit=0  1 pass  0 fail 
+memory-epoch-pi.test.ts exit=0  1 pass  1 skip  0 fail 
+command-run-opencode.test.ts exit=0  6 pass  0 fail 
+opencode-emptied-project-file.test.ts exit=0  4 pass  0 fail 
+compression-fidelity-memory.test.ts exit=0  2 pass  1 skip  0 fail 
+pi-emptied-project-file.test.ts exit=0  4 pass  1 skip  0 fail 
+pi-rust-delivery.test.ts exit=0  2 pass  1 skip  0 fail 
+rust-fm-oc-5.test.ts exit=0  2 pass  0 fail 
+pair-memory.test.ts exit=0  2 pass  1 skip  0 fail 
+pair-memory-opencode.test.ts exit=0  1 pass  0 fail 
+start-directory-pi.test.ts exit=0  2 pass  1 skip  0 fail 
+start-directory-opencode.test.ts exit=0  2 pass  0 fail 
+statement-roads-opencode.test.ts exit=0  6 pass  1 skip  0 fail 
+statement-roads-pi.test.ts exit=0  6 pass  1 skip  0 fail 
+rust-native-delivery.test.ts exit=0  3 pass  0 fail 
+two-people-pi.test.ts exit=0  18 pass  1 skip  0 fail 
+two-people-opencode.test.ts exit=0  18 pass  1 skip  0 fail 
+ALL-DONE
