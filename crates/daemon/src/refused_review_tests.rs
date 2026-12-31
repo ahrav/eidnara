@@ -10,7 +10,8 @@ use host_runtime::model_execution::backend::{
 use super::*;
 use crate::history_summarizer_producer::host_tests::TestHost;
 use crate::memory_reviewer::change_detection::SYSTEM_TEXT;
-use crate::memory_reviewer::host_execution::PRODUCTION_WAITS;
+use crate::memory_reviewer::host_execution::{ENDLESS_WAITS, HostExecution, HostFailure};
+use crate::memory_reviewer::model_request::SendError;
 
 /// A model behind the test's own host. It ends the first runs as `script` says, by class, and answers each other one.
 #[derive(Default)]
@@ -40,9 +41,11 @@ impl LlmExecutionBackend for Scripted {
                 });
             }
             let session_review = request.system.unwrap_or_default().ends_with(SYSTEM_TEXT);
-            let model = request.model;
+            let (model, prompt) = (request.model, request.prompt);
+            let replaced = &change("s1", "replaced", "m1", LATER, "user", "high");
             let text = match model.as_str() {
                 ANSWERING_SMALL => FLAG,
+                _ if session_review && prompt.contains(LATER) => replaced,
                 _ if session_review => NO_CHANGES,
                 _ => RETAIN,
             };
@@ -72,7 +75,8 @@ impl Scripted {
                 unreachable!()
             };
             assert_eq!((&send.system, &send.prompt), (&next.system, &next.prompt));
-            assert_eq!(send.model, next.model);
+            assert_eq!((&send.provider, &send.model), (&next.provider, &next.model));
+            assert_eq!(send.max_output_tokens, next.max_output_tokens);
             assert!(*next_at - *at >= Duration::from_millis(wait), "no wait");
         }
         let sessions: HashSet<_> = sent.iter().map(|(_, send)| &send.session).collect();
@@ -120,26 +124,18 @@ async fn thursday_to_review(scripted: &Arc<Scripted>) -> (Rig, TestHost, Arc<Wor
     through
 }
 
-/// A session of three messages behind the one that states THURSDAY, for a review through `scripted`.
+/// A session that replaces THURSDAY, behind the one that states it, for a review through `scripted`.
 async fn session_to_review(scripted: &Arc<Scripted>) -> (Rig, TestHost, Arc<Worker>) {
     let through = reviewed_through(Arc::clone(scripted) as _, detection_config()).await;
     through.0.state_rules(&[THURSDAY]).await;
     through.2.drain(&CancellationToken::new()).await;
-    for (index, text) in LATER.iter().enumerate() {
-        let at = 1_700_000_000_000 + index as u64;
-        let id = format!("later-{index}");
-        through.0.publish_later(&id, at, text).await;
-    }
+    let at = 1_700_000_000_000;
+    through.0.publish_later("later-1", at, LATER).await;
     through.0.settle_capture().await;
     through
 }
 
-const LATER: [&str; 3] = [
-    "Branches are cut on Tuesdays from now on.",
-    "The changelog is written by hand.",
-    "Tags are signed.",
-];
-
+const LATER: &str = "Branches are cut on Tuesdays from now on.";
 const REFUSED: Option<ErrorClass> = Some(ErrorClass::Transient);
 
 /// A memory review whose first two sends are refused, of its first stage or of its own model, waits behind each and
@@ -169,6 +165,7 @@ async fn a_memory_review_waits_out_two_refusals_in_either_stage() {
         assert_eq!(scripted.made_again(0, refused), models);
         let root = rig.project.to_string_lossy().to_string();
         let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert!(outcomes.outcomes[0].selected, "the proposal stands");
         let job = &outcomes.outcomes[0].causal_identity;
         let attempts = rig.store.list_memory_reviewer_attempts(&root, job).unwrap();
         let ended = attempts
@@ -180,38 +177,53 @@ async fn a_memory_review_waits_out_two_refusals_in_either_stage() {
     }
 }
 
-/// A session review whose first two sends are refused reads the messages in that attempt. Where the three sends
-/// of an attempt are refused, one attempt is counted, no fourth send is made, and the next attempt reads them. A
-/// permanent failure is sent once. Rejects one send an attempt, an attempt counted for each refusal, and a further
-/// send behind every failure.
+const LASTING: Option<ErrorClass> = Some(ErrorClass::Permanent);
+
+/// A session review whose three sends of one attempt are refused counts one attempt, makes no fourth send, and reads the
+/// session in the next attempt, whose first two sends are refused as well. Rejects one send an attempt, and an answer
+/// that is dropped behind a refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_review_waits_out_two_refusals_in_one_attempt() {
     let scripted = Arc::new(Scripted::default());
     let (rig, host, worker) = session_to_review(&scripted).await;
-    for (script, sends) in [
-        (vec![Some(ErrorClass::Permanent)], 1),
-        (vec![REFUSED; 3], 3),
-    ] {
-        let before = scripted.sent.lock().unwrap().len();
-        scripted.ends(&script);
-        assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
-        assert_eq!(scripted.sent.lock().unwrap().len() - before, sends);
-        worker.end_detection_waits_for_test();
-    }
+    scripted.ends(&[REFUSED; 3]);
+    assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
+    assert_eq!(scripted.made_again(1, [0, 1]), [ANSWERING_MODEL; 3]);
+    worker.end_detection_waits_for_test();
     scripted.ends(&[REFUSED, REFUSED]);
     assert_eq!(worker.drain(&CancellationToken::new()).await, 1);
-    assert_eq!(scripted.made_again(5, [0, 1]), [ANSWERING_MODEL; 3]);
-    let read = &scripted.sent.lock().unwrap()[7].1.prompt;
-    assert!(LATER.iter().all(|text| read.contains(text)), "{read}");
-    assert_eq!(review_calls(&rig), 8);
+    assert_eq!(scripted.made_again(4, [0, 1]), [ANSWERING_MODEL; 3]);
+    assert!(rig.block().await.contains(&stated(LATER)));
+    assert_eq!(review_calls(&rig), 7);
     host.end().await;
 }
 
-/// A cancel during the wait behind a refused send ends either review with no further send. The wait is production's, so
-/// the cancel lands in it. Rejects a send that a cancelled wait still makes.
+/// Each attempt of a session review counts once, whatever its sends: the third covers the session with no answer.
+/// A lasting failure is sent once. Rejects an attempt counted for each refusal or for none, and a further send behind
+/// every failure.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_reviews_attempt_counts_once_whatever_its_sends() {
+    let scripted = Arc::new(Scripted::default());
+    let (rig, host, worker) = session_to_review(&scripted).await;
+    for (script, sends, covered) in [
+        (vec![LASTING], 1, 0),
+        (vec![REFUSED; 3], 3, 0),
+        (vec![REFUSED; 3], 3, 1),
+    ] {
+        let before = scripted.sent.lock().unwrap().len();
+        scripted.ends(&script);
+        assert_eq!(worker.drain(&CancellationToken::new()).await, covered);
+        assert_eq!(scripted.sent.lock().unwrap().len() - before, sends);
+        worker.end_detection_waits_for_test();
+    }
+    assert!(!rig.block().await.contains(&stated(LATER)));
+    host.end().await;
+}
+
+/// A cancel in the wait behind a refused send ends the wait and the review, with no further send. Rejects a wait that
+/// runs on behind the cancel, and a send that a cancelled wait still makes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cancel_during_a_wait_sends_no_more() {
-    PRODUCTION_WAITS.store(true, Ordering::Relaxed);
     for session_review in [false, true] {
         let scripted = Arc::new(Scripted::default());
         let (_rig, host, worker) = if session_review {
@@ -221,19 +233,85 @@ async fn a_cancel_during_a_wait_sends_no_more() {
         };
         let sent = scripted.sent.lock().unwrap().len() + 1;
         scripted.ends(&[REFUSED]);
-        let cancel = CancellationToken::new();
-        let drain = tokio::spawn({
-            let (worker, cancel) = (Arc::clone(&worker), cancel.clone());
-            async move { worker.drain(&cancel).await }
-        });
-        while scripted.sent.lock().unwrap().len() < sent {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        // The refused send's route closes ahead of the wait.
-        host.standing(0).await;
-        cancel.cancel();
-        assert_eq!(drain.await.unwrap(), 0);
+        let (cancel, begun) = (CancellationToken::new(), Arc::default());
+        let drain = ENDLESS_WAITS.scope(Arc::clone(&begun), worker.drain(&cancel));
+        let ended = async {
+            let cancelled = async {
+                begun.notified().await;
+                cancel.cancel();
+            };
+            tokio::join!(drain, cancelled).0
+        };
+        let ended = tokio::time::timeout(Duration::from_secs(30), ended).await;
+        assert_eq!(ended.expect("the cancel ends the wait"), 0);
         assert_eq!(scripted.sent.lock().unwrap().len(), sent);
         host.end().await;
+    }
+}
+
+/// A lasting failure of either stage gets none of these waits: the memory review goes on to its next round. Rejects a
+/// wait behind every failure.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lasting_failure_of_a_memory_review_gets_no_such_wait() {
+    let scripted = Arc::new(Scripted::default());
+    let (_rig, host, worker) = thursday_to_review(&scripted).await;
+    scripted.ends(&[LASTING, None, LASTING]);
+    let (cancel, begun) = (CancellationToken::new(), Arc::default());
+    let drain = ENDLESS_WAITS.scope(Arc::clone(&begun), worker.drain(&cancel));
+    tokio::select! {
+        settled = drain => assert_eq!(settled, 1),
+        () = begun.notified() => panic!("a wait behind a lasting failure"),
+    }
+    assert_eq!(scripted.sent.lock().unwrap().len(), 4);
+    host.end().await;
+}
+
+/// A further send asks the gate again and has no more time than the first had. Where the gate says no then, the request
+/// still was sent. Rejects a further send that the user's withdrawn consent would have held back, one outside the
+/// deadline, and a failure that reads as unsent.
+#[tokio::test(flavor = "current_thread")]
+async fn a_further_send_asks_the_gate_and_stands_inside_the_first_ones_deadline() {
+    for (seconds, asked, error) in [
+        (90, 2, SendError::EgressCheck),
+        (4, 1, SendError::Transient),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let refusal = HistorySummarizerProducerError::RunFailed {
+            run_id: "run".to_owned(),
+            detail: "the provider refuses for now".to_owned(),
+            classification: Some(history_summarizer_producer::ErrorClassification {
+                class: history_summarizer_producer::ErrorClass::Transient,
+                retry_after_secs: None,
+                scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+            }),
+            class_field_present: true,
+        };
+        state.await_results.lock().unwrap().push_back(Err(refusal));
+        let host = HostExecution::new(
+            Arc::new(TestProducerFactory {
+                state: Arc::clone(&state),
+            }),
+            PathBuf::from("/"),
+            "pi".to_owned(),
+            BTreeMap::new(),
+            addresses_of("pi"),
+            MODEL.to_owned(),
+        );
+        let asks = AtomicUsize::new(0);
+        let failed = host
+            .unwrap()
+            .complete_resending(
+                "a session",
+                ("", "prompt"),
+                1,
+                tokio::time::Instant::now() + Duration::from_secs(seconds),
+                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+                &mut Default::default(),
+                &|| asks.fetch_add(1, Ordering::SeqCst) == 0,
+            )
+            .await;
+        assert_eq!(failed.err(), Some(HostFailure { error, sent: true }));
+        assert_eq!(asks.into_inner(), asked);
+        assert_eq!(state.starts.load(Ordering::SeqCst), 1);
     }
 }

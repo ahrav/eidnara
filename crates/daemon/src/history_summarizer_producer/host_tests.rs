@@ -247,7 +247,7 @@ impl TestHost {
     }
 
     /// Waits until the routes of the runs that ended are gone, and no other one with them.
-    pub(crate) async fn standing(&self, routes: usize) {
+    async fn standing(&self, routes: usize) {
         let begun = std::time::Instant::now();
         loop {
             let stand = self.routes.load(Ordering::SeqCst);

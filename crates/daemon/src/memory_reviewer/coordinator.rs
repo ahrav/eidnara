@@ -173,7 +173,7 @@ pub struct StageOne {
     pub book: Arc<StageOneBook>,
     /// The Kernel project digest the book records failures under.
     pub project: String,
-    /// The pause between two stage-1 attempts of one run after an attempt ended without an answer, but for one that the host classed as transient ([`resend_wait`]).
+    /// The pause between two stage-1 attempts of one run after an attempt ended without an answer, but for one that the host classed as transient (`resend_wait`).
     pub retry_pause: Duration,
     /// Whether the stage-1 model is a default derived from the review model's name that no answer has proven. A run whose request to it fails asks the review model for its remaining stage-1 attempts, so the review is decided whatever the host's catalog holds.
     pub unproven_default: bool,
@@ -376,7 +376,7 @@ impl Coordinator {
             review: None,
             later_evidence: Vec::new(),
             stage_one_by_review_model: false,
-            refused: None,
+            resend_by: None,
             withheld_later: None,
         };
         let settled = run
@@ -556,8 +556,8 @@ struct Run<'a> {
     later_evidence: Vec<String>,
     /// Set once a request to an unproven default stage-1 model failed: the review model answers the run's remaining stage-1 attempts.
     stage_one_by_review_model: bool,
-    /// The deadline of the last attempt's send where the host classed its run as transient. The next round waits ahead of its own send, up to this deadline.
-    refused: Option<Instant>,
+    /// The deadline of the last attempt where the host classed the run of its send as transient. The next round takes it and waits ahead of its own send, inside it.
+    resend_by: Option<Instant>,
     /// The refusal of a later reference that counts as evidence, that the store still holds, and that the policy withheld from the model. A review with one records no keep.
     withheld_later: Option<RefusalCode>,
 }
@@ -666,7 +666,7 @@ impl Run<'_> {
         let mut undecided = self.coordinator.stage_one.is_some() && self.review.is_some();
         let mut refusals = 0;
         for round in 0..MAX_ROUNDS {
-            if let Some(deadline) = self.refused.take() {
+            if let Some(deadline) = self.resend_by.take() {
                 let left = deadline.saturating_duration_since(Instant::now());
                 if let Some(wait) = resend_wait(refusals, left) {
                     cancel.run_until_cancelled(pause(wait)).await;
@@ -1128,7 +1128,7 @@ impl Run<'_> {
                     ..
                 } = refusal
                 {
-                    self.refused = Some(deadline);
+                    self.resend_by = Some(deadline);
                 }
                 if moves {
                     // The review model answers this run's next stage-1 attempt, and the worker sends the project's later reviews to it.
@@ -1136,9 +1136,9 @@ impl Run<'_> {
                     self.stage_one_by_review_model = true;
                     return Ok(Classified::Spent);
                 }
-                // The attempt was charged and ended without an answer. The project's other reviews wait out the failure, and this run pauses before its next attempt, so an outage of the decider spends this job's attempts alone.
+                // The attempt was charged and ended without an answer. The project's other reviews wait out the failure, and this run pauses before its next attempt, at the head of the next round where the host classed the failure as transient, so an outage of the decider spends this job's attempts alone.
                 stage.book.note_failure(&stage.project);
-                if self.refused.is_some() {
+                if self.resend_by.is_some() {
                     return Ok(Classified::Spent);
                 }
                 tokio::select! {
@@ -1486,7 +1486,7 @@ impl Run<'_> {
                     error: SendError::Transient,
                     ..
                 } => {
-                    self.refused = Some(deadline);
+                    self.resend_by = Some(deadline);
                     Attempt::Spent
                 }
                 // The request was charged and failed or was withheld; the disclosure recorded the attempt's terminal, and the remaining budget decides whether another is made.

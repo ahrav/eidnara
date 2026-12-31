@@ -115,17 +115,18 @@ pub(super) fn resend_wait(refusals: usize, left: Duration) -> Option<Duration> {
     (wait < left).then_some(wait)
 }
 
-/// Set by the test of a real provider's refusal, which lasts seconds, for its process.
 #[cfg(test)]
-pub(crate) static PRODUCTION_WAITS: AtomicBool = AtomicBool::new(false);
+tokio::task_local! {
+    /// In the task of a test that sets it, a wait begins with this notice and does not end by itself.
+    pub(crate) static ENDLESS_WAITS: Arc<tokio::sync::Notify>;
+}
 
 /// Waits before a send is made again: a hundredth of the time in this crate's other tests.
 pub(super) fn pause(wait: Duration) -> tokio::time::Sleep {
     #[cfg(test)]
-    let wait = if PRODUCTION_WAITS.load(Ordering::Relaxed) {
-        wait
-    } else {
-        wait / 100
+    let wait = match ENDLESS_WAITS.try_with(|begun| begun.notify_one()) {
+        Ok(()) => Duration::from_secs(86_400),
+        Err(_) => wait / 100,
     };
     tokio::time::sleep(wait)
 }
@@ -222,7 +223,7 @@ impl HostExecution {
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
     ) -> Result<HostAnswer, HostFailure> {
-        self.send_gated(
+        self.complete_gated(
             session,
             (system, prompt),
             max_tokens,
@@ -234,9 +235,9 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::send_gated`], made again behind a run that the host classed as transient, inside the same `deadline` and at most twice ([`resend_wait`]). A further send carries the same bytes in a session of its own, named by the count of sends ahead of it. `sends` counts each send. A request that fails behind a refused send was sent.
+    /// [`Self::complete_gated`], sent again behind a run that the host classed as transient, inside the same `deadline` and at most twice ([`resend_wait`]). For a request that has no attempt marker: a marker stands for one send. A further send carries the same bytes in a session of its own, named by the count of sends ahead of it. A request that fails behind a refused send was sent, also where its last send was not.
     #[allow(clippy::too_many_arguments)]
-    pub(super) async fn complete_gated(
+    pub(crate) async fn complete_resending(
         &self,
         session: &str,
         text: (&str, &str),
@@ -245,17 +246,15 @@ impl HostExecution {
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
         gate: &(dyn Fn() -> bool + Sync),
-        sends: &mut usize,
     ) -> Result<HostAnswer, HostFailure> {
         let mut refusals = 0;
         loop {
-            *sends += 1;
             let named = match refusals {
                 0 => session.to_owned(),
                 _ => format!("{session}-{refusals}"),
             };
             let answered = self
-                .send_gated(
+                .complete_gated(
                     &named, text, max_tokens, deadline, allowance, accounting, gate,
                 )
                 .await;
@@ -275,7 +274,7 @@ impl HostExecution {
 
     /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`].
     #[allow(clippy::too_many_arguments)]
-    async fn send_gated(
+    pub(super) async fn complete_gated(
         &self,
         session: &str,
         (system, prompt): (&str, &str),

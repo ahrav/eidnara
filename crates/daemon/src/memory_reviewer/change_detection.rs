@@ -12,7 +12,7 @@
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
 //! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
-//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request whose run the host classed as transient is sent again inside its own wait ([`HostExecution::complete_gated`]). One that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request whose run the host classed as transient is sent again inside its own wait (`HostExecution::complete_resending`). One that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -1970,12 +1970,13 @@ pub async fn pass(
                 *locked(&gated) = recheck;
                 recheck == Recheck::Allowed
             };
+            outcome.requests += 1;
             let answered = tokio::select! {
                 biased;
                 () = cancel.cancelled() => {
                     break;
                 }
-                answered = host.complete_gated(
+                answered = host.complete_resending(
                     &session,
                     (SYSTEM_TEXT, &prompt),
                     MAX_TOKENS,
@@ -1983,7 +1984,6 @@ pub async fn pass(
                     ResponseAllowance::FULL,
                     &mut accounting,
                     &gate,
-                    &mut outcome.requests,
                 ) => answered,
             };
             let (text, credit) = match answered {

@@ -46,7 +46,7 @@ use crate::memory_capture::switch::CaptureWord;
 use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
-/// The pause between two stage-1 attempts of one run after one ended without an answer.
+/// The pause between two stage-1 attempts of one run after one ended without an answer, but for one that the host classed as transient.
 #[cfg(not(test))]
 const STAGE_ONE_RETRY_PAUSE: Duration = Duration::from_secs(2);
 #[cfg(test)]
