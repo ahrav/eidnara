@@ -28,8 +28,8 @@ use support::eval_ledger::{
     observe_refusal, pack, packing_store, request, survivors,
 };
 use support::query_route::{
-    Fixture, GENERATION, QUERY, dense_limits, dense_reference, entry_ids, limits, query_vector,
-    request_budget, vector_for,
+    Fixture, GENERATION, NOW_MS, QUERY, dense_limits, dense_reference, entry_ids, limits,
+    query_vector, request_budget, vector_for,
 };
 
 const SUITE: &str = "crates/daemon/tests/eval_ledger.rs::";
@@ -98,7 +98,7 @@ fn drive(
     };
     let view = LaneView::of(&admitted);
     observe_lanes(&mut ledger, &view, &mut incarnations);
-    let outcome = select(admitted, before_phase);
+    let outcome = select(admitted, NOW_MS, before_phase);
     match &outcome {
         Ok(outcome) => observe_outcome(&mut ledger, outcome, &mut incarnations),
         Err(failure) => observe_refusal(&mut ledger, failure),
@@ -782,6 +782,7 @@ fn tap_returns_leave_production_output_byte_equal() {
             budget.shared(),
             QUERY,
             DenseLane::Undeclared,
+            NOW_MS,
             |_| {},
         )
         .unwrap();

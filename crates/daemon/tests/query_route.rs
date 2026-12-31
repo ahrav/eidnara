@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
@@ -13,9 +14,9 @@ use kernel::{ArtifactDestination, ProjectScope};
 use retrieval::eligibility::Authority;
 use retrieval::fusion::Lane;
 use retrieval::install_identity;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::query_route::{
-    ALL_PHASES, FOREIGN, Fixture, QUERY, entry_ids, intent, limits, projection_identity,
+    ALL_PHASES, FOREIGN, Fixture, NOW_MS, QUERY, entry_ids, intent, limits, projection_identity,
     request_budget,
 };
 
@@ -458,6 +459,7 @@ async fn a_lane_that_cannot_run_degrades_the_answer_while_the_other_serves() {
         budget.shared(),
         QUERY,
         DenseLane::Undeclared,
+        NOW_MS,
         |_| {},
     )
     .unwrap();
@@ -487,6 +489,7 @@ async fn a_lane_that_cannot_run_degrades_the_answer_while_the_other_serves() {
         budget.shared(),
         QUERY,
         DenseLane::Undeclared,
+        NOW_MS,
         |_| {},
     );
     assert_eq!(
@@ -860,6 +863,170 @@ async fn the_largest_result_row_bound_serves_the_whole_surviving_ranking() {
         .run(&unbounded, budget.shared(), QUERY, |_| {})
         .unwrap();
     assert_eq!(outcome.body, expected.body);
+    fixture.daemon.shutdown().await;
+}
+
+/// The text of a rejected approach with `expires_at` on its `Expires at` line. It says `zeta` more often than a live memory of these tests does, so the lexical lane ranks it ahead of one.
+fn rejected_approach(expires_at: impl std::fmt::Display) -> String {
+    format!(
+        "Trigger: zeta zeta\nRejected strategy: zeta zeta\nRejection reason: zeta zeta\nExpires at: {expires_at}"
+    )
+}
+
+/// The decisions that the entries of `body` name.
+fn decisions(body: &Value) -> BTreeSet<&str> {
+    body["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["canonical"]["decision_object_id"].as_str().unwrap())
+        .collect()
+}
+
+/// The contract's Find leaves an expired rejected approach out ahead of its cut at the limit ("an expired memory never takes a place a live one would hold", `docs/portable-contract.md`), and so does the route: the one row of the answer goes to a live memory, though two expired ones rank ahead of each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_rejected_approach_takes_no_result_row_from_a_live_record() {
+    let expired = rejected_approach(NOW_MS - 1);
+    let lasting = format!(
+        "Trigger: a slow zeta call\nRejected strategy: retry it at once\nRejection reason: it doubles the load\nExpires at: {}",
+        NOW_MS + 60_000
+    );
+    let fixture = Fixture::build_with_kinds(&[
+        ("expired-1", "REJECTED_APPROACH", &expired),
+        ("expired-2", "REJECTED_APPROACH", &expired),
+        ("lasting", "REJECTED_APPROACH", &lasting),
+        (
+            "live",
+            "PROJECT_RULES",
+            "The gateway retries a zeta call once.",
+        ),
+    ])
+    .await;
+    let (_token, budget) = request_budget(10_000);
+    let mut narrow = limits();
+    narrow.result_rows = NonZeroUsize::MIN;
+    let answer = fixture
+        .run_at(NOW_MS, &narrow, budget.shared(), "zeta", |_| {})
+        .unwrap();
+    let served = decisions(&answer.body);
+    assert!(
+        served.len() == 1 && served.is_subset(&BTreeSet::from(["lasting", "live"])),
+        "{served:?}"
+    );
+    let answer = fixture
+        .run_at(NOW_MS, &limits(), budget.shared(), "zeta", |_| {})
+        .unwrap();
+    assert_eq!(decisions(&answer.body), BTreeSet::from(["lasting", "live"]));
+    fixture.daemon.shutdown().await;
+}
+
+/// At the production limits forty rejected approaches fill the answer's 32 rows and hide both live memories a millisecond before they expire; once they have expired the same search answers both live ones whole, while the store still holds the expired text.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn forty_expired_records_hide_neither_live_one_at_the_production_limits() {
+    let text = rejected_approach(NOW_MS);
+    let expired: Vec<String> = (0..40).map(|n| format!("expired-{n:02}")).collect();
+    let mut extra: Vec<(&str, &str, &str)> = expired
+        .iter()
+        .map(|object| (object.as_str(), "REJECTED_APPROACH", text.as_str()))
+        .collect();
+    extra.push((
+        "live-1",
+        "PROJECT_RULES",
+        "The gateway retries a zeta call once.",
+    ));
+    extra.push(("live-2", "NAMING", "A zeta handler ends in Handler."));
+    let fixture = Fixture::build_with_kinds(&extra).await;
+    let (_token, budget) = request_budget(10_000);
+    let production = QueryRouteLimits::production();
+    let search = |now_ms: u64| {
+        fixture
+            .run_at(now_ms, &production, budget.shared(), "zeta", |_| {})
+            .unwrap()
+            .body
+    };
+
+    let crowded = search(NOW_MS - 1);
+    assert_eq!(crowded["entries"].as_array().unwrap().len(), 32);
+    assert_eq!(crowded["truncated"], true);
+    assert!(
+        decisions(&crowded).is_disjoint(&BTreeSet::from(["live-1", "live-2"])),
+        "{crowded}"
+    );
+
+    let answer = search(NOW_MS);
+    assert_eq!(decisions(&answer), BTreeSet::from(["live-1", "live-2"]));
+    assert_eq!(answer["truncated"], false);
+
+    let stored = fixture
+        .daemon
+        .read("explicit_search", None, Some(&["expired-00"]))
+        .await;
+    assert_eq!(
+        stored["rows"][0]["decision"]["payload"]["summary"], text,
+        "{stored}"
+    );
+    fixture.daemon.shutdown().await;
+}
+
+/// Only a rejected approach whose `Expires at` parses and lies at or before the request's instant is left out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_memory_that_has_not_expired_keeps_its_row() {
+    let past = rejected_approach(1);
+    let at_the_instant = rejected_approach(NOW_MS);
+    let a_millisecond_on = rejected_approach(NOW_MS + 1);
+    let in_the_future = rejected_approach(NOW_MS + 60_000);
+    let unparsed = rejected_approach("next spring");
+    let fixture = Fixture::build_with_kinds(&[
+        ("past", "REJECTED_APPROACH", &past),
+        ("at-the-instant", "REJECTED_APPROACH", &at_the_instant),
+        ("a-millisecond-on", "REJECTED_APPROACH", &a_millisecond_on),
+        ("in-the-future", "REJECTED_APPROACH", &in_the_future),
+        ("unparsed", "REJECTED_APPROACH", &unparsed),
+        ("another-category", "PROJECT_RULES", &past),
+    ])
+    .await;
+    let (_token, budget) = request_budget(10_000);
+    let answer = fixture
+        .run_at(NOW_MS, &limits(), budget.shared(), "zeta", |_| {})
+        .unwrap();
+    assert_eq!(
+        decisions(&answer.body),
+        BTreeSet::from([
+            "a-millisecond-on",
+            "another-category",
+            "in-the-future",
+            "unparsed"
+        ])
+    );
+    fixture.daemon.shutdown().await;
+}
+
+/// The batches of one request are judged at the request's instant: these records expire a millisecond behind it, years before the test runs, so a batch that read a clock of its own would leave them out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_validation_batch_judges_expiry_at_the_requests_instant() {
+    let text = rejected_approach(NOW_MS + 1);
+    let records: Vec<String> = (0..6).map(|n| format!("record-{n}")).collect();
+    let extra: Vec<(&str, &str, &str)> = records
+        .iter()
+        .map(|object| (object.as_str(), "REJECTED_APPROACH", text.as_str()))
+        .collect();
+    let fixture = Fixture::build_with_kinds(&extra).await;
+    let (_token, budget) = request_budget(10_000);
+    let mut bounded = limits();
+    bounded.validation_batch = NonZeroUsize::new(2).unwrap();
+    for (now_ms, expected) in [
+        (NOW_MS, records.iter().map(String::as_str).collect()),
+        (NOW_MS + 1, BTreeSet::new()),
+    ] {
+        let mut batches = 0;
+        let answer = fixture
+            .run_at(now_ms, &bounded, budget.shared(), "zeta", |phase| {
+                batches += usize::from(phase == Phase::ClaimValidation);
+            })
+            .unwrap();
+        assert_eq!(batches, 3);
+        assert_eq!(decisions(&answer.body), expected);
+    }
     fixture.daemon.shutdown().await;
 }
 

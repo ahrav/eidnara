@@ -52,6 +52,8 @@ pub const MEMORY: &str = "memory";
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 pub const MODEL: &str = "tiny-test-model";
 pub const NOW: i64 = 1_700_000_000_000;
+/// [`NOW`] as the instant a request arrives.
+pub const NOW_MS: u64 = NOW as u64;
 pub const QUERY: &str = "id:rule explicit contract";
 pub const WEIGHTS: LaneWeights = LaneWeights {
     exact: 2.0,
@@ -85,7 +87,7 @@ pub fn intent(key: &str) -> CommitIntent {
 pub fn commit_bounds() -> CommitPageBounds {
     CommitPageBounds {
         max_commits: NonZeroUsize::new(8).unwrap(),
-        max_rows: NonZeroUsize::new(64).unwrap(),
+        max_rows: NonZeroUsize::new(1024).unwrap(),
         max_payload_bytes: NonZeroU64::new(1 << 20).unwrap(),
     }
 }
@@ -93,13 +95,13 @@ pub fn commit_bounds() -> CommitPageBounds {
 pub fn batch_bounds() -> BatchBounds {
     BatchBounds {
         persist: PersistBounds {
-            max_records: NonZeroUsize::new(64).unwrap(),
+            max_records: NonZeroUsize::new(1024).unwrap(),
             max_payload_bytes: NonZeroUsize::new(1 << 16).unwrap(),
             max_tuple_bytes: NonZeroUsize::new(2048).unwrap(),
         },
         max_source_bytes: NonZeroUsize::new(1 << 16).unwrap(),
-        max_local_mutations: NonZeroUsize::new(64).unwrap(),
-        max_pending: NonZeroUsize::new(64).unwrap(),
+        max_local_mutations: NonZeroUsize::new(1024).unwrap(),
+        max_pending: NonZeroUsize::new(1024).unwrap(),
     }
 }
 
@@ -177,31 +179,41 @@ impl Fixture {
 
     /// [`Self::build`] with each `(object, summary)` in `extra` committed beside the three decisions.
     pub async fn build_with(extra: &[(&str, &str)]) -> Self {
+        let extra: Vec<(&str, &str, &str)> = extra
+            .iter()
+            .map(|(object, summary)| (*object, "PROJECT_RULES", *summary))
+            .collect();
+        Self::build_with_kinds(&extra).await
+    }
+
+    /// [`Self::build`] with each `(object, decision kind, summary)` in `extra` committed beside the three decisions.
+    pub async fn build_with_kinds(extra: &[(&str, &str, &str)]) -> Self {
         let daemon = KernelDaemon::start().await;
         let store = daemon.store();
         let kernel_incarnation = store
             .database_incarnation_id_within_budget(&kernel::applicability::EvalBudget::unbounded())
             .unwrap();
         ClaimMaterializer::register(&store, NOW).unwrap();
-        let spec = |object: &str, revision: i64, summary: &str| {
+        let spec = |object: &str, kind: &str, revision: i64, summary: &str| {
             json!({
                 "decision_id": format!("{object}-decision"),
                 "object_id": object,
                 "domain_id": MEMORY,
-                "decision_kind": "PROJECT_RULES",
+                "decision_kind": kind,
                 "payload": {"summary": summary, "rationale": format!("because {object}")},
                 "source_id": format!("{object}-lineage"),
                 "source_revision": revision,
             })
         };
+        let rule = |object: &str, summary: &str| spec(object, "PROJECT_RULES", 1, summary);
         let mut decisions = vec![
-            json!({"op": "insert_decision", "spec": spec("rule", 1, "Keep the public contract explicit.")}),
-            json!({"op": "insert_decision", "spec": spec("other", 1, "Name things after the contract.")}),
-            json!({"op": "insert_decision", "spec": spec("third", 1, "Short names win.")}),
+            json!({"op": "insert_decision", "spec": rule("rule", "Keep the public contract explicit.")}),
+            json!({"op": "insert_decision", "spec": rule("other", "Name things after the contract.")}),
+            json!({"op": "insert_decision", "spec": rule("third", "Short names win.")}),
         ];
-        decisions.extend(extra.iter().map(
-            |(object, summary)| json!({"op": "insert_decision", "spec": spec(object, 1, summary)}),
-        ));
+        decisions.extend(extra.iter().map(|(object, kind, summary)| {
+            json!({"op": "insert_decision", "spec": spec(object, kind, 1, summary)})
+        }));
         let created = daemon.commit("create", decisions).await;
         assert_eq!(created["state"]["kind"], "available", "{created}");
         let scope_id = daemon.read("explicit_search", None, None).await["rows"][0]["scope_id"]
@@ -268,9 +280,9 @@ impl Fixture {
             .capture_source_hold(
                 &self.binding(),
                 SourceHoldBounds {
-                    max_descriptor_rows: NonZeroUsize::new(256).unwrap(),
+                    max_descriptor_rows: NonZeroUsize::new(1024).unwrap(),
                     admission: SourceHoldAdmission {
-                        max_references: NonZeroUsize::new(64).unwrap(),
+                        max_references: NonZeroUsize::new(1024).unwrap(),
                         max_encoded_bytes: NonZeroU64::new(1 << 20).unwrap(),
                     },
                     expiry_ms: NonZeroU64::new((20 * DAY_MS) as u64).unwrap(),
@@ -410,6 +422,18 @@ impl Fixture {
         query: &str,
         before_phase: impl FnMut(Phase),
     ) -> Result<QueryOutcome, QueryFailure> {
+        self.run_at(NOW_MS, limits, shared, query, before_phase)
+    }
+
+    /// [`Self::run`] for a request that arrived at `now_ms`.
+    pub fn run_at(
+        &self,
+        now_ms: u64,
+        limits: &QueryRouteLimits,
+        shared: &SharedBudget,
+        query: &str,
+        before_phase: impl FnMut(Phase),
+    ) -> Result<QueryOutcome, QueryFailure> {
         execute(
             &self.projection,
             &self.store,
@@ -422,6 +446,7 @@ impl Fixture {
             shared,
             query,
             DenseLane::Undeclared,
+            now_ms,
             before_phase,
         )
     }
@@ -472,6 +497,7 @@ impl Fixture {
             shared,
             query,
             DenseLane::Undeclared,
+            NOW_MS,
             before_phase,
         )
     }
@@ -493,6 +519,7 @@ impl Fixture {
             shared,
             QUERY,
             DenseLane::Undeclared,
+            NOW_MS,
             |_| {},
         )
     }

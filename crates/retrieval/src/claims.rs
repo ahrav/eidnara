@@ -52,10 +52,11 @@ pub enum CandidateState {
     /// or `Quarantined`, or the serving view lists no row for the object or
     /// lists it hidden on the widest surface.
     Hidden,
-    /// The own or lineage admission disposition is `Stale`, the occurrence
-    /// carries a revision other than the object's canonical one, or the kernel
-    /// lists the row's occurrence with an artifact other than the row's. The
-    /// registry never changes an object's revision or an occurrence's artifact,
+    /// The own or lineage admission disposition is `Stale`, the claim is a
+    /// rejected approach that has expired where `judge_selected_for_surface`
+    /// asks, the occurrence carries a revision other than the object's canonical
+    /// one, or the kernel lists the row's occurrence with an artifact other than
+    /// the row's. The registry never changes an object's revision or an occurrence's artifact,
     /// so the last two inputs can only come from a corrupt projection row and
     /// are kept as guards.
     Stale,
@@ -472,9 +473,12 @@ pub struct SelectedJudgement {
 
 /// `judge_selected_for_surface` reads eligibility verdicts and canonical claim facts at one kernel snapshot and classifies every selected row with those facts. A row is permitted when the kernel permits its object, revision, and artifact on `surface` and the row classifies `Current`. A row whose artifact digest fails the eligibility shape check is classified from the facts alone.
 ///
+/// `expired` answers, for the kind and the summary of a rejected approach, whether it has expired at the request's instant. A `Current` row of an expired one is judged `Stale`: the row stays in the projection and is denied here.
+///
 /// # Errors
 ///
 /// Budget exhaustion returns `Eligibility(Deadline)`. More than `MAX_ELIGIBILITY_CANDIDATES` submitted rows returns `Eligibility(InvalidInput)`. Kernel errors become `Eligibility`; other claim-facts errors become `Facts`.
+#[allow(clippy::too_many_arguments)] // The gate's inputs are one judgement, as in `validate_for_surface`.
 pub fn judge_selected_for_surface(
     kernel: &KernelStore,
     selected: &SelectedClaims,
@@ -483,6 +487,7 @@ pub fn judge_selected_for_surface(
     surface: Surface,
     bounds: ClaimFactBounds,
     budget: &EvalBudget,
+    expired: impl Fn(&str, &str) -> bool,
 ) -> Result<SelectedJudgement, ClaimCandidateError> {
     let check_budget = || {
         budget
@@ -542,7 +547,14 @@ pub fn judge_selected_for_surface(
     for row in rows {
         check_budget()?;
         let row_facts = facts.get(row.object_id.as_str()).copied();
-        let state = classify(row, row_facts);
+        let mut state = classify(row, row_facts);
+        if state == CandidateState::Current
+            && let Some(facts) = row_facts
+            && let Some(summary) = &facts.rejected_summary
+            && expired(&facts.decision.decision_kind, summary)
+        {
+            state = CandidateState::Stale;
+        }
         let verdict = if submits(row) {
             match verdicts.next() {
                 Some(judged) if judged.permits() => match state {

@@ -1029,6 +1029,61 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
     daemon.shutdown().await;
 }
 
+/// The plugins' search takes the decisions of the route's answer in order and gives each a place of its limit, an expired one too. With eight expired rejected approaches that say the word more often than the one live memory, it finds that memory within a limit of five only where the route leaves the expired ones out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn eight_expired_records_leave_a_live_memory_within_a_search_of_five() {
+    let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
+    daemon
+        .handler()
+        .set_query_route_limits(Some(QueryRouteLimits::production()))
+        .unwrap();
+    let insert = |object: &str, kind: &str, summary: &str| {
+        json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("{object}-decision"),
+            "object_id": object,
+            "domain_id": "memory",
+            "decision_kind": kind,
+            "payload": {"summary": summary, "rationale": format!("because {object}")},
+            "source_id": format!("{object}-lineage"),
+            "source_revision": 1,
+        }})
+    };
+    let expired = "Trigger: zeta zeta\nRejected strategy: zeta zeta\nRejection reason: zeta zeta\nExpires at: 1";
+    let expired = (0..8)
+        .map(|n| insert(&format!("expired-{n}"), "REJECTED_APPROACH", expired))
+        .collect();
+    let live = vec![insert(
+        "live",
+        "PROJECT_RULES",
+        "The gateway retries a zeta call once.",
+    )];
+    // The projection applies commits in order, so an answer that names `live` ranks over the expired records' rows too.
+    for (key, operations) in [("expired", expired), ("live", live)] {
+        let created = daemon.commit(key, operations).await;
+        assert_eq!(created["state"]["kind"], "available", "{created}");
+    }
+    daemon.handler().resume_claim_sources_for_test();
+    let started = Instant::now();
+    let ranked = loop {
+        let answer = body(daemon.outcome(request(daemon.project(), "zeta")).await);
+        let mut ranked: Vec<String> = Vec::new();
+        for entry in answer["entries"].as_array().into_iter().flatten() {
+            let decision = entry["canonical"]["decision_object_id"].as_str().unwrap();
+            if !ranked.iter().any(|known| known == decision) {
+                ranked.push(decision.to_owned());
+            }
+        }
+        if ranked.iter().any(|decision| decision == "live") {
+            break ranked;
+        }
+        assert!(started.elapsed() < Duration::from_secs(30), "{answer}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    let limit = 5;
+    assert_eq!(ranked.into_iter().take(limit).collect::<Vec<_>>(), ["live"]);
+    daemon.shutdown().await;
+}
+
 /// The route's answer to `query`, once a memory that was just committed reaches it: the family is briefly unavailable while the lifecycle catches up with the commit.
 async fn served_entries(daemon: &KernelDaemon, query: &str) -> Value {
     served_by(query, || daemon.outcome(request(daemon.project(), query))).await

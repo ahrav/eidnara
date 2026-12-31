@@ -1782,7 +1782,7 @@ impl Admitted<'_> {
     }
 }
 
-/// [`admit_lanes`] then [`select`]; the handler and the evaluator share this one path.
+/// [`admit_lanes`] then [`select`]; the handler and the evaluator share this one path. `now_ms` is the instant the request arrived, in milliseconds since the Unix epoch.
 #[allow(clippy::too_many_arguments)]
 pub fn execute(
     projection: &SearchProjection,
@@ -1793,6 +1793,7 @@ pub fn execute(
     budget: &SharedBudget,
     query: &str,
     dense: DenseLane<'_>,
+    now_ms: u64,
     mut before_phase: impl FnMut(Phase),
 ) -> Result<QueryOutcome, QueryFailure> {
     let admitted = admit_lanes(
@@ -1806,7 +1807,7 @@ pub fn execute(
         dense,
         &mut before_phase,
     )?;
-    select(admitted, before_phase)
+    select(admitted, now_ms, before_phase)
 }
 
 /// Reads and judges every declared lane; ends at the admission phase.
@@ -1945,9 +1946,10 @@ pub fn admit_lanes<'a>(
     })
 }
 
-/// Fuses, revalidates, and materializes the response from admitted lanes.
+/// Fuses, revalidates, and materializes the response from admitted lanes. A rejected approach that has expired at `now_ms` takes no place in it.
 pub fn select(
     admitted: Admitted<'_>,
+    now_ms: u64,
     mut before_phase: impl FnMut(Phase),
 ) -> Result<QueryOutcome, QueryFailure> {
     let Admitted {
@@ -1993,6 +1995,7 @@ pub fn select(
         authority,
         limits,
         budget,
+        now_ms,
         &ranked,
         &mut before_phase,
     )?;
@@ -2154,13 +2157,15 @@ fn is_claim(class: OccurrenceClass) -> bool {
     matches!(coverage(Family::Id), Coverage::Extracted(classes) if classes.contains(&class))
 }
 
-/// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id, with the number of `ranked` entries that survive. `ranked` holds each fused entry's occurrence id when the entry is a claim. Claims are validated in ranked order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project is absent.
+/// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id, with the number of `ranked` entries that survive. `ranked` holds each fused entry's occurrence id when the entry is a claim. Claims are validated in ranked order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project, or whose claim is a rejected approach that has expired at `now_ms`, is absent. Every batch is judged at that one instant.
+#[allow(clippy::too_many_arguments)]
 fn canonical_references(
     projection: &SearchProjection,
     kernel: &KernelStore,
     authority: Authority<'_>,
     limits: &QueryRouteLimits,
     budget: &SharedBudget,
+    now_ms: u64,
     ranked: &[Option<&str>],
     before_phase: &mut impl FnMut(Phase),
 ) -> Result<(BTreeMap<String, CanonicalReference>, usize), QueryFailure> {
@@ -2192,6 +2197,7 @@ fn canonical_references(
                     kernel,
                     authority,
                     budget,
+                    now_ms,
                     batch,
                     &mut judged_at,
                     &mut references,
@@ -2209,11 +2215,13 @@ fn canonical_references(
 }
 
 /// All batches contributing to one answer share the snapshot and incarnation recorded in `judged_at`; a change returns `QueryFailure::Unavailable`.
+#[allow(clippy::too_many_arguments)]
 fn validate_claims(
     projection: &SearchProjection,
     kernel: &KernelStore,
     authority: Authority<'_>,
     budget: &SharedBudget,
+    now_ms: u64,
     batch: &[String],
     judged_at: &mut Option<(EgressSnapshot, CommitReadIncarnation)>,
     references: &mut BTreeMap<String, CanonicalReference>,
@@ -2257,6 +2265,7 @@ fn validate_claims(
         Surface::ExplicitSearch,
         bounds.facts,
         budget.eval(),
+        |kind, summary| portable_contract::expired(kind, summary, now_ms),
     )
     .map_err(refused)?;
     let (snapshot, incarnation) = judged_at
@@ -2418,6 +2427,7 @@ impl HandlerCore {
         request: Value,
         runner: &dyn UnitRunner,
     ) -> PreparedOutcome {
+        let now_ms = u64::try_from(crate::now_ms()).unwrap_or(0);
         let (scope, parsed) = match self.kernel_request_behind_switch::<QueryRequest>(
             channel,
             request,
@@ -2611,6 +2621,7 @@ impl HandlerCore {
                 &shared,
                 &query,
                 dense,
+                now_ms,
                 |_| {},
             );
             #[cfg(any(test, feature = "test-support"))]

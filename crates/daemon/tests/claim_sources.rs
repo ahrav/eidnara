@@ -2175,6 +2175,7 @@ fn assert_selected_judgement_agrees(
         surface,
         candidate_bounds().facts,
         &EvalBudget::unbounded(),
+        |_, _| false,
     )
     .unwrap();
     let permitted = |verdict: UseVerdict| match verdict {
