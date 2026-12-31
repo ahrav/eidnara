@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_4f11cc5c9fe0a482c8a0baaac44688b3: User stated: The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002.
+mem_8169a13c28da1eace9a27d4a296aa58b: User stated: Always run the quokka-1001 suite before a commit.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

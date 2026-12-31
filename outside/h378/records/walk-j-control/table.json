@@ -1,0 +1,18 @@
+[
+ {
+  "word": "quokka-1001",
+  "who": "typed as a message, its turn not stopped",
+  "requestBehindTheStop": 1,
+  "jobs": 0,
+  "list": 1,
+  "nextBlock": 1
+ },
+ {
+  "word": "taipan-1012",
+  "who": "typed as a message, its turn stopped",
+  "requestBehindTheStop": 1,
+  "jobs": 0,
+  "list": 1,
+  "nextBlock": 1
+ }
+]

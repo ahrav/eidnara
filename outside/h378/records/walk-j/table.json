@@ -1,0 +1,18 @@
+[
+ {
+  "word": "quokka-1001",
+  "who": "typed as a message, its turn not stopped",
+  "requestBehindTheStop": 1,
+  "jobs": 0,
+  "list": 1,
+  "nextBlock": 1
+ },
+ {
+  "word": "wallaby-1013",
+  "who": "typed into the answer box, the turn stopped behind the answer",
+  "requestBehindTheStop": 1,
+  "jobs": 0,
+  "list": 1,
+  "nextBlock": 1
+ }
+]

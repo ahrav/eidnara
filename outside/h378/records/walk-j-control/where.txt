@@ -1,0 +1,3 @@
+data root /data/tsw/tmp/opencode-e2e-myassd49paui/data
+project /data/tsw/tmp/opencode-e2e-myassd49paui/work
+base /data/tsw/tmp/opencode-e2e-myassd49paui

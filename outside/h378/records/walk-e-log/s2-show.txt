@@ -1,0 +1,28 @@
+===== show mem_4f11cc5c9fe0a482c8a0baaac44688b3 =====
+Eidnara Memory
+
+- mem_4f11cc5c9fe0a482c8a0baaac44688b3
+  block: User stated: The lockfile is right: from now on always use the dingo-1006 package manager …
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d36973e49ffe525cJLbcIcXJ2j
+  message: opencode-question-answer#prt_2c968c9bf001kdOSpeRi4shm7S#0#0
+  quoted sentence: "The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+===== show mem_8169a13c28da1eace9a27d4a296aa58b =====
+Eidnara Memory
+
+- mem_8169a13c28da1eace9a27d4a296aa58b
+  block: User stated: Always run the quokka-1001 suite before a commit.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d369785dfffeElfrpUOpPg9Fih
+  message: msg_2c96891cf001Od5jSFMmgkNv0q
+  quoted sentence: "Always run the quokka-1001 suite before a commit."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
