@@ -1,0 +1,19 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 21s
+        FAIL [   0.187s] (1/5) daemon tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer
+    thread 'tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer' (441098) panicked at crates/daemon/src/./outside_h382_tests.rs:86:5:
+    assertion `left == right` failed: the key of a withheld answer's row is a function of what the answer says
+      left: "opencode-hash-1515084b1ff0ee17ecbc8396"
+     right: "opencode-hash-b98e3de5d6766a218b9d3125"
+        PASS [   0.188s] (2/5) daemon tests::outside_h382_tests::two_unnamed_rows_of_the_model_have_two_names
+        PASS [   2.015s] (3/5) daemon tests::outside_h382_tests::no_leaf_of_a_listed_tools_part_or_of_its_answer_stands_below_the_data_home
+        PASS [   2.253s] (4/5) daemon tests::outside_h382_tests::the_id_of_an_unnamed_call_of_an_answer_stands_nowhere_below_the_data_home
+        FAIL [   3.707s] (5/5) daemon tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home
+    thread 'tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home' (441104) panicked at crates/daemon/src/./outside_h382_tests.rs:251:5:
+    assertion `left == right` failed: without an id
+      left: {"data/eidnara/context/store.db-wal: the hash in the id opencode-hash-30989f86406644d5beeba51a", "data/eidnara/context/store.db:block_identities.mid: the hash in the id opencode-hash-30989f86406644d5beeba51a", "data/eidnara/context/store.db:made_copies.payload inflated: the hash in the id opencode-hash-30989f86406644d5beeba51a", "data/eidnara/context/store.db:tags.block_id: the hash in the id opencode-hash-30989f86406644d5beeba51a"}
+     right: {}
+     Summary [   3.723s] 5 tests run: 3 passed, 2 failed, 4883 skipped
+        FAIL [   0.187s] (1/5) daemon tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer
+        FAIL [   3.707s] (5/5) daemon tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home
+error: test run failed
+exit=100

@@ -109,7 +109,7 @@ fn ids_in(served: &str, prefix: &str) -> BTreeSet<String> {
 
 /// Where `needles(served)` stand below the data home of an OpenCode session that played `rows` with `vault` listed,
 /// then forty exchanges, a fold and one more pass, with every consent on under which something is kept; and what the
-/// first pass served.
+/// first pass served. The data home is searched behind the turn and once more at the end.
 async fn played(
     rows: &[Value],
     needles: impl Fn(&str) -> Vec<(String, Vec<u8>)>,
@@ -158,6 +158,7 @@ async fn played_in(
     let served = source_capture_tests::pass(&handler, request(0, 1_000)).await;
     let served = served.to_string();
     settled(&handler).await;
+    let mut found = found_below(dir.path(), &needles(&served));
     *producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule of the session.".to_owned());
     let fired = source_capture_tests::pass(&handler, request(40, 48_000)).await;
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
@@ -165,7 +166,7 @@ async fn played_in(
     wait_for_idle(&store).await;
     source_capture_tests::pass(&handler, request(41, 48_000)).await;
     settled(&handler).await;
-    let mut found = found_below(dir.path(), &needles(&served));
+    found.extend(found_below(dir.path(), &needles(&served)));
     let prompts = producer.prompts.lock().unwrap().concat();
     for (name, needle) in needles(&served) {
         if prompts.contains(std::str::from_utf8(&needle).unwrap_or("\u{0}")) {

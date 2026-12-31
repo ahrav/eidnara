@@ -74,3 +74,6 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 | `nextest-probe-places-tip.log` | the places of the hashed name behind each of the first four passes, default branch's code |
 | `nextest-probe-renamed.log` | a row stored under a name of the older kind and then named anew by the prototype |
 | `nextest-probe-leaves.log` | a marker in every leaf of a listed tool's part and of its answer, with two controls |
+| `nextest-h382-7.log` | the seat's five tests on the prototype, the data home searched at two moments: five pass |
+| `nextest-h382-8-tipcode.log` | the same five with the default branch's naming (`transient.rs` and `codec/opencode.rs` of `79d092b482`): the two tests of the name fail, with five places |
+| `nextest-h382-6-tipcode.log` | as the line above, with the search at the end alone: four places |
