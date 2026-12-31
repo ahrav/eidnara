@@ -559,6 +559,8 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
         let behind = behind.to_string();
         assert!(!behind.contains(turn.results[0]), "{behind}");
         assert!(behind.contains(turn.results[1]), "{behind}");
+        // The drop takes the result out of the request and leaves its stored row as it was.
+        assert!(store.load_tags_for_session(SESSION).unwrap().contains(tag));
     }
     // The fact cites the message that stands ahead of the first result, or holds it.
     *producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule of the session.".to_owned());

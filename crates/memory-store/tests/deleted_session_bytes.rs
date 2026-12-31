@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
-use memory_store::{MemoryStore, MemoryStoreError, StoreError, StoredHistorySegment};
+use memory_store::{MemoryStore, MemoryStoreError, NoteInput, StoreError, StoredHistorySegment};
 
 /// Stands in each line of the deleted session's text and nowhere else.
 const DELETED: &str = "zebra-quartz-7731";
@@ -117,6 +117,37 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     assert!(log > 0, "the log still holds the text ahead of the close");
     drop(store);
     assert_eq!(family_counts(dir.path(), KEPT), (0, 0, 0));
+}
+
+/// A session's note stays in the change feed behind the session's deletion: the row of its insert and
+/// that of its deletion each hold the text, in the database file behind the log's truncation. It
+/// rejects a deletion that takes the text out of every table.
+#[test]
+fn a_deleted_sessions_note_stays_in_the_change_feed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "deleted-note");
+    let content = format!("Ask {DELETED} about the harbor.");
+    let note = NoteInput {
+        project_path: "/project",
+        route_project_root: None,
+        session_id: "deleted",
+        content: &content,
+        surface_condition: None,
+        anchor_block_id: None,
+        now_ms: 1,
+    };
+    store.insert_note(note).unwrap();
+    let notes = || store.read_notes("/project", "deleted", 10, 0).unwrap();
+    assert_eq!(notes().len(), 1);
+
+    assert!(store.delete_session("deleted", "/project").unwrap() > 0);
+    store.truncate_write_ahead_log().unwrap();
+    assert_eq!(notes(), []);
+    let feed = store.pull_changefeed("notes", 0, 10).unwrap().rows;
+    let texts = feed.iter().map(|row| &row.full_row_snapshot["content"]);
+    assert!(texts.eq([&content, &content]), "{feed:?}");
+    let (database, log, _) = family_counts(dir.path(), DELETED);
+    assert!(database >= 2 && log == 0, "{database} {log}");
 }
 
 /// A reader of another connection that stands at the log's end holds the truncation off though every

@@ -787,15 +787,18 @@ describe("Rust mode transform request", () => {
         expect(bodies[0]?.tool_present).toBe(false);
     });
 
-    it("tells the daemon of the tool where the agent has its drops alone", async () => {
+    it.each([
+        true,
+        false,
+    ])("tells the daemon of the tool with compaction off only where the agent has it: %p", async (offered) => {
         const sessionId = `rust-edits-alone-${crypto.randomUUID()}`;
         installAvailabilityDb(sessionId, {});
         installRawRows(sessionId, rawRows(1));
         const { client, bodies } = recordingClient((request) => recipeResponse(request, []));
-        const deps = { ...makeDeps(), compactionOff: true, reduceOff: false };
+        const deps = { ...makeDeps(), compactionOff: true, reduceOff: !offered };
         const transform = createRustModeTransform(deps, { moduleClient: client });
         await transform.run(sessionId, { messages: makeMessages(sessionId) });
-        expect(bodies[0]?.tool_present).toBe(true);
+        expect(bodies[0]?.tool_present).toBe(offered);
     });
 
     it("brings a count of 0 for a session without a request, and the host's sample where there is one", async () => {

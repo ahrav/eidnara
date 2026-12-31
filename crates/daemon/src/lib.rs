@@ -56574,6 +56574,15 @@ mod tests {
         assert!(drained_bytes.contains("[dropped §2§]"));
         assert!(drained_bytes.contains("[dropped §3§]"));
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+
+        // The request lost the three texts, and their stored rows keep them. The quote ends `output 1` ahead of `output 10`.
+        let rows = store.load_tags_for_session("ses").unwrap();
+        assert_eq!(rows.len(), 25);
+        for (row, text) in rows.iter().zip(["output 1", "output 2", "output 3"]) {
+            let sent = format!("{text}\"");
+            assert!(tagged_bytes.contains(&sent) && !drained_bytes.contains(&sent));
+            assert_eq!(row.source_bytes, text.as_bytes());
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

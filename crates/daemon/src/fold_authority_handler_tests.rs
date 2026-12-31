@@ -1079,6 +1079,95 @@ async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_st
     }
 }
 
+/// Where Eidnara makes no summary, a pass leaves neither what the user typed nor a tool's output in a file or a cell below
+/// the data home, on Pi and on OpenCode, though the request reports the tool and asks for shortened texts. A session whose
+/// window Eidnara managed before has both in its stored rows, keeps them behind a start without summaries, and stores
+/// nothing further from there on. The capture of messages for memory is off here: what waits in its queue is stored apart. It
+/// rejects a pass that stores a text for the tool or the shortening that the request names, or for the agent's drops.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_without_summaries_stores_no_text_of_its_messages() {
+    let compaction_off = DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    };
+    let states = [
+        ("no model", native_config()),
+        ("compaction off", compaction_off.clone()),
+        ("no model, edits", with_edits(native_config())),
+        ("compaction off, edits", with_edits(compaction_off)),
+    ];
+    let said = [
+        "count the coins",
+        "amber lantern folds seven quiet maps",
+        "granite whistle borrows a slow umbrella",
+    ];
+    let later = "ask 1 word";
+    let needles = [&said[..], &[later]]
+        .concat()
+        .iter()
+        .map(|text| (text.to_string(), text.as_bytes().to_vec()))
+        .collect::<Vec<_>>();
+    for turn in [transient_tests::pi_turn(), transient_tests::opencode_turn()] {
+        for (state, without) in &states {
+            for managed_first in [false, true] {
+                let (handler, _store, dir, project) =
+                    handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+                let pass = async |config: &DaemonConfig, exchanges: u64| {
+                    bind_with(&handler, &project, 7, config.clone());
+                    let mut request = turn.request(exchanges, 1_000);
+                    request["terse_text_compression_enabled"] = json!(true);
+                    let response = call_transform_request(&handler, request).await;
+                    assert_eq!(response["status"], "ok", "{response}");
+                };
+                if managed_first {
+                    pass(&default_test_config(), 0).await;
+                }
+                pass(without, 0).await;
+                pass(without, 1).await;
+                let found = transient_tests::found_below(dir.path(), &needles);
+                if !managed_first {
+                    assert!(found.is_empty(), "{state}: {found:#?}");
+                    continue;
+                }
+                for text in said {
+                    let row = format!("tags.source_bytes: {text}");
+                    let is_kept = found.iter().any(|place| place.ends_with(&row));
+                    assert!(is_kept, "{state}, {text}: {found:#?}");
+                }
+                let is_stored = found.iter().any(|place| place.ends_with(later));
+                assert!(!is_stored, "{state}: {found:#?}");
+            }
+        }
+    }
+}
+
+/// The summarizer is shown what the user typed and is told to keep a line whose wording counts. A summary that quotes one
+/// is stored with it, and goes with the session's rows. It rejects a store that cuts the quoted line, and a delete that
+/// leaves the summary.
+#[tokio::test(flavor = "current_thread")]
+async fn a_summary_that_quotes_a_typed_line_is_stored_with_it_until_the_session_is_deleted() {
+    let producer = Arc::new(ProducerState::default());
+    let typed = "count the coins, twice over";
+    let quotes = format!("I counted.\nU: {typed}\nI counted anew.");
+    let answer = history_summarizer_output(1, 3, &quotes);
+    producer.outputs.lock().unwrap().push_back(answer);
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    let mut messages = big_messages();
+    messages[0] = ck("m1", 1, typed);
+    let fired = call_transform(&handler, messages).await;
+    assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
+    join_transform_firing(&handler).await;
+    assert!(producer.prompts.lock().unwrap()[0].contains(typed));
+    let stored = store.load_history_segments("ses").unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].p1.as_deref(), Some(quotes.as_str()));
+
+    let project = project.to_str().unwrap();
+    assert!(store.delete_session("ses", project).unwrap() > 0);
+    assert_eq!(store.load_history_segments("ses").unwrap(), []);
+}
+
 /// A pause under a lifetime of 0 is any time at all, and two readings of the clock can be one.
 fn another_millisecond() {
     let (last, until) = (now_ms(), Instant::now() + Duration::from_secs(5));
@@ -1327,6 +1416,8 @@ async fn a_folded_session_keeps_its_summaries_with_the_key_until_a_window_withou
         );
         let kept = quiet_transform(&handler, window("m")).await;
         assert_eq!(kept.to_string().contains(SUMMARY), edits, "{kept}");
+        let stored = store.load_history_segments("ses").unwrap();
+        assert_eq!(stored.is_empty(), !edits);
         let before = store.load("ses").unwrap().meta.revert_epoch;
         let disjoint = quiet_transform(&handler, window("other")).await;
         let resets = store.load("ses").unwrap().meta.revert_epoch - before;

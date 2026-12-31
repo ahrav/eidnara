@@ -29986,29 +29986,58 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
     }
 
-    /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
-    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
-    /// This reads those rows and no other table.
+    /// A message that the user typed and the outputs of a shell's and of a file reader's call stand in the session's stored
+    /// rows byte for byte where Eidnara manages the context window, on OpenCode and on Pi, and so does the list that each
+    /// call of the to-do tool gave back. A secret that the scan knows is masked. The row of a transient tool's result and
+    /// that of an output over the store's bound hold no text. Without the tool, and with no compression of texts, no such
+    /// row is stored. This reads those rows and no other table.
     #[test]
-    fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
+    fn a_typed_message_and_a_tools_output_are_stored_rows_where_the_window_is_managed() {
         let typed = "  Keep the walnut list, \u{e9}t\u{e9} \u{2014} as it is.\n";
+        let printed = "total 1\n-rw-r--r-- maple.txt\n";
+        let body = "\tmaple: 3\r\n\u{e9}t\u{e9}: 4\n\n";
+        let list = r#"[{ "content": "Prune the maple", "status": "pending" }]"#;
+        let long = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let (secret, masked) = crate::served_text::tests::older("maple");
+        let mut messages = vec![item("m1", 1, typed)];
+        let mut kept = vec![("m1#0".to_owned(), "message", typed)];
+        for (tool, sent, stored) in [
+            ("bash", printed, printed),
+            ("read", body, body),
+            ("read", &secret, &masked),
+            ("todowrite", list, list),
+            ("todowrite", list, list),
+            ("vault", "amber", ""),
+            ("grep", &long, ""),
+        ] {
+            let at = messages.len() as u64 + 1;
+            let mid = format!("r{at}");
+            messages.push(wire_tool_call(&format!("a{at}"), at, &mid));
+            let result = json!({ "mid": mid, "ordinal": at + 1, "ck": { "role": "tool", "content": [{ "kind": {
+                "type": "tool_result", "id": mid, "tool_name": tool,
+                "output": { "kind": { "type": "text", "text": sent } } } }], "meta": { "harness_id": mid } } });
+            messages.push(serde_json::from_value(result).unwrap());
+            kept.push((format!("{mid}#0"), "tool_result", stored));
+        }
+        let listed = json!({ "retention": { "transient_tools": ["vault"] } });
+        let transient_tools = TransientTools::read(Some(&listed)).unwrap();
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+        ctx.transient_tools = &transient_tools;
         for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
-            for tool_present in [true, false] {
+            for (tool_present, expected) in [(true, &kept[..]), (false, &[])] {
                 let dir = tempfile::tempdir().unwrap();
                 let s = store(dir.path());
-                let messages = vec![item("m1", 1, typed)];
-                let mut request = profile_req(profile, "typed", "cfg0", messages);
+                let mut request = profile_req(profile, "typed", "cfg0", messages.clone());
                 request.tool_present = tool_present;
-                assert!(run(&s, &request, &spine()).committed);
+                assert!(transform(&s, &request, &ctx).unwrap().committed);
                 let rows = s.load_tags_for_session("typed").unwrap();
                 let stored: Vec<_> = rows
                     .iter()
-                    .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
+                    .map(|row| {
+                        let text = std::str::from_utf8(&row.source_bytes).unwrap();
+                        (row.block_id.clone(), row.kind.as_str(), text)
+                    })
                     .collect();
-                let expected: &[_] = match tool_present {
-                    true => &[("m1#0", typed.as_bytes())],
-                    false => &[],
-                };
                 assert_eq!(stored, expected, "{} {tool_present}", profile.wire_id());
             }
         }

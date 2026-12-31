@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import {
     __wakePlaneTest,
     WAKE_PLANE_CAPABILITY,
 } from "@eidnara/opencode/features/context/conditional-notes/wake-plane";
 
 import { fakeContext } from "../__tests__/test-utils";
-import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
+import {
+    createPiRustToolBackends,
+    type PiRustNoteToolRequest,
+    type PiRustToolBackends,
+} from "../rust-tool-backends";
 import { createEidnaraNoteTool } from "./eidnara-note";
 
 const CWD = "/workspace/project-a";
@@ -70,6 +75,36 @@ describe("Pi eidnara_note", () => {
             noteId: undefined,
             signal,
         });
+    });
+
+    it("takes the four actions, refuses a deletion, and sends the daemon the filter of a read", async () => {
+        const sent: unknown[] = [];
+        const { note } = createPiRustToolBackends({
+            call: async ({ body }: { body: unknown }) => {
+                sent.push(body);
+                return "module note result";
+            },
+        } as never);
+        const tool = createEidnaraNoteTool({ rustToolBackends: { note } });
+        const taken = (args: Record<string, unknown>) =>
+            validateToolArguments(tool, {
+                type: "toolCall",
+                id: "call-1",
+                name: tool.name,
+                arguments: args,
+            });
+        for (const action of ["write", "read", "dismiss", "update"])
+            expect(taken({ action })).toEqual({ action });
+        expect(() => taken({ action: "delete" })).toThrow("action");
+        for (const filter of ["dismissed", "all"])
+            await callNote({
+                rustToolBackends: { note },
+                params: taken({ action: "read", filter }),
+            });
+        expect(sent).toMatchObject([
+            { arguments: { action: "read", filter: "dismissed" } },
+            { arguments: { action: "read", filter: "all" } },
+        ]);
     });
 
     it("forwards conditioned writes uncompiled so Rust owns refusal and no-write semantics", async () => {
