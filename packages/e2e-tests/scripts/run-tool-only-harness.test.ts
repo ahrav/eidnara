@@ -360,14 +360,17 @@ describe("the script, run whole in a scripted world", () => {
     const SCRIPT = join(import.meta.dir, "run-tool-only-harness.ts");
     /** The handle of each Bind's answer, which the script must print nowhere. */
     const HANDLE = "5e".repeat(32);
-    /** What the world's programs do and say where a test changes nothing. The shell lines run in the world's directory. */
+    /**
+     * What the world's programs do and say where a test changes nothing. The shell lines run in the world's directory, and
+     * a gateway's `say` prints an answer with the id of the request it took in the place of `ID`.
+     */
     const sound = {
         npm: 'mkdir -p "$prefix/bin" && cp claude "$prefix/bin/claude"',
         version: VERSION,
         turn: "cat stream",
         log: logged('"2025-06-18"'),
-        bind: "cat bound",
-        seed: "cat receipt",
+        bind: 'say "$(cat bound)"',
+        seed: 'say "$(cat receipt)"',
         stop: `echo '{"ok":true}'`,
         servers: [server] as unknown,
         harness: { find: FOUND, read: CONTENT },
@@ -450,9 +453,9 @@ describe("the script, run whole in a scripted world", () => {
             file("payload/payload/model/gte-modernbert-base-f32/manifest.json", "{}\n");
             file(
                 "receipt",
-                `{"request_id":"seed-write","outcome":"written","key":"${KEY}","revision":7}\n`,
+                `{"request_id":"ID","outcome":"written","key":"${KEY}","revision":7}\n`,
             );
-            file("bound", `{"request_id":"seed-bind","version":2,"handle":"${HANDLE}"}\n`);
+            file("bound", `{"request_id":"ID","version":2,"handle":"${HANDLE}"}\n`);
             file("sent", "");
             file("stream", `${streamOf(servers, messages)}\n`);
             file("log", log);
@@ -467,11 +470,13 @@ process.exit((await asked.json()).content?.[0]?.name === "${FIND}" ? 0 : 1);\n`,
             );
             program(
                 "payload/payload/bin/eidnara-host",
-                `case "$1 $2" in
+                `take() { read -r line && echo "$line" >> sent; }
+say() { id="\${line#*'"request_id":"'}"; echo "$1" | sed "s/ID/\${id%%'"'*}/"; }
+case "$1 $2" in
 "start --payload-dir") echo "start $XDG_DATA_HOME" >> starts; mkdir -p "$XDG_DATA_HOME/${managed}"; echo '{"ok":true}' ;;
 "stop ") echo "stop $XDG_DATA_HOME" >> starts; ${stop} ;;
 "gateway ") echo "seed $XDG_DATA_HOME" >> starts
-    read -r line; echo "$line" >> sent; ${bind}; read -r line || exit 0; echo "$line" >> sent; ${seed} ;;
+    take; ${bind}; take || exit 0; ${seed} ;;
 esac`,
             );
             program(
@@ -546,9 +551,9 @@ esac`,
     });
 
     it("sends the same write again while the store starts, and no more", () => {
-        const starting = '{"request_id":"seed-write","outcome":"unavailable"}';
-        const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { echo '${starting}'; exit; }`;
-        const { exit, starts, sent: lines } = run({ seed: `${third}; cat receipt` });
+        const starting = '{"request_id":"ID","outcome":"unavailable"}';
+        const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { say '${starting}'; exit; }`;
+        const { exit, starts, sent: lines } = run({ seed: `${third}; ${sound.seed}` });
         expect(linesOf(lines)).toEqual([1, 2, 3].flatMap(seedingOf));
         const sent = ["seed <run>/data", "seed <run>/data", "seed <run>/data"];
         expect({ exit, starts }).toEqual({
@@ -558,8 +563,8 @@ esac`,
     });
 
     it("binds a new gateway for the write where the first finds no connection free", () => {
-        const busy = '{"request_id":"seed-bind-1","refusal":"daemon_busy"}';
-        const second = `if [ "$(grep -c '^seed' starts)" -gt 1 ]; then cat bound; else echo '${busy}'; fi`;
+        const busy = '{"request_id":"ID","refusal":"daemon_busy"}';
+        const second = `if [ "$(grep -c '^seed' starts)" -gt 1 ]; then ${sound.bind}; else say '${busy}'; fi`;
         const { exit, sent } = run({ bind: second });
         expect({ exit, sent: linesOf(sent) }).toEqual({
             exit: 0,
@@ -574,7 +579,7 @@ esac`,
         ...sound.reference,
         read: sound.reference.read.replace("inferred", "disputed"),
     };
-    const built = "echo >> payload/payload-manifest.json; cat receipt";
+    const built = `echo >> payload/payload-manifest.json; ${sound.seed}`;
     const stopped = WHOLE.at(-1);
     type Fault = [string, Partial<typeof sound>, string, typeof WHOLE, string[]];
     const signalled = (signal: string): Fault => [
@@ -622,7 +627,7 @@ esac`,
         ],
         [
             "a seeding under a file that turns memory off, which is sent once",
-            { seed: `echo '{"request_id":"seed-write","outcome":"denied"}'` },
+            { seed: `say '{"request_id":"ID","outcome":"denied"}'` },
             "the seeding was answered denied",
             [...WHOLE.slice(0, 4), stopped],
             [],
