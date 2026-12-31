@@ -1865,7 +1865,9 @@ file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white 
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it still belongs to the
 project. What the agent creates with `eidnara_memory` in a session that names you is kept for you alone, unless its call
-says that it is for the project; one that it revises or merges stays with whom it was kept for; the tool's answer says
+says that it is for the project; one that it revises or merges stays with whom it was kept for, but for a revise of
+one of yours whose call says that it is for the project: that moves it to the project in one step, under a new id, and
+ends yours; the tool's answer says
 which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking
 the name out of the file changes nothing by itself. A session goes by the name read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
@@ -1880,8 +1882,9 @@ A memory that belongs to the project is open to every session of the project, wh
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
 mark on one of the project's says before you confirm that it holds for all of them. Where it cannot be read whose a
 memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
-state it in a new session with the name taken out, or have the agent write it with `eidnara_memory` for the project,
-which keeps it for search alone; a correction of another person's rule, of what you said before you set the name, or of a
+state it in a new session with the name taken out, or have the agent write it with `eidnara_memory` for the project, or
+move a note that it keeps for you there with a revise that says so; a note of the agent's is kept for search alone,
+the project's too; a correction of another person's rule, of what you said before you set the name, or of a
 note that the agent wrote for the project, is kept for you alone and leaves the old memory as it is:
 `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out of everybody's block. `explicit_reject`
 hides a note of the agent's from everybody's list and search. A receipt number and `knownAsOf` count the commits of the

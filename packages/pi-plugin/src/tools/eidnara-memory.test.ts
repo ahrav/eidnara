@@ -1126,7 +1126,7 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
         expect(forProject).toMatchObject({
             type: "boolean",
             description:
-                "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name; in such a session a revise, a merge or an archive of a memory of the whole project needs it too",
+                "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name; in such a session a revise, a merge or an archive of a memory of the whole project needs it too, and a revise of a memory kept for this user alone that sets it moves that memory to the project for every session: set it there only where the user asks to share the memory",
         });
         expect(parameters.required ?? []).toEqual(plain.parameters.required ?? []);
     });

@@ -44,6 +44,7 @@ describe("mode manifest validator", () => {
             "tests/keyed-arm-pi.test.ts",
             "tests/memory-epoch-pi.test.ts",
             "tests/other-root-reads-pi.test.ts",
+            "tests/outside-h424-move.test.ts",
             "tests/pair-memory.test.ts",
             "tests/payload-fused-search.test.ts",
             "tests/payload-gateway-memory.test.ts",
