@@ -1,0 +1,2 @@
+REFUSED	15-no-name/shared-case-2-corrected-twice.json: missing field `name` at line 19 column 1
+exit=3

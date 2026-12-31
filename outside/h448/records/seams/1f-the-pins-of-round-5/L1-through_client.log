@@ -1,0 +1,48 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.73s
+     Running tests/through_client.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/through_client-3e617a02b4005d97)
+
+running 40 tests
+test a_close_reaches_the_provider_for_a_gateway_a_raw_step_of_its_case_reached ... ok
+test a_bind_waits_as_long_as_the_wrapped_provider_says ... ok
+test a_line_the_client_writes_in_its_own_drop_is_listed ... ok
+test a_provider_that_binds_version_2_fails_the_bind_through_a_client ... ok
+test the_comparison_names_a_differing_case_and_each_case_out_of_place ... ok
+test a_client_that_writes_no_line_for_a_sent_step_is_listed_off_its_route ... ok
+test a_line_the_client_gave_up_on_reaches_no_provider_behind_the_gateway_s_close ... ok
+test a_step_whose_request_id_alone_is_at_fault_goes_raw_and_reaches_no_client ... ok
+test a_line_written_outside_any_step_is_listed ... ok
+test a_client_whose_making_fails_leaves_no_line_to_a_later_case ... ok
+test a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route ... ok
+test a_failure_of_the_provider_behind_the_client_s_line_fails_the_step ... ok
+test a_line_the_client_writes_in_two_parts_is_one_line ... ok
+test an_answer_under_another_id_than_its_line_s_keeps_it_and_fails_the_case ... ok
+test an_unpaired_answer_under_the_case_s_own_id_fails_the_step ... ok
+test the_far_end_answers_a_refused_line_as_a_provider_does ... ok
+test the_client_s_own_unavailable_becomes_a_provider_s_answer_and_is_counted ... ok
+test dropping_the_adapter_drops_the_provider_on_the_dropping_thread ... ok
+test each_of_bind_s_outcomes_of_the_client_s_own_fails_the_step_and_names_it ... ok
+test the_next_open_retires_a_client_that_its_case_left_open ... ok
+test a_client_that_answers_a_read_from_what_it_holds_fails_the_case_behind_a_correction ... ok
+test an_earlier_answer_delivered_with_no_line_fails_the_case ... ok
+test an_answer_under_the_id_the_client_was_given_fails_the_case ... ok
+test another_request_in_place_of_a_find_with_candidates_fails_the_step ... ok
+test a_refusal_of_the_client_s_own_gets_the_case_s_id_under_an_id_within_the_contract_s_bounds ... ok
+test bytes_added_outside_any_step_to_a_line_left_unended_are_listed ... ok
+test a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider ... ok
+test an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_client ... ok
+test the_far_end_refuses_a_line_over_the_bound_and_serves_the_next ... ok
+test a_byte_added_to_a_line_left_unended_over_the_line_bound_is_listed ... ok
+test a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close ... ok
+test a_provider_failure_behind_the_client_s_own_unavailable_fails_the_gateway_s_next_step ... ok
+test the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider ... ok
+test the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines ... ok
+test a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step ... ok
+test a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named ... ok
+test a_client_that_writes_a_line_for_a_refused_step_is_listed_off_its_route ... ok
+test a_refusal_of_the_client_s_own_under_no_id_fails_a_step_whose_line_yields_none ... ok
+test a_find_and_a_read_out_of_range_are_refused_by_the_client_itself_and_reach_no_provider ... ok
+test the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.23s
+

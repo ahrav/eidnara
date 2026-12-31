@@ -1,0 +1,11 @@
+-    assert_eq!((routes.sent, routes.refused, routes.raw), (397, 6, 14));
++    assert_eq!((routes.sent, routes.refused, routes.raw), (405, 6, 14));
+@@ -3733 +3733 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
+-    assert_eq!(cases.len(), 51);
++    assert_eq!(cases.len(), 52);
+@@ -3913,2 +3913,2 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
+--
+-    assert_eq!(words.lines().count(), 417, "one word for each line sent");
++    assert_eq!(counted, (402, 20, 3), "the filter's lines");
++    assert_eq!(words.lines().count(), 425, "one word for each line sent");
+@@ -4114,0 +4115,19 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {

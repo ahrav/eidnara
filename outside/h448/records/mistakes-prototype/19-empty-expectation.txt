@@ -1,0 +1,2 @@
+REFUSED	19-empty-expectation/shared-case-2-corrected-twice.json: step 3: an unnamed call expects nothing of its answer
+exit=3

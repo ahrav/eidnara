@@ -1,0 +1,2 @@
+REFUSED	62-no-source-in-a-bind/shared-case-2-corrected-twice.json: step 2: a Bind expects malformed_request exactly when its request is malformed
+exit=3

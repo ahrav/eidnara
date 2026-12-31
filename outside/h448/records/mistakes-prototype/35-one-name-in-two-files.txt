@@ -1,0 +1,2 @@
+REFUSED	35-one-name-in-two-files/shared-case-2-corrected-twice.json: a second case is named "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction"
+exit=3

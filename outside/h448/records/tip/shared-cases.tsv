@@ -1,0 +1,12 @@
+file	directory	scripted provider (the lane's mode)	real build of the tip	pinned build of release 1 (the manifest)	joint lane (answer alike)
+shared-case-2-delayed-search.json	fixtures	pass	not_served ({"source":"derived","operation":"find"})	not_served ({"source":"derived","operation":"find"})	not compared
+shared-case-2-in-a-repository-shared-record.json	fixtures	pass	pass	pass	compared
+shared-case-2-outside-a-repository.json	fixtures	pass	pass	pass	compared
+shared-case-3-fresh-run-behind-a-hide.json	fixtures	pass	not_served ({"source":"cautioned","operation":"find"})	not_served ({"source":"cautioned","operation":"find"})	not compared
+shared-case-3-fresh-run-behind-a-retirement.json	fixtures	pass	pass	pass	compared
+shared-case-3-replay-and-fresh-work.json	fixtures	pass	pass	pass	compared
+shared-case-2-in-a-repository-under-a-scan-bound.json	fixtures-version-2	pass	pass	not run (binds version 1 alone)	compared
+shared-case-2-in-a-repository.json	fixtures-version-2	pass	pass	not run (binds version 1 alone)	compared
+shared-case-2-second-harness-write.json	fixtures-version-2	pass	not_served ({"source":"memory","operation":"write"})	not run (binds version 1 alone)	not compared
+shared-case-3-fresh-run-behind-an-end.json	fixtures-version-2	pass	pass	not run (binds version 1 alone)	not compared
+shared-case-3-transient-input.json	fixtures-version-2	pass	pass	not run (binds version 1 alone)	compared

@@ -1,0 +1,2 @@
+REFUSED	66-a-step-pasted-twice/shared-case-2-corrected-twice.json: step 2: "valve" is declared twice
+exit=3

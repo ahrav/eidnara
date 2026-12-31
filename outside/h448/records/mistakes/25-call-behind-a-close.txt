@@ -1,0 +1,2 @@
+REFUSED	25-call-behind-a-close/shared-case-2-corrected-twice.json: step 5: a Read the binding does not allow answers denied
+exit=3

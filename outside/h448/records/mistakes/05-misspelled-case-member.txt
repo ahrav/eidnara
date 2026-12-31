@@ -1,0 +1,2 @@
+REFUSED	05-misspelled-case-member/shared-case-2-corrected-twice.json: unknown field `capabilty`, expected one of `name`, `capability`, `scan_bound`, `steps` at line 3 column 13
+exit=3

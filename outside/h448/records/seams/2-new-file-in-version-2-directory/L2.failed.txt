@@ -1,0 +1,2 @@
+every_case_of_version_2_that_a_real_build_serves_passes_on_it
+shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build

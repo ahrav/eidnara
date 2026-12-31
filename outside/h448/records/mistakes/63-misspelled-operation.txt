@@ -1,0 +1,2 @@
+REFUSED	63-misspelled-operation/shared-case-2-corrected-twice.json: step 4: a Read the binding does not allow answers denied
+exit=3

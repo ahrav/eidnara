@@ -1,0 +1,4 @@
+LOADED	1
+CASE	shared case 2, corrected twice: a pair that a search answered ahead of	NotServed { capability: Capability(Needed { source: "memory", operation: Write }) }
+RUN	passed=false	cases=1	not_served=1	contract_version=1	bound_versions={1}	build=scripted-provider-0.1.0	host_revision=h448-author
+exit=1

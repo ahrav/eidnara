@@ -1,0 +1,2 @@
+REFUSED	44-unreadable/shared-case-2-corrected-twice.json: Permission denied (os error 13)
+exit=3

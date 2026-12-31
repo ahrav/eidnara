@@ -1,0 +1,2 @@
+REFUSED	32-extension-jsn/shared-case-2-corrected-twice.jsn: a case directory holds regular `.json` files alone, and no link
+exit=3

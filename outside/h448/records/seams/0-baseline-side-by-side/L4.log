@@ -1,0 +1,15 @@
+bun test v1.3.14 (0d9b296a)
+
+scripts/fault-cases.test.ts:
+
+# Unhandled error between tests
+-------------------------------
+error: Cannot find package 'typescript' from '/data/tsw/tmp/h448.6dppXV/eidnara/scripts/fault-cases.test.ts'
+-------------------------------
+
+
+ 0 pass
+ 1 fail
+ 1 error
+Ran 1 test across 1 file. [367.00ms]
+exit=1

@@ -1,0 +1,2 @@
+REFUSED	17-no-step/shared-case-2-corrected-twice.json: the case names a capability and expects no Bind to be accepted
+exit=3

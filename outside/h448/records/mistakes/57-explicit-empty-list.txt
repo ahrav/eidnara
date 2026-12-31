@@ -1,0 +1,2 @@
+REFUSED	57-explicit-empty-list/shared-case-2-corrected-twice.json: the file writes a value by position, as an explicit default or null, or a word as an object
+exit=3

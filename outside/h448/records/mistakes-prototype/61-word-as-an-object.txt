@@ -1,0 +1,2 @@
+REFUSED	61-word-as-an-object/shared-case-2-corrected-twice.json: invalid type: map, expected unit at line 13 column 28
+exit=3

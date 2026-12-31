@@ -1,0 +1,1 @@
+the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider

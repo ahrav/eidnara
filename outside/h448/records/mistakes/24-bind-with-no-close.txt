@@ -1,0 +1,2 @@
+REFUSED	24-bind-with-no-close/shared-case-2-corrected-twice.json: step 8: "first" holds a binding already, so a Bind on it is refused with already_bound
+exit=3

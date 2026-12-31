@@ -1,0 +1,2 @@
+REFUSED	06-misspelled-call-member/shared-case-2-corrected-twice.json: unknown field `deadline`, expected one of `gateway`, `query`, `sources`, `limit`, `deadline_ms`, `candidates`, `handle_of`, `extra`, `name`, `expect` at line 8 column 97
+exit=3

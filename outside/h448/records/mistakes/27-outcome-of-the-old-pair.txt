@@ -1,0 +1,2 @@
+REFUSED	27-outcome-of-the-old-pair/shared-case-2-corrected-twice.json: step 10: content names the memory read at its latest pair
+exit=3

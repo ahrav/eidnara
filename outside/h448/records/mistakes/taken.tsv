@@ -1,0 +1,11 @@
+id	scripted provider	real build
+00-as-written	{"result":"pass"}	{"result":"pass"}
+11-category-in-lower-case	{"result":"pass"}	{"result":"pass"}
+30-version-3	{"result":"not_served","capability":{"version":3}}	{"result":"not_served","capability":{"version":3}}
+31-version-2-in-the-release-set	{"result":"not_served","capability":{"version":2}}	{"result":"pass"}
+43-crlf	{"result":"pass"}	{"result":"pass"}
+51-principal-misspelled-once	{"result":"pass"}	{"result":"pass"}
+53-capability-of-another-source	{"result":"not_served","capability":{"source":"memroy","operation":"read"}}	{"result":"not_served","capability":{"source":"memroy","operation":"read"}}
+54-query-without-its-word	{"result":"fail","step":12,"reason":"the answer holds 0 results, not 1"}	{"result":"fail","step":12,"reason":"the answer holds 0 results, not 1"}
+55-capability-of-the-template	{"result":"pass"}	{"result":"not_served","capability":{"source":"derived","operation":"find"}}
+56-capability-of-write	{"result":"not_served","capability":{"source":"memory","operation":"write"}}	{"result":"not_served","capability":{"source":"memory","operation":"write"}}

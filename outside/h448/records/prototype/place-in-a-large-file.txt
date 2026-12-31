@@ -1,0 +1,5 @@
+# the prototype: the empty list in the last Find that states a count of deleted-beside-a-workspace.json (405 members)
+REFUSED	noplace/deleted-beside-a-workspace.json: the file writes a value by position, as an explicit default or null, or a word as an object, at steps[44].find.expect.excludes
+# the prototype: both directories of the tip
+RUN	passed=true	cases=51	not_served=0	contract_version=1	bound_versions={1}	build=scripted-provider-0.1.0	host
+RUN	passed=true	cases=83	not_served=0	contract_version=1	bound_versions={1, 2}	build=scripted-provider-0.1.0	h

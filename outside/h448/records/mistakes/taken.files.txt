@@ -1,0 +1,10 @@
+00-as-written.json
+11-category-in-lower-case.json
+30-version-3.json
+31-version-2-in-the-release-set.json
+43-crlf.json
+51-principal-misspelled-once.json
+53-capability-of-another-source.json
+54-query-without-its-word.json
+55-capability-of-the-template.json
+56-capability-of-write.json

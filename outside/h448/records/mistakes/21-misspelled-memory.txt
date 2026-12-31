@@ -1,0 +1,2 @@
+REFUSED	21-misspelled-memory/shared-case-2-corrected-twice.json: step 4: "vlave" is not declared before this step
+exit=3

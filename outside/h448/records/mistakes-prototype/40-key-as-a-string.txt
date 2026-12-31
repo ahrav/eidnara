@@ -1,0 +1,2 @@
+REFUSED	40-key-as-a-string/shared-case-2-corrected-twice.json: unknown variant `valve`, expected one of `first`, `latest`, `ahead`, `unwritten`, `host` at line 9 column 68
+exit=3

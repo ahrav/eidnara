@@ -1,0 +1,2 @@
+REFUSED	04-number-as-string/shared-case-2-corrected-twice.json: invalid type: string "5", expected u32 at line 8 column 87
+exit=3

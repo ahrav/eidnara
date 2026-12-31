@@ -1,0 +1,2 @@
+REFUSED	28-limit-zero/shared-case-2-corrected-twice.json: step 3: the expected results cannot fit the count and the limit
+exit=3

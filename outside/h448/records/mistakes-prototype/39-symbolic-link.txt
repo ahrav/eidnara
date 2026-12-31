@@ -1,0 +1,2 @@
+REFUSED	39-symbolic-link/shared-case-2-corrected-twice.json: a case directory holds regular `.json` files alone, and no link
+exit=3

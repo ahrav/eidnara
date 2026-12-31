@@ -1,0 +1,20 @@
+{
+  "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "shared", "directory": "work"}},
+    {"put": {"memory": "valve", "workspace": "shared", "category": "DECISION", "summary": "The cellar valve opens at six", "rationale": "the tank is full by then", "writer": "user", "lineage": "valve"}},
+    {"bind": {"gateway": "first", "workspace": "shared", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "first", "query": "valve", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["valve"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "first", "source": "memory", "key": {"first": "valve"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "valve"}}},
+    {"correct": {"memory": "valve", "summary": "The cellar valve opens at seven", "rationale": "the tank fills more slowly in winter"}},
+    {"correct": {"memory": "valve", "summary": "The cellar valve opens at eight", "rationale": "the pump was replaced by a smaller one"}},
+    {"close": {"gateway": "first"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "second", "workspace": "shared", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "second", "source": "memory", "key": {"first": "valve"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "valve"}}},
+    {"read": {"gateway": "second", "source": "memory", "key": {"latest": "valve"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "valve"}}},
+    {"find": {"gateway": "second", "query": "eight", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["valve"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "second", "query": "six", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

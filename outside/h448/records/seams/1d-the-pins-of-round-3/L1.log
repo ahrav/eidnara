@@ -1,0 +1,468 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling portable-conformance v0.1.0 (/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.90s
+     Running unittests src/lib.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/portable_conformance-7cd193e2c68f389d)
+
+running 33 tests
+test ancestry::tests::the_root_a_relative_path_and_all_from_the_first_managed_name_down_are_held_strictly ... ok
+test case::tests::a_snapshot_holds_no_pair_of_a_reference_and_leaves_them_to_the_case ... ok
+test build_provider::tests::the_marker_is_laid_as_a_new_file_and_through_no_link ... ok
+test case::tests::the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_longer_holds ... ok
+test case::tests::an_entry_is_refused_once_its_directory_s_path_names_another_directory ... ok
+test scripted::tests::a_part_offered_on_two_standing_gateways_of_the_same_names_is_held_once ... ok
+test scripted::tests::a_part_offered_to_two_stores_is_held_once_in_each ... ok
+test scripted::tests::a_provider_that_lists_no_write_of_memory_takes_a_refer ... ok
+test scripted::tests::a_retired_reference_leaves_its_order_and_no_receipt ... ok
+test through_client::tests::a_capture_is_handed_on_as_it_was_decoded ... ok
+test through_client::tests::a_far_end_fails_a_version_past_its_highest_in_the_answer_to_its_bind_alone ... ok
+test case::tests::the_reference_provider_serves_the_copy_s_source_to_a_gateway_bound_to_it_behind_a_close ... ok
+test through_client::tests::a_line_behind_the_retirement_reaches_no_provider_and_is_not_counted ... ok
+test scripted::tests::a_lease_ends_by_its_own_result_or_at_a_restart_alone ... ok
+test through_program::tests::a_provider_is_late_from_nine_tenths_of_its_wait ... ok
+test through_client::tests::an_answer_of_version_2_reads_as_itself_under_every_variation ... ok
+test scripted::tests::an_offer_that_is_not_accepted_and_one_in_another_request_leave_no_part ... ok
+test through_client::tests::a_far_end_of_version_2_varies_the_answers_to_its_requests ... ok
+test through_client::tests::the_far_end_refuses_a_reach_and_an_end_by_itself_and_serves_the_next_line ... ok
+test scripted::tests::each_part_of_its_own_makes_one_further_piece ... ok
+test scripted::tests::a_statement_is_the_users_own_only_where_the_part_is_the_users_and_the_model_says_so ... ok
+test case::tests::a_superseded_revision_of_memory_beside_a_report_of_current_fails_a_case_that_states_a_count ... ok
+test case::tests::equal_finds_join_across_no_write_of_a_memory_they_exclude_but_a_caution ... ok
+test scripted::tests::a_part_is_held_once_for_its_three_names_and_its_three_members ... ok
+test through_client::tests::each_line_ahead_of_an_answer_is_the_one_worked_by_hand_under_the_pending_id ... ok
+test build_provider::tests::a_dropped_provider_frees_its_data_root_while_a_copy_of_its_lease_stands ... ok
+test scripted::tests::the_parts_that_a_prompt_does_not_hold_make_a_further_piece ... ok
+test case::tests::each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provider ... ok
+test case::tests::each_release_file_passes_on_the_reference_provider_with_its_fault_and_without ... ok
+test decoded::tests::the_first_place_that_a_decoding_drops_is_named_in_the_order_of_the_line ... ok
+test through_client::tests::each_variation_writes_its_line_and_a_line_with_escapes_keeps_its_reading ... ok
+test build_provider::tests::a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome ... ok
+test case::tests::a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.21s
+
+     Running tests/behind_the_end.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/behind_the_end-7a83bdedc4114ea8)
+
+running 4 tests
+test a_name_that_was_closed_behind_a_restart_is_bound_and_served_again ... ok
+test an_answer_that_a_case_leaves_open_on_an_old_gateway_is_held_to_the_lost_store ... ok
+test each_case_of_a_return_from_an_outage_fails_a_provider_whose_return_leaves_another_state ... ok
+test the_case_behind_the_end_fails_a_provider_each_of_whose_faults_the_other_cases_pass ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests/cases.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/cases-f3aa8d5da4ec2c22)
+
+running 41 tests
+test a_sent_request_carries_its_extra_members_on_the_line ... ok
+test check_refuses_a_case_that_expects_a_word_the_contract_never_sends ... ok
+test a_store_behind_on_a_source_comes_after_the_bind_that_classes_the_case ... ok
+test a_case_file_that_is_a_link_is_refused_though_its_target_loads ... ok
+test a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link ... ok
+test a_case_holds_at_most_four_gateways_bound_at_once ... ok
+test a_case_with_no_call_an_uncompared_empty_call_or_a_capability_of_no_source_name_is_refused ... ok
+test a_directory_with_no_case_another_entry_or_two_cases_of_one_name_is_refused ... ok
+test a_file_with_an_unknown_statement_field_or_word_or_an_unmeetable_expectation_is_refused ... ok
+test l14_a_caution_or_a_hide_names_a_memory_that_stands_behind_the_classing_bind ... ok
+test the_suite_links_the_contract_crate_serde_and_getrandom_alone ... ok
+test an_extra_member_that_names_any_field_of_its_request_is_refused ... ok
+test l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss ... ok
+test a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused ... ok
+test l18_a_read_of_content_equals_no_read_made_before_a_caution_or_a_hide_of_its_memory ... ok
+test l13_a_find_expects_no_rejected_approach_that_has_expired ... ok
+test check_refuses_what_the_workspace_the_store_or_the_capability_rules_out ... ok
+test l9_l10_a_find_or_read_expects_no_record_a_binding_or_the_empty_query_rules_out ... ok
+test an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it ... ok
+test check_refuses_each_case_no_answer_can_meet ... ok
+test an_unknown_member_in_any_object_of_a_case_file_is_refused ... ok
+test l4_l5_a_find_behind_the_loss_expects_a_result_only_of_a_source_that_can_give_one ... ok
+test l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands ... ok
+test check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet ... ok
+test l1_a_class_that_needs_a_found_answer_is_answered_to_one_list_of_sources ... ok
+test check_refuses_calls_whose_equal_answers_meet_conflicting_expectations ... ok
+test the_sample_cases_load_in_the_order_of_their_file_names ... ok
+test l17_a_refused_find_joins_across_a_hide_and_under_a_scan_bound_no_other_does ... ok
+test l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied ... ok
+test l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other ... ok
+test l19_an_all_or_none_list_loads_where_no_provider_may_find_some_of_it ... ok
+test l16_finds_are_joined_across_a_caution_or_a_hide_where_each_names_every_memory_it_finds ... ok
+test a_case_file_of_1048576_bytes_loads_and_one_byte_more_is_refused ... ok
+test l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahead_of_it ... ok
+test check_refuses_each_find_and_read_expectation_no_answer_can_meet ... ok
+test a_load_reads_one_byte_past_the_bound_of_a_file_at_most_and_writes_nothing ... ok
+test a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges ... ok
+test the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads ... ok
+test a_directory_of_1024_case_files_loads_and_one_entry_more_refuses_the_directory ... ok
+test l8_a_prefix_holds_the_first_results_of_its_longer_find ... ok
+test a_chain_of_prefixes_loads_on_a_small_stack_whatever_its_length ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.02s
+
+     Running tests/client_faults.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/client_faults-28c47a963b0d989b)
+
+running 1 test
+test the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted_provider ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.31s
+
+     Running tests/clients_reading.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/clients_reading-f24f7a1962338b4e)
+
+running 1 test
+test a_case_passes_over_an_added_member_and_fails_at_an_unknown_word ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/reach.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/reach-6f2bc9d3f46d189d)
+
+running 1 test
+test every_reach_case_passes_on_the_scripted_provider ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/references.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/references-856d909b7400f4ff)
+
+running 12 tests
+test bind_lists_host_references_under_version_2_alone ... ok
+test the_loader_weighs_the_form_ahead_of_the_version_and_no_write_id_of_a_reference ... ok
+test an_unwritten_key_is_none_that_a_refer_handed_in ... ok
+test a_find_with_candidates_loads_where_a_build_may_take_them ... ok
+test the_scripted_provider_ranks_references_by_their_fields ... ok
+test a_capability_of_version_2_is_of_memory_or_of_a_name_that_begins_host ... ok
+test a_restart_leaves_the_references_lost_to_the_binding_ahead_of_it ... ok
+test a_memory_and_a_reference_may_share_a_key ... ok
+test version_1_lists_no_host_references ... ok
+test the_loader_refuses_a_reference_that_no_answer_can_meet ... ok
+test a_wrong_result_fails_a_find_that_states_a_count_alone ... ok
+test each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_fault ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/release.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/release-7cd2462189ac0b78)
+
+running 5 tests
+test a_release_whose_build_file_has_another_sum_gives_no_provider ... ok
+test the_release_manifest_names_what_the_checkout_holds ... ok
+test a_manifest_with_one_fault_fails_the_check ... ok
+test the_pinned_build_binds_and_refuses_as_the_contract_says ... ok
+test the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.36s
+
+     Running tests/scripted.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/scripted-175dec095963e358)
+
+running 35 tests
+test a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_binding_s_memory ... ok
+test a_provider_built_without_the_cautioned_source_refuses_a_caution_and_a_hide ... ok
+test a_hide_takes_the_memory_it_names_and_no_other_out_of_every_source ... ok
+test a_find_cut_at_a_limit_holds_the_head_of_the_same_find_at_a_wider_limit ... ok
+test a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it ... ok
+test a_read_at_a_revision_the_provider_never_gave_answers_changed ... ok
+test a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it ... ok
+test a_request_whose_line_yields_no_request_id_is_refused_with_none ... ok
+test a_copy_behind_fills_the_place_of_a_retired_or_hidden_record_with_the_next_record_it_copied ... ok
+test a_reach_behind_a_restart_finds_the_store_lost_to_the_old_binding_alone ... ok
+test a_store_opened_again_holds_no_memory_and_no_binding_of_the_store_before ... ok
+test an_unavailable_store_takes_no_memory_write ... ok
+test an_end_of_the_binding_drops_what_the_provider_held_of_it ... ok
+test a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_was ... ok
+test candidates_pass_the_ranges_step_only_where_each_source_named_takes_them ... ok
+test the_handle_of_a_closed_binding_is_denied_and_the_next_bind_gives_another ... ok
+test a_write_is_listed_and_served_in_its_mode_alone ... ok
+test writes_to_a_memory_the_binding_does_not_reach_change_no_pair_and_no_answer_of_the_binding ... ok
+test candidates_and_memories_make_one_list_with_one_cut ... ok
+test a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions ... ok
+test a_writer_past_the_bound_is_not_served ... ok
+test a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_s_label ... ok
+test a_second_source_that_answers_another_workspace_s_pair_in_place_of_the_binding_s_own_fails ... ok
+test a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it ... ok
+test the_run_holds_a_hidden_memory_out_of_the_results_of_every_source ... ok
+test the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_states_nothing_of_it ... ok
+test a_bind_answer_lists_the_four_words_alike_and_names_what_the_binding_lacks_without_infer ... ok
+test the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build ... ok
+test a_provider_that_ranks_matching_records_latest_write_first_passes_the_stale_scan_bound_file ... ok
+test a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider_that_lists_memory_alone ... ok
+test every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved ... ok
+test on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alone_go_unserved ... ok
+test a_provider_s_own_choice_of_terms_passes_the_files_that_ask_no_result_of_it ... ok
+test each_wrong_matching_fails_its_row_of_the_matched_text_file ... ok
+test a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_that_holds_it ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.07s
+
+     Running tests/shared_cases.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/shared_cases-1451b989c452e100)
+
+running 2 tests
+test the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_the_stale_finds ... ok
+test the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running tests/suite.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/suite-8307256c381a6ab5)
+
+running 56 tests
+test a_case_with_no_call_supplies_no_pass_to_a_run_whose_other_cases_are_not_served ... ok
+test a_find_of_no_term_behind_a_copy_is_current_on_the_stub ... ok
+test a_denied_report_the_longest_of_three_chained_finds_states_needs_no_find_of_its_source ... ok
+test a_binding_is_at_the_expected_version_and_at_the_highest_that_a_refusal_showed_served ... ok
+test a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_call ... ok
+test a_malformed_read_refused_with_another_word_fails_where_its_case_states_no_outcome ... ok
+test a_memory_a_find_labels_is_found_under_its_current_pair ... ok
+test a_caution_or_a_hide_names_the_latest_pair_and_fails_its_case_where_the_provider_fails ... ok
+test a_bind_answer_that_breaks_the_contract_tells_of_no_version_it_passed_by ... ok
+test reads_of_a_corrected_memory_across_the_loss_pass_on_a_provider_that_follows_no_correction ... ok
+test a_refused_case_file_fails_the_suite_before_any_call ... ok
+test an_erase_or_a_delete_that_the_provider_fails_or_answers_with_a_pair_fails_its_case_at_that_step ... ok
+test a_version_that_a_bind_was_bound_at_is_served_whatever_its_step_finds ... ok
+test a_memory_is_found_in_the_memory_source_alone_and_the_reports_keep_the_requested_order ... ok
+test a_later_bind_answer_lists_what_the_first_lists ... ok
+test the_need_for_find_on_the_cautioned_source_stands_next_after_the_named_one_ahead_of_its_calls ... ok
+test two_gateways_bound_at_once_hold_two_handles ... ok
+test an_all_or_none_list_fails_a_stub_that_finds_some_of_it ... ok
+test an_answer_that_another_workspace_moves_differs_from_the_answer_it_equals ... ok
+test the_first_accepted_bind_alone_classes_a_case_and_a_case_that_needs_no_capability_runs ... ok
+test a_case_whose_joined_calls_force_a_source_denied_needs_it_not_and_passes_on_memory_alone ... ok
+test a_bounded_scan_reads_the_rows_latest_write_first ... ok
+test an_answer_to_a_bind_that_never_came_to_the_choice_of_the_version_tells_of_none ... ok
+test a_case_that_lacks_a_version_leaves_the_next_one_paired_with_the_capability_it_was_denied ... ok
+test unavailable_reads_joined_across_a_write_pass_on_a_provider_that_follows_no_correction ... ok
+test a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound ... ok
+test a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_label ... ok
+test a_case_stopped_ahead_of_its_first_step_stays_failed_and_one_stopped_at_a_statement_does_not ... ok
+test a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory ... ok
+test a_build_that_serves_both_versions_and_refuses_one_bind_for_its_version_fails ... ok
+test the_suite_sends_an_unwritten_key_outside_the_keys_the_provider_issued ... ok
+test a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_sources ... ok
+test the_ahead_read_of_a_hidden_key_sends_a_revision_the_key_never_held ... ok
+test the_results_of_memory_in_one_answer_are_all_of_the_records_or_all_of_the_copy_behind_them ... ok
+test a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_uses ... ok
+test one_sample_case_passes_one_fails_and_one_is_not_served ... ok
+test the_scan_bound_restart_correction_isolation_and_refusal_cases_pass ... ok
+test a_result_of_a_memory_past_a_field_s_bound_fails_where_the_find_states_no_count ... ok
+test the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_behind_it ... ok
+test a_find_behind_the_loss_of_the_store_holds_no_result_of_a_source_that_depends_on_it ... ok
+test a_failed_case_stays_failed_where_the_build_serves_its_version_or_no_answer_told_of_it ... ok
+test a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_fails ... ok
+test no_sample_case_or_test_holds_a_key_handle_or_revision_the_provider_issued ... ok
+test a_provider_root_out_of_bounds_fails_every_case_before_any_step ... ok
+test a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reuses_a_revision ... ok
+test a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_shows_a_record_out_of_reach ... ok
+test an_honest_provider_passes_cases_at_the_bounds_over_two_gateways_and_of_one_project ... ok
+test the_file_of_a_retired_memory_passes_on_the_stub_and_fails_each_wrong_provider ... ok
+test the_report_names_the_contract_version_the_build_and_the_host_revision ... ok
+test a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run ... ok
+test the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider ... ok
+test a_failed_case_names_the_rule_or_the_bound_its_provider_broke ... ok
+test each_sample_case_fails_on_a_provider_that_breaks_what_it_checks ... ok
+test a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_served ... ok
+test a_line_is_judged_with_the_shortest_request_id_a_run_sends ... ok
+test a_line_over_the_bound_is_refused_without_a_request_id_and_the_case_passes ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.25s
+
+     Running tests/through_client.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/through_client-3e617a02b4005d97)
+
+running 40 tests
+test a_close_reaches_the_provider_for_a_gateway_a_raw_step_of_its_case_reached ... ok
+test the_comparison_names_a_differing_case_and_each_case_out_of_place ... ok
+test a_bind_waits_as_long_as_the_wrapped_provider_says ... ok
+test a_line_the_client_writes_in_its_own_drop_is_listed ... ok
+test a_line_written_outside_any_step_is_listed ... ok
+test a_client_that_writes_no_line_for_a_sent_step_is_listed_off_its_route ... ok
+test a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route ... ok
+test a_client_whose_making_fails_leaves_no_line_to_a_later_case ... ok
+test a_line_the_client_gave_up_on_reaches_no_provider_behind_the_gateway_s_close ... ok
+test a_provider_that_binds_version_2_fails_the_bind_through_a_client ... ok
+test the_far_end_answers_a_refused_line_as_a_provider_does ... ok
+test a_line_the_client_writes_in_two_parts_is_one_line ... ok
+test an_answer_under_another_id_than_its_line_s_keeps_it_and_fails_the_case ... ok
+test an_unpaired_answer_under_the_case_s_own_id_fails_the_step ... ok
+test dropping_the_adapter_drops_the_provider_on_the_dropping_thread ... ok
+test each_of_bind_s_outcomes_of_the_client_s_own_fails_the_step_and_names_it ... ok
+test the_next_open_retires_a_client_that_its_case_left_open ... ok
+test an_answer_under_the_id_the_client_was_given_fails_the_case ... ok
+test another_request_in_place_of_a_find_with_candidates_fails_the_step ... ok
+test an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_client ... ok
+test a_step_whose_request_id_alone_is_at_fault_goes_raw_and_reaches_no_client ... ok
+test a_failure_of_the_provider_behind_the_client_s_line_fails_the_step ... ok
+test the_client_s_own_unavailable_becomes_a_provider_s_answer_and_is_counted ... ok
+test bytes_added_outside_any_step_to_a_line_left_unended_are_listed ... ok
+test a_refusal_of_the_client_s_own_gets_the_case_s_id_under_an_id_within_the_contract_s_bounds ... ok
+test an_earlier_answer_delivered_with_no_line_fails_the_case ... ok
+test a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider ... ok
+test a_client_that_answers_a_read_from_what_it_holds_fails_the_case_behind_a_correction ... ok
+test the_far_end_refuses_a_line_over_the_bound_and_serves_the_next ... ok
+test a_byte_added_to_a_line_left_unended_over_the_line_bound_is_listed ... ok
+test a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close ... ok
+test a_provider_failure_behind_the_client_s_own_unavailable_fails_the_gateway_s_next_step ... ok
+test the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider ... FAILED
+test the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines ... ok
+test a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step ... ok
+test a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named ... ok
+test a_client_that_writes_a_line_for_a_refused_step_is_listed_off_its_route ... ok
+test a_refusal_of_the_client_s_own_under_no_id_fails_a_step_whose_line_yields_none ... ok
+test a_find_and_a_read_out_of_range_are_refused_by_the_client_itself_and_reach_no_provider ... ok
+test the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone ... ok
+
+failures:
+
+---- the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider stdout ----
+
+thread 'the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider' (2895057) panicked at crates/portable-conformance/tests/through_client.rs:73:5:
+assertion `left == right` failed: the provider's Bind, Find and Read calls
+  left: 498
+ right: 490
+
+
+failures:
+    the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider
+
+test result: FAILED. 39 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.24s
+
+error: test failed, to rerun pass `-p portable-conformance --test through_client`
+     Running tests/through_program.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/through_program-4dc39fb755d3e3d0)
+
+running 53 tests
+test a_scratch_directory_leaves_what_stands_at_its_name ... ok
+test a_program_that_ends_with_no_answer_fails_its_step_at_its_end ... ok
+test a_binding_that_the_far_end_cannot_carry_fails_in_the_far_end_s_own_name ... ok
+test a_program_that_closed_its_input_takes_no_line ... ok
+test a_write_that_a_case_sends_twice_arrives_twice ... ok
+test a_caller_s_directory_that_others_may_write_is_refused ... ok
+test the_filter_exits_with_1_where_its_input_fails_to_read ... ok
+test the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_for ... ok
+test a_second_client_reads_the_filter_s_line_for_a_result_beside_an_unknown_outcome ... ok
+test the_filter_answers_unavailable_behind_its_gateway_s_end_and_exits_with_1 ... ok
+test the_filter_exits_with_1_behind_a_gateway_that_exits_with_another_status ... ok
+test the_filter_exits_with_2_on_a_usage_error_and_with_1_where_its_gateway_or_its_output_fails ... ok
+test the_filter_exits_with_0_behind_a_gateway_that_exits_with_0 ... ok
+test a_restart_of_the_store_reaches_the_wrapped_provider ... ok
+test a_directory_given_through_a_link_holds_its_pipes_at_the_resolved_path ... ok
+test a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it ... ok
+test the_filter_hands_on_no_binding_of_a_version_it_does_not_serve ... ok
+test an_answer_line_past_the_contract_s_bound_fails_its_step_at_the_bound ... ok
+test a_program_that_follows_changed_ahead_of_its_answer_is_not_told_by_its_later_read ... ok
+test no_process_of_a_program_s_group_is_left_behind_a_close_an_open_or_a_drop ... ok
+test a_bind_the_wrapped_provider_fails_fails_with_its_error ... ok
+test the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider ... ok
+test an_answer_that_holds_the_text_of_a_line_ahead_passes_through_a_program ... ok
+test a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_the_take_apart ... ok
+test a_varied_failure_names_the_member_and_the_program ... ok
+test each_start_of_a_program_has_a_directory_of_pipes_of_its_own ... ok
+test a_program_s_line_longer_than_any_line_ahead_is_left_to_the_contract_s_decoder ... ok
+test a_program_that_ended_ahead_of_its_close_fails_the_close ... ok
+test the_filter_refuses_an_over_long_line_once_and_serves_the_next ... ok
+test an_answer_line_of_the_contract_s_longest_is_read_whole ... ok
+test a_line_the_program_wrote_ahead_of_a_step_fails_that_step ... ok
+test a_program_that_exits_at_once_has_its_guard ... ok
+test a_failure_of_the_wrapped_provider_fails_its_step_behind_a_program_that_keeps_serving ... ok
+test the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on_the_scripted_provider ... ok
+test a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_program_named ... ok
+test a_line_behind_its_program_s_end_reaches_no_provider ... ok
+test a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer ... ok
+test a_program_that_starts_its_gateway_command_behind_the_bound_fails_its_step ... ok
+test a_read_waits_its_deadline_the_client_grace_and_2_s ... ok
+test a_find_waits_its_deadline_the_client_grace_and_2_s ... ok
+test the_release_cases_give_the_same_results_through_a_program_behind_far_ends_that_vary_their_lines ... ok
+test version_2s_cases_give_the_same_results_through_a_program_on_the_scripted_provider ... ok
+test a_far_end_released_behind_lines_it_refuses_leaves_at_the_bound ... ok
+test a_program_that_floods_its_output_waits_on_it ... ok
+test a_helper_of_a_program_that_exited_ends_with_its_group_at_the_failed_step ... ok
+test a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_bound ... ok
+test the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step ... ok
+test a_find_with_a_deadline_past_the_contract_s_range_waits_as_the_longest ... ok
+test a_reach_and_an_end_have_the_wait_of_a_bind ... ok
+test the_filter_waits_longer_than_10_s_for_a_bind_s_answer ... ok
+test a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_its_step ... ok
+test a_write_and_a_capture_have_the_wait_of_their_own_deadline ... ok
+test a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_s ... ok
+
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.28s
+
+     Running tests/version_2.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/version_2-37b896bbb448b63d)
+
+running 38 tests
+test a_correct_of_a_pair_at_the_last_revision_is_not_written ... ok
+test a_write_refused_with_another_word_than_its_case_expects_fails ... ok
+test the_scripted_provider_refuses_an_erase_of_an_own_memory_and_a_delete_of_a_project ... ok
+test a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not_denied ... ok
+test a_call_that_is_answered_where_no_binding_allows_it_fails_behind_a_list_of_version_1 ... ok
+test a_write_sent_again_arrives_as_the_first_but_for_the_request_id_and_the_handle ... ok
+test a_reach_answers_as_the_versions_that_the_answers_ahead_of_it_show ... ok
+test a_class_that_changes_between_two_cases_fails_the_second ... ok
+test a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase_neither ... ok
+test a_statement_that_a_result_left_is_no_result_behind_a_delete ... ok
+test a_copy_of_memory_keeps_the_author_of_its_revision_behind_a_correct ... ok
+test a_refused_source_is_denied_with_and_without_the_hosts_candidates ... ok
+test a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs ... ok
+test a_put_s_record_passes_under_any_source_kind_and_lineage ... ok
+test a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not_denied ... ok
+test an_answer_that_shows_version_2_keeps_a_refused_bind_of_another_case_failed ... ok
+test the_versions_that_refusals_list_agree_with_every_answer_of_the_case ... ok
+test a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved ... ok
+test a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bind ... ok
+test a_write_on_a_binding_of_an_existing_project_moves_a_record_of_the_project ... ok
+test a_report_lists_each_version_that_a_failing_case_bound ... ok
+test a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_step ... ok
+test an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_out_by_the_form ... ok
+test a_write_arrives_at_its_gateway_under_the_handle_the_source_and_the_write_id_of_its_step ... ok
+test a_wrong_answer_to_a_write_fails_its_case_at_that_step ... ok
+test the_loader_holds_an_own_memory_to_its_reader ... ok
+test what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_workspace_holds ... ok
+test an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less ... ok
+test a_statement_of_a_result_is_found_only_where_the_case_counts_it_and_reads_as_it_was_found ... ok
+test a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_expects ... ok
+test a_build_that_lists_a_word_under_one_version_alone_fails_a_run_that_binds_both ... ok
+test a_wrong_answer_to_a_capture_fails_its_case_at_that_step ... ok
+test a_wrong_answer_to_a_reach_fails_its_case_at_that_step ... ok
+test leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts ... ok
+test a_wrong_answer_to_an_end_fails_its_case_at_that_step ... ok
+test no_case_file_moves_a_user_s_statement_by_a_write ... ok
+test version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1 ... ok
+test each_case_of_version_2_fails_on_a_provider_with_one_planted_fault ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.50s
+
+     Running tests/version_2_checks.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/version_2_checks-d75904b45ce15004)
+
+running 28 tests
+test a_capture_step_is_closed_but_for_its_parts ... ok
+test a_reach_step_is_closed_and_its_line_holds_each_extra_member ... ok
+test a_write_that_names_no_memory_or_names_one_beside_a_refusal_does_not_decode ... ok
+test a_write_step_is_closed_and_its_line_holds_each_extra_member ... ok
+test a_write_step_holds_its_own_members_or_again_and_never_both ... ok
+test a_find_of_version_2_carries_the_host_s_records_beside_an_alias ... ok
+test a_gateway_whose_binding_an_end_has_ended_takes_no_place_among_the_bound ... ok
+test an_end_step_is_closed_and_its_line_holds_each_extra_member ... ok
+test an_alias_of_the_derived_source_s_name_answers_from_the_records ... ok
+test an_end_shows_which_versions_the_build_serves ... ok
+test joined_reads_are_held_to_the_records_of_their_source ... ok
+test the_bind_answers_of_two_versions_may_list_other_capabilities ... ok
+test at_limit_1_a_memory_of_two_sources_stands_under_the_one_the_find_names_first ... ok
+test a_bind_expects_under_unsupported_only_what_a_binding_of_version_2_can_lack ... ok
+test the_host_s_own_records_stand_beside_an_alias_each_under_its_own_rule ... ok
+test an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call ... ok
+test the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding ... ok
+test user_stated_stands_where_each_result_can_be_read ... ok
+test each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none ... ok
+test a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing ... ok
+test the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows ... ok
+test a_write_moves_the_memory_it_names_for_each_step_behind_it ... ok
+test an_end_expects_only_a_word_that_some_build_answers_it_with ... ok
+test a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with ... ok
+test a_reach_of_sixteen_entries_maps_each ... ok
+test a_capture_expects_only_a_word_that_some_build_answers_it_with ... ok
+test a_reach_expects_only_a_word_that_some_build_answers_it_with ... ok
+test a_write_expects_only_a_word_that_some_build_answers_it_with ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+   Doc-tests portable_conformance
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p portable-conformance --test through_client`
+exit=101

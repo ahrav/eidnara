@@ -1,0 +1,2 @@
+REFUSED	07-misspelled-statement/shared-case-2-corrected-twice.json: unknown variant `finds`, expected one of `workspace`, `put`, `correct`, `retire`, `erase`, `delete`, `caution`, `hide`, `store`, `bind`, `reach`, `end`, `write`, `capture`, `find`, `read`, `close` at line 8 column 12
+exit=3

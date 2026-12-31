@@ -1,0 +1,119 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running tests/portable_build.rs (/data/tsw/tmp/h448.6dppXV/target/debug/deps/portable_build-cd4305a6326b726b)
+
+running 59 tests
+test a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own ... ok
+test a_data_root_that_is_no_utf_8_is_refused_before_any_start ... ok
+test h448_a_directory_of_its_author_on_a_real_build ... ignored, the outside seat h448's probe: it runs where it is named, with H448_DIR and H448_OUT set
+test the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build ... FAILED
+test the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build ... FAILED
+test the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build ... FAILED
+portable-conformance: the daemon under /data/tsw/tmp/.tmpVVDoLx/data may still run, and /data/tsw/tmp/.tmpVVDoLx/data/portable-conformance stays: `stop` ended with exit status: 1, "running", "shutdown_timeout"
+test a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider ... ok
+test a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced ... ok
+test a_line_that_does_not_decode_fails_the_call_in_both_readings ... ok
+portable-conformance: the gateway "h" that case 1 of the run left open: the gateway ended on its own with exit status: 0
+test a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once ... ok
+test a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail ... ok
+test a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone ... ok
+test the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place ... FAILED
+test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... FAILED
+test a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow ... ok
+test a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding ... ok
+test open_reads_the_status_again_while_the_store_is_starting ... ok
+test an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case ... ok
+portable-conformance: the daemon under /data/tsw/tmp/.tmpvR6U4f/data may still run, and /data/tsw/tmp/.tmpvR6U4f/data/portable-conformance stays: the data root is no longer the one of this run
+test a_stopped_provider_s_drop_leaves_the_next_run_s_directory ... ok
+test a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest ... ok
+test an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order ... ok
+test a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer ... ok
+test resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding ... ok
+test resumed::behind_a_scripted_gateway_each_end_says_its_line ... ok
+test a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway ... ok
+test the_builds_fixture_is_private_under_an_open_umask ... ok
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input ... ok
+test a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root ... ok
+test an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call ... ok
+test the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated ... ok
+test a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew ... ok
+test resumed::a_task_reaches_a_persons_own_record_under_her_name_alone ... ok
+test a_memory_corrected_twice_reads_its_latest_text_under_its_first_key ... ok
+test a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it ... ok
+test a_directory_name_two_cases_map_reaches_a_project_of_each ... ok
+test a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand ... ok
+test a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build ... ok
+test a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word ... ok
+test the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input ... ok
+test resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project ... ok
+test one_find_over_the_six_scopes_passes_on_a_real_build ... ok
+test the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop ... ok
+test resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text ... ok
+test a_statement_longer_than_one_argument_is_seeded_in_parts ... ok
+test every_reach_case_passes_on_a_real_build ... ok
+test the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading ... ok
+test a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start ... ok
+test no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics ... ok
+test a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word ... ok
+test the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon ... ok
+test host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root ... ok
+test an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending ... ok
+portable-conformance: the gateway "g" that case 1 of the run left open: the gateway ended with exit status: 1
+test a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call ... ok
+test host_records::a_durable_value_is_found_where_a_transient_one_is_absent ... ok
+test a_child_output_past_its_bound_or_held_open_fails_the_start ... ok
+test generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build ... ok
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... ok
+test version_2s_cases_give_the_same_results_through_a_program_on_a_real_build has been running for over 60 seconds
+test version_2s_cases_give_the_same_results_through_a_program_on_a_real_build ... ok
+
+failures:
+
+---- the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build stdout ----
+
+thread 'the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build' (1808336) panicked at crates/daemon/tests/portable_build.rs:3732:49:
+the case files load: CaseError { file: "/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp", reason: "a case directory holds regular `.json` files alone, and no link" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build stdout ----
+
+thread 'the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build' (1808348) panicked at crates/daemon/tests/portable_build.rs:3544:45:
+the case files load: CaseError { file: "/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp", reason: "a case directory holds regular `.json` files alone, and no link" }
+
+---- the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build stdout ----
+
+thread 'the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build' (1808349) panicked at crates/daemon/tests/portable_build.rs:3492:45:
+the case files load: CaseError { file: "/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp", reason: "a case directory holds regular `.json` files alone, and no link" }
+
+---- the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place stdout ----
+
+thread 'the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place' (1808347) panicked at crates/daemon/tests/portable_build.rs:3895:45:
+the case files load: CaseError { file: "/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp", reason: "a case directory holds regular `.json` files alone, and no link" }
+
+---- every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve stdout ----
+
+thread 'every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve' (1808311) panicked at crates/daemon/tests/portable_build.rs:231:45:
+the case files load: CaseError { file: "/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp", reason: "a case directory holds regular `.json` files alone, and no link" }
+
+---- shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build stdout ----
+
+thread 'shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build' (1808334) panicked at crates/daemon/tests/portable_build/shared_cases.rs:19:33:
+the cases load: CaseError { file: "/data/tsw/tmp/h448.6dppXV/eidnara/crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp", reason: "a case directory holds regular `.json` files alone, and no link" }
+
+
+failures:
+    every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+    shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+    the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build
+    the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place
+    the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+    the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build
+
+test result: FAILED. 52 passed; 6 failed; 1 ignored; 0 measured; 0 filtered out; finished in 61.54s
+
+error: test failed, to rerun pass `-p daemon --test portable_build`
+exit=101

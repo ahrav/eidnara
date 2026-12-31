@@ -1,0 +1,2 @@
+REFUSED	03-comment/shared-case-2-corrected-twice.json: expected value at line 10 column 5
+exit=3

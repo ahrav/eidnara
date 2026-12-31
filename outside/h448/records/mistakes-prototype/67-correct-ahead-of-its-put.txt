@@ -1,0 +1,2 @@
+REFUSED	67-correct-ahead-of-its-put/shared-case-2-corrected-twice.json: step 1: "valve" is not declared before this step
+exit=3

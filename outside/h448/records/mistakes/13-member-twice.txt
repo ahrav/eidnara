@@ -1,0 +1,2 @@
+REFUSED	13-member-twice/shared-case-2-corrected-twice.json: an object names "limit" twice at line 8 column 97
+exit=3

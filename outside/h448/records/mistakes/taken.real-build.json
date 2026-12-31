@@ -1,0 +1,100 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "737453485686d4f49e70fffdb4e33cdea9b2462cd2f781c44282e3f0583353d7",
+  "host_revision": "h448-author",
+  "cases": [
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [00-as-written]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [11-category-in-lower-case]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [30-version-3]",
+      "result": "not_served",
+      "capability": {
+        "version": 3
+      }
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [31-version-2-in-the-release-set]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [43-crlf]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [51-principal-misspelled-once]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [53-capability-of-another-source]",
+      "result": "not_served",
+      "capability": {
+        "source": "memroy",
+        "operation": "read"
+      }
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [54-query-without-its-word]",
+      "result": "fail",
+      "step": 12,
+      "reason": "the answer holds 0 results, not 1"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [55-capability-of-the-template]",
+      "result": "not_served",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [56-capability-of-write]",
+      "result": "not_served",
+      "capability": {
+        "source": "memory",
+        "operation": "write"
+      }
+    }
+  ],
+  "not_served": [
+    {
+      "case": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [30-version-3]",
+      "capability": {
+        "version": 3
+      }
+    },
+    {
+      "case": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [53-capability-of-another-source]",
+      "capability": {
+        "source": "memroy",
+        "operation": "read"
+      }
+    },
+    {
+      "case": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [55-capability-of-the-template]",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [56-capability-of-write]",
+      "capability": {
+        "source": "memory",
+        "operation": "write"
+      }
+    }
+  ],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

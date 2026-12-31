@@ -1,0 +1,2 @@
+REFUSED	16-empty-name/shared-case-2-corrected-twice.json: the case has no name
+exit=3

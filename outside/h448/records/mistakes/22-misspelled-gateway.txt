@@ -1,0 +1,2 @@
+REFUSED	22-misspelled-gateway/shared-case-2-corrected-twice.json: step 3: a source the binding does not allow answers denied
+exit=3

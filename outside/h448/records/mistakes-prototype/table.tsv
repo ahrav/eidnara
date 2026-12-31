@@ -1,0 +1,69 @@
+id	mistake	verdict	names the file	line and column	step	names the wrong word	names the right word	bytes	words
+00-as-written	the base file, as written	taken, passes	n	n	n	-	-	5	pass 
+01-trailing-comma	a comma behind the last step	refused	y	y	n	-	-	88	01-trailing-comma/shared-case-2-corrected-twice.json: trailing comma at line 19 column 3
+02-byte-order-mark	a byte-order mark at the head of the file	refused	y	y	n	-	-	88	02-byte-order-mark/shared-case-2-corrected-twice.json: expected value at line 1 column 1
+03-comment	a comment line between two steps	refused	y	y	n	n	-	81	03-comment/shared-case-2-corrected-twice.json: expected value at line 10 column 5
+04-number-as-string	the limit written as a string	refused	y	y	n	y	n	114	04-number-as-string/shared-case-2-corrected-twice.json: invalid type: string "5", expected u32 at line 8 column 87
+05-misspelled-case-member	the case member capability misspelled	refused	y	y	n	y	y	168	05-misspelled-case-member/shared-case-2-corrected-twice.json: unknown field `capabilty`, expected one of `name`, `capability`, `scan_bound`, `steps` at line 3 column 13
+06-misspelled-call-member	the member deadline_ms of a Find written deadline	refused	y	y	n	y	y	231	06-misspelled-call-member/shared-case-2-corrected-twice.json: unknown field `deadline`, expected one of `gateway`, `query`, `sources`, `limit`, `deadline_ms`, `candidates`, `handle_of`, `extra`, `name`, `expect` at line 8 column 97
+07-misspelled-statement	the statement find written finds	refused	y	y	n	y	y	276	07-misspelled-statement/shared-case-2-corrected-twice.json: unknown variant `finds`, expected one of `workspace`, `put`, `correct`, `retire`, `erase`, `delete`, `caution`, `hide`, `store`, `bind`, `reach`, `end`, `write`, `capture`, `find`, `read`, `close` at line 8 column 12
+08-misspelled-expect-member	the expectation includes written include	refused	y	y	n	y	y	268	08-misspelled-expect-member/shared-case-2-corrected-twice.json: unknown field `include`, expected one of `refused`, `count`, `user_stated`, `includes`, `excludes`, `all_or_none`, `labels`, `before`, `references`, `sources`, `equal_to`, `prefix_of` at line 8 column 140
+09-wrong-outcome-word	the outcome content written contents	refused	y	y	n	y	y	179	09-wrong-outcome-word/shared-case-2-corrected-twice.json: unknown variant `contents`, expected one of `content`, `changed`, `missing`, `denied`, `unavailable` at line 9 column 134
+10-wrong-freshness-word	the freshness current written fresh	refused	y	y	n	y	n	176	10-wrong-freshness-word/shared-case-2-corrected-twice.json: [{"freshness":"fresh","outcome":"complete","source":"memory"}] is no value the contract defines at line 8 column 233
+11-category-in-lower-case	the category DECISION in lower case	taken, passes	n	n	n	n	n	5	pass 
+12-statement-capitalized	the statement find written Find	refused	y	y	n	y	y	276	12-statement-capitalized/shared-case-2-corrected-twice.json: unknown variant `Find`, expected one of `workspace`, `put`, `correct`, `retire`, `erase`, `delete`, `caution`, `hide`, `store`, `bind`, `reach`, `end`, `write`, `capture`, `find`, `read`, `close` at line 8 column 11
+13-member-twice	the member limit twice in one Find	refused	y	y	n	y	-	101	13-member-twice/shared-case-2-corrected-twice.json: an object names "limit" twice at line 8 column 97
+14-explicit-null	the capability written as null	refused	y	n	n	y	-	159	14-explicit-null/shared-case-2-corrected-twice.json: the file writes a value by position, as an explicit default or null, or a word as an object, at capability
+15-no-name	no name	refused	y	y	n	-	y	87	15-no-name/shared-case-2-corrected-twice.json: missing field `name` at line 19 column 1
+16-empty-name	an empty name	refused	y	n	n	-	y	70	16-empty-name/shared-case-2-corrected-twice.json: the case has no name
+17-no-step	an empty list of steps	refused	y	n	n	-	n	109	17-no-step/shared-case-2-corrected-twice.json: the case names a capability and expects no Bind to be accepted
+18-no-call	a workspace and a put, and no call	refused	y	n	n	-	-	109	18-no-call/shared-case-2-corrected-twice.json: the case names a capability and expects no Bind to be accepted
+19-empty-expectation	a Find that expects nothing	refused	y	n	y	-	y	110	19-empty-expectation/shared-case-2-corrected-twice.json: step 3: an unnamed call expects nothing of its answer
+20-no-expectation	a Find with no expect member	refused	y	y	n	-	y	97	20-no-expectation/shared-case-2-corrected-twice.json: missing field `expect` at line 8 column 107
+21-misspelled-memory	a Read of a memory that no step states (vlave)	refused	y	n	y	y	n	105	21-misspelled-memory/shared-case-2-corrected-twice.json: step 4: "vlave" is not declared before this step
+22-misspelled-gateway	a Find on a gateway that no Bind names (frist)	refused	y	n	y	y	n	155	22-misspelled-gateway/shared-case-2-corrected-twice.json: step 3: a source the binding does not allow answers denied: "frist" holds no binding at this step
+23-misspelled-workspace	a put into a workspace that no step states (shard)	refused	y	n	y	y	y	108	23-misspelled-workspace/shared-case-2-corrected-twice.json: step 1: "shard" is not declared before this step
+24-bind-with-no-close	a second Bind of a gateway that no close ended	refused	y	n	y	y	y	144	24-bind-with-no-close/shared-case-2-corrected-twice.json: step 8: "first" holds a binding already, so a Bind on it is refused with already_bound
+25-call-behind-a-close	a Read on a gateway behind its close	refused	y	n	y	y	-	154	25-call-behind-a-close/shared-case-2-corrected-twice.json: step 5: a Read the binding does not allow answers denied: "first" holds no binding at this step
+26-count-no-answer-meets	a count of 2 where one memory stands	refused	y	n	y	y	n	132	26-count-no-answer-meets/shared-case-2-corrected-twice.json: a Find's count passes the memories its pool holds: the Finds at steps 3
+27-outcome-of-the-old-pair	content expected of a pair behind a correction	refused	y	n	y	y	n	120	27-outcome-of-the-old-pair/shared-case-2-corrected-twice.json: step 10: content names the memory read at its latest pair
+28-limit-zero	a limit of 0 with a result expected	refused	y	n	y	n	y	113	28-limit-zero/shared-case-2-corrected-twice.json: step 3: the expected results cannot fit the count and the limit
+29-deadline-zero	a deadline of 0 ms with a result expected	refused	y	n	y	n	n	110	29-deadline-zero/shared-case-2-corrected-twice.json: step 3: the call's request is malformed, so it is refused
+30-version-3	a Bind that offers version 3 and expects bound	taken, fails	n	n	n	y	n	49	NotServed { capability: Version { version: 3 } } 
+31-version-2-in-the-release-set	both Binds offer version 2, run as the release set is	taken, fails	n	n	n	y	n	49	NotServed { capability: Version { version: 2 } } 
+32-extension-jsn	the file named .jsn	refused	y	n	n	y	y	115	32-extension-jsn/shared-case-2-corrected-twice.jsn: a case directory holds regular `.json` files alone, and no link
+33-extension-upper-case	the file named .JSON	refused	y	n	n	y	y	123	33-extension-upper-case/shared-case-2-corrected-twice.JSON: a case directory holds regular `.json` files alone, and no link
+34-subdirectory	the file in a subdirectory of the case directory	refused	y	n	n	y	-	87	34-subdirectory/shared: a case directory holds regular `.json` files alone, and no link
+35-one-name-in-two-files	a copy of the file under a second name, the case name unchanged	refused	y	n	n	n	y	252	35-one-name-in-two-files/shared-case-2-corrected-twice.json: a second case is named "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction"
+36-editor-backup	an editor backup beside the file (name ends in ~)	refused	y	n	n	y	-	117	36-editor-backup/shared-case-2-corrected-twice.json~: a case directory holds regular `.json` files alone, and no link
+37-editor-swap-file	an editor swap file beside the file	refused	y	n	n	y	-	124	37-editor-swap-file/.shared-case-2-corrected-twice.json.swp: a case directory holds regular `.json` files alone, and no link
+38-readme-beside	a README.md beside the file	refused	y	n	n	y	-	91	38-readme-beside/README.md: a case directory holds regular `.json` files alone, and no link
+39-symbolic-link	the file is a symbolic link to a file kept elsewhere	refused	y	n	n	y	-	116	39-symbolic-link/shared-case-2-corrected-twice.json: a case directory holds regular `.json` files alone, and no link
+40-key-as-a-string	the key of a Read written as the memory name alone	refused	y	y	n	y	y	163	40-key-as-a-string/shared-case-2-corrected-twice.json: unknown variant `valve`, expected one of `first`, `latest`, `ahead`, `unwritten`, `host` at line 9 column 68
+41-two-cases-in-one-file	two cases in one file, as a list	refused	y	y	n	-	-	116	41-two-cases-in-one-file/shared-case-2-corrected-twice.json: invalid type: map, expected a string at line 2 column 0
+42-empty-file	an empty file	refused	y	y	n	-	-	94	42-empty-file/shared-case-2-corrected-twice.json: EOF while parsing a value at line 1 column 0
+43-crlf	lines that end in CR LF	taken, passes	n	n	n	-	-	5	pass 
+44-unreadable	a file that its owner cannot read (mode 000)	refused	y	n	n	-	-	81	44-unreadable/shared-case-2-corrected-twice.json: Permission denied (os error 13)
+45-wrong-store-word	the store state restarted written restart	refused	y	y	n	y	y	156	45-wrong-store-word/shared-case-2-corrected-twice.json: unknown variant `restart`, expected one of `unavailable`, `restarted`, `behind` at line 13 column 23
+46-two-statements-in-one-step	a close and a store state in one step	refused	y	y	n	-	-	101	46-two-statements-in-one-step/shared-case-2-corrected-twice.json: expected value at line 12 column 34
+47-limit-as-a-fraction	the limit written 5.0	refused	y	y	n	y	y	127	47-limit-as-a-fraction/shared-case-2-corrected-twice.json: invalid type: floating point `5.0`, expected u32 at line 8 column 87
+48-includes-an-unstated-memory	a Find that includes a memory no step states (vlave)	refused	y	n	y	y	n	115	48-includes-an-unstated-memory/shared-case-2-corrected-twice.json: step 3: "vlave" is not declared before this step
+49-text-behind-the-end	a second closing brace behind the case	refused	y	y	n	-	-	98	49-text-behind-the-end/shared-case-2-corrected-twice.json: trailing characters at line 21 column 1
+50-steps-as-an-object	the steps in braces, not brackets	refused	y	y	n	-	y	97	50-steps-as-an-object/shared-case-2-corrected-twice.json: key must be a string at line 5 column 5
+51-principal-misspelled-once	the second Bind names the principal alcie	taken, passes	n	n	n	n	n	5	pass 
+52-read-weakened	both Reads behind the restart name no memory	refused	y	n	y	-	y	122	52-read-weakened/shared-case-2-corrected-twice.json: step 10: content and changed name a memory, and no other outcome does
+53-capability-of-another-source	the capability names the source memroy	taken, fails	n	n	n	y	n	83	NotServed { capability: Capability(Needed { source: "memroy", operation: Read }) } 
+54-query-without-its-word	a query misspelled (eihgt) with one result expected	taken, fails	n	n	n	n	n	69	Fail { step: Some(12), reason: "the answer holds 0 results, not 1" } 
+55-capability-of-the-template	the capability line of the file it was copied from (derived, find), which no step asks	taken, passes	n	n	n	n	-	5	pass 
+56-capability-of-write	the capability names write, which no step sends	taken, fails	n	n	n	n	n	84	NotServed { capability: Capability(Needed { source: "memory", operation: Write }) } 
+57-explicit-empty-list	an empty excludes list in a Find	refused	y	n	n	y	-	184	57-explicit-empty-list/shared-case-2-corrected-twice.json: the file writes a value by position, as an explicit default or null, or a word as an object, at steps[3].find.expect.excludes
+58-capability-by-position	the capability written as a list of two words	refused	y	n	n	y	-	168	58-capability-by-position/shared-case-2-corrected-twice.json: the file writes a value by position, as an explicit default or null, or a word as an object, at capability
+59-editor-lock-link	an Emacs lock beside the file (a link that names no file)	refused	y	n	n	y	-	121	59-editor-lock-link/.#shared-case-2-corrected-twice.json: a case directory holds regular `.json` files alone, and no link
+60-finder-file	a .DS_Store beside the file	refused	y	n	n	y	-	89	60-finder-file/.DS_Store: a case directory holds regular `.json` files alone, and no link
+61-word-as-an-object	the store state restarted written as an object	refused	y	y	n	n	-	110	61-word-as-an-object/shared-case-2-corrected-twice.json: invalid type: map, expected unit at line 13 column 28
+62-no-source-in-a-bind	the first Bind asks no source and expects bound	refused	y	n	y	n	-	137	62-no-source-in-a-bind/shared-case-2-corrected-twice.json: step 2: a Bind expects malformed_request exactly when its request is malformed
+63-misspelled-operation	the first Bind asks the operation reed	refused	y	n	y	y	n	173	63-misspelled-operation/shared-case-2-corrected-twice.json: step 4: a Read the binding does not allow answers denied: the Bind of "first" asks ["find", "reed"] of ["memory"]
+64-bound-as-true	the first Bind expects bound: true	refused	y	y	n	y	y	145	64-bound-as-true/shared-case-2-corrected-twice.json: invalid type: boolean `true`, expected struct variant BindExpect::Bound at line 7 column 202
+65-missing-of-a-stated-memory	a Read of a stated memory expects missing	refused	y	n	y	y	n	162	65-missing-of-a-stated-memory/shared-case-2-corrected-twice.json: step 4: "valve" is live and the binding reaches and sees it, so a Read of its key is not missing
+66-a-step-pasted-twice	the put pasted twice	refused	y	n	y	y	-	92	66-a-step-pasted-twice/shared-case-2-corrected-twice.json: step 2: "valve" is declared twice
+67-correct-ahead-of-its-put	a correct one step ahead of the put of its memory	refused	y	n	y	y	-	112	67-correct-ahead-of-its-put/shared-case-2-corrected-twice.json: step 1: "valve" is not declared before this step

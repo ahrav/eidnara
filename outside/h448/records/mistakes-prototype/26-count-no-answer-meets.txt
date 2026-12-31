@@ -1,0 +1,2 @@
+REFUSED	26-count-no-answer-meets/shared-case-2-corrected-twice.json: a Find's count passes the memories its pool holds: the Finds at steps 3
+exit=3

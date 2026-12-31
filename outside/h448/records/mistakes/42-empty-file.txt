@@ -1,0 +1,2 @@
+REFUSED	42-empty-file/shared-case-2-corrected-twice.json: EOF while parsing a value at line 1 column 0
+exit=3

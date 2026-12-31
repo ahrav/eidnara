@@ -1,0 +1,2 @@
+REFUSED	47-limit-as-a-fraction/shared-case-2-corrected-twice.json: invalid type: floating point `5.0`, expected u32 at line 8 column 87
+exit=3

@@ -1,0 +1,2 @@
+REFUSED	45-wrong-store-word/shared-case-2-corrected-twice.json: unknown variant `restart`, expected one of `unavailable`, `restarted`, `behind` at line 13 column 23
+exit=3

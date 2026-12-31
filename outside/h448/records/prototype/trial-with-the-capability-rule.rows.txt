@@ -1,0 +1,7 @@
+# the trial build with the capability rule: both directories of the tip, then rows 53, 55 and 56
+RUN	passed=true	cases=51	not_served=0	contract_version=1	bound_versions={1}	build=scripted-provider-0.1.0	host_revision=
+RUN	passed=true	cases=83	not_served=0	contract_version=1	bound_versions={1, 2}	build=scripted-provider-0.1.0	host_revisi
+REFUSED	53-capability-of-another-source/shared-case-2-corrected-twice.json: the case names the capability read on "memroy", which no Bind of the case asks
+REFUSED	55-capability-of-the-template/shared-case-2-corrected-twice.json: the case names the capability find on "derived", which no Bind of the case asks
+REFUSED	56-capability-of-write/shared-case-2-corrected-twice.json: the case names the capability write on "memory", which no Bind of the case asks
+LOADED	1	(row 30, a Bind that offers version 3, is another rule and loads)

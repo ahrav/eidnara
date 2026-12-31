@@ -4112,3 +4112,22 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     assert_eq!(stopped["reason"], "stopped", "{stopped}");
     assert_eq!(build.state(), "stopped", "the walk left its daemon running");
 }
+
+/// The outside seat h448's probe, part of no lane and of no ticket: the directory that `H448_DIR` names, run on a real
+/// build of this checkout as the release's directory is, with the loader's refusal or the report written to the file
+/// that `H448_OUT` names.
+#[test]
+#[ignore = "the outside seat h448's probe: it runs where it is named, with H448_DIR and H448_OUT set"]
+fn h448_a_directory_of_its_author_on_a_real_build() {
+    let dir = PathBuf::from(std::env::var_os("H448_DIR").expect("H448_DIR"));
+    let out = PathBuf::from(std::env::var_os("H448_OUT").expect("H448_OUT"));
+    let build = Build::new();
+    let mut provider = build.provider();
+    let report = run_dir(&mut provider, &dir, "h448-author");
+    provider.stop().expect("the daemon stops");
+    let text = match report {
+        Ok(report) => serde_json::to_string_pretty(&report).expect("the report encodes"),
+        Err(error) => format!("REFUSED\t{error}\n"),
+    };
+    std::fs::write(&out, text).expect("the record is written");
+}

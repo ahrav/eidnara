@@ -1,0 +1,2 @@
+REFUSED	09-wrong-outcome-word/shared-case-2-corrected-twice.json: unknown variant `contents`, expected one of `content`, `changed`, `missing`, `denied`, `unavailable` at line 9 column 134
+exit=3

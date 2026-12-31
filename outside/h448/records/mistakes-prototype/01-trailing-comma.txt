@@ -1,0 +1,2 @@
+REFUSED	01-trailing-comma/shared-case-2-corrected-twice.json: trailing comma at line 19 column 3
+exit=3

@@ -1,0 +1,12 @@
+# The tool of the outside seat h448: it loads one directory of case files as the suite does and runs it on the scripted provider.
+[package]
+name = "h448-author"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+portable-conformance = { path = "../../../crates/portable-conformance" }
+serde_json = "1"

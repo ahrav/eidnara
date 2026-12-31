@@ -1,0 +1,2 @@
+REFUSED	50-steps-as-an-object/shared-case-2-corrected-twice.json: key must be a string at line 5 column 5
+exit=3

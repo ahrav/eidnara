@@ -1,0 +1,73 @@
+diff --git a/crates/daemon/tests/portable_build/shared_cases.rs b/crates/daemon/tests/portable_build/shared_cases.rs
+index 9b851e1fb8..408986e834 100644
+--- a/crates/daemon/tests/portable_build/shared_cases.rs
++++ b/crates/daemon/tests/portable_build/shared_cases.rs
+@@ -91,6 +91,7 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
+         .expect("the last case's gateways close and the daemon stops");
+     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+     let named = [
++        "shared-case-2-corrected-twice.json",
+         "shared-case-2-in-a-repository-shared-record.json",
+         "shared-case-2-outside-a-repository.json",
+         "shared-case-3-fresh-run-behind-a-retirement.json",
+diff --git a/crates/portable-conformance/tests/behind_the_end.rs b/crates/portable-conformance/tests/behind_the_end.rs
+index 1b752d894e..6192ed229d 100644
+--- a/crates/portable-conformance/tests/behind_the_end.rs
++++ b/crates/portable-conformance/tests/behind_the_end.rs
+@@ -216,7 +216,7 @@ fn parted(file: &str) -> (Vec<Case>, Vec<Case>) {
+ #[test]
+ fn the_case_behind_the_end_fails_a_provider_each_of_whose_faults_the_other_cases_pass() {
+     let (case, others) = parted("behind-the-end.json");
+-    assert_eq!((case.len(), others.len()), (1, 50));
++    assert_eq!((case.len(), others.len()), (1, 51));
+     for (fault, step) in [
+         (Fault::LaterFindComplete, 6),
+         (Fault::LaterReadMissing, 7),
+diff --git a/crates/portable-conformance/tests/through_client.rs b/crates/portable-conformance/tests/through_client.rs
+index b1e0c861aa..7ae31203d0 100644
+--- a/crates/portable-conformance/tests/through_client.rs
++++ b/crates/portable-conformance/tests/through_client.rs
+@@ -64,14 +64,14 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
+             .filter(|step| step.operation == operation)
+             .count()
+     };
+-    assert_eq!((of("bind"), of("find"), of("read")), (109, 236, 151));
++    assert_eq!((of("bind"), of("find"), of("read")), (111, 239, 154));
+     assert_eq!(
+         (routes.sent, routes.refused, routes.raw, routes.unavailable),
+-        (476, 6, 14, 0)
++        (484, 6, 14, 0)
+     );
+-    assert_eq!(calls.load(Ordering::SeqCst), 482, "the client's calls");
+-    assert_eq!(inner.calls, 490, "the provider's Bind, Find and Read calls");
+-    assert_eq!(inner.restarts, 8, "the restarts the provider took");
++    assert_eq!(calls.load(Ordering::SeqCst), 490, "the client's calls");
++    assert_eq!(inner.calls, 498, "the provider's Bind, Find and Read calls");
++    assert_eq!(inner.restarts, 9, "the restarts the provider took");
+ }
+ 
+ /// The contract crate's client with a count of its Bind, Find and Read calls.
+diff --git a/crates/portable-conformance/tests/through_program.rs b/crates/portable-conformance/tests/through_program.rs
+index 3371ba33fe..25b1515920 100644
+--- a/crates/portable-conformance/tests/through_program.rs
++++ b/crates/portable-conformance/tests/through_program.rs
+@@ -139,8 +139,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
+     assert_eq!(through.build, at_interface.build, "the build named");
+     let count = |word: &str| words.lines().filter(|line| *line == word).count();
+     let counted = (count("client"), count("itself"), count("unavailable"));
+-    assert_eq!(counted, (476, 20, 0), "the filter's lines");
+-    assert_eq!(words.lines().count(), 496, "one word for each step");
++    assert_eq!(counted, (484, 20, 0), "the filter's lines");
++    assert_eq!(words.lines().count(), 504, "one word for each step");
+     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
+ }
+ 
+@@ -199,7 +199,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
+         let count = |word| words.lines().filter(|line| *line == word).count();
+         let counted = [count("client"), count("itself"), count("unavailable")];
+         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
+-        let logged = logs && (counted != [476, 20, 0] || words.lines().count() != 496);
++        let logged = logs && (counted != [484, 20, 0] || words.lines().count() != 504);
+         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
+         failed
+     };

@@ -1,0 +1,2 @@
+REFUSED	64-bound-as-true/shared-case-2-corrected-twice.json: invalid type: boolean `true`, expected struct variant BindExpect::Bound at line 7 column 202
+exit=3

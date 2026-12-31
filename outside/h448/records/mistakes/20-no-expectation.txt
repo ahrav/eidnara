@@ -1,0 +1,2 @@
+REFUSED	20-no-expectation/shared-case-2-corrected-twice.json: missing field `expect` at line 8 column 107
+exit=3

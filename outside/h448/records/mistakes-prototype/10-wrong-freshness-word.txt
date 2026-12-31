@@ -1,0 +1,2 @@
+REFUSED	10-wrong-freshness-word/shared-case-2-corrected-twice.json: [{"freshness":"fresh","outcome":"complete","source":"memory"}] is no value the contract defines at line 8 column 233
+exit=3

@@ -1,0 +1,47 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "scripted-provider-0.1.0",
+  "host_revision": "h448-author",
+  "cases": [
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [00-as-written]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [30-version-3]",
+      "result": "not_served",
+      "capability": {
+        "version": 3
+      }
+    },
+    {
+      "name": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [53-capability-of-another-source]",
+      "result": "not_served",
+      "capability": {
+        "source": "memroy",
+        "operation": "read"
+      }
+    }
+  ],
+  "not_served": [
+    {
+      "case": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [30-version-3]",
+      "capability": {
+        "version": 3
+      }
+    },
+    {
+      "case": "shared case 2, corrected twice: a pair that a search answered ahead of two corrections reads changed behind a restart, and the latest pair reads the second correction [53-capability-of-another-source]",
+      "capability": {
+        "source": "memroy",
+        "operation": "read"
+      }
+    }
+  ],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

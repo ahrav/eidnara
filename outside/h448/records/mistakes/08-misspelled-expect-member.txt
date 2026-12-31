@@ -1,0 +1,2 @@
+REFUSED	08-misspelled-expect-member/shared-case-2-corrected-twice.json: unknown field `include`, expected one of `refused`, `count`, `user_stated`, `includes`, `excludes`, `all_or_none`, `labels`, `before`, `references`, `sources`, `equal_to`, `prefix_of` at line 8 column 140
+exit=3

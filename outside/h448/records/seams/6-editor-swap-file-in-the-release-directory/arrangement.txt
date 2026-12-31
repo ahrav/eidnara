@@ -1,0 +1,2 @@
+ M crates/daemon/tests/portable_build.rs
+?? crates/portable-conformance/fixtures/.shared-case-2-outside-a-repository.json.swp
