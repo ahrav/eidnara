@@ -4454,7 +4454,8 @@ fn apply_additive_only(
     // Native adoption clears the identity rows a legacy compaction-off row
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
-    let identities = new_answer_identities(store, req, &projection, clear_identities)?;
+    let (withheld, clears) = (meta.has_withheld, clear_identities);
+    let identities = new_answer_identities(store, req, &projection, withheld, clears)?;
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -7365,12 +7366,13 @@ fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
 }
 
-/// `stored` with this pass's entry for each block that the user's list took up or let go since, or `None` where there is none.
+/// `stored` with this pass's entry for each block that the user's list took up or let go since, or that it names since it can
+/// be read again, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if is_withheld(stored) != is_withheld(block) {
+        if is_withheld(stored) || is_withheld(block) {
             stored.clone_from(block);
         }
     }
@@ -7756,32 +7758,36 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 /// The identity rows by which a later pass knows again what this one withholds: a transient result once the user's list names
 /// its tool no more, an answer once the harness's own compaction has taken the result, and a result that brought what a
 /// transient one held once it has taken what told of that. The row of a transient shell line tells of none. A pass of a
-/// session that the harness folds writes no other.
+/// session that the harness folds writes no other, and deletes the row of a message that it takes up again behind the repair
+/// of the list: the row would withhold the answer once more when a compaction has taken the result.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
     projection: &FlatProjection,
+    has_withheld: bool,
     clears: bool,
 ) -> Result<BlockIdentityDelta, MemoryStoreError> {
     let mut rows = BlockIdentityDelta::default();
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
-    let own = projection.identity_by_mid.iter();
-    let own: Vec<_> = own
-        .filter(|(_, vector)| vector.iter().any(is_withheld))
-        .collect();
-    if own.is_empty() {
+    if !has_withheld {
         return Ok(rows);
     }
-    let mids: Vec<&str> = own.iter().map(|(mid, _)| mid.as_str()).collect();
+    let own = &projection.identity_by_mid;
+    let mids: Vec<&str> = own.keys().map(String::as_str).collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,
     };
-    let new = own
-        .into_iter()
-        .filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
-    rows.upserts
-        .extend(new.map(|(mid, vector)| (mid.clone(), vector.clone())));
+    for (mid, vector) in own {
+        let stored = stored.get(mid);
+        if vector.iter().any(is_withheld) {
+            if stored != Some(vector) {
+                rows.upserts.insert(mid.clone(), vector.clone());
+            }
+        } else if stored.is_some_and(|stored| stored.iter().any(|block| block.unread_list)) {
+            rows.deletes.insert(mid.clone());
+        }
+    }
     Ok(rows)
 }
 
@@ -19732,6 +19738,7 @@ pub(crate) mod tests {
         let replay_identity = vec![BlockIdentity {
             kind_tag: "tool_call".to_string(),
             byte_fingerprint: wire::fingerprint(REPLAY_BASIS_COVERED_BYTES),
+            ..Default::default()
         }];
         assert_eq!(typed_identity.len(), 1);
         assert_eq!(typed_identity[0].kind_tag, "tool_call");
@@ -25553,6 +25560,7 @@ pub(crate) mod tests {
             let block = |&(kind, bytes): &(&str, &str)| BlockIdentity {
                 kind_tag: kind.to_string(),
                 byte_fingerprint: bytes.to_string(),
+                ..Default::default()
             };
             kinds.iter().map(block).collect()
         };

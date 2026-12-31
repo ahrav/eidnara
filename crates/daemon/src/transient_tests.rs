@@ -2286,6 +2286,7 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         let word = memory_store::BlockIdentity {
             kind_tag: "text".to_owned(),
             byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+            ..Default::default()
         };
         (mid.to_owned(), vec![word])
     });
@@ -3287,6 +3288,159 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
             let mark = [("the mark".to_owned(), b"has_withheld".to_vec())];
             let found = found_below(&dir.path().join("data"), &mark);
             assert_eq!(found.is_empty(), tools.is_empty(), "{case}: {found:#?}");
+        }
+    }
+}
+
+/// What a pass withheld only because the list could not be read comes back behind the repair: the result of a tool that the
+/// repaired list does not name has its digest again, is a source and is shown to the summarizer, and so is the answer to it.
+/// The result of a tool that it names stays out for good, also under a later empty list, and so does one that a list had
+/// named before it could not be read, or beside that. Under a list that cannot be read no word is written over a digest that
+/// stands, and a run that begins there still publishes. Each pass run again leaves the same rows. It rejects a word without its
+/// cause, a cause that a new daemon over the same store forgets, one that a list which names the tool leaves standing, and a
+/// row that withholds the answer once more when a compaction has taken its result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
+    let (unread, none, vault) = (TransientTools::every, || listed(&[]), || listed(&[VAULT]));
+    let beside = || {
+        let mut tools = vault();
+        tools.add(&unread());
+        tools
+    };
+    // The lists of the binds in their order, and whether what the listed tool gave stays out.
+    let cases = [
+        ("named by the repair", vec![unread(), vault()], true),
+        ("not named", vec![unread(), none()], false),
+        ("named, then empty", vec![unread(), vault(), none()], true),
+        ("named ahead", vec![vault(), unread(), none()], true),
+        ("named beside", vec![beside(), none()], true),
+        ("twice", vec![unread(), none(), unread(), none()], false),
+        ("kept ahead", vec![none(), unread()], false),
+    ];
+    let pi = (pi_turn as fn() -> Turn, ["a2#0", "r1#0", "r3#0"].as_slice());
+    let opencode = (opencode_turn as fn() -> Turn, ["a1#2", "a1#6"].as_slice());
+    for (turn, of_the_vault) in [pi, opencode] {
+        let turn = turn();
+        // The second tool's result, and what the listed one gave.
+        let (ledger, mut vaults) = (turn.results[1], turn.results.clone());
+        vaults.retain(|text| *text != ledger && !text.starts_with("velvet"));
+        vaults.extend(&turn.beside);
+        for ((case, lists, is_out), is_native) in
+            (cases.iter()).flat_map(|case| [(case, false), (case, true)])
+        {
+            // The last list comes to a second handler over the same store, but where each comes in one process.
+            let is_restarted = !["twice", "kept ahead"].contains(case);
+            let case = format!("{}, {case}, native: {is_native}", turn.harness);
+            let producer = Arc::new(ProducerState::default());
+            let (first, store, dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), keeping(none())).await;
+            let second = Handler::with_producer_factory_config_resolver(
+                Arc::new(TestProducerFactory {
+                    state: Arc::clone(&producer),
+                }),
+                keeping(none()),
+                Arc::new(MissingSessionResolver),
+            );
+            second.install_store_for_test(Arc::clone(&store));
+            second.kernel.set_expected(true);
+            let root = dir.path().join("second");
+            (second.kernel)
+                .open(root, StoreOpenPolicy::default(), second.cancel.clone())
+                .await;
+            let mut handler = &first;
+            let rows = || store.all_block_identities_for_test(SESSION);
+            let mut earlier = None;
+            for (at, tools) in lists.iter().enumerate() {
+                if is_restarted && at + 1 == lists.len() {
+                    handler = &second;
+                }
+                let mut bound =
+                    binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+                bound.config = keeping(tools.clone());
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+                pass_over(handler, &turn, &turn.rows).await;
+                let stored = rows();
+                pass_over(handler, &turn, &turn.rows).await;
+                assert_eq!(rows(), stored, "{case}, {at}, again");
+                // Where Eidnara folds, the digests of a list that names no tool stand under one that cannot be read.
+                if let Some((true, earlier)) = &earlier
+                    && !is_native
+                {
+                    assert_eq!(&stored, earlier, "{case}, {at}: a digest stands");
+                }
+                earlier = Some((*tools == none() && !is_out, stored));
+            }
+            let is_unread = lists.last() == Some(&unread());
+            let words = |is_word: &dyn Fn(&memory_store::BlockIdentity) -> bool| -> Vec<String> {
+                let rows = rows().into_iter();
+                let ids = rows.flat_map(|(mid, blocks)| {
+                    let own = blocks
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, block)| is_word(block));
+                    own.map(|(index, _)| format!("{mid}#{index}"))
+                        .collect::<Vec<_>>()
+                });
+                ids.collect()
+            };
+            if !(is_native && is_unread) {
+                let expected = if *is_out { of_the_vault } else { &[] };
+                let stored = words(&|block| block.byte_fingerprint == TRANSIENT_DIGEST);
+                assert_eq!(stored, expected, "{case}");
+                assert_eq!(words(&|block| block.unread_list), [""; 0], "{case}");
+                let digest = hex(&turn.digests()[1]);
+                let has_its_digest = words(&|block| block.byte_fingerprint == digest).len() == 1;
+                assert_eq!(
+                    has_its_digest,
+                    !is_native || turn.harness == "opencode" && *is_out,
+                    "{case}"
+                );
+            }
+            if turn.harness == "pi" && is_native && !is_unread {
+                // Pi's compaction takes the second result and leaves the answer to it, which is no answer any more.
+                pass_over(handler, &turn, &turn.rows[5..]).await;
+                assert!(!rows().contains_key("a3"), "{case}");
+            }
+            if !is_native {
+                let folding = source_capture_tests::pass(handler, turn.request(40, 48_000)).await;
+                assert_eq!(folding["history_summarizer"]["fired"], true, "{case}");
+                wait_for_count(&producer.starts, 1).await;
+                wait_for_idle(&store).await;
+                assert!(
+                    !store.load_history_segments(SESSION).unwrap().is_empty(),
+                    "{case}"
+                );
+                source_capture_tests::pass(handler, turn.request(41, 48_000)).await;
+                let prompts = producer.prompts.lock().unwrap().concat();
+                assert_eq!(prompts.contains(ledger), !is_unread, "{case}: {prompts}");
+                let is_shown = !is_out && !is_unread;
+                assert_eq!(
+                    prompts.contains(turn.results[0]),
+                    is_shown,
+                    "{case}: {prompts}"
+                );
+            }
+            settled(handler).await;
+            let sources = |text: &str| {
+                let half = hex(&sha2::Sha256::digest(text.as_bytes())[1..16]);
+                let found = found_below(dir.path(), &[("it".to_owned(), half.into_bytes())]);
+                found
+                    .iter()
+                    .any(|found| found.ends_with("evidence_meta.artifact_digest: it"))
+            };
+            assert!(sources(ledger), "{case}");
+            if *is_out {
+                let texts = vaults
+                    .iter()
+                    .map(|text| (text.to_string(), text.as_bytes().to_vec()));
+                let found = found_below(dir.path(), &texts.collect::<Vec<_>>());
+                assert_eq!(found, BTreeSet::new(), "{case}");
+            } else {
+                assert!(sources(turn.results[0]), "{case}");
+            }
         }
     }
 }

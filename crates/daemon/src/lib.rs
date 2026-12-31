@@ -42551,6 +42551,7 @@ mod tests {
         let changed = memory_store::BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "of an edited message".to_string(),
+            ..Default::default()
         };
         let changed = std::collections::BTreeMap::from([("m2".to_string(), vec![changed])]);
         store.upsert_block_identities_for_test("ses", changed);
@@ -42739,6 +42740,7 @@ mod tests {
         let unseen = memory_store::BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "of a message outside the window".to_string(),
+            ..Default::default()
         };
         let unseen = std::collections::BTreeMap::from([("unseen".to_string(), vec![unseen])]);
         store.upsert_block_identities_for_test("ses", unseen);
@@ -59733,6 +59735,7 @@ mod tests {
             block_identities: vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "seeded-content".to_string(),
+                ..Default::default()
             }],
         }]
     }

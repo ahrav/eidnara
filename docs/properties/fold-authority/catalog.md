@@ -1429,7 +1429,9 @@ answer once the harness's compaction has taken its result, and since #2396 such 
 withheld goes by the list alone, not by the word in its row
 (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
 These are the rows that a pass writes. One that stands stays once the tool has left the list, or the list is empty, so an
-empty table is told of a session alone in which no pass had a transient block. A reset of the folds
+empty table is told of a session alone in which no pass had a transient block. Since #2423 a row whose word stands for want
+of a readable list alone (`unread_list`) is deleted by the first pass under a list that can be read and withholds nothing of
+its message (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`). A reset of the folds
 keeps the rows that hold the word, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Where no pass had a transient block the guarantee stands as written, and so

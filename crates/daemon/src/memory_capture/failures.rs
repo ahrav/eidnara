@@ -3741,6 +3741,7 @@ mod tests {
         let word = memory_store::BlockIdentity {
             kind_tag: "tool_call".to_owned(),
             byte_fingerprint: kernel::TRANSIENT_DIGEST.to_owned(),
+            ..Default::default()
         };
         let answers = TransientAnswers::of(
             &messages,

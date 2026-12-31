@@ -252,6 +252,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             let block = BlockIdentity {
                 kind_tag,
                 byte_fingerprint,
+                ..Default::default()
             };
             (mid.to_string(), block)
         };

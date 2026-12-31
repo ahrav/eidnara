@@ -479,6 +479,7 @@ fn history_summarizer_bound() -> usize {
     let _block_identity = inventory!(memory_store::BlockIdentity {
         kind_tag => SELECTED_IDENTITY_BUDGET_BYTES;
         byte_fingerprint => SELECTED_IDENTITY_BUDGET_BYTES;
+        unread_list => OMITTED_FALSE;
     });
     object(&inventory!(memory_store::HistorySummarizerDurableState {
         state => IDENT;
@@ -883,6 +884,7 @@ fn near_budget_selection() -> Vec<memory_store::HistorySummarizerSelectedMessage
             block_identities: vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: crate::wire::fingerprint(&format!("message {n} with some text")),
+                ..Default::default()
             }],
         };
         let next = serialized

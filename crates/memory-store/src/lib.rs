@@ -2179,6 +2179,10 @@ pub struct PendingRewriteState {
 pub struct BlockIdentity {
     pub kind_tag: String,
     pub byte_fingerprint: String,
+    /// Stands beside the word of a block that was withheld for want of a readable list alone. A pass under a list that can be
+    /// read takes a result with it up again, unless the list names its tool.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread_list: bool,
 }
 
 /// The `block_identities` rows one accepted pass writes for new or changed message ids, and
@@ -22189,6 +22193,7 @@ mod tests {
             vec![BlockIdentity {
                 kind_tag: "password=earlier-value".to_string(),
                 byte_fingerprint: "fp".to_string(),
+                ..Default::default()
             }],
         );
         keyed.insert(
@@ -22196,6 +22201,7 @@ mod tests {
             vec![BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "fp".to_string(),
+                ..Default::default()
             }],
         );
         let mut detections = Vec::new();
@@ -30476,6 +30482,7 @@ mod tests {
             block_identities: vec![BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-a".to_string(),
+                ..Default::default()
             }],
         }]
     }
@@ -34276,6 +34283,7 @@ mod tests {
                 vec![BlockIdentity {
                     kind_tag: "text".to_string(),
                     byte_fingerprint: "fp-m1".to_string(),
+                    ..Default::default()
                 }],
             )],
         );
@@ -38525,6 +38533,7 @@ mod lineage_descent_tests {
         vec![BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: fingerprint.to_string(),
+            ..Default::default()
         }]
     }
 

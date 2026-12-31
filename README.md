@@ -1892,7 +1892,7 @@ of a line comment or of a subagent command's line above 16 KiB are then not take
 again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before.
 What Eidnara has withheld in a session stays withheld there when you take its tool off the list. In a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
 Where
-Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Where the repaired list names a tool and Eidnara makes the session's summaries, what was withheld until then stays withheld.
+Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Behind the repair it takes up again what it withheld only because it could not read the list, but for the results of the tools that the repaired list names.
 Pi, where it
 has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 

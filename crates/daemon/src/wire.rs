@@ -472,6 +472,7 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
                     byte_fingerprint: flat.kept_digest(),
+                    unread_list: flat.transient && tools.marks_unread(&flat.wire),
                 });
             }
             builder.blocks.push(flat);
@@ -490,8 +491,12 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: "opaque".to_owned(),
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                    unread_list: tools.is_unread(),
                 });
             }
+            let blocks = &builder.blocks[builder.blocks.len() - content.len()..];
+            let own = |index: usize| fingerprint_digest(&blocks[index].content_hash);
+            (ingress.answers).keep_stored(&msg.mid, content, &mut identities, own);
             slot.insert(identities);
         }
     }
