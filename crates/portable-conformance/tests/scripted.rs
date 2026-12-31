@@ -2582,25 +2582,31 @@ fn a_provider_said_to_state_a_hide_that_files_none_fails_at_the_first_find_behin
 }
 
 /// A caution adds no need either, so `run_with_marks` sends one to a provider that lists `memory` alone, which refuses it.
-/// The hide file's own Find of the cautioned source keeps its need there. Rejects a suite that drops the need of both.
+/// The need of Find on the cautioned source stands there where the hide file's own Find has it, and where a case names it.
+/// Rejects a suite that drops any need of that source.
 #[test]
 fn a_caution_is_sent_and_a_find_of_the_cautioned_source_keeps_its_need_where_the_marks_add_none() {
-    let mut cases = fixtures();
-    let [caution, hide] = ["label-cautioned.json", "hide.json"].map(named_in);
-    cases.retain(|case| case.name == caution || case.name == hide);
+    let [hide, caution] = ["hide.json", "label-cautioned.json"].map(|file| {
+        let mut cases = fixtures().into_iter();
+        cases.find(|case| case.name == named_in(file)).expect(file)
+    });
+    let mut naming = caution.clone();
+    naming.capability = Some(cautioned_find());
+    let cases = [hide, naming, caution];
     let report = run_with_marks(&mut ScriptedProvider::memory_only(), &cases, HOST_REVISION);
-    assert_eq!(report.cases.len(), 2, "{report:?}");
-    for case in &report.cases {
-        if case.name == hide {
-            let capability = Lacked::Capability(cautioned_find());
-            assert_eq!(case.result, CaseResult::NotServed { capability });
-        } else {
-            assert!(
-                matches!(&case.result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no source this provider serves")),
-                "{case:?}"
-            );
-        }
-    }
+    let names = |case: &Case| case.name.clone();
+    let reported: Vec<String> = report.cases.iter().map(|case| case.name.clone()).collect();
+    assert_eq!(reported, cases.each_ref().map(names));
+    let not_served = CaseResult::NotServed {
+        capability: Lacked::Capability(cautioned_find()),
+    };
+    assert_eq!(report.cases[0].result, not_served);
+    assert_eq!(report.cases[1].result, not_served);
+    let sent = &report.cases[2].result;
+    assert!(
+        matches!(sent, CaseResult::Fail { step: Some(5), reason } if reason.contains("no source this provider serves")),
+        "{sent:?}"
+    );
 }
 
 /// A record of a workspace the binding does not reach fails on a second source as on `memory`: a copy that answers

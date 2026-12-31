@@ -2114,6 +2114,10 @@ fn a_caution_or_a_hide_names_the_latest_pair_and_fails_its_case_where_the_provid
             CaseResult::Pass,
             "{call}"
         );
+        // A provider that applies the mark and lists `memory` alone passes where the mark adds no need.
+        let marked = [serde_json::from_str(&case).unwrap()];
+        let report = run_with_marks(&mut Stub::new(memory_only), &marked, HOST_REVISION);
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{call}");
         let mut stub = Stub::new(cautioned);
         stub.fails = Some(call);
         let result = alone(&mut stub, &case);
