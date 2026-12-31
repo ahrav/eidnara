@@ -1,4 +1,6 @@
 import { bedrockBeyond, type ShownEndpoint } from "./bedrock";
+import { providerRowEntries } from "./host-client/credential-fingerprint";
+import type { DaemonResultV1 } from "./host-lifecycle/contract";
 import {
     EXTRA_CA_VARIABLE,
     isProxyBypass,
@@ -36,6 +38,7 @@ export interface NetworkReport {
 
 const NAMES: ReadonlySet<string> = new Set([...PROXY_VARIABLES, EXTRA_CA_VARIABLE]);
 const PROXY_NAMES: readonly string[] = PROXY_VARIABLES.filter((name) => !isProxyBypass(name));
+const AND = new Intl.ListFormat("en-GB");
 const MAX_NOTICE_CHARS = 512;
 const RESTART = "Close every harness, run `eidnara daemon stop`, and start again.";
 const DOCTOR = "See `eidnara daemon doctor`.";
@@ -186,21 +189,23 @@ export function networkNotice(
 }
 
 /**
- * What a restart took from the daemon, which had `before` and has the settings of the terminal with the environment
- * `shell` now, or `undefined` of nothing. An address that differs is not found.
+ * What a restart took from the daemon, whose status was `before` and which has the settings of the terminal with the
+ * environment `shell` now, or `undefined` of nothing. An address that differs is not found.
  */
 export function restartLoss(
-    before: NetworkReport | undefined,
+    before: Pick<DaemonResultV1, "aws_credentials" | "network"> | undefined,
     shell: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
     const lost = DIFFERENCES.filter(
         ({ names }) =>
-            names.some((name) => before?.taken.includes(name)) &&
+            names.some((name) => before?.network?.taken.includes(name)) &&
             !names.some((name) => shell[name]),
     ).map(({ what }) => what);
+    const hadAwsKeys = before?.aws_credentials?.kind === "environment";
+    if (hadAwsKeys && !providerRowEntries("amazon-bedrock", shell)) lost.push("AWS credentials");
     return lost.length === 0
         ? undefined
-        : `The daemon had ${lost.join(" and ")}; this terminal sets none. ` +
+        : `The daemon had ${AND.format(lost)}; this terminal sets none. ` +
               "Stop it with `eidnara daemon stop`, and start it from a terminal or a harness that does.";
 }
 

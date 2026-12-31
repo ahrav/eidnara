@@ -926,6 +926,11 @@ describe("daemon command contract", () => {
     test("a restart that takes the daemon's proxy or certificates away is made, and says so", async () => {
         const proxy = { HTTPS_PROXY: "http://u:hunter-two@p" };
         const certificates = { NODE_EXTRA_CA_CERTS: "/corp.pem" };
+        const awsKeys = {
+            AWS_ACCESS_KEY_ID: "made-id",
+            AWS_SECRET_ACCESS_KEY: "made-key",
+            AWS_REGION: "us-east-1",
+        };
         const taken = ["https_proxy", "NODE_EXTRA_CA_CERTS"];
         const refused = { ok: false, reason: "startup_timeout" } as const;
         const cases: [
@@ -933,6 +938,7 @@ describe("daemon command contract", () => {
             env: Record<string, string>,
             told: string | undefined,
             outcome?: Partial<DaemonResultV1>,
+            kind?: "environment" | "profile" | "none",
         ][] = [
             [taken, {}, "had a proxy setting and certificates; this terminal sets none. "],
             [taken, { ...proxy, NO_PROXY: "a" }, "had certificates; this terminal sets none. "],
@@ -945,13 +951,48 @@ describe("daemon command contract", () => {
             [["NO_PROXY"], {}, undefined],
             [undefined, {}, undefined],
             [taken, {}, undefined, refused],
+            [
+                undefined,
+                { AWS_REGION: "us-east-1" },
+                "had AWS credentials; this terminal sets none. ",
+                undefined,
+                "environment",
+            ],
+            [
+                undefined,
+                { ...awsKeys, AWS_REGION: "" },
+                "had AWS credentials; this terminal sets none. ",
+                undefined,
+                "environment",
+            ],
+            [undefined, awsKeys, undefined, undefined, "environment"],
+            [undefined, {}, undefined, undefined, "profile"],
+            [undefined, {}, undefined, undefined, "none"],
+            [undefined, {}, undefined, refused, "environment"],
+            [
+                taken,
+                certificates,
+                "had a proxy setting and AWS credentials; this terminal sets none. ",
+                undefined,
+                "environment",
+            ],
+            [
+                taken,
+                {},
+                "had a proxy setting, certificates and AWS credentials; this terminal sets none. ",
+                undefined,
+                "environment",
+            ],
         ];
-        for (const [names, env, told, outcome] of cases) {
+        for (const [names, env, told, outcome, kind] of cases) {
             const h = harness((command) =>
                 result(command, {
                     ...(command === "restart" ? outcome : {}),
                     ...(command === "status" && names
                         ? { network: { taken: names, left_out: {} } }
+                        : {}),
+                    ...(command === "status" && kind
+                        ? { aws_credentials: { kind, state: "ready", consecutive_failures: 0 } }
                         : {}),
                 }),
             );
