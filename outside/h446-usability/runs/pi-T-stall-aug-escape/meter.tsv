@@ -1,0 +1,5 @@
+0	meter		-	-	listening	17:02:57.276	-	-	-	-	-
+1	main-h2	harness_turn	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	17:03:10.335	2	-	-	3000	7
+2	main-h2	capture_extraction	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	answered	17:03:10.365	1	-	-	2872	77
+3	main-h2	context_researcher	-	-	arrived	17:03:15.705	-	-	-	-	-
+3	main-h2	context_researcher	us.anthropic.claude-haiku-4-5-20251001-v1:0	200	cut_by_caller_before_answer	17:03:15.705	3225	3225	-	1622	0

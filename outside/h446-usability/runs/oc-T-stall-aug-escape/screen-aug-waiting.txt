@@ -1,0 +1,36 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary file out of the repository.
+  ┃                                                                                                           Context
+                                                                                                              3,007 tokens
+     Scripted answer 2: noted.                                                                                10% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemo  /eidnara-aug                                                    `eidnara daemon restart`
+  ┃  mybtbeqm91oj/data/fixture-config/eidnara
+  ┃  Mjhon1/t/opencode-e2e-mybtbeqm91oj/confi  Preparing augmentation… Press Escape to cancel. Your            13.3% / 25%                3K / 23K
+  ┃                                            prompt is then not sent.
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (0%)
+  ┃                                                                                                            Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 14 tok
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                                                                                               Memory
+                                                                                                               Memories      0 (unavailable:
+                                                                                                                             no_required_consumer)
+                                                                                                               Count of  …de-e2e-mybtbeqm91oj/work
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h446-Mjhon1/t/opencode-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             e2e-mybtbeqm91oj/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybtbeqm91oj/work          3.0K (10%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

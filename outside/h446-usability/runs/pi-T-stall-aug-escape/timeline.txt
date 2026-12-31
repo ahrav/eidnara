@@ -1,0 +1,12 @@
+17:02:59.760 cell pi-T-stall-aug-escape up at a terminal of 150 by 45; list of models: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","fallback_models":["amazon-bedrock/us.anthropic.claude-sonnet-4-6"]},"context_researcher":{"disable":false,"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","fallback_models":["amazon-bedrock/us.anthropic.claude-sonnet-4-6"]}}; supplier's rule: {"byModel":{"us.anthropic.claude-haiku-4-5-20251001-v1:0":{"holdMs":3600000,"purposes":["context_researcher"]}}}
+17:03:09.770 screen (start), lines of Eidnara or memory: eidnara: 0 (0%)|
+17:03:14.447 screen (after-rule-1), lines of Eidnara or memory: eidnara: 3K (13%) · on|
+17:03:14.453 the product's requests behind rule 1: capture_extraction A answered 200 17:03:10.365 rules:1|
+17:03:18.895 screen (aug-waiting), lines of Eidnara or memory: eidnara: 3K (13%) · on|
+17:03:18.897 the researcher's request to the list's first model stands at the supplier; Escape is pressed
+17:03:20.909 screen (aug-escape-2s), lines of Eidnara or memory:  /eidnara-aug: cancelled. Prompt not sent.|eidnara: 3K (13%) · on|
+17:04:00.919 screen (aug-later), lines of Eidnara or memory:  /eidnara-aug: cancelled. Prompt not sent.|eidnara: 3K (13%) · on|
+17:04:00.926 behind Escape: capture_extraction A answered 200 17:03:10.365 1|context_researcher A cut_by_caller_before_answer 200 17:03:15.705 3225|
+17:04:00.931 harness turns at the supplier: [1,"17:03:10.335","§1§ Standing rule 1: Keep every temporary file out"] 
+17:04:00.938 cell ends
+down pi-T-stall-aug-escape

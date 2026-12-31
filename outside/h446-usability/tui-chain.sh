@@ -53,6 +53,30 @@ waitmeter harness_turn answered 1 60 >> "$out/timeline.txt"
 sleep 4
 shot after-rule-1
 note "the product's requests behind rule 1: $(own | cut -f2,3,5,6,7,10 | tr '\t' ' ' | tr '\n' '|')"
+if [ "${KIND:-wait}" = aug ]; then
+    # The person's own stop key while `/eidnara-aug`'s researcher stands at the list's first model.
+    say "/eidnara-aug Which prefix do temporary files take here?"
+    waitmeter context_researcher arrived 1 30 >> "$out/timeline.txt"
+    sleep 3
+    shot aug-waiting
+    note "the researcher's request to the list's first model stands at the supplier; Escape is pressed"
+    $T send-keys -t "$C" Escape
+    sleep 2
+    shot aug-escape-2s
+    sleep "${AFTER:-40}"
+    shot aug-later
+    note "behind Escape: $(own | cut -f2,3,5,6,7,8 | tr '\t' ' ' | tr '\n' '|')"
+    note "harness turns at the supplier: $(jq -c 'select(.purpose=="harness_turn") | [.seq, (.start|.[11:23]), .lastUser0[0:50]]' "$out/meter.jsonl" | tr '\n' ' ')"
+    own > "$out/own.tsv"
+    meter > "$out/meter.tsv"
+    note "cell ends"
+    $T kill-session -t "$C" 2> /dev/null
+    $T kill-server 2> /dev/null
+    rm -f "$S/tmux-$C.sock"
+    sleep 2
+    $here/down.sh "$C" >> "$out/timeline.txt" 2>&1
+    exit 0
+fi
 sleep "${IDLE:-180}"
 shot idle
 note "behind ${IDLE:-180} s with nothing typed: $(own | cut -f2,3,5,6,7,10 | tr '\t' ' ' | tr '\n' '|')"
