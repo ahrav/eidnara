@@ -1,0 +1,229 @@
+# roads.ts at 2026-12-31T14:12:46.645Z: data root $B/data, project $W = $B/work
+## R00 before any session list
+$ eidnara projects
+stdout: This data root holds memory for no project.
+stderr: 
+exit: 0   at: 2026-12-31T14:12:46.805Z
+
+## R00 before any session list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:46.955Z
+
+## R01 a Pi session is open and nothing was typed list
+$ eidnara projects
+stdout: This data root holds memory for no project.
+stderr: 
+exit: 0   at: 2026-12-31T14:12:47.893Z
+
+## R01 a Pi session is open and nothing was typed list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:48.051Z
+
+## R02 the first rule is typed and stored list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:12:48.647Z
+
+## R02 the first rule is typed and stored list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:48.805Z
+
+## R02 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:48.824Z
+
+## R03 a second rule is typed and its reading is held at the model list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: 2 (Pi)
+stderr: 
+exit: 0   at: 2026-12-31T14:12:49.274Z
+
+## R03 a second rule is typed and its reading is held at the model list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":1,"waiting":{"pi":2}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:49.427Z
+
+## R03 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:49.446Z
+
+## R04 the Pi session is closed, the reading still held list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: 2 (Pi)
+stderr: 
+exit: 0   at: 2026-12-31T14:12:49.638Z
+
+## R04 the Pi session is closed, the reading still held list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":1,"waiting":{"pi":2}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:49.789Z
+
+## R05 delete
+$ host workspace delete-memory --workspace any --directory $W --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:49.843Z
+
+## R05 behind the delete of the project's memory list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 0  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:12:49.993Z
+
+## R05 behind the delete of the project's memory list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":0,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:50.151Z
+
+## R05 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$W","project":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:50.169Z
+
+## R06 the held answer was released 8 s ago list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 0  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:12:58.319Z
+
+## R06 the held answer was released 8 s ago list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":0,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:58.475Z
+
+## R06 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$W","project":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:58.495Z
+
+## R06 delete again
+$ host workspace delete-memory --workspace any --directory $W --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:58.520Z
+
+## R07 behind a second delete list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 0  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:12:58.674Z
+
+## R07 behind a second delete list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":0,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:12:58.825Z
+
+## R07 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$W","project":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:12:58.844Z
+
+## R08 a new session stated the first rule again and was closed list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:13:00.227Z
+
+## R08 a new session stated the first rule again and was closed list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:13:00.387Z
+
+## R09 the project's folder was moved to $W-moved list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 1  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+stderr: 
+exit: 0   at: 2026-12-31T14:13:00.540Z
+
+## R09 the project's folder was moved to $W-moved list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"absent","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:13:00.699Z
+
+## R09 old path show
+$ host workspace show --workspace any --directory $W
+stdout: 
+stderr: eidnara-host workspace: show refused with directory_unresolved; nothing was written; data root: $B/data
+exit: 1   at: 2026-12-31T14:13:00.709Z
+
+## R09 new path show
+$ host workspace show --workspace any --directory $W-moved
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$W-moved","project":"9058c3fa5807d7365a6de0dbeea56ac1606bfcb6297691cb69e48caadc2f2230"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:13:00.729Z
+
+## R10 an empty directory was made at the old path, as the list's line advises list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:13:00.880Z
+
+## R10 an empty directory was made at the old path, as the list's line advises list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:13:01.037Z
+
+## R10 old path show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:13:01.056Z
+
+## R11 delete at the old path
+$ host workspace delete-memory --workspace any --directory $W --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $B/data
+exit: 0   at: 2026-12-31T14:13:01.092Z
+
+## R11 behind the delete at the old path list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 0  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:13:01.249Z
+
+## R11 behind the delete at the old path list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"present","memories":0,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:13:01.410Z
+
+## R12 the empty directory was removed again list
+$ eidnara projects
+stdout: $W  directory: gone  memories stored: 0  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:13:01.561Z
+
+## R12 the empty directory was removed again list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"29b1119ba13812d9db9b3661bd6a2b1b75bc09c76c1e3f1b623db0d21fe55056","path":"$W","directory":"absent","memories":0,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:13:01.717Z
+
+# daemon log tail:
+te=0.0 store_tags=0.2 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.3 state_evolution=1.1 finalize=6.3 tag_overlay=0.1 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.1 tokenize_calls=3 tokenize_cache_hits=1 tokenize_cache_misses=0 tokenize_cache_bypassed=2 tokenize_bytes=82 tag_mint_candidates=1 tag_mint_new=1 tag_mint_tokenized_bytes=47 decide=0.0 seed_or_sync=0.3 compose_m0m1=0.8 selection=0.1 transition_detection=0.022 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.1 divergence=0.0 store_commit=6.3 trigger_ms=5.5 trigger_boundary_build=0.1 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=1 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=1 tail_messages_emitted=1
+2026-12-31T14:12:59Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+2026-12-31T14:12:59Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+
