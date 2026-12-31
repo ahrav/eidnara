@@ -1370,28 +1370,28 @@ another.
 Check: `always` - for every classified failure condition in the Rust layer, the reason id it produces is the one the release contract declares for that condition, and each declared id has at least one producer in the layer the remediation implies. The first clause is a predicted violation at HEAD for the filesystem conditions named below: an atomic exchange unsupported on the volume, a filesystem without the rename flags, and a cross-device rename all map to the payload-invalid result rather than `unsupported_filesystem`. `always` because the mapping must hold for every condition, not once per vocabulary entry.
 Fault/timing angle: Premise corrected after portfolio evaluation. no timing angle. An earlier revision of this record claimed
 `unsupported_filesystem` has **no** producer anywhere in the workspace. That is
-false and is corrected here: it is produced in TypeScript, by the managed-policy
-path preflight (`packages/plugin/src/shared/host-lifecycle/paths.ts:157`), with
-its own passing tests. What remains true, and is the real finding, is narrower:
-the **Rust** conditions that ought to yield it - an atomic exchange unsupported on
-the volume, a filesystem without the rename flags, a cross-device rename - all map
-to the payload-invalid error instead, so a user whose filesystem cannot support the
+false and is corrected here: it is produced in TypeScript, by the path preflight
+(`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#admitLifecycleFilesystem`),
+with its own passing tests, and since #2345 also in Rust, where the daemon's spawn is refused
+(`crates/daemon/src/bin/eidnara-host.rs#spawn_failure`). What remains true, and is the real
+finding, is narrower: three **Rust** conditions that ought to yield it - an atomic exchange
+unsupported on the volume, a filesystem without the rename flags, a cross-device rename - all
+map to the payload-invalid error instead, so a user whose filesystem cannot support the
 operation is told to reinstall the payload. The declared id exists and is
-reachable; the native classification does not use it.
+reachable; the generation store's classification does not use it.
 Required faults and enabling state: a data root on a filesystem lacking atomic
 same-filesystem exchange, with a corrupt unprotected occupant at the digest name so
 promotion reaches the exchange.
 Confidence: high - [evidence](evidence/every-declared-cli-reason-id-has-a-producer.md). the TypeScript producer and the Rust mis-mapping were both
-verified. 24 of the 37 declared ids have Rust producers: 19 of the 31 that the survey met, and 5 of the 6 added since.
-Existing check: the TypeScript side has targeted tests. Nothing checks that the
-native error classification uses the declared vocabulary.
-Impact: an operator-facing diagnosis exists but the native layer cannot emit it, so
+verified. 25 of the 37 declared ids have Rust producers: 20 of the 31 that the survey met, and 5 of the 6 added since.
+Existing check: the TypeScript side has targeted tests, and `spawn_failure` a unit test. Nothing
+checks that the generation store's classification uses `unsupported_filesystem`.
+Impact: an operator-facing diagnosis exists but the generation store cannot emit it, so
 the same root cause produces different advice depending on which layer noticed.
 Open questions:
 
-- 13 of the 37 declared ids have no Rust producer. Two of them have a verified
-  TypeScript producer: `unsupported_filesystem` and `kernel_starting`. For the
-  other 11, is the intent that the TypeScript policy
+- 12 of the 37 declared ids have no Rust producer. One of them has a verified
+  TypeScript producer: `kernel_starting`. For the other 11, is the intent that the TypeScript policy
   layer owns them entirely? A partial survey found producers for some; no count is
   asserted. (needs human input)
 
