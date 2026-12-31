@@ -26,7 +26,8 @@ as the next round's candidates.
 ## The runs
 
 The tests' fixture starts the binary with a development payload, which is compiled only with debug assertions, so the
-build is of the release profile with them on. It is not the shipped binary.
+build is of the release profile with them on. It is not the shipped binary; the section on the shipped binary below
+runs that one.
 
 ```
 cargo build --release --config 'profile.release.debug-assertions=true' -p daemon --all-features --locked \
@@ -42,7 +43,7 @@ cargo test -p portable-conformance --all-features --locked --test union_law
 ```
 
 `OUTSIDE_H475_SIZES` names the sizes of the sets, a set of records of 4,084 bytes of fields behind an `h`. Without it
-the sizes are 600, 3,000 and 1,500 of 4,084 bytes, and the four tests of the first file take about 12 s.
+the sizes are 600, 3,000 and 1,500 of 4,084 bytes, and the tests of both files take about 47 s.
 
 The planted build: `git apply outside-h475/planted-set-dependent-order.patch`, the same build and the same tests, then
 `git checkout -- crates/portable-gateway/src/find.rs`.
