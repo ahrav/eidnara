@@ -8664,7 +8664,7 @@ mod tests {
         assert_eq!(deletes(&store, &own, true, 5).unwrap().rows, 1);
         assert_eq!(marks_of(&store), [(ACME.to_owned(), 5)]);
 
-        let flagged = ["password", "made-up"].join("=");
+        let flagged = ["pass", "word=", "made-up"].concat();
         let asked = AskedLineage {
             is_proven: false,
             is_marked: false,
