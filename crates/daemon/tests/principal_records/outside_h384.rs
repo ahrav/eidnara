@@ -9,7 +9,8 @@
 //! default branch and the table of a prototype come from one program.
 
 use daemon::kernel_route_fixtures::{
-    ingest_request, intent, memory_decision_spec, seed_domain, sha256_hex,
+    ingest_begin_request, ingest_finish_request, ingest_page_request, intent, memory_decision_spec,
+    seed_domain, sha256_hex,
 };
 use kernel::{AnchorSpec, AnchorValue, Sensitivity};
 
@@ -40,13 +41,29 @@ fn private_bytes(of: &str) -> Vec<u8> {
     format!("h384 private source of {of}: alice typed that she prefers tabs").into_bytes()
 }
 
-/// Lays down evidence `evidence-<of>` of `class`, an anchor `anchor-<of>` and a live citer `<of>-citer` of both,
-/// under the scope of the row `of`: what a row that one person alone reads holds beside its text.
-fn lay_private(store: &kernel::KernelStore, of: &str, class: Sensitivity) {
+/// Ingests `payload` on `reader`'s route as the evidence `evidence-<upload>`, in one page, asserted at `class`.
+/// Returns the answer of the finish.
+async fn ingest_on(reader: &Reader<'_>, upload: &str, payload: &[u8], class: &str) -> Value {
+    let mut begin = ingest_begin_request(reader.root, reader.session, upload, payload, 1);
+    begin["request"]["asserted_sensitivity"] = json!(class);
+    let begun = reader.daemon.call_on(reader.route, begin).await;
+    assert_eq!(begun["state"]["kind"], "available", "{upload}: {begun}");
+    let page = ingest_page_request(reader.root, reader.session, upload, 0, payload);
+    let staged = reader.daemon.call_on(reader.route, page).await;
+    assert_eq!(staged["state"]["kind"], "available", "{upload}: {staged}");
+    let finish = ingest_finish_request(reader.root, reader.session, upload);
+    reader.daemon.call_on(reader.route, finish).await
+}
+
+/// Lays down evidence `evidence-<of>` of `class`, which `owner`'s route ingests, an anchor `anchor-<of>` and a live
+/// citer `<of>-citer` of both under the scope of the row `of`: what a row that one person alone reads holds beside
+/// its text.
+async fn lay_private(daemon: &KernelDaemon, owner: &Reader<'_>, of: &str, class: &str) {
+    let finished = ingest_on(owner, of, &private_bytes(of), class).await;
+    assert_eq!(finished["state"]["kind"], "available", "{of}: {finished}");
+    let store = daemon.store();
     let rows = store.decisions_for_objects_as_of(&[of.to_owned()], store.tip().unwrap());
     let scope = rows.unwrap().remove(0).scope_id.unwrap();
-    let evidence = ingest_request(of, &private_bytes(of), class);
-    store.ingest_artifact(evidence).unwrap();
     let anchor = AnchorSpec {
         anchor_id: format!("anchor-{of}"),
         object_id: format!("anchor-object-{of}"),
@@ -157,17 +174,14 @@ async fn outside_h384_the_audience_along_the_edges_of_a_commit() {
     let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
     let second = [("bob", &bob), ("none", &none)];
     for edge in [
-        "b0", "e4", "e4s", "e4b", "e4x", "e5", "e6", "e7", "e8", "e9", "i1", "i2", "i3", "i4", "i5",
+        "b0", "e4", "e4s", "e4b", "e4x", "e5", "e6", "e7", "e8", "e8b", "e9", "i1", "i2", "i3",
+        "i4", "i5",
     ] {
         let hers = format!("hers-{edge}");
         let own = insert(alone(row(&hers, 1, "alice prefers tabs")));
         alice.committed(&hers, vec![own]).await;
-        let class = if edge == "e4s" {
-            Sensitivity::Sensitive
-        } else {
-            Sensitivity::Normal
-        };
-        lay_private(&daemon.store(), &hers, class);
+        let class = if edge == "e4s" { "sensitive" } else { "normal" };
+        lay_private(&daemon, &alice, &hers, class).await;
         let shared = format!("shared-{edge}");
         let revision = if edge == "i3" { 5 } else { 1 };
         let spec = row(&shared, revision, "the project indents with spaces");
@@ -216,6 +230,41 @@ async fn outside_h384_the_audience_along_the_edges_of_a_commit() {
             cell("b0", name, &what, &answer);
         }
     }
+
+    // F0. Evidence at its birth: alice's route ingests it, and no row cites it yet when a second reader's row does.
+    let born = ingest_on(&alice, "f0", &private_bytes("f0"), "normal").await;
+    let told = json!({"state": born["state"]});
+    let what = "kernel.artifact.ingest.begin, page and finish of evidence-f0";
+    cell("f0", "alice", what, &told);
+    for (name, reader) in second {
+        let key = format!("f0-{name}-cites");
+        let cites = insert(row(&key, 1, "cites it first"));
+        let cites = naming_under("evidence_id", "evidence-f0", cites);
+        let answer = reader.commit(&key, vec![cites]).await;
+        let what = "kernel.commit insert_decision evidence_id=evidence-f0, which no row cites yet";
+        cell("f0", name, what, &answer);
+        for destination in ["local", "remote"] {
+            let what = format!("kernel.egress.decide owner={key} {destination} asserted=sensitive");
+            let answer = egress(reader, "f0", &key, destination, "sensitive").await;
+            cell("f0", name, &what, &answer);
+        }
+    }
+    let own = insert(alone(row("own-f0", 1, "alice keeps her source")));
+    let own = naming_under("evidence_id", "evidence-f0", own);
+    let answer = alice.commit("own-f0", vec![own]).await;
+    let what = "kernel.commit insert_decision (principal_only) evidence_id=evidence-f0";
+    cell("f0", "alice", what, &answer);
+    // F1. The control: a route with no name ingests evidence, and a row of the project from alice's route cites it.
+    let born = ingest_on(&none, "f1", &private_bytes("f1"), "normal").await;
+    let told = json!({"state": born["state"]});
+    let what = "kernel.artifact.ingest.begin, page and finish of evidence-f1";
+    cell("f1", "none", what, &told);
+    let cites = insert(row("f1-alice-cites", 1, "cites the project's evidence"));
+    let cites = naming_under("evidence_id", "evidence-f1", cites);
+    let answer = alice.commit("f1-alice-cites", vec![cites]).await;
+    let what =
+        "kernel.commit insert_decision (project) evidence_id=evidence-f1, which no row cites yet";
+    cell("f1", "alice", what, &answer);
 
     // E4. A row of the project, written from alice's route, cites the evidence that her own row alone cited.
     for edge in ["e4", "e4s"] {
@@ -342,6 +391,21 @@ async fn outside_h384_the_audience_along_the_edges_of_a_commit() {
         cell("e8", name, what, &rows_of(&daemon, &answer));
     }
 
+    // E8b. The same with a mark that leaves the project's row served: a dispute.
+    let mark = json!({
+        "op": "disposition", "object_id": "shared-e8b", "event": "mark_disputed",
+        "evidence_id": "evidence-hers-e8b",
+    });
+    let answer = alice.commit_with("e8b", vec![mark], hers.clone()).await;
+    let what = "kernel.commit disposition mark_disputed on shared-e8b, source_kind=user, evidence_id=evidence-hers-e8b";
+    cell("e8b", "alice", what, &answer);
+    second_readers("e8b", &second, "hers-e8b", "shared-e8b").await;
+    for (name, reader) in second {
+        let answer = reader.read(json!({"object_ids": ["shared-e8b"]})).await;
+        let what = "kernel.read object_ids=[shared-e8b]";
+        cell("e8b", name, what, &rows_of(&daemon, &answer));
+    }
+
     // E9. A mark on a row of the project names her own row as its approval.
     let mark = json!({
         "op": "disposition", "object_id": "shared-e9", "event": "mark_stale",
@@ -415,7 +479,7 @@ async fn outside_h384_the_time_of_a_citing_commit() {
         "the project indents with spaces",
     )));
     none.committed("shared-t", vec![shared]).await;
-    lay_private(&daemon.store(), "shared-t", Sensitivity::Normal);
+    lay_private(&daemon, &none, "shared-t", "normal").await;
     let mut micros = Vec::with_capacity(COMMITS);
     for index in 0..COMMITS {
         let key = format!("t-{index}");

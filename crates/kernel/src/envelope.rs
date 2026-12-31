@@ -1105,6 +1105,22 @@ impl Envelope<'_> {
         Ok(false)
     }
 
+    /// Prototype of the outside seat h384, read behind `EIDNARA_H384_FLOOR=born` alone; this branch lands nowhere.
+    /// The operation key of the commit that wrote the evidence row `evidence_id`, live or retired, or `None` where
+    /// no such row stands. A route's key opens with the project's digest and, where the route names a principal,
+    /// that principal's term behind it, so the key says for whom the evidence was ingested.
+    pub fn evidence_commit_key(&self, evidence_id: &str) -> Result<Option<String>, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT c.operation_key FROM evidence_meta e
+                   JOIN commit_log c ON c.commit_seq=e.created_commit_seq WHERE e.evidence_id=?1",
+                [evidence_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(map_sqlite)
+    }
+
     /// Whether a live decision or observation whose scope `accepts` takes names the anchor `anchor_id`; an unscoped
     /// one offers no scope. One read over the two indexes by anchor ends at the first scope taken, however many rows
     /// name the anchor behind it, and offers each scope once.

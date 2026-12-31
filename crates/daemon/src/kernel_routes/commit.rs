@@ -935,7 +935,8 @@ enum Floor {
 /// route of the project, so it is held to the filter of a route that names nobody: it cites what each of its
 /// readers may cite. A row that the principal alone reads keeps the route's own filter. This is the floor that
 /// the kernel keeps for the sensitivity class (`fold_cited_evidence_class`), kept for the audience. The value
-/// `cite` holds evidence and anchors to it, and `all` the dependencies of an observation too.
+/// `cite` holds evidence and anchors to it, `all` the dependencies of an observation too, and `born` evidence and
+/// anchors with [`hide_evidence_born_to_another`] beside them.
 fn citing_filter<'a>(
     route: &'a mut ScopeFilter,
     shared: &'a mut Option<ScopeFilter>,
@@ -946,7 +947,7 @@ fn citing_filter<'a>(
     let floor = std::env::var_os("EIDNARA_H384_FLOOR");
     let held = match floor.as_deref().and_then(std::ffi::OsStr::to_str) {
         Some("all") => true,
-        Some("cite") => named == Floor::Cited,
+        Some("cite" | "born") => named == Floor::Cited,
         _ => false,
     };
     if !held || principal_only || project.principal().is_none() {
@@ -984,6 +985,46 @@ fn hide_citations_outside(
         && kernel::is_clean_identity(id)
         && !envelope.anchor_named_in(id, |scope_id| filter.matches_in(envelope, Some(scope_id)))?
     {
+        *id = NEVER_WRITTEN.to_owned();
+    }
+    Ok(())
+}
+
+/// Prototype of the outside seat h384, behind `EIDNARA_H384_FLOOR=born` alone; this branch lands nowhere. Evidence
+/// that no live row with a scope cites is cited first by the reader for whom it was ingested: where the key of its
+/// commit names a principal of this project, only a row that this principal alone reads, written on a route that
+/// names the principal, may cite it. A route's key holds its principal's term already
+/// ([`ProjectBinding::reader_key`]), so nothing new is stored. Evidence that a route with no name ingested, and
+/// evidence of the daemon's own writers, whose keys open otherwise, is cited as on the default branch.
+fn hide_evidence_born_to_another(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    principal_only: bool,
+    evidence_id: &mut Option<String>,
+) -> Result<(), KernelError> {
+    let born = std::env::var_os("EIDNARA_H384_FLOOR").is_some_and(|value| value == "born");
+    let Some(id) = evidence_id
+        .as_mut()
+        .filter(|id| born && **id != NEVER_WRITTEN)
+    else {
+        return Ok(());
+    };
+    if envelope.evidence_cited_in(id, |_| Ok(true))? {
+        return Ok(());
+    }
+    let Some(key) = envelope.evidence_commit_key(id)? else {
+        return Ok(());
+    };
+    let rest = key.strip_prefix(project.digest());
+    let rest = rest.and_then(|rest| rest.strip_prefix(':'));
+    let Some(rest) = rest.filter(|rest| rest.starts_with("principal:")) else {
+        return Ok(());
+    };
+    let mine = project.principal_term().is_some_and(|term| {
+        rest.strip_prefix(term)
+            .is_some_and(|rest| rest.starts_with(':'))
+    });
+    if !(mine && principal_only) {
         *id = NEVER_WRITTEN.to_owned();
     }
     Ok(())
@@ -1361,6 +1402,8 @@ fn apply(
                     Floor::Cited,
                 );
                 hide_citations_outside(envelope, judge, cited)?;
+                let own = spec.principal_only;
+                hide_evidence_born_to_another(envelope, &plan.project, own, &mut spec.evidence_id)?;
                 let spec = spec.into_spec(&plan.source_kind, &scope_id);
                 let outcome = envelope.insert_attributed_decision(spec, attribution)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
@@ -1452,6 +1495,8 @@ fn apply(
                     Floor::Cited,
                 );
                 hide_citations_outside(envelope, judge, cited)?;
+                let own = spec.principal_only;
+                hide_evidence_born_to_another(envelope, &plan.project, own, &mut spec.evidence_id)?;
                 let mut spec = spec.into_spec(&plan.source_kind, &scope_id);
                 // The label floor is enforced here as well as in the client:
                 // a successor may raise its predecessor's sensitivity but not
@@ -1538,6 +1583,12 @@ fn apply(
                     Floor::Cited,
                 );
                 hide_citations_outside(envelope, judge, cited)?;
+                hide_evidence_born_to_another(
+                    envelope,
+                    &plan.project,
+                    false,
+                    &mut spec.evidence_id,
+                )?;
                 let spec = spec.into_spec(&plan.source_kind, &plan.project.scope_id());
                 let outcome = envelope.insert_observation(spec)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
