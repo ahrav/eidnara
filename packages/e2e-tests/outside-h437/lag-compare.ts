@@ -14,6 +14,7 @@
  *      [--wait settled|paced] [--pace-ms 0] [--gap-ms 0] [--product-delay-ms 0] [--ages fresh,aged]
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Arm, OpencodeArm, PiArm } from "../src/ab-eval/arms";
@@ -303,12 +304,44 @@ async function* searching(query: string) {
     yield { metadata: { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } };
 }
 const clock = () => performance.timeOrigin + performance.now();
+/** A digest of each message of the user that a request of the extractor reads, as the scripted extractor finds them. */
+function readBy(body: ConverseBody): string[] {
+    const { lastUser } = converseRequest(body);
+    try {
+        const { messages } = JSON.parse(lastUser.slice(lastUser.indexOf("{"))) as {
+            messages?: { role: string; text: string }[];
+        };
+        return (messages ?? [])
+            .filter(({ role }) => role === "user")
+            .map(({ text }) => createHash("sha256").update(text).digest("hex").slice(0, 12));
+    } catch {
+        return [];
+    }
+}
+/** The role and the length of each message that a request of the extractor holds, as `u:40 a:6`. */
+function rolesOf(body: ConverseBody): string {
+    const { lastUser } = converseRequest(body);
+    try {
+        const { messages } = JSON.parse(lastUser.slice(lastUser.indexOf("{"))) as {
+            messages?: { role: string; text: string }[];
+        };
+        return (messages ?? []).map(({ role, text }) => `${role[0]}:${text.length}`).join(" ");
+    } catch {
+        return "unread";
+    }
+}
 /** Each call that the gateways forwarded, with its times on this process's clock. */
-const heard: { caller: string; t0: number; t1: number; bytes: number }[] = [];
+const heard: { caller: string; t0: number; t1: number; bytes: number; reads?: string[]; roles?: string }[] = [];
 const upstream: Upstream = async (command, sent) => {
     const body = { ...command.input } as ConverseBody;
     const caller = classify(body);
-    const call = { caller, t0: clock(), t1: 0, bytes: Buffer.byteLength(JSON.stringify(command.input)) };
+    const call = {
+        caller,
+        t0: clock(),
+        t1: 0,
+        bytes: Buffer.byteLength(JSON.stringify(command.input)),
+        ...(caller === "memory_capture" && { reads: readBy(body), roles: rolesOf(body) }),
+    };
     heard.push(call);
     if (DELAY_MS > 0 && PRODUCT_CALLERS.includes(caller)) await Bun.sleep(DELAY_MS);
     const typed = converseRequest(body).messages;
