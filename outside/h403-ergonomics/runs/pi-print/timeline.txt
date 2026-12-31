@@ -1,0 +1,11 @@
+05:31:47.439 cell pi-print up
+05:31:48.230 aug-print (-p /eidnara-aug Which prefix do temporary files take here?): exit 1 after 781 ms; stdout 0 bytes; stderr: /eidnara-aug needs a session with an interface. Your prompt was not sent.|; requests at the supplier so far: 
+05:31:49.021 aug-json (--mode json /eidnara-aug Which prefix do temporary files take here?): exit 1 after 780 ms; stdout 169 bytes; stderr: /eidnara-aug needs a session with an interface. Your prompt was not sent.|; requests at the supplier so far: 
+05:31:49.862 status-print (-p /eidnara-status): exit 0 after 830 ms; stdout 0 bytes; stderr: ; requests at the supplier so far: 
+05:31:49.865 the first lines of the status that print mode gave: 
+05:31:50.845 print1 (-p Standing rule 1: Keep every file of kind zq1 out of the repository.): exit 0 after 964 ms; stdout 26 bytes; stderr: ; requests at the supplier so far:       1 harness_turn:answered 
+05:31:51.792 print2 (-p Standing rule 2: Keep every file of kind zq2 out of the repository.): exit 0 after 936 ms; stdout 26 bytes; stderr: ; requests at the supplier so far:       2 harness_turn:answered 
+05:31:52.722 print3 (-p Standing rule 3: Keep every file of kind zq3 out of the repository.): exit 0 after 919 ms; stdout 26 bytes; stderr: ; requests at the supplier so far:       1 capture_extraction:cut_by_caller_before_answer       3 harness_turn:answered 
+05:31:53.660 print4 (-p Standing rule 4: Keep every file of kind zq4 out of the repository.): exit 0 after 927 ms; stdout 26 bytes; stderr: ; requests at the supplier so far:       2 capture_extraction:cut_by_caller_before_answer       4 harness_turn:answered 
+05:31:53.665 cell ends
+down pi-print

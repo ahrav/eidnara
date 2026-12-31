@@ -1,0 +1,12 @@
+05:21:57.903 cell oc-oneshot-slowturn up; 6 runs of opencode run; a turn is answered after 6000 ms, an extraction after 4000 ms
+05:22:07.827 run 1: exit 0 after 9912 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far: 
+05:22:16.296 run 2: exit 0 after 7955 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far:       1 "answered" 
+05:22:24.832 run 3: exit 0 after 8022 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far:       2 "answered" 
+05:22:33.311 run 4: exit 0 after 7963 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far:       3 "answered" 
+05:22:41.809 run 5: exit 0 after 7984 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far:       4 "answered" 
+05:22:50.254 run 6: exit 0 after 7931 ms; lines of its output by type:       1 step_finish       1 step_start       1 text ; bytes on stderr: 0; extraction requests at the supplier so far:       5 "answered" 
+05:22:51.615 behind the 6 runs: the daemon's capture status: null; OpenCode's books: [["Seat h244 scripted session",6]]
+05:22:52.565 a server started and a session made in it (ses_d3572edf4ffepVEzgsXTJKAQ76), left for 40 s
+05:23:32.599 /eidnara-status in that session: HTTP 400; **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.| ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:21 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 6 calls, 17,880 tokens read, 102 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:23:32.693 extraction requests at the supplier in all:       6 "answered" ; distinct request bodies among them: 6; stated input tokens of all: 17880; OpenCode's books at the end: [["New session - 2026-12-31T05:22:52.555Z",1],["Seat h244 scripted session",6]]
+down oc-oneshot-slowturn

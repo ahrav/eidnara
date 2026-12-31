@@ -1,0 +1,34 @@
+Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 0 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: unknown
+- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/opencode-e2e-myb49vls9vk8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3572edf (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it
+- User config: daemon /data/tsw/tmp/opencode-e2e-myb49vls9vk8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/opencode-e2e-myb49vls9vk8/config/eidnara/eidnara.jsonc
+- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-myb49vls9vk8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-myb49vls9vk8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/opencode-e2e-myb49vls9vk8/work
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:21 AM
+- Reading of messages for memory, as reported by harnesses, for the whole project: 6 calls, 17,880 tokens read, 102 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

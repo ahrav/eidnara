@@ -1,0 +1,6 @@
+0	meter		listening	05:18:34.280	-	-	-	-	-
+1	main-h2	harness_turn	answered	05:18:37.734	2	-	-	3000	7
+2	main-h2	capture_extraction	arrived	05:18:37.768	-	-	-	-	-
+2	main-h2	capture_extraction	answered	05:18:37.768	3003	-	-	2872	77
+3	main-h2	harness_turn	answered	05:18:58.192	1	-	-	500	7
+4	main-h2	capture_extraction	answered	05:18:58.209	1	-	-	2906	27

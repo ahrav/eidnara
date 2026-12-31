@@ -1,0 +1,181 @@
+bun test v1.3.14 (0d9b296a)
+
+src/hooks/context/memory-capture-native.test.ts:
+(pass) OpenCode native memory capture executor > isolates native auth/model execution from repository config and denies tools [7.93ms]
+(pass) OpenCode native memory capture executor > maps finish reason stop to accepted [4.69ms]
+(pass) OpenCode native memory capture executor > maps finish reason other to accepted [4.54ms]
+(pass) OpenCode native memory capture executor > maps finish reason unknown to accepted [4.34ms]
+(pass) OpenCode native memory capture executor > maps finish reason length to output_limit [4.88ms]
+(pass) OpenCode native memory capture executor > maps finish reason tool-calls to model_failed [4.45ms]
+(pass) OpenCode native memory capture executor > maps finish reason content-filter to model_failed [4.42ms]
+(pass) OpenCode native memory capture executor > maps finish reason error to model_failed [4.05ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"ProviderAuthError","data":{"providerID":"custom","message":"no key"}} to provider_unavailable [4.49ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"503","statusCode":503,"isRetryable":true}} to provider_unavailable [4.64ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"reset","isRetryable":true}} to provider_unavailable [3.97ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"401","statusCode":401,"isRetryable":false}} to provider_unavailable [3.93ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"400","statusCode":400,"isRetryable":false}} to provider_unavailable [4.49ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"404","statusCode":404,"isRetryable":false}} to provider_unavailable [3.72ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"Internal error after 413 ms: context deadline exceeded","statusCode":500,"isRetryable":true}} to provider_unavailable [3.78ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"refused","isRetryable":false}} to model_failed [4.17ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"refused","isRetryable":false,"responseBody":"{\"type\":\"error\",\"error\":{\"code\":\"insufficient_quota\",\"message\":\"not insufficient_quota\"}}"}} to provider_unavailable [3.70ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"refused","isRetryable":false,"responseBody":"{\"type\":\"error\",\"error\":{\"code\":\"usage_not_included\",\"message\":\"not insufficient_quota\"}}"}} to provider_unavailable [3.71ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"APIError","data":{"message":"refused","isRetryable":false,"responseBody":"{\"type\":\"error\",\"error\":{\"code\":\"invalid_prompt\",\"message\":\"not insufficient_quota\"}}"}} to model_failed [4.12ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"boom"}} to model_failed [3.88ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}"}} to provider_unavailable [3.67ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"type\":\"api_error\",\"message\":\"\"}"}} to provider_unavailable [4.00ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 213462 tokens > 200000 maximum\"}"}} to provider_unavailable [3.77ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"type\":\"overloaded_error\",\"message\":\"Overloaded\",\"help\":\"prompt is too long: 213462 tokens > 200000 maximum\"}"}} to provider_unavailable [3.61ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"prompt is too long: 213462 tokens > 200000 maximum"}} to model_failed [3.53ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":["{\"type\":\"api_error\",\"message\":\"no\"}"]}} to model_failed [3.84ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"message\":\"Overloaded\"}"}} to model_failed [3.59ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"type\":529,\"message\":\"Overloaded\"}"}} to model_failed [3.41ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"{\"type\":\"overloaded_error\"}"}} to model_failed [3.80ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"\"overloaded_error\""}} to model_failed [3.57ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"UnknownError","data":{"message":"null"}} to model_failed [3.44ms]
+(pass) OpenCode native memory capture executor > maps recorded error {"name":"NewError","data":{"message":"{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}"}} to model_failed [3.68ms]
+408 |         await expect(
+409 |             openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+410 |                 work,
+411 |                 new AbortController().signal,
+412 |             ),
+413 |         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+                        ^
+error: expect(received).toThrow(expected)
+
+Expected substring: "Native memory capture: cancelled"
+Received message: "Native memory capture: model_failed"
+
+      at <anonymous> (/data/tsw/checkout/packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts:413:19)
+(fail) OpenCode native memory capture executor > books the harness's own end {"name":"MessageAbortedError","data":{"message":"Aborted"}} as cancelled [4.17ms]
+408 |         await expect(
+409 |             openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+410 |                 work,
+411 |                 new AbortController().signal,
+412 |             ),
+413 |         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+                        ^
+error: expect(received).toThrow(expected)
+
+Expected substring: "Native memory capture: provider_unavailable"
+Received message: "Native memory capture: model_failed"
+
+      at <anonymous> (/data/tsw/checkout/packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts:413:19)
+(fail) OpenCode native memory capture executor > books the harness's own end {"name":"UnknownError","data":{"message":"The operation timed out."}} as provider_unavailable [3.91ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a size alone [3.84ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a window beside a page's name [3.66ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a window beside a code [3.48ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a window ahead of a long rest [3.87ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a window in the body [3.43ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for Together's window [3.77ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for one request larger than a quota [3.74ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for the window's code [3.46ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for the window's code behind a long detail [3.92ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a 413's words [3.69ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for Copilot's window [3.36ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a count of tokens [3.49ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a used-up count [3.57ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a numeric limit [3.53ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a quota for a time [3.43ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a quota for a month [3.73ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a quota with a number [3.42ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a throttle's code in a flat body [3.45ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for Cerebras's quota [3.80ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a 413 beside a throttle's words [3.36ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for Cohere's window [3.47ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for a count behind a long text [3.72ms]
+(pass) OpenCode native memory capture executor > maps an overflow that OpenCode records for Bedrock's throttle [3.70ms]
+(pass) OpenCode native memory capture executor > judges a window's text of z.ai by its status [4.02ms]
+(pass) OpenCode native memory capture executor > judges a window's text of LiteLLM by its status [3.82ms]
+(pass) OpenCode native memory capture executor > judges a window's text of DashScope by its status [3.51ms]
+(pass) OpenCode native memory capture executor > reports no result by its word [3.48ms]
+(pass) OpenCode native memory capture executor > reports another model's answer by its word [3.74ms]
+(pass) OpenCode native memory capture executor > reports another model's cut answer by its word [3.50ms]
+(pass) OpenCode native memory capture executor > reports another provider's answer by its word [3.41ms]
+(pass) OpenCode native memory capture executor > reports an answer without parts by its word [3.43ms]
+(pass) OpenCode native memory capture executor > reports an answer with an empty list of parts by its word [3.46ms]
+(pass) OpenCode native memory capture executor > reports a cut answer with an empty list of parts by its word [3.32ms]
+(pass) OpenCode native memory capture executor > reports an answer with a tool part by its word [3.62ms]
+(pass) OpenCode native memory capture executor > reports a refused call by its word [3.21ms]
+(pass) OpenCode native memory capture executor > reports a refused call that names no model by its word [3.17ms]
+(pass) OpenCode native memory capture executor > reports another model's refused call by its word [3.70ms]
+(pass) OpenCode native memory capture executor > reports another provider's refused call by its word [3.84ms]
+(pass) OpenCode native memory capture executor > reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none [4.70ms]
+(pass) OpenCode native memory capture executor > evicts a project beyond the bound once its captures finish, not only when the next capture starts [21.98ms]
+(pass) OpenCode native memory capture executor > keeps a produced answer and settles disposal when instance.dispose throws synchronously [4.97ms]
+(pass) OpenCode native memory capture executor > keeps the directory and recursion guard of a project whose instance cannot be disposed: OpenCode throws [3.61ms]
+(pass) OpenCode native memory capture executor > keeps the directory and recursion guard of a project whose instance cannot be disposed: OpenCode answers with an error [3.57ms]
+(pass) OpenCode native memory capture executor > names this plugin in the private project, and extracts nothing without a file to name [3.94ms]
+(pass) OpenCode native memory capture executor > makes no session where the merged config says share: auto [3.60ms]
+(pass) OpenCode native memory capture executor > makes no session where the merged config says nothing of share [3.30ms]
+(pass) OpenCode native memory capture executor > makes no session where the merged config cannot be read [3.60ms]
+(pass) OpenCode native memory capture executor > ends sharing, the user's MCP servers and instructions on the merged config of the private project [45.48ms]
+(pass) OpenCode native memory capture executor > keeps the user's standing instructions out of the extraction's system prompt [8.25ms]
+(pass) OpenCode native memory capture executor > says once that the user's instructions stay where OpenCode frames them in another form [6.79ms]
+(pass) OpenCode native memory capture executor > lowers the output of a request to what its work asks for and to a quarter of the window that OpenCode names there [10.71ms]
+(pass) OpenCode native memory capture executor > reports a private root that cannot be allocated as unavailable [0.24ms]
+(pass) OpenCode native memory capture executor > reports a failed private session create as unavailable, not as a model failure [3.90ms]
+(pass) OpenCode native memory capture executor > reports a capture aborted by its caller as cancelled even when OpenCode records an error [24.91ms]
+(pass) OpenCode native memory capture executor > captures without git when no config sits between the private root and the filesystem root [1.84ms]
+(pass) OpenCode native memory capture executor > refuses a gitless private root when a parent directory carries OpenCode config [3.97ms]
+(pass) OpenCode native memory capture executor > disposes idle projects at once and a busy project after its capture finishes [11.70ms]
+(pass) OpenCode native memory capture executor > sends no prompt in a project that has ended since it was taken, and takes a fresh one for the next try [7.13ms]
+(pass) OpenCode native memory capture executor > gives an answer that is there without waiting for the end of its project [6.46ms]
+(pass) OpenCode native memory capture executor > reuses one warm private project per model, system prompt and output cap across captures [10.56ms]
+(pass) OpenCode native memory capture executor > refuses the seventeenth capture at once while sixteen run [5.12ms]
+(pass) OpenCode native memory capture executor > says of a reading without an answer that OpenCode does not list its model, by the list of the reading's own project [4.39ms]
+(pass) OpenCode native memory capture executor > names the key of a model that reads the statements alone, and not a setup that leaves that key [4.40ms]
+(pass) OpenCode native memory capture executor > asks for the list only behind a prompt that got no answer from any model [4.15ms]
+(pass) OpenCode native memory capture executor > does not wait longer than two seconds for a list [2005.67ms]
+(pass) OpenCode native memory capture executor > keeps a produced answer when only cleanup fails and releases the admission slot [5.76ms]
+(pass) OpenCode native memory capture executor > disposes the least recently used project beyond the bound and keeps the guard of one it cannot remove [19.18ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports {"name":"APIError","data":{"message":"invalid x-api-key","statusCode":401,"isRetryable":false,"metadata":{"url":"http://127.0.0.1/messages"}}} as provider_unavailable, and as a refused key: true [4.22ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports {"name":"APIError","data":{"message":"forbidden","statusCode":403,"isRetryable":false,"metadata":{"url":"http://127.0.0.1/messages"}}} as provider_unavailable, and as a refused key: true [3.29ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports {"name":"ProviderAuthError","data":{"providerID":"custom","message":"no key"}} as provider_unavailable, and as a refused key: true [3.36ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports {"name":"APIError","data":{"message":"overloaded","statusCode":529,"isRetryable":true,"metadata":{"url":"http://127.0.0.1/messages"}}} as provider_unavailable, and as a refused key: false [3.32ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports {"name":"UnknownError","data":{"message":"{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}"}} as provider_unavailable, and as a refused key: false [3.57ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports a 400 that names an expired credential as provider_unavailable [3.87ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable [1022.22ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports a status of OpenCode's own server as provider_unavailable [4.02ms]
+(pass) OpenCode native memory capture executor at an endpoint at fault > reports a prompt whose call throws as provider_unavailable [4.17ms]
+(pass) the sessions that an earlier process left in OpenCode's store > deletes one older than ten minutes once, in a directory that this process knows for that time and leaves [11.95ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that is nine minutes old [7.39ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that is ten minutes old and no more [7.66ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that has another title [7.75ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that stands in a project [7.74ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that stands in a directory whose name only holds the private one's [7.44ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that stands in a directory that is open to its group [7.36ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that stands in a directory that is open to others [7.46ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that stands in a directory of that name elsewhere [7.29ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that has a file in the place of its directory [7.21ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one that has a link in the place of its directory [7.53ms]
+(pass) the sessions that an earlier process left in OpenCode's store > takes the old session alone where a directory holds others [5.88ms]
+(pass) the sessions that an earlier process left in OpenCode's store > reads the age by the wall clock [7.23ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one in a private project that this process still uses [10.84ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps one whose directory another user has made since [7.34ms]
+(pass) the sessions that an earlier process left in OpenCode's store > makes a directory that is gone again for the deletes, and removes it behind the end of its instance [7.67ms]
+(pass) the sessions that an earlier process left in OpenCode's store > keeps a directory that it made for the end of the process where its instance does not end [9.85ms]
+(pass) the sessions that an earlier process left in OpenCode's store > leaves a directory that it found, and its files, where the process ends while a delete there is on its way [6.11ms]
+(pass) the sessions that an earlier process left in OpenCode's store > stays inert in a directory that it found where the end of its instance does not come back [9.33ms]
+(pass) the sessions that an earlier process left in OpenCode's store > deletes nothing in a directory that it cannot make a root of [5.30ms]
+(pass) the sessions that an earlier process left in OpenCode's store > answers an extraction ahead of a list that throws, warns once and asks for no second list [4.03ms]
+(pass) the sessions that an earlier process left in OpenCode's store > answers an extraction ahead of a list that is refused, warns once and asks for no second list [3.65ms]
+(pass) the sessions that an earlier process left in OpenCode's store > answers an extraction ahead of a delete that does not come back, warns once and asks for no second list [57.85ms]
+(pass) the sessions that an earlier process left in OpenCode's store > answers an extraction ahead of a delete that is refused, warns once and asks for no second list [8.07ms]
+(pass) the sessions that an earlier process left in OpenCode's store > gives up a list that does not come back [4.80ms]
+(pass) the sessions that an earlier process left in OpenCode's store > gives up a dispose that does not come back [6.99ms]
+(pass) the sessions that an earlier process left in OpenCode's store > says that it cannot remove a directory that it made [7.82ms]
+(pass) the sessions that an earlier process left in OpenCode's store > does not wait for a sweep that is on its way [7.47ms]
+(pass) the sessions that an earlier process left in OpenCode's store > asks for the list once OpenCode has answered in the private project [9.90ms]
+(pass) the sessions that an earlier process left in OpenCode's store > begins no sweep for an extraction that is cancelled while OpenCode starts [3.57ms]
+(pass) the sessions that an earlier process left in OpenCode's store > leaves the sweep to the next extraction where OpenCode does not answer in the private project [6.91ms]
+(pass) the sessions that an earlier process left in OpenCode's store > warns where OpenCode refuses the delete of an extraction's own session [3.54ms]
+(pass) the sessions that an earlier process left in OpenCode's store > answers on a client that has no list of sessions [3.60ms]
+
+2 tests failed:
+(fail) OpenCode native memory capture executor > books the harness's own end {"name":"MessageAbortedError","data":{"message":"Aborted"}} as cancelled [4.17ms]
+(fail) OpenCode native memory capture executor > books the harness's own end {"name":"UnknownError","data":{"message":"The operation timed out."}} as provider_unavailable [3.91ms]
+
+ 141 pass
+ 2 fail
+ 3220 expect() calls
+Ran 143 tests across 1 file. [4.37s]

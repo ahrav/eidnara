@@ -1,0 +1,27 @@
+0	meter		listening	05:26:30.311	-	-	-	-	-
+1	main-h1	harness_title	answered	05:26:36.317	3	-	-	703	7
+2	main-h1	harness_turn	arrived	05:26:36.725	-	-	-	-	-
+2	main-h1	harness_turn	cut_by_caller_before_answer	05:26:36.725	5001	5001	-	3000	0
+3	main-h1	harness_turn	answered	05:26:41.806	2	-	-	3000	7
+4	main-h1	capture_extraction	arrived	05:26:42.662	-	-	-	-	-
+4	main-h1	capture_extraction	cut_by_caller_before_answer	05:26:42.662	5006	5006	-	2983	0
+5	main-h1	capture_extraction	arrived	05:26:47.728	-	-	-	-	-
+5	main-h1	capture_extraction	cut_by_caller_before_answer	05:26:47.728	5000	5000	-	3010	0
+6	main-h1	context_researcher	arrived	05:27:48.901	-	-	-	-	-
+6	main-h1	context_researcher	cut_by_caller_before_answer	05:27:48.901	5000	5000	-	1910	0
+7	main-h1	harness_turn	answered	05:27:53.964	0	-	-	3000	7
+8	main-h1	harness_turn	answered	05:27:53.999	1	-	-	3000	7
+9	main-h1	harness_turn	answered	05:27:54.059	1	-	-	3000	7
+10	main-h1	capture_extraction	answered	05:27:54.100	0	-	4	2983	17
+11	main-h1	harness_turn	answered	05:27:54.125	1	-	-	3000	7
+12	main-h1	harness_turn	answered	05:27:54.182	1	-	-	3000	7
+13	main-h1	capture_extraction	answered	05:27:54.240	1	-	-	2989	67
+14	main-h1	harness_turn	answered	05:27:54.248	0	-	-	3000	7
+15	main-h1	harness_turn	answered	05:27:54.311	0	-	-	3000	7
+16	main-h1	capture_extraction	answered	05:27:54.370	0	-	-	3027	17
+17	main-h1	harness_turn	answered	05:27:54.384	1	-	-	27000	7
+18	main-h1	capture_extraction	answered	05:27:54.486	1	-	-	13147	179
+19	closure-h1	history_summarizer_fold	arrived	05:27:56.554	-	-	-	-	-
+20	main-h1	harness_turn	answered	05:27:57.457	1	-	-	500	7
+21	main-h1	capture_extraction	answered	05:27:57.506	0	-	-	3027	17
+19	closure-h1	history_summarizer_fold	answered	05:27:56.554	60029	-	-	27637	727

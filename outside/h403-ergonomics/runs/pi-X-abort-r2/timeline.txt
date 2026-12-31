@@ -1,0 +1,14 @@
+05:18:37.538 cell pi-X-abort-r2 up; data root /data/tsw/tmp/h403-d-GflIPQ; pi --mode rpc, pid 43607
+05:18:37.750 agent_settled of the turn that states the rule
+05:18:38.010 the extraction's request stands at the supplier
+05:18:40.026 ACT abort
+05:18:40.044 abort's answer: ["2026-12-31T05:18:40.037Z",{"id":"abort-1","type":"response","command":"abort","success":true}]
+05:18:40.062 get_state (after-abort): {"isStreaming":false,"isCompacting":false,"messageCount":3,"pendingMessageCount":0,"sessionId":"01a2ca89-2d2b-7771-bfe9-0a9d4371011f"}
+05:18:43.073 3 s behind the act: process {"alive":true,"code":null,"pid":43607}; the product's call at the supplier: [2,"arrived",null,null] 
+05:19:55.106 settled, 72 s later: process {"alive":true,"code":null,"pid":43607}; the product's call: [2,"arrived",null,null] [2,"answered",60004,null] 
+05:19:55.111 the process's end, if it ended: 
+05:19:55.162 get_session_stats (settled): {"sessionId":"01a2ca89-2d2b-7771-bfe9-0a9d4371011f","userMessages":1,"assistantMessages":1,"toolCalls":0,"toolResults":0,"totalMessages":3,"tokens":{"input":3000,"output":7,"cacheRead":0,"cacheWrite":0,"total":3007},"cost":0.0033385,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:20:20.241 get_session_stats (later): {"sessionId":"01a2ca89-2d2b-7771-bfe9-0a9d4371011f","userMessages":2,"assistantMessages":2,"toolCalls":0,"toolResults":0,"totalMessages":5,"tokens":{"input":3500,"output":14,"cacheRead":0,"cacheWrite":0,"total":3514},"cost":0.003927,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+05:20:20.284 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:18 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 5,778 tokens read, 104 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:20:20.313 later read; cell ends
+down pi-X-abort-r2

@@ -1,0 +1,8 @@
+05:19:57.099 Pi's settings, the lines of the limit: {"httpIdleTimeoutMs":5000,"retry":{"enabled":false,"provider":{"timeoutMs":5000,"maxRetries":0}}}
+05:19:57.884 cell pi-hostlimit up; the limit is 5000 ms
+05:20:18.114 control, the person's turn held 20 s: the supplier [1,"main-h2","answered",20015,null]; the stream said ["stop",null] 
+05:21:24.186 the extraction held 60 s: the supplier [5,"main-h2","answered",1,null]
+05:21:54.297 the researcher held 60 s: the supplier [6,"main-h2","cut_by_caller_before_answer",29216,29216]; the stream said "🔍 Preparing augmentation…" "/eidnara-aug: context_researcher failed (timeout). Sending prompt without augmentation." 
+05:23:03.749 the summary held 60 s: the supplier [29,"closure-h2","answered",60004,null]
+05:23:03.754 cell ends
+down pi-hostlimit

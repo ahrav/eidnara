@@ -3,7 +3,9 @@
 # OpenCode. A watcher asks the server for its sessions four times a second and sends `POST /session/<id>/abort` to
 # each one titled `eidnara-memory-capture` while the file `aborting` stands. Three turns with the watcher on, then
 # two with it off, and the product's own word on what waits.
-#   S=<scratch> RUNS=<dir> [ROUNDS=3] outside/h403-ergonomics/oc-abortown3.sh <base-port> [name-suffix]
+#   S=<scratch> RUNS=<dir> [ROUNDS=3] [HOLD=10000] [KEEP=1] outside/h403-ergonomics/oc-abortown3.sh <base-port> [name-suffix]
+# With NOWATCH=1 and LIMIT=<ms> no cancel is sent: the person's own limit on a request (OpenCode's
+# `provider.<id>.options.timeout`) ends each held extraction, and the rest of the cell is the same.
 set -u
 port=$1
 C=oc-abortown3${2:-}
@@ -18,6 +20,11 @@ W=$(jq -r .workdir "$out/where.json")
 ocport=$(jq -r .ocPort "$out/where.json")
 O=http://127.0.0.1:$ocport
 MODEL=us.anthropic.claude-haiku-4-5-20251001-v1:0
+# With LIMIT set, the person's own limit on a request stands in OpenCode's configuration before the server starts.
+if [ -n "${LIMIT:-}" ]; then
+    confdir=$(sed -n "s/^export OPENCODE_CONFIG_DIR='\(.*\)'$/\1/p" "$out/launch.sh")
+    jq --argjson ms "$LIMIT" '.provider["amazon-bedrock"].options.timeout=$ms' "$confdir/opencode.json" > "$out/opencode.new" && cp "$out/opencode.new" "$confdir/opencode.json"
+fi
 ($CLEAN sh "$out/launch.sh" serve --port "$ocport" >> "$out/serve.out" 2>&1 &
 echo $! > "$out/harness-serve.pid")
 k=0
@@ -38,9 +45,9 @@ status() {
     code=$(curl -s --max-time 60 -o "$out/status-$1.txt" -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"command":"eidnara-status","arguments":""}' "$O/session/$SID/command?directory=$W")
     note "/eidnara-status ($1): HTTP $code; its lines on memory and on model calls: $(grep -E 'Memor|wait|given up|Model calls|Reading of|Answers among|Not counted' "$out/status-$1.txt" | tr '\n' '|' | cut -c1-1400)"
 }
-note "cell $C up; opencode serve; session $SID; every extraction is held 10 s at the supplier"
-ctl '.hold={capture_extraction:{ms:10000,times:100000}}'
-touch "$out/aborting"
+note "cell $C up; opencode serve; session $SID; every extraction is held ${HOLD:-10000} ms at the supplier; the watcher is ${NOWATCH:+off}${NOWATCH:-on}; the configured limit of a request: ${LIMIT:-none}"
+ctl ".hold={capture_extraction:{ms:${HOLD:-10000},times:100000}}"
+[ -z "${NOWATCH:-}" ] && touch "$out/aborting"
 (
     while [ -f "$out/aborting" ]; do
         curl -s --max-time 5 "$O/session" | jq -r '.[] | select(.title=="eidnara-memory-capture") | .id + " " + .directory' 2> /dev/null | while read -r id dir; do
@@ -70,7 +77,7 @@ for r in 4 5; do
     note "20 s behind turn $r: extraction requests: $(jq -c 'select(.purpose=="capture_extraction" and .outcome!="arrived") | .outcome' "$out/meter.jsonl" | sort | uniq -c | tr '\n' ' '); the daemon's capture status: $(capture_status "round$r")"
 done
 # The store's own rows of the queue, read beside the running daemon (read-only): what it recorded for each message.
-for db in $(find "$(jq -r .dataRoot "$out/where.json")" -name "*.sqlite"); do sqlite3 -readonly "$db" "select rowid, role, attempts, failures, coalesce(last_error,'-'), paused_until_ms, (commit_seq is not null) as stored, coalesce(abandoned_at_ms,'-') from memory_capture_jobs order by rowid" >> "$out/store-jobs.txt" 2>> "$out/store-jobs.err"; done
+for db in $(find "$(jq -r .dataRoot "$out/where.json")" -name store.db); do sqlite3 -readonly "$db" "select rowid, role, attempts, failures, coalesce(last_error,'-'), paused_until_ms, (commit_seq is not null) as stored, coalesce(abandoned_at_ms,'-') from memory_capture_jobs order by rowid" >> "$out/store-jobs.txt" 2>> "$out/store-jobs.err"; done
 note "the store's queue rows (rowid|role|attempts|failures|last_error|paused_until_ms|stored|abandoned), read at $(date -u +%s)000 ms: $(tr '\n' ' ' < "$out/store-jobs.txt")"
 status later
 meter > "$out/meter.tsv"

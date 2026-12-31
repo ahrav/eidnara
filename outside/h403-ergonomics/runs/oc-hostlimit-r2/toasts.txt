@@ -1,0 +1,3 @@
+"type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"Preparing augmentation…","variant":"info","duration":5000}}}
+"type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.","variant":"warning","duration":5000}}}
+"type":"tui.toast.show","properties":{"title":"Eidnara memory","message":"Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 27,030 tokens, and the model can use 22,500, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budg

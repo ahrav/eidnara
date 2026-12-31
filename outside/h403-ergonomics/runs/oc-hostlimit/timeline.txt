@@ -1,0 +1,9 @@
+05:19:57.106 OpenCode's configuration, the provider's options: {"region":"us-east-1","timeout":5000}
+05:20:00.470 cell oc-hostlimit up; the limit is 5000 ms; session ses_d35758e34ffeZvQXthuss3OogC
+05:20:06.101 control, the person's turn held 20 s: HTTP 200 5.608320s; the supplier [2,"main-h1","cut_by_caller_before_answer",5001,5001,null] ; the answer {"finish":null,"error":{"name":"UnknownError","data":{"message":"The operation timed out."}}}
+05:21:13.204 the extraction held 60 s: the supplier [4,"main-h1","cut_by_caller_before_answer",5000,5000,null] [5,"main-h1","cut_by_caller_before_answer",5000,5000,null] 
+05:21:18.283 the researcher held 60 s: the supplier [6,"main-h1","cut_by_caller_before_answer",5000,5000,null] ; the command answered HTTP 204 5.061294s
+05:22:27.899 the summary held 60 s: the supplier [19,"closure-h1","answered",60012,null,null] 
+05:22:28.070 toasts on /global/event: "type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"Preparing augmentation…","variant":"info","duration":5000}}} "type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.","variant":"warning","duration":5000}}} "type":"tui.toast.show","properties":{"title":"Eidnara memory","message":"Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 27,030 tokens, and the model can use 22,500, so its requests go out without them. They come back with a later message t 
+05:22:28.072 cell ends
+down oc-hostlimit
