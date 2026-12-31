@@ -602,7 +602,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number }> {
+): Promise<{ row: RecordRow; stored?: number; marks: TaskMark[] }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -613,7 +613,8 @@ async function taskRow(
         steps: [],
         factIds: [],
     };
-    const { answer, error, ms, timedOut } = await live(living, at.id, turn, time.task_deadline_ms);
+    const result = await live(living, at.id, turn, time.task_deadline_ms);
+    const { answer, error, ms, timedOut } = result;
     const offered = main.mainTurn(at.id)?.offered.sort().join();
     // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
     if (spec.harness === "command" && error === undefined && offered === undefined)
@@ -647,7 +648,17 @@ async function taskRow(
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
-    return { row, stored };
+    return { row, stored, marks: marksOf(task.id, result) };
+}
+
+type Lived = Awaited<ReturnType<Arm["prompt"]>>;
+
+/** What a task's turn met and its row has no member for. `PromptResult` says what each count is of. */
+export type TaskMark = { task: string } & Pick<Lived, "cutAttempts" | "lateEvents">;
+
+/** The mark of the task `task`, or none. */
+export function marksOf(task: string, { cutAttempts, lateEvents }: Lived): TaskMark[] {
+    return cutAttempts || lateEvents ? [{ task, cutAttempts, lateEvents }] : [];
 }
 
 /** What one turn of history sent to the gateway that answered it from its script. */
@@ -686,6 +697,8 @@ export interface ArmReport {
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     workTurns: WorkTurn[];
+    /** One for each task that has one, as `marks.json` in the arm's directory holds them. None is a lack of the run. */
+    marks: TaskMark[];
 }
 
 const total = (figures: (number | null)[]) =>
@@ -759,6 +772,7 @@ async function livedSessions(
     const rows: RecordRow[] = [];
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
+    const marks: TaskMark[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
@@ -768,8 +782,10 @@ async function livedSessions(
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                const { row, stored } = await taskRow(living, at, task, inputs, harness.name);
+                const asked = await taskRow(living, at, task, inputs, harness.name);
+                const { row, stored } = asked;
                 storedCount = stored;
+                marks.push(...asked.marks);
                 recordLine(row);
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
@@ -785,7 +801,7 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns, marks } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
@@ -914,6 +930,8 @@ async function runArm(
         tasks: rows.length,
     };
     writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
+    // The arm could write in its directory, and `wx` follows no link that it left there.
+    writeFileSync(join(root, "marks.json"), `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
     return {
         harness: harness.name,
         age,

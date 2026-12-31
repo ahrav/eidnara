@@ -473,11 +473,16 @@ describe("Pi prompt outcome", () => {
     });
 });
 
-/** The clock stands still unless a test moves it, so no case here waits or depends on a stall. */
-describe("Pi arm turn", () => {
+/**
+ * The clock stands still unless a test moves it, so no case here waits or depends on a stall. The timers are the whole
+ * process's, so no two cases may run at once.
+ */
+describe.serial("Pi arm turn", () => {
     const DEADLINE_MS = 120_000;
     const REFUSAL =
         "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
+    const COMPACTING =
+        "Cannot submit a prompt while compaction is in progress. Wait for compaction to finish and retry.";
     let root: string;
 
     beforeEach(() => {
@@ -489,64 +494,123 @@ describe("Pi arm turn", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
-    /** Moves the clock second by second, with what each second causes behind it. */
-    const pass = async (ms: number) => {
-        for (let moved = 0; moved <= ms; moved += 1_000) {
-            if (moved > 0) jest.advanceTimersByTime(1_000);
+    /** Moves the clock step by step, with what each step causes behind it: a timer due inside one is heard at its end. */
+    const pass = async (ms: number, step = 1_000) => {
+        for (let moved = 0; moved <= ms; moved += step) {
+            if (moved > 0) jest.advanceTimersByTime(step);
             for (let i = 0; i < 50; i++) await Promise.resolve();
         }
     };
 
     /**
-     * A Pi that sends each event on the test's word, by the order of its docs/rpc.md and docs/rpc-commands.md: the
-     * answer to the prompt, `agent_end`, then `agent_settled`. It refuses a prompt ahead of the last, answers an abort
-     * behind it, and starts no run for a prompt that an extension handled.
+     * A Pi that sends each event on the test's word, by the order of its docs/rpc.md, docs/rpc-commands.md and
+     * docs/json.md: the answer to the prompt, `agent_start` and `agent_end` for each attempt, then one `agent_settled`.
+     * It refuses a prompt ahead of the last and during a compaction, answers an abort once it is idle, and starts no
+     * run for a prompt that an extension handled.
      */
     const fakePi = () => {
         const protocol = new PiRpcProtocol();
         const say = (event: Record<string, unknown>) =>
             protocol.dispatchLine(JSON.stringify(event));
+        const aborts: string[] = [];
+        let prompt: string | undefined;
+        let isCompacting = false;
+        let held: (() => void) | undefined;
+        const answerAborts = () => {
+            if (prompt !== undefined || isCompacting) return;
+            for (const id of aborts.splice(0))
+                say({ id, type: "response", command: "abort", success: true });
+        };
         const pi = {
+            say,
             heard: [] as string[],
             strayLines: [] as string[],
+            status: { exitCode: null as number | null, signalCode: null },
             isMute: false,
+            isStateless: false,
+            /** A prompt stays in its preflight, in which Pi is idle by its own word, until `begin`. */
+            isSlow: false,
+            begin: () => held?.(),
             onAbort: () => {},
+            start: () => say({ type: "agent_start" }),
             end: () => {
                 const content = [{ type: "text", text: `Answer to ${prompt}` }];
                 const messages = [{ role: "assistant", content, stopReason: "stop" }];
                 say({ type: "agent_end", messages, willRetry: false });
             },
+            fail: (errorMessage: string, willRetry: boolean) => {
+                const last = { role: "assistant", content: [], stopReason: "error", errorMessage };
+                say({ type: "agent_end", messages: [last], willRetry });
+            },
+            /** The model ended the attempt for length. */
+            cut: () => {
+                const content = [{ type: "text", text: "An answer that is c" }];
+                const messages = [{ role: "assistant", content, stopReason: "length" }];
+                say({ type: "agent_end", messages, willRetry: false });
+            },
             settle: () => {
                 prompt = undefined;
                 say({ type: "agent_settled", aborted: false });
-                for (const id of aborts.splice(0))
-                    say({ id, type: "response", command: "abort", success: true });
+                answerAborts();
             },
-            exit: () => protocol.rejectPending(new Error("Pi RPC process exited")),
+            compact: () => {
+                isCompacting = true;
+                say({ type: "compaction_start", reason: "manual" });
+            },
+            endCompaction: () => {
+                isCompacting = false;
+                say({ type: "compaction_end", reason: "manual", aborted: false, willRetry: false });
+                answerAborts();
+            },
+            exit: () => {
+                pi.status.exitCode = 1;
+                protocol.rejectPending(new Error("Pi RPC process exited"));
+            },
+            losePipe: () => protocol.rejectPending(new Error("Pi RPC stdin write failed: EPIPE")),
         };
-        let prompt: string | undefined;
-        const aborts: string[] = [];
+        protocol.onEvent(({ type, line }) => {
+            if (type === "rpc_parse_error") pi.strayLines.push(String(line));
+        });
         const hear = (line: string) => {
             const { id, type, message } = JSON.parse(line);
+            const answer = (rest: Record<string, unknown>) =>
+                say({ id, type: "response", command: type, ...rest });
+            if (type === "get_state") {
+                const data = { isStreaming: prompt !== undefined, isCompacting };
+                return answer({ success: true, data: pi.isStateless ? {} : data });
+            }
             pi.heard.push(message ?? type);
             if (type === "abort") {
                 aborts.push(id);
-                return pi.onAbort();
+                pi.onAbort();
+                if (!pi.isMute) answerAborts();
+                return;
             }
-            const answer = (rest: Record<string, unknown>) =>
-                say({ id, type: "response", command: "prompt", ...rest });
             if (pi.isMute) return;
+            if (isCompacting) return answer({ success: false, error: COMPACTING });
             if (prompt !== undefined) return answer({ success: false, error: REFUSAL });
-            const isHandled = message === "/handled";
-            if (!isHandled) prompt = message;
-            const disposition = isHandled ? "handled" : "started";
-            answer({ success: true, data: { disposition } });
+            // The command `/run` starts a run of its own, and `/handled` starts none.
+            if (message.startsWith("/")) {
+                if (message === "/run") {
+                    prompt = message;
+                    pi.start();
+                }
+                return answer({ success: true, data: { disposition: "handled" } });
+            }
+            held = () => {
+                held = undefined;
+                prompt = message;
+                answer({ success: true, data: { disposition: "started" } });
+                pi.start();
+            };
+            if (!pi.isSlow) held();
         };
         const arm = new PiArm(armSpec("pi-off"), { ...ctx, root });
         (arm as unknown as { rpc: unknown }).rpc = {
             sendCommand: protocol.sendCommand.bind(protocol, hear),
             waitForEvent: protocol.waitForEvent.bind(protocol),
             getMalformedLines: () => pi.strayLines,
+            processStatus: () => pi.status,
         };
         /** Sends each prompt as soon as the one ahead of it returns, and tells what came of them so far. */
         const live = (...prompts: string[]) => {
@@ -559,6 +623,7 @@ describe("Pi arm turn", () => {
         };
         return { pi, live };
     };
+    const TIMEOUT = { answer: "", error: "timeout", timedOut: true };
 
     it("keeps what agent_end brought and sends the next prompt behind agent_settled", async () => {
         const { pi, live } = fakePi();
@@ -580,23 +645,154 @@ describe("Pi arm turn", () => {
         ]);
     });
 
-    it("waits for no event of a prompt that an extension handled", async () => {
-        const { live } = fakePi();
-        const told = live("/handled");
+    it("records the attempt that ended the run, behind one that Pi retried", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first");
+        await pass(10_000);
+        pi.fail("529 overloaded", true);
+        pi.start();
+        await pass(10_000);
+        pi.end();
+        await pass(5_000);
+        pi.settle();
         await pass(0);
-        expect(told).toEqual([{ answer: "", ms: 0 }]);
+        expect(told).toEqual([{ answer: "Answer to first", ms: 20_000 }]);
     });
 
-    it("aborts a Pi that has not settled a deadline behind agent_end, and keeps the turn", async () => {
+    it("marks an answer behind an attempt that the model ended for length", async () => {
         const { pi, live } = fakePi();
-        pi.onAbort = pi.settle;
         const told = live("first", "second");
-        await pass(100_000);
-        pi.end();
-        await pass(DEADLINE_MS - 1_000);
-        expect(pi.heard).toEqual(["first"]);
         await pass(1_000);
-        expect(told).toEqual([{ answer: "Answer to first", ms: 100_000 }]);
+        pi.cut();
+        await pass(2_000);
+        pi.start();
+        await pass(3_000);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        // One that ends the run stands as Pi gives it, and no mark of the turn before stays.
+        pi.cut();
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([
+            { answer: "Answer to first", ms: 6_000, cutAttempts: 1 },
+            { answer: "An answer that is c", ms: 0 },
+        ]);
+    });
+
+    it("takes no event of the turn before for this turn's, and marks that one came", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first", "second");
+        pi.end();
+        pi.settle();
+        pi.isSlow = true;
+        await pass(0);
+        expect(pi.heard).toEqual(["first", "second"]);
+        const content = [{ type: "text", text: "Answer to first, late" }];
+        const messages = [{ role: "assistant", content, stopReason: "stop" }];
+        pi.say({ type: "agent_end", messages, willRetry: false });
+        pi.say({ type: "agent_settled", aborted: false });
+        pi.say({ id: "pi-e2e-0", type: "response", command: "abort", success: true });
+        await pass(1_000);
+        pi.begin();
+        await pass(4_000);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([
+            { answer: "Answer to first", ms: 0 },
+            { answer: "Answer to second", ms: 5_000, lateEvents: 3 },
+        ]);
+    });
+
+    it("records each of two recovered runs in a row on one arm, and the last failure of a third", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first", "second", "third");
+        for (const _ of ["first", "second"]) {
+            // Pi compacts an overflow of the window and runs the prompt again.
+            await pass(1_000);
+            pi.fail("400 prompt is too long", false);
+            pi.say({ type: "compaction_start", reason: "overflow" });
+            await pass(3_000);
+            pi.say({ type: "compaction_end", reason: "overflow", aborted: false, willRetry: true });
+            pi.start();
+            await pass(2_000);
+            pi.end();
+            pi.settle();
+        }
+        await pass(1_000);
+        pi.fail("529 overloaded", true);
+        await pass(2_000);
+        pi.start();
+        await pass(1_000);
+        pi.fail("529 overloaded still", false);
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([
+            { answer: "Answer to first", ms: 6_000 },
+            { answer: "Answer to second", ms: 6_000 },
+            { answer: "", error: "529 overloaded still", ms: 4_000 },
+        ]);
+    });
+
+    it("records a timeout where the deadline comes ahead of a retry, which then never ends", async () => {
+        for (const isCut of [false, true]) {
+            const { pi, live } = fakePi();
+            pi.onAbort = pi.settle;
+            const told = live("first", "second");
+            await pass(DEADLINE_MS - 1_000);
+            if (isCut) pi.cut();
+            else pi.fail("529 overloaded", true);
+            await pass(1_000);
+            expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS }]);
+            expect(pi.heard).toEqual(["first", "abort", "second"]);
+        }
+    });
+
+    it("aborts an attempt behind an answer in time that runs at the deadline or starts past it", async () => {
+        for (const [pause, more] of [
+            [1_000, 1_000],
+            [12_000, 0],
+        ] as const) {
+            const { pi, live } = fakePi();
+            const told = live("first");
+            await pass(DEADLINE_MS - 2_000);
+            pi.end();
+            await pass(pause);
+            expect(pi.heard).toEqual(["first"]);
+            pi.start();
+            await pass(more);
+            expect(pi.heard).toEqual(["first", "abort"]);
+            pi.fail("Request was aborted", false);
+            pi.settle();
+            await pass(0);
+            expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS - 2_000 + pause + more }]);
+        }
+    });
+
+    it("sends a prompt again that Pi refused for a compaction", async () => {
+        const { pi, live } = fakePi();
+        pi.compact();
+        const told = live("first");
+        await pass(30_000);
+        expect([told, pi.heard]).toEqual([[], ["first"]]);
+        pi.endCompaction();
+        await pass(10_000);
+        expect(pi.heard).toEqual(["first", "first"]);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([{ answer: "Answer to first", ms: 40_000 }]);
+    });
+
+    it("records a timeout for a prompt that Pi refuses for a compaction until the deadline", async () => {
+        const { pi, live } = fakePi();
+        pi.compact();
+        // Pi's abort ends a compaction too.
+        pi.onAbort = pi.endCompaction;
+        const told = live("first", "second");
+        await pass(DEADLINE_MS);
+        expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS }]);
         expect(pi.heard).toEqual(["first", "abort", "second"]);
         pi.end();
         pi.settle();
@@ -604,7 +800,80 @@ describe("Pi arm turn", () => {
         expect(told[1]).toEqual({ answer: "Answer to second", ms: 0 });
     });
 
-    it("keeps the turn of a Pi that exits behind agent_end", async () => {
+    it("aborts again where Pi answered the abort ahead of the run's start", async () => {
+        const { pi, live } = fakePi();
+        pi.isSlow = true;
+        const told = live("first");
+        await pass(DEADLINE_MS + 5_000);
+        expect([told, pi.heard]).toEqual([[], ["first", "abort"]]);
+        pi.begin();
+        await pass(0);
+        expect(pi.heard).toEqual(["first", "abort", "abort"]);
+        pi.fail("Request was aborted", false);
+        await pass(1_000);
+        expect(told).toEqual([]);
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS + 6_000 }]);
+    });
+
+    it("tells of a prompt that an extension handled, behind turns that Pi completed", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first", "second", "/handled", "/run", "third");
+        for (const _ of ["first", "second"]) {
+            pi.end();
+            pi.settle();
+            await pass(0);
+        }
+        // The command's own run is no answer to the prompt, and the next prompt waits until Pi has settled.
+        expect([told.length, pi.heard.at(-1)]).toEqual([3, "/run"]);
+        await pass(9_000);
+        pi.end();
+        expect(pi.heard.at(-1)).toBe("/run");
+        pi.compact();
+        pi.settle();
+        await pass(1_000);
+        expect(pi.heard.at(-1)).toBe("/run");
+        pi.endCompaction();
+        await pass(0);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        const handled = { answer: "", error: expect.stringContaining("extension handled"), ms: 0 };
+        expect(told).toEqual([
+            { answer: "Answer to first", ms: 0 },
+            { answer: "Answer to second", ms: 0 },
+            handled,
+            handled,
+            { answer: "Answer to third", ms: 0 },
+        ]);
+    });
+
+    it("aborts a Pi that has not settled a deadline behind agent_end, and keeps the turn, twice in a row", async () => {
+        const { pi, live } = fakePi();
+        pi.onAbort = pi.settle;
+        const told = live("first", "second", "third");
+        const heard = ["first"];
+        for (const next of ["second", "third"]) {
+            await pass(100_000);
+            pi.end();
+            await pass(DEADLINE_MS - 1_000);
+            expect(pi.heard).toEqual(heard);
+            await pass(1_000);
+            heard.push("abort", next);
+            expect(pi.heard).toEqual(heard);
+        }
+        pi.end();
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([
+            { answer: "Answer to first", ms: 100_000 },
+            { answer: "Answer to second", ms: 100_000 },
+            { answer: "Answer to third", ms: 0 },
+        ]);
+    });
+
+    it("returns the turn of a Pi that exits behind agent_end", async () => {
         const { pi, live } = fakePi();
         const told = live("first");
         await pass(0);
@@ -613,6 +882,57 @@ describe("Pi arm turn", () => {
         pi.exit();
         await pass(0);
         expect(told).toEqual([{ answer: "Answer to first", ms: 0 }]);
+    });
+
+    it("fails the arm where the channel to a living Pi breaks, and sends no other prompt", async () => {
+        const states: ((pi: ReturnType<typeof fakePi>["pi"]) => Promise<void> | void)[] = [
+            () => {},
+            (pi) => pi.end(),
+            () => pass(DEADLINE_MS + 1_000),
+        ];
+        for (const reach of states) {
+            const { pi, live } = fakePi();
+            const told = live("first", "second");
+            await pass(0);
+            await reach(pi);
+            pi.losePipe();
+            await pass(0);
+            expect(told.map(String)).toEqual(["Error: Pi RPC stdin write failed: EPIPE"]);
+            expect(pi.heard).not.toContain("second");
+        }
+    });
+
+    it("fails the arm on each record that lacks what Pi's documents put there", async () => {
+        const ended = (last: Record<string, unknown>) => {
+            const messages = [{ role: "assistant", stopReason: "stop", ...last }];
+            return { type: "agent_end", messages, willRetry: false };
+        };
+        for (const [record, words] of [
+            [{ type: "agent_end", willRetry: false }, "no messages"],
+            [ended({ content: [{ type: "text" }] }), "no text"],
+            [ended({}), "no text"],
+            [{ said: "nothing of its kind" }, "outside the RPC protocol"],
+        ] as const) {
+            const { pi, live } = fakePi();
+            const told = live("first", "second");
+            await pass(0);
+            pi.say(record);
+            pi.settle();
+            await pass(0);
+            expect(told).toEqual([expect.any(Error)]);
+            expect(String(told[0])).toContain(words);
+        }
+        const { pi, live } = fakePi();
+        pi.isSlow = true;
+        const told = live("first", "second");
+        // The ids of the client's commands count from 1.
+        pi.say({ id: "pi-e2e-1", type: "response", command: "prompt", success: true });
+        await pass(0);
+        expect(told.map(String)).toEqual([expect.stringContaining("no disposition")]);
+        pi.isStateless = true;
+        const handled = live("/handled", "second");
+        await pass(0);
+        expect(handled.map(String)).toEqual([expect.stringContaining("get_state")]);
     });
 
     it("fails a turn on a line outside the RPC protocol that came ahead of agent_settled", async () => {
@@ -638,8 +958,8 @@ describe("Pi arm turn", () => {
         expect([told, pi.heard]).toEqual([[], ["first", "abort"]]);
         pi.settle();
         await pass(0);
-        const ms = DEADLINE_MS + DRAIN_MS;
-        expect(told).toEqual([{ answer: "", error: "timeout", timedOut: true, ms }]);
+        // Its time holds the wait for Pi to settle.
+        expect(told).toEqual([{ ...TIMEOUT, ms: DEADLINE_MS + DRAIN_MS + 1_000 }]);
         pi.end();
         pi.settle();
         await pass(0);
@@ -666,8 +986,20 @@ describe("Pi arm turn", () => {
             const { pi, live } = fakePi();
             pi.isMute = isMute;
             const told = live("first", "second");
-            await pass(DEADLINE_MS + 2 * DRAIN_MS);
+            await pass(DEADLINE_MS - 1_000);
+            expect(pi.heard).toEqual(["first"]);
+            // The abort gets its time to be answered, and the run the same time again to stop.
+            await pass(2 * DRAIN_MS);
+            expect([told, pi.heard]).toEqual([[], ["first", "abort"]]);
+            await pass(1_000);
             expect(told).toEqual([expect.any(StillRunningError)]);
+            // The same in steps of 7 s, each of which hears its timers late: no wait may end ahead of the drain.
+            const late = fakePi();
+            late.pi.isMute = isMute;
+            const lateTold = late.live("first", "second");
+            await pass(DEADLINE_MS + 3 * DRAIN_MS, 7_000);
+            expect(lateTold).toEqual([expect.any(StillRunningError)]);
+            expect([pi.heard, late.pi.heard]).toEqual(Array(2).fill(["first", "abort"]));
         }
     });
 });
@@ -689,7 +1021,7 @@ describe("Pi RPC output", () => {
             (arm as unknown as { rpc: unknown }).rpc = {
                 sendCommand: async () => {
                     malformed.push("plugin: unexpected stdout line");
-                    return { success: true, data: {} };
+                    return { success: true, data: { disposition: "started" } };
                 },
                 waitForEvent: async () => ({ messages: [] }),
                 getMalformedLines: () => malformed,
@@ -738,7 +1070,7 @@ describe("Pi RPC output", () => {
                 fixtureBin: "/nonexistent/fixture",
             });
             (arm as unknown as { rpc: unknown }).rpc = {
-                sendCommand: async () => ({ success: true, data: {} }),
+                sendCommand: async () => ({ success: true, data: { disposition: "started" } }),
                 waitForEvent: async () => ({ messages: [] }),
                 getMalformedLines: () => ["extension: startup noise"],
             };

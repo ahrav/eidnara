@@ -32,7 +32,14 @@ import {
     START_TOLERANCE_MS,
 } from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
-import { StillRunningError, settleWithin } from "./deadline";
+import {
+    DRAIN_MS,
+    longestWaitMs,
+    StillRunningError,
+    settleWithin,
+    stopWithin,
+    within,
+} from "./deadline";
 import {
     BedrockGateway,
     type CallRecord,
@@ -69,8 +76,7 @@ export interface ArmModel {
 
 const DEFAULT_MODEL: ArmModel = { id: MODEL, contextTokens: CONTEXT_LIMIT, outputTokens: 8192 };
 
-/** A timed-out prompt gets this long to stop after its abort before the arm fails. */
-export const DRAIN_MS = 60_000;
+export { DRAIN_MS };
 
 const DUMMY_AWS = {
     AWS_ACCESS_KEY_ID: "AKIDABEVALPLACEHOLDER",
@@ -130,6 +136,10 @@ export interface PromptResult {
     timedOut?: true;
     /** The tools that the harness says it called, from a harness whose output names them. */
     calls?: string[];
+    /** How many attempts of the turn the model ended for length, ahead of the one that ended the turn. */
+    cutAttempts?: number;
+    /** How many events of a turn before came behind this turn's prompt. None of them is read as this turn's. */
+    lateEvents?: number;
 }
 
 /** A turn that broke off has no answer, whatever text came first, and neither has one that ended blank. */
@@ -446,19 +456,20 @@ export abstract class Arm {
     }
 }
 
-/** The answer and failure of a Pi turn, read from the `agent_end` messages. */
-export function piOutcome(messages: Array<Record<string, unknown>>): Omit<PromptResult, "ms"> {
-    const textOf = (m: Record<string, unknown> | undefined): string =>
-        ((m?.content as Array<Record<string, unknown>> | undefined) ?? [])
-            .filter((b) => b.type === "text")
-            .map((b) => String(b.text))
-            .join("\n")
-            .trim();
+/** The answer and failure of an attempt of a Pi turn, read from the messages of its `agent_end`. */
+export function piOutcome(messages: unknown): Omit<PromptResult, "ms"> {
+    const isWhole = ({ type, text }: Record<string, unknown>) =>
+        type !== "text" || typeof text === "string";
+    if (!Array.isArray(messages)) throw new RpcOutputError("Pi sent an agent_end with no messages");
     // The final assistant message is the turn's result; an earlier message's text would stand
     // in for a response that was aborted or failed.
     const assistants = messages.filter((m) => m.role === "assistant");
     const last = assistants[assistants.length - 1];
-    const answer = textOf(last);
+    const content = last ? last.content : [];
+    if (!Array.isArray(content) || !content.every(isWhole))
+        throw new RpcOutputError("Pi sent an agent_end whose answer has a text block with no text");
+    const texts = content.filter(({ type }) => type === "text").map(({ text }) => text);
+    const answer = texts.join("\n").trim();
     const stop =
         last?.stopReason === "error"
             ? String(last.errorMessage || "error")
@@ -478,8 +489,14 @@ export function inheritedHarnessEnv(source: NodeJS.ProcessEnv): Record<string, s
     return env;
 }
 
-/** Pi's stdout carried a line outside the RPC protocol, so the arm's result channel is corrupt. */
+/** Pi's stdout carried a record outside the RPC protocol, so the arm's result channel is corrupt. */
 class RpcOutputError extends Error {}
+
+/** Pi's own answer refused a command. */
+class RefusedError extends Error {}
+
+/** Pi's words for a prompt that it refuses while a compaction runs that an extension asked for. */
+const COMPACTING = "while compaction is in progress";
 
 export function piArmLaunch(
     spec: Pick<ArmSpec, "memory">,
@@ -621,7 +638,7 @@ export class PiArm extends Arm {
         if (!rpc) throw new Error("pi not running");
         const response = await rpc.sendCommand<T>(method, params, { timeoutMs });
         if (response.success === false)
-            throw new Error(`${method} failed: ${JSON.stringify(response)}`);
+            throw new RefusedError(`${method} failed: ${JSON.stringify(response)}`);
         return response.data as T;
     }
 
@@ -629,33 +646,77 @@ export class PiArm extends Arm {
         const rpc = this.rpc as PiRpcProcess;
         const started = performance.now();
         const cancel = new AbortController();
-        const next = (type: string, ms: number) =>
-            rpc.waitForEvent((event: PiRpcEvent) => event.type === type, {
-                timeoutMs: ms,
-                label: type,
-                signal: cancel.signal,
-            });
-        // The command and each event are waited for past what settleWithin gives them: the deadline, the
-        // abort and its drain, and for `agent_settled` all three once more. A wait that gave up first
-        // would pass a Pi that may still run for one that has stopped.
-        const pastDrain = timeoutMs + 3 * DRAIN_MS;
-        const end = next("agent_end", pastDrain);
-        end.catch(() => undefined);
-        // A Pi that exits behind `agent_end` leaves the turn's record whole, and `assertAlive` ends the arm.
-        const settled = next("agent_settled", 2 * pastDrain).catch(() => undefined);
-        const sent = this.command<{ disposition?: string }>("prompt", { message: text }, pastDrain);
-        let ended: PiRpcEvent | undefined;
-        const work = sent.then(async ({ disposition }) => {
-            // Pi starts no run for a prompt that an extension handled, and sends neither event.
-            if (disposition !== "handled") ended = await end;
-        });
+        // The schedule below ends every wait, so none expires by itself.
+        const waitMs = longestWaitMs(timeoutMs);
+        const next = (label: string, isIt = ({ type }: PiRpcEvent) => type === label) => {
+            const opts = { timeoutMs: waitMs, label, signal: cancel.signal };
+            const wait = rpc.waitForEvent(isIt, opts);
+            wait.catch(() => undefined);
+            return wait;
+        };
         const stop = { abort: () => this.command("abort", {}, DRAIN_MS), drainMs: DRAIN_MS };
-        try {
-            const outcome = await settleWithin(work, timeoutMs, stop);
-            // The turn's answer, failure and time stand from here. Pi refuses a prompt until it has settled,
-            // so it gets the deadline once more to settle in, and past that the abort and the drain.
+        // A retry or a recovery is one more attempt of the run, and `last` is what the last one to end came to.
+        let last: PromptResult | undefined;
+        let hasStarted = false;
+        let isActive = false;
+        let isCut = false;
+        let isOverdue = false;
+        let isTimeout = false;
+        const marks: Pick<PromptResult, "cutAttempts" | "lateEvents"> = {};
+        const settled = next("agent_settled", ({ type = "", messages }) => {
+            if (type === "agent_start") {
+                hasStarted = isActive = true;
+                if (isCut) marks.cutAttempts = (marks.cutAttempts ?? 0) + 1;
+                // Pi answers an abort at once where the prompt's run has yet to start, and starts it all the same.
+                if (isOverdue) {
+                    isTimeout = true;
+                    stop.abort().catch(() => undefined);
+                }
+            } else if (!hasStarted) {
+                // The prompt's run begins with `agent_start`, so what ends ahead of it is of a turn before.
+                if (["agent_end", "agent_settled", "response"].includes(type))
+                    marks.lateEvents = (marks.lateEvents ?? 0) + 1;
+                return false;
+            } else if (type === "agent_end") {
+                isActive = false;
+                last = { ms: performance.now() - started, ...piOutcome(messages) };
+                isCut = (messages as { stopReason?: string }[]).at(-1)?.stopReason === "length";
+            }
+            return type === "agent_settled";
+        });
+        /** Sends the prompt until Pi takes it and waits for Pi to settle. Where Pi started no run, it tells the row. */
+        const live = async (): Promise<PromptResult | undefined> => {
+            const compacted = next("compaction_end");
+            let taken: { disposition?: string } | undefined;
+            try {
+                taken = await this.command("prompt", { message: text }, waitMs);
+            } catch (error) {
+                if (!(error instanceof RefusedError && error.message.includes(COMPACTING)))
+                    throw error;
+                // Pi takes prompts again at this event, which an abort of the compaction brings too.
+                await compacted;
+                return isOverdue ? undefined : live();
+            }
+            if (taken?.disposition === "started") return void (await settled);
+            if (taken?.disposition !== "handled")
+                throw new RpcOutputError("Pi answered a prompt and named no disposition");
             const ms = performance.now() - started;
-            if (ended) await settleWithin(settled, timeoutMs, stop);
+            await this.idle(next, waitMs);
+            return { answer: "", ms, error: "Pi started no run: an extension handled the prompt" };
+        };
+        const work = live();
+        try {
+            if (!(await within(work, timeoutMs)).done) {
+                isOverdue = true;
+                // An answer in time stands, and Pi gets a deadline behind it to settle. An attempt that failed or
+                // was cut is not known for the last one, since Pi may be about to run it again.
+                isTimeout = isActive || isCut || !last || last.error !== undefined;
+                if (isTimeout) await stopWithin(Promise.race([work, next("agent_end")]), stop);
+                const settling = isTimeout || !last ? 0 : performance.now() - started - last.ms;
+                await settleWithin(work, timeoutMs - settling, stop);
+            }
+            const ms = performance.now() - started;
+            const row = (await work) ?? last;
             // A line outside the RPC protocol on Pi's stdout, during startup or this turn, means
             // the plugin or the CLI broke the channel the arm reads its results through.
             const malformed = rpc.getMalformedLines();
@@ -664,9 +725,9 @@ export class PiArm extends Arm {
                     `Pi wrote ${malformed.length} line(s) outside the RPC protocol: ${malformed[0]?.slice(0, 200)}`,
                 );
             }
-            if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
-            const messages = (ended?.messages as Array<Record<string, unknown>> | undefined) ?? [];
-            return { ms, ...piOutcome(messages) };
+            if (isTimeout) return { answer: "", ms, error: "timeout", timedOut: true, ...marks };
+            if (!row) throw new RpcOutputError("Pi settled a run and sent no agent_end of it");
+            return { ...row, ...marks };
         } catch (error) {
             if (error instanceof StillRunningError || error instanceof RpcOutputError) throw error;
             // A rejected turn can also leave the channel corrupt; the same check applies.
@@ -676,14 +737,36 @@ export class PiArm extends Arm {
                     `Pi wrote ${malformed.length} line(s) outside the RPC protocol: ${malformed[0]?.slice(0, 200)}`,
                 );
             }
+            const { exitCode, signalCode } = rpc.processStatus();
+            const isGone = exitCode !== null || signalCode !== null;
+            // A Pi that lives and answers no more on its channel may still run.
+            if (!isGone && !(error instanceof RefusedError)) throw error;
+            // What `agent_end` brought is whole here, and the arm ends with no row: `assertAlive` finds no Pi.
+            if (isGone && last) return last;
             return {
                 answer: "",
                 ms: performance.now() - started,
                 error: String(error).slice(0, 2000),
+                ...marks,
             };
         } finally {
             cancel.abort();
         }
+    }
+
+    /** Waits until Pi neither runs nor compacts by its own word: a handled prompt promises no `agent_settled`. */
+    private async idle(next: (type: string) => Promise<unknown>, waitMs: number): Promise<void> {
+        const change = Promise.race([next("agent_settled"), next("compaction_end")]);
+        change.catch(() => undefined);
+        const state = await this.command<Record<string, unknown> | undefined>(
+            "get_state",
+            {},
+            waitMs,
+        );
+        const busy = [state?.isStreaming, state?.isCompacting];
+        if (busy.some((is) => typeof is !== "boolean"))
+            throw new RpcOutputError("Pi answered get_state and did not say whether it runs");
+        if (busy.includes(true)) return change.then(() => this.idle(next, waitMs));
     }
 
     async closeSession(): Promise<void> {

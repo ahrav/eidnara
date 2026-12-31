@@ -5,6 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { GivenInputs } from "./compare";
+import { DEADLINE_LIMIT_MS } from "./deadline";
 
 export const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
 
@@ -81,9 +82,20 @@ const count: Check<number> = (value, at) =>
 const counts = <N extends string>(...names: N[]) =>
     form(Object.fromEntries(names.map((name) => [name, count])) as Record<N, Check<number>>);
 
+/** A turn's deadline, which the timers of every arm have to hold. */
+const deadline: Check<number> = (value, at) => {
+    if (count(value, at) <= DEADLINE_LIMIT_MS) return value as number;
+    return refuse(at, `is over ${DEADLINE_LIMIT_MS} ms, the longest that an arm's timers hold`);
+};
+
 /** The four fixed inputs that a run is given. The fifth, `evidence`, is the driver's own digest. */
 const INPUTS: Check<GivenInputs> = form({
-    time: counts("pace_ms", "session_gap_ms", "history_deadline_ms", "task_deadline_ms"),
+    time: form({
+        pace_ms: count,
+        session_gap_ms: count,
+        history_deadline_ms: deadline,
+        task_deadline_ms: deadline,
+    }),
     permissions: form({
         tools: (value, at) => {
             for (const [name, means] of membersOf(value, at))

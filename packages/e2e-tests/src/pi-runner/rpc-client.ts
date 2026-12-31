@@ -193,6 +193,10 @@ export class PiRpcProtocol {
             });
             return;
         }
+        if (typeof (parsed as PiRpcEvent).type !== "string") {
+            this.dispatchEvent({ type: "rpc_parse_error", line, error: "RPC record has no type" });
+            return;
+        }
         const message = parsed as PiRpcEvent | PiRpcResponse;
 
         if (message.type === "response") {
