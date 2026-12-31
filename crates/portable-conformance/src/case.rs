@@ -667,7 +667,8 @@ pub struct FindExpect {
     pub count: Option<usize>,
     /// How many of the results a Read answers with a summary that opens with `User stated:`, for which the run reads each
     /// result. The results may then hold what a provider stored of a `result` that was `taken` in the memory of the binding,
-    /// which no other expectation admits, under any key: the run ties none of them to the words that were quoted. The Find asks
+    /// which no other expectation admits but that of a Find which `equal_to` holds to this one, under any key: the run ties
+    /// none of them to the words that were quoted. The Find asks
     /// `memory` alone, on a binding of version 2 that allows Read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_stated: Option<usize>,

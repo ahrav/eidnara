@@ -255,6 +255,9 @@ struct CaseState {
     /// where the answer to a `reach`, an `end`, a `write` or a `capture` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
+    /// The named Finds whose results may hold a statement that a `result` left: each that states `user_stated`, and each
+    /// that is held equal to one of them.
+    counted: HashSet<String>,
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
@@ -449,6 +452,7 @@ impl Run<'_> {
             unavailable: false,
             behind: HashSet::new(),
             finds: HashMap::new(),
+            counted: HashSet::new(),
             served: None,
             versions: BTreeMap::new(),
             reads: HashMap::new(),
@@ -1531,7 +1535,11 @@ impl Run<'_> {
         // is judged behind `found` and ahead of the joins, the loss, the mix and the provenance behind the joins, so an answer that
         // breaks several rules keeps the reason of the first one judged.
         let (mut any_lost, mut unheld, mut of_records, mut of_copy) = (false, false, true, true);
-        let counts = find.expect.user_stated.is_some() && state.may_hold_a_quotation(&find.gateway);
+        // A Find that is held equal to one that counts is answered what that one was, so it takes what that one took.
+        let joined = find.expect.equal_to.as_ref();
+        let counted = find.expect.user_stated.is_some()
+            || joined.is_some_and(|earlier| state.counted.contains(earlier));
+        let counts = counted && state.may_hold_a_quotation(&find.gateway);
         if let FindBody::Found { results, sources } = &answer.body {
             let hosted = |result: &&FindResult| supplied(&sent.request, result);
             if (results.iter().filter(hosted)).any(|result| result.label.is_some()) {
@@ -1646,6 +1654,9 @@ impl Run<'_> {
             ));
         }
         if let Some(name) = &find.name {
+            if counted {
+                state.counted.insert(name.clone());
+            }
             state.finds.insert(name.clone(), answer.body);
         }
         Ok(())

@@ -28,6 +28,8 @@ mod variant;
 pub use drive::{directory_of_the_environment, measure, var};
 #[allow(unused_imports)]
 pub use lane::{shared_cases, turned};
+#[allow(unused_imports)]
+pub use variant::variant;
 
 /// The host revision that every run of this module names.
 pub const HOST_REVISION: &str = "outside-h392";
