@@ -12,10 +12,19 @@
 //! about the [`HISTORY_ASK_CAP`] governed paths changed on disk last, so a
 //! document past either cap is not listed. This build writes no read mark
 //! and does not fence a restore.
+//!
+//! A pass opens the project's root once and reads both directories and
+//! every file through that descriptor. It lists nothing where the kernel
+//! names the descriptor otherwise than the binding does, as where a link
+//! has taken the root's place. The history reader opens the repository by
+//! the root's path and answers only where its work tree is the directory
+//! that the pass opened. `docs/` is opened beneath the root: one that
+//! is a link or another mount adds no path, and neither does any on a host
+//! that refuses `openat2`.
 
-use std::os::fd::AsFd as _;
-use std::path::Path;
+use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
 
+use rustix::fs::{Mode, OFlags};
 use sha2::{Digest as _, Sha256};
 
 use crate::canonical_memory::CanonicalMemory;
@@ -29,6 +38,10 @@ pub(crate) const MAX_LISTED: usize = 3;
 const MAX_DIR_ENTRIES: usize = 256;
 /// Paths asked of git history after the directory listing is sorted.
 const HISTORY_ASK_CAP: usize = 56;
+/// How a directory is opened to be listed.
+const DIR_FLAGS: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::CLOEXEC);
 
 /// A markdown file at the repository root or one level under `docs/` whose
 /// path the named-file recorder would store as written.
@@ -63,8 +76,9 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
         .collect()
 }
 
-/// The rows the block lists for `project` at `tip`. Empty when the tree has
-/// no candidate, the project has no beginning, or no document was committed
+/// The rows the block lists for `project` at `tip`. Empty when the root's
+/// path leads to another directory than the binding's, the tree has no
+/// candidate, the project has no beginning, or no document was committed
 /// after that beginning. The git read is the history reader's one wait.
 pub(crate) fn lines(
     store: &kernel::KernelStore,
@@ -72,21 +86,21 @@ pub(crate) fn lines(
     tip: i64,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
-    let paths = list_markdown(project.root());
+    let Some(root) = open_own_root(project) else {
+        return Ok(Vec::new());
+    };
+    let paths = list_markdown(root.as_fd());
     if paths.is_empty() {
         return Ok(Vec::new());
     }
     let Some(began_ms) = began(store, project, tip)? else {
         return Ok(Vec::new());
     };
-    let Some(opened) = crate::named_files::open_root(project.root()) else {
-        return Ok(Vec::new());
-    };
     let borrowed: Vec<&str> = paths.iter().map(String::as_str).collect();
     let found = changes::last_changes(
         changes::History::shared,
         project.root(),
-        opened.as_fd(),
+        root.as_fd(),
         &borrowed,
         wait,
     );
@@ -101,6 +115,23 @@ pub(crate) fn lines(
         })
         .collect();
     Ok(rows(&choose(unread)))
+}
+
+/// The project's root, opened to be listed. `None` where the opened directory
+/// is at neither the bound root nor the name noted for a root that was gone at
+/// the bind. The name is asked of the descriptor, behind the open, so no later
+/// exchange of the path changes which directory the pass lists and samples.
+fn open_own_root(project: &ProjectBinding) -> Option<OwnedFd> {
+    let root = rustix::fs::open(project.root(), DIR_FLAGS, Mode::empty()).ok()?;
+    let name = std::fs::read_link(fd_link(root.as_fd())).ok()?;
+    let named = project.named.as_deref().map(ProjectBinding::root);
+    (name == project.root() || named == Some(name.as_path())).then_some(root)
+}
+
+/// The kernel's own link to the directory that `dir` holds, whatever stands at
+/// that directory's path by now. It names that directory while `dir` is open.
+fn fd_link(dir: BorrowedFd<'_>) -> String {
+    format!("/proc/self/fd/{}", dir.as_raw_fd())
 }
 
 fn began(
@@ -144,10 +175,12 @@ fn oldest_row(
 /// path. The set is the same from pass to pass at an unchanged tree, so the
 /// history reader's kept answers serve it, and a document changed last is
 /// asked about however its name sorts.
-fn list_markdown(root: &Path) -> Vec<String> {
+fn list_markdown(root: BorrowedFd<'_>) -> Vec<String> {
     let mut found = Vec::new();
     push_markdown(&mut found, root, "");
-    push_markdown(&mut found, &root.join("docs"), "docs/");
+    if let Ok(docs) = crate::confined_path::open_beneath(root, "docs", DIR_FLAGS) {
+        push_markdown(&mut found, docs.as_fd(), "docs/");
+    }
     found.sort_by(|(left, left_ms), (right, right_ms)| {
         right_ms.cmp(left_ms).then_with(|| left.cmp(right))
     });
@@ -155,13 +188,8 @@ fn list_markdown(root: &Path) -> Vec<String> {
     found.into_iter().map(|(path, _)| path).collect()
 }
 
-fn push_markdown(found: &mut Vec<(String, i64)>, dir: &Path, prefix: &str) {
-    if !prefix.is_empty()
-        && std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink())
-    {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir(dir) else {
+fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &str) {
+    let Ok(entries) = std::fs::read_dir(fd_link(dir)) else {
         return;
     };
     for entry in entries.take(MAX_DIR_ENTRIES) {
@@ -203,6 +231,8 @@ fn digest(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::{MetadataExt as _, symlink};
+    use std::path::Path;
 
     /// One pass waits at most [`changes::WAIT`] for the history reader and can
     /// come back without an answer. A later pass at the same tree can list the
@@ -301,9 +331,7 @@ mod tests {
             .as_secs() as i64;
         let head = commit(&repo, now_s + 86_400, &[], &files);
         check_out(dir.path(), head, &files);
-        let candidates = list_markdown(dir.path());
-        assert_eq!(candidates.len(), 2);
-        assert!(candidates.iter().any(|path| path == "docs/Details.md"));
+        let candidates = list_markdown(open_own_root(&project).unwrap().as_fd());
 
         let tip = store.tip().unwrap();
         let root = crate::named_files::open_root(project.root()).unwrap();
@@ -316,6 +344,8 @@ mod tests {
         );
         match strict {
             Ok(_) => {
+                assert_eq!(candidates.len(), 2);
+                assert!(candidates.iter().any(|path| path == "docs/Details.md"));
                 let listed = listing_past_partial_passes(&store, &project, tip, Some("Guide.md"));
                 let paths: Vec<Option<&str>> = listed
                     .iter()
@@ -330,6 +360,7 @@ mod tests {
                 );
             }
             Err(errno) if crate::confined_path::openat2_refused(errno) => {
+                assert_eq!(candidates, ["Guide.md"]);
                 eprintln!("openat2 returned {errno}; the real-opener control did not run");
             }
             Err(errno) => panic!("strict open of docs/Details.md: {errno}"),
@@ -354,6 +385,206 @@ mod tests {
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert!(listed[0].content.starts_with("Guide.md "), "{listed:?}");
+    }
+
+    /// A store and the project of `root` with a beginning in it.
+    fn begun(root: &Path) -> (tempfile::TempDir, kernel::KernelStore, ProjectBinding) {
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+        let project = ProjectBinding::new(root);
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        crate::named_files::record(&store, &project, "session", "seen.txt", 1, by).unwrap();
+        (store_dir, store, project)
+    }
+
+    /// Makes `root` a repository whose HEAD holds `name`, committed a day from now.
+    fn repository_with(root: &Path, name: &str) {
+        use crate::named_files::change_fixtures::{check_out, commit, repository_at};
+        std::fs::create_dir_all(root).unwrap();
+        let files = [(name, "Made up.\n")];
+        let tomorrow = chrono::Utc::now().timestamp() + 86_400;
+        let head = commit(&repository_at(root), tomorrow, &[], &files);
+        check_out(root, head, &files);
+    }
+
+    #[test]
+    fn a_link_in_the_roots_place_lists_nothing_of_what_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, other) = (dir.path().join("own"), dir.path().join("other"));
+        repository_with(&root, "Own.md");
+        repository_with(&other, "Other.md");
+        let (_store_dir, store, project) = begun(&root);
+        let tip = store.tip().unwrap();
+        std::fs::rename(&root, dir.path().join("moved")).unwrap();
+        symlink(&other, &root).unwrap();
+        let passes = || {
+            let wait = changes::PassWait::default();
+            let listed = lines(&store, &project, tip, &wait).unwrap();
+            assert!(listed.is_empty(), "{listed:?}");
+            assert!(!wait.lacks_an_answer(), "the history was asked");
+        };
+        passes();
+
+        // With a pipe that nobody writes as its HEAD, a question about the
+        // other repository would get no answer, which a pass's wait shows.
+        let head = other.join(".git/HEAD");
+        std::fs::remove_file(&head).unwrap();
+        rustix::fs::mkfifoat(rustix::fs::CWD, &head, Mode::RUSR | Mode::WUSR).unwrap();
+        passes();
+        let wait = changes::PassWait::default();
+        let opened = std::fs::File::open(&other).unwrap();
+        changes::last_changes(|| None, &other, opened.as_fd(), &["Other.md"], &wait);
+        assert!(wait.lacks_an_answer(), "a question shows in the wait");
+    }
+
+    /// The root is exchanged for a link while a pass opens `docs`, behind the
+    /// listing of the root. Rejects a second open of the root by its path for
+    /// the samples.
+    #[test]
+    fn a_root_exchanged_during_the_pass_lists_nothing_of_the_other_repository() {
+        thread_local! {
+            static EXCHANGED_IN: std::cell::RefCell<std::path::PathBuf> = std::cell::RefCell::default();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (root, other) = (dir.path().join("own"), dir.path().join("other"));
+        EXCHANGED_IN.set(dir.path().to_owned());
+        repository_with(&root, "Guide.md");
+        repository_with(&other, "Guide.md");
+        let (_store_dir, store, project) = begun(&root);
+        let tip = store.tip().unwrap();
+        for _ in 0..60 {
+            let wait = changes::PassWait::default();
+            let listed = crate::confined_path::with_test_openat2(
+                || {
+                    let dir = EXCHANGED_IN.with_borrow(Clone::clone);
+                    // Only a pass's first refused open finds the directory to move.
+                    if std::fs::rename(dir.join("own"), dir.join("moved")).is_ok() {
+                        symlink(dir.join("other"), dir.join("own")).unwrap();
+                    }
+                    Err(rustix::io::Errno::NOSYS)
+                },
+                || lines(&store, &project, tip, &wait).unwrap(),
+            );
+            assert!(listed.is_empty(), "{listed:?}");
+            assert_eq!(std::fs::read_link(&root).unwrap(), other);
+            if !wait.lacks_an_answer() {
+                return;
+            }
+            std::fs::remove_file(&root).unwrap();
+            std::fs::rename(dir.path().join("moved"), &root).unwrap();
+        }
+        panic!("the history answered no pass");
+    }
+
+    /// Rejects a look at the root's path ahead of an open by that path.
+    #[test]
+    fn a_root_exchanged_during_the_open_is_never_the_other_directory() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        std::fs::create_dir(at("own")).unwrap();
+        std::fs::create_dir(at("other")).unwrap();
+        symlink(at("other"), at("link")).unwrap();
+        let project = ProjectBinding::new(&at("own"));
+        let own = std::fs::metadata(at("own")).unwrap().ino();
+        let opened = || {
+            let root = open_own_root(&project)?;
+            Some(std::fs::File::from(root).metadata().unwrap().ino())
+        };
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let exchanges = scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    for (from, to) in [
+                        ("own", "moved"),
+                        ("link", "own"),
+                        ("own", "link"),
+                        ("moved", "own"),
+                    ] {
+                        std::fs::rename(at(from), at(to)).unwrap();
+                    }
+                }
+            });
+            // Counted by the opens that an exchange had refused.
+            let (mut refused, mut others) = (0, 0);
+            while refused < 40_000 && !exchanges.is_finished() {
+                match opened() {
+                    Some(ino) => others += u32::from(ino != own),
+                    None => refused += 1,
+                }
+            }
+            done.store(true, Ordering::Relaxed);
+            assert_eq!(others, 0);
+        });
+        assert_eq!(opened(), Some(own));
+    }
+
+    /// A root reached through a link above it at the bind lists, and so does
+    /// one whose directory was gone at the bind and is made anew. Where that
+    /// link then leads to another directory, a root bound by that spelling
+    /// opens no more. Rejects a refusal of every path that ever held a link, and
+    /// a check that takes any directory for a root that was gone.
+    #[test]
+    fn a_root_reached_through_a_link_above_it_lists() {
+        for gone_at_the_bind in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (real, spelled) = (dir.path().join("real/own"), dir.path().join("above/own"));
+            std::fs::create_dir(dir.path().join("real")).unwrap();
+            symlink(dir.path().join("real"), dir.path().join("above")).unwrap();
+            if !gone_at_the_bind {
+                std::fs::create_dir(&real).unwrap();
+            }
+            let (_store_dir, store, project) = begun(&spelled);
+            assert_eq!(project.named.is_some(), gone_at_the_bind);
+            repository_with(&real, "Own.md");
+            let tip = store.tip().unwrap();
+            let listed = listing_past_partial_passes(&store, &project, tip, None);
+            assert!(
+                matches!(listed.as_slice(), [row] if row.content.starts_with("Own.md ")),
+                "{listed:?}"
+            );
+
+            std::fs::create_dir_all(dir.path().join("second/own")).unwrap();
+            std::fs::remove_file(dir.path().join("above")).unwrap();
+            symlink(dir.path().join("second"), dir.path().join("above")).unwrap();
+            assert_eq!(open_own_root(&project).is_none(), gone_at_the_bind);
+        }
+    }
+
+    /// More documents changed last than history is asked about, in a `docs`
+    /// that is a link and then in one that cannot be opened beneath the root,
+    /// leave the root's document listed. Rejects a look at whether `docs` is a
+    /// link followed by a listing by its path.
+    #[test]
+    fn docs_not_opened_beneath_the_root_push_no_root_document_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, elsewhere) = (dir.path().join("own"), dir.path().join("elsewhere"));
+        repository_with(&root, "Guide.md");
+        let guide = std::fs::File::options()
+            .write(true)
+            .open(root.join("Guide.md"));
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        guide.unwrap().set_modified(long_ago).unwrap();
+        std::fs::create_dir(&elsewhere).unwrap();
+        for index in 0..=HISTORY_ASK_CAP {
+            std::fs::write(elsewhere.join(format!("d{index}.md")), "Made up.\n").unwrap();
+        }
+        let (_store_dir, store, project) = begun(&root);
+        symlink(&elsewhere, root.join("docs")).unwrap();
+        let opened = open_own_root(&project).unwrap();
+        assert_eq!(list_markdown(opened.as_fd()), ["Guide.md"]);
+
+        std::fs::remove_file(root.join("docs")).unwrap();
+        std::fs::rename(&elsewhere, root.join("docs")).unwrap();
+        let tip = store.tip().unwrap();
+        let listed = crate::confined_path::with_test_openat2(
+            || Err(rustix::io::Errno::NOSYS),
+            || listing_past_partial_passes(&store, &project, tip, None),
+        );
+        assert!(
+            matches!(listed.as_slice(), [row] if row.content.starts_with("Guide.md ")),
+            "{listed:?}"
+        );
     }
 
     #[test]
@@ -389,7 +620,8 @@ mod tests {
             .as_secs() as i64;
         let second = commit(&repo, now_s + 86_400, &[first], &later);
         check_out(dir.path(), second, &[(last, "new\n")]);
-        assert!(list_markdown(dir.path()).iter().any(|path| path == last));
+        let candidates = list_markdown(open_own_root(&project).unwrap().as_fd());
+        assert!(candidates.iter().any(|path| path == last));
         let tip = store.tip().unwrap();
         let listed = listing_past_partial_passes(&store, &project, tip, None);
         assert!(
