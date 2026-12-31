@@ -2837,8 +2837,8 @@ m0 more than once puts one serve on record, that of the block in its answer. Whe
 section of m0:
 one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where a
 stored m0 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0
-starts with. This build can serve that section from a stored m0 but composes none. What an earlier build stored of the
-profile outside m0 and m1 stays in the store and is read by nothing. The text in these three sections is escaped, a
+starts with. This build can serve that section from a stored m0 but composes none. The profile's rows that an earlier
+build stored stay in the store and are read by nothing. The text in these three sections is escaped, a
 blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
