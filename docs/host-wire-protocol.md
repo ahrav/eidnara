@@ -2539,7 +2539,9 @@ also beside a block `memory`. Inside `memory`, an `auto_promote` or an `auto_cap
 in a project's file a top-level key `memory.auto_capture`, in exactly these letters, turns `memory.auto_capture` off
 where it is `false` or no boolean, each also beside a nested literal `true`. A `true` sets nothing under either key, and
 undoes no `false`. A project's value reaches no other project, but for a route below a checkout's root, as given behind
-this. The daemon warns of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
+this, and where another account can write the project's root, its `.eidnara` directory or its file, that file counts as
+its `false` of these switches, of `memory.auto_search.enabled` and of `memory_reviewer.enabled` alone, with one warning,
+and no earlier object stands in for it. The daemon warns of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
 of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
 hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
