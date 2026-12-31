@@ -3620,8 +3620,8 @@ type LiveHistorySummarizerCompletionWait = Pin<Box<dyn Future<Output = ()> + Sen
 struct LiveHistorySummarizerSession {
     token: Arc<()>,
     completion: Arc<Notify>,
-    /// Cancelled by `session.delete` so the firing drops its producer instead of finishing a
-    /// model chain over a transcript that no longer exists.
+    /// Cancelled by `session.delete` and by an archive of the session's window, so the firing ends its run at the
+    /// producer instead of finishing a model chain whose summary can be stored nowhere.
     cancel: CancellationToken,
     /// The ready snapshot that the summary of a wrapup's run is stored under, so not once a later pass has
     /// begun. Any other run is stored under the store's own fences, also one of a wrapup that a restart has
@@ -6563,9 +6563,11 @@ impl HandlerCore {
     }
 
     /// Cancels every history_summarizer firing or reattach running for `session_id`. A reattach
-    /// not yet polled returns at its first poll; a task parked at an await ends there, drops its
-    /// producer and releases its guard, so a later firing for a recreated session with the same
-    /// id is no longer `Busy`. A poll already in progress runs on to its next await.
+    /// not yet polled returns at its first poll; a task parked at an await ends there, cancels a run that
+    /// it has at the producer and releases its guard, so a later firing for a recreated session with the same
+    /// id is no longer `Busy`. A firing parked in a start waits for its answer first, for at most
+    /// [`history_summarizer::CANCELLED_RUN_BOUND`]. A poll already in progress runs on to its next await. This waits for
+    /// none of it.
     fn cancel_history_summarizer_work(&self, session_id: &str) {
         if let Some(live) = self
             .live_history_summarizer_sessions
@@ -6851,15 +6853,11 @@ impl HandlerCore {
                                 completion_now_ms: now_ms,
                                 publication_fence: None,
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
+                                cancelled: Some(&cancel),
                                 summarizer_run: Some(&summarizer_run),
                             },
                         );
-                        tokio::select! { biased;
-                            () = cancel.cancelled() => {
-                                Err(history_summarizer::HistorySummarizerDriveError::Cancelled)
-                            }
-                            outcome = reattach => outcome,
-                        }
+                        reattach.await
                     }
                     .await;
                     if let Err(e) = result {
@@ -7876,14 +7874,12 @@ impl HandlerCore {
                 );
                 request.publication_fence = publication_fence.as_deref();
                 request.retired = Some(&retired);
+                request.cancelled = Some(&cancel);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
                 request.summarizer_run = Some(&summarizer_run);
                 request.usage_scope = usage_scope.as_ref();
-                tokio::select! { biased;
-                    () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
-                    outcome = run_history_summarizer_firing(&mut *producer, request) => outcome,
-                }
+                run_history_summarizer_firing(&mut *producer, request).await
             }
             Err(err) => {
                 let failure_backoff_at_ms = history_summarizer::completion_failure_backoff_at_ms(
@@ -8836,6 +8832,8 @@ impl HandlerCore {
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session, but for a refusal behind step 1. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture`, and what its passes hold for capture, is not taken while the gate keeps its id.
     ///
+    /// The summarizer run that a firing of this process has at the model runner is sent one cancel, and the answer waits for the firing's end, for at most [`history_summarizer::CANCELLED_RUN_BOUND`]. A run of an earlier process that this one follows again is cancelled too, if its producer has connected by then, and the answer does not wait for it. One that no route has taken up again is not cancelled. A request that waits at the full window for the run that is cancelled can store the session anew and begin a run of its own, which this delete does not cancel. `ok` says that both steps and the checkpoint completed, as above, and not that the runner has ended the run.
+    ///
     /// The lineage check and the deletion are one task of the daemon's, with the binding as it stood when the request came: a request dropped ahead of the answer, as by a closed route, ends neither. Once shutdown has closed the admission of tasks, both run in the request. The store is taken ahead of the check, since one that opens behind it was not asked.
     async fn handle_session_delete_value(
         self: &Arc<Self>,
@@ -8881,6 +8879,7 @@ impl HandlerCore {
             return outcome;
         }
         let core = Arc::clone(self);
+        let deleted_session = session_id.clone();
         let project_root = binding.project_root.to_string_lossy().into_owned();
         let queues = memory_capture::capture_queues(&binding);
         // The whole deletion, durable rows and in-memory state, is one piece of
@@ -9021,6 +9020,17 @@ impl HandlerCore {
             Ok(deleted.rows)
         })
         .await;
+        // Only a firing that is cancelled is on its way to its end; one of a session made anew by now is not.
+        let ended = self
+            .live_history_summarizer_sessions
+            .lock()
+            .expect("live history_summarizer mutex")
+            .get(&deleted_session)
+            .filter(|live| live.cancel.is_cancelled())
+            .map(|live| Arc::clone(&live.completion).notified_owned());
+        if let Some(ended) = ended {
+            let _ = tokio::time::timeout(history_summarizer::CANCELLED_RUN_BOUND, ended).await;
+        }
         match deleted {
             Ok(Ok(deleted_rows)) => respond(json!({ "ok": true, "deleted_rows": deleted_rows })),
             Ok(Err(outcome)) => outcome,
@@ -28156,9 +28166,15 @@ mod tests {
         block_start: std::sync::atomic::AtomicBool,
         /// A gated start waits on `notify` ahead of its gate while `block_route` is set, as the real producer does until its route is open.
         block_route: std::sync::atomic::AtomicBool,
+        /// Gated starts that have come to the opening of their route.
+        routes: AtomicUsize,
         close_attempts: AtomicUsize,
         block_close_attempt: std::sync::atomic::AtomicBool,
+        /// Calls of `close`, each counted ahead of its wait on `block_close`.
+        closes: AtomicUsize,
         cancels: Mutex<Vec<String>>,
+        /// `cancel` waits on `notify` while `block_cancel` is set, after recording the cancel.
+        block_cancel: std::sync::atomic::AtomicBool,
         /// Scripted `cancel` failures, served before a success.
         cancel_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         /// Runs a confirmed `cancel` ended; a blocked `await_output` on one of them returns a
@@ -28261,6 +28277,7 @@ mod tests {
             max_output_tokens: u32,
             gate: &(dyn Fn() -> bool + Sync),
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            self.state.routes.fetch_add(1, Ordering::SeqCst);
             while self.state.block_route.load(Ordering::SeqCst) {
                 self.state.notify.notified().await;
             }
@@ -28494,6 +28511,9 @@ mod tests {
                 .lock()
                 .expect("cancels mutex")
                 .push(format!("{session}:{run_id}"));
+            while self.state.block_cancel.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             match self
                 .state
                 .cancel_errors
@@ -28523,6 +28543,7 @@ mod tests {
         }
 
         async fn close(&mut self) -> Result<(), HistorySummarizerProducerError> {
+            self.state.closes.fetch_add(1, Ordering::SeqCst);
             while self.state.block_close.load(Ordering::SeqCst) {
                 self.state.notify.notified().await;
             }
@@ -58292,6 +58313,8 @@ mod tests {
                 .contains_key("ses")
         );
 
+        tokio::time::pause();
+        let began = tokio::time::Instant::now();
         let deleted = tool_body(
             handler
                 .core
@@ -58301,7 +58324,15 @@ mod tests {
                 )
                 .await,
         );
+        // A paused clock moves only for a timer that is all there is to wait for, as a wait that nothing wakes.
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        tokio::time::resume();
         assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        assert_eq!(
+            *producer.cancels.lock().unwrap(),
+            [first_run(&producer)],
+            "the run is cancelled ahead of the answer"
+        );
 
         // The producer never unblocks, so the only way the live entry can clear is the
         // cancellation the delete requested.
@@ -58330,6 +58361,542 @@ mod tests {
             None,
             "a cancelled firing must not write state back for the deleted session"
         );
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// The fake producer's first run as its record of cancels names it.
+    fn first_run(producer: &ProducerState) -> String {
+        format!("{}:run-1", producer.sessions.lock().unwrap()[0])
+    }
+
+    /// A firing of `ses` that waits for its model's answer.
+    async fn held_firing(
+        producer: &Arc<ProducerState>,
+    ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::clone(producer), default_test_config());
+        let transformed = call_transform(&handler, big_messages()).await;
+        assert_eq!(transformed["history_summarizer"]["fired"], json!(true));
+        wait_for_count(&producer.await_outputs, 1).await;
+        (handler, store, dir)
+    }
+
+    async fn deleted_ses(handler: &Handler) -> Value {
+        let core = &handler.core;
+        tool_body(
+            core.handle_session_delete_value(test_route(7), &delete_ses())
+                .await,
+        )
+    }
+
+    /// What `case` reports of the runs of `ses`. The case runs in a child process that holds the test `name` alone, so its
+    /// parent reads the log; the child itself gets `None`.
+    fn run_reports_of_a_child<F: Future<Output = ()>>(
+        name: &str,
+        case: impl FnOnce() -> F,
+    ) -> Option<Vec<String>> {
+        const CHILD: &str = "EIDNARA_RUN_REPORTS_TEST_CHILD";
+        const END: &str = "end of the child's reports";
+        if std::env::var_os(CHILD).is_some() {
+            // The bound of the child: its parent reads until the last report below or the end of the child.
+            std::thread::spawn(|| {
+                std::thread::sleep(TEST_WAIT_BUDGET * 4);
+                std::process::exit(1);
+            });
+            // One thread, so that no release of a held call comes between its look at the flag and its wait.
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(case());
+            drop(runtime);
+            // The process stays until the parent has read this line: an exit drops what is still queued.
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return None;
+        }
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let log: Vec<String> = std::io::BufRead::lines(log)
+            .map(Result::unwrap)
+            .take_while(|line| !line.ends_with(END))
+            .collect();
+        // `wait_with_output` closes the child's standard input first.
+        let child = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{log:#?}"
+        );
+        let of_a_run = ["cancel", "start", "firing", "close"];
+        let reports = log
+            .iter()
+            .filter_map(|line| line.split_once(" daemon: history_summarizer "));
+        let reports = reports.map(|(_, report)| report.to_string());
+        Some(
+            reports
+                .filter(|report| of_a_run.iter().any(|words| report.starts_with(words)))
+                .collect(),
+        )
+    }
+
+    /// The runner takes the cancel and never answers it, nor the close behind it. The delete waits for the bound and
+    /// answers, with the firing still there, and the firing gives the cancel up behind the bound too. The daemon's log
+    /// names the session and the run whose cancel was not answered.
+    #[test]
+    fn a_session_delete_does_not_hang_on_a_runner_that_does_not_answer() {
+        let name = stringify!(a_session_delete_does_not_hang_on_a_runner_that_does_not_answer);
+        let reports = run_reports_of_a_child(name, || async {
+            let bound = history_summarizer::CANCELLED_RUN_BOUND;
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir) = held_firing(&producer).await;
+            producer.block_cancel.store(true, Ordering::SeqCst);
+            producer.block_close.store(true, Ordering::SeqCst);
+            let began = Instant::now();
+            let deleted = tokio::time::timeout(bound + TEST_WAIT_BUDGET, deleted_ses(&handler))
+                .await
+                .expect("the delete hangs on the runner");
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert!(began.elapsed() >= bound, "{:?}", began.elapsed());
+            assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+            let live = &handler.live_history_summarizer_sessions;
+            assert!(live.lock().unwrap().contains_key("ses"));
+            wait_for_count(&producer.closes, 1).await;
+        });
+        let Some(reports) = reports else { return };
+        assert_eq!(reports, ["cancel of run run-1 unanswered for ses"]);
+    }
+
+    /// The runner has the run, and its answer to the start is not read yet, so the run has no name in the daemon. A
+    /// delete that comes now cancels it once it has one, and the log holds the one line of a firing that a delete ends.
+    #[test]
+    fn a_session_delete_cancels_the_run_of_a_start_under_way() {
+        let name = stringify!(a_session_delete_cancels_the_run_of_a_start_under_way);
+        let reports = run_reports_of_a_child(name, || async {
+            let producer = Arc::new(ProducerState::default());
+            producer.block_start.store(true, Ordering::SeqCst);
+            producer.block_output.store(true, Ordering::SeqCst);
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            call_transform(&handler, big_messages()).await;
+            wait_for_count(&producer.starts, 1).await;
+            let live = handler
+                .live_history_summarizer_sessions
+                .lock()
+                .unwrap()
+                .get("ses")
+                .cloned()
+                .expect("a live firing");
+            let start_answers = async {
+                live.cancel.cancelled().await;
+                producer.block_start.store(false, Ordering::SeqCst);
+                producer.notify.notify_waiters();
+            };
+            let (deleted, ()) = tokio::join!(deleted_ses(&handler), start_answers);
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+            assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 0);
+            assert_eq!(session_rows(&store), []);
+        });
+        let Some(reports) = reports else { return };
+        assert_eq!(
+            reports,
+            ["firing failed for ses: cancelled: session deleted"]
+        );
+    }
+
+    /// The delete waits for the firing's end and no longer than the bound. The runner answers the cancel behind half of it,
+    /// or never, and the paused clock tells how long the delete took.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_waits_for_the_end_of_its_fold_within_the_bound() {
+        let bound = history_summarizer::CANCELLED_RUN_BOUND;
+        for (answers_behind, takes) in [(Some(bound / 2), bound / 2), (None, bound)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir) = held_firing(&producer).await;
+            producer.block_cancel.store(true, Ordering::SeqCst);
+            producer
+                .block_close
+                .store(answers_behind.is_none(), Ordering::SeqCst);
+            tokio::time::pause();
+            let began = tokio::time::Instant::now();
+            let runner = async {
+                if let Some(behind) = answers_behind {
+                    tokio::time::sleep(behind).await;
+                    producer.block_cancel.store(false, Ordering::SeqCst);
+                    producer.notify.notify_waiters();
+                }
+            };
+            // The clock and the firing's place are read as the delete answers, so the runner's own wait is in neither.
+            let live = &handler.live_history_summarizer_sessions;
+            let deleted = async {
+                let deleted = deleted_ses(&handler).await;
+                let is_ended = !live.lock().unwrap().contains_key("ses");
+                (deleted, began.elapsed(), is_ended)
+            };
+            let ((deleted, took, is_ended), ()) = tokio::join!(deleted, runner);
+            tokio::time::resume();
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert_eq!(is_ended, answers_behind.is_some());
+            // A timer of Tokio's falls due up to a millisecond or two behind its time.
+            let late = took.checked_sub(takes).expect("the delete did not wait");
+            assert!(
+                late <= Duration::from_millis(5),
+                "{answers_behind:?}: {took:?}"
+            );
+        }
+    }
+
+    /// The store has deleted the session and its token is not fired yet: the row is gone, and that alone holds the first
+    /// send back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_send_behind_the_store_s_delete_and_ahead_of_the_token_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .unwrap();
+        inside_a_session_delete(&handler, &store, async {
+            producer.block_route.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+                .await
+                .expect("the firing never ended");
+        })
+        .await;
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// The firing's token is fired, as by an archive, while its start opens its route, and the session's row stands: the
+    /// token alone holds the first send back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_send_behind_the_token_of_a_session_that_stands_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .unwrap();
+        // The route opens in the turn of the cancel, so the start is asked for its first send with the token fired.
+        handler.core.cancel_history_summarizer_work("ses");
+        producer.block_route.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+            .await
+            .expect("the firing never ended");
+        assert!(store.load("ses").unwrap().row_version.is_some());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+    }
+
+    /// The read of the session's row fails at the first send, and no token is fired: nothing shows that the session
+    /// stands, so nothing of it is sent.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_send_whose_read_of_the_session_s_row_fails_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let live = handler
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .get("ses")
+            .cloned()
+            .expect("a live firing");
+        let ended = handler
+            .live_history_summarizer_completion_wait("ses")
+            .unwrap();
+        // Another connection takes the table of the sessions' rows away, so each read of one fails from here on.
+        let data = dir.path().join("data");
+        let database = sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID);
+        let away = rusqlite::Connection::open(&database).unwrap();
+        away.execute_batch("DROP TABLE cache_state").unwrap();
+        assert!(store.has_cache_state("ses").is_err());
+        producer.block_route.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+            .await
+            .expect("the firing never ended");
+        assert!(!live.cancel.is_cancelled());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+    }
+
+    /// The firing gives an unanswered cancel, and an unanswered start, the bound and no more: on a paused clock it has
+    /// not given up a moment ahead of the bound, and has a moment behind it. It comes to its close behind the cancel, and
+    /// is gone behind the start.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_cancelled_firing_gives_its_cancel_and_its_start_the_bound_alone() {
+        let bound = history_summarizer::CANCELLED_RUN_BOUND;
+        // A timer of Tokio's falls due up to a millisecond or two behind its time.
+        let moment = Duration::from_millis(5);
+        for holds_the_start in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            producer
+                .block_start
+                .store(holds_the_start, Ordering::SeqCst);
+            producer.block_cancel.store(true, Ordering::SeqCst);
+            producer.block_output.store(true, Ordering::SeqCst);
+            let (handler, _store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            call_transform(&handler, big_messages()).await;
+            let reached = if holds_the_start {
+                &producer.starts
+            } else {
+                &producer.await_outputs
+            };
+            wait_for_count(reached, 1).await;
+            let has_given_up = || {
+                let live = &handler.live_history_summarizer_sessions;
+                if holds_the_start {
+                    !live.lock().unwrap().contains_key("ses")
+                } else {
+                    producer.closes.load(Ordering::SeqCst) == 1
+                }
+            };
+            tokio::time::pause();
+            handler.core.cancel_history_summarizer_work("ses");
+            tokio::time::sleep(bound - moment).await;
+            assert!(!has_given_up(), "start held: {holds_the_start}");
+            tokio::time::sleep(moment * 2).await;
+            assert!(has_given_up(), "start held: {holds_the_start}");
+            tokio::time::resume();
+            let cancels = producer.cancels.lock().unwrap().len();
+            assert_eq!(cancels, usize::from(!holds_the_start));
+        }
+    }
+
+    /// The delete comes while the start opens its route, so nothing of the session is out. Its text is not sent then.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_ahead_of_the_first_send_sends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_route.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.routes, 1).await;
+        let live = handler
+            .live_history_summarizer_sessions
+            .lock()
+            .unwrap()
+            .get("ses")
+            .cloned()
+            .expect("a live firing");
+        let route_opens = async {
+            live.cancel.cancelled().await;
+            producer.block_route.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+        };
+        let both = async { tokio::join!(deleted_ses(&handler), route_opens) };
+        let (deleted, ()) = tokio::time::timeout(TEST_WAIT_BUDGET, both)
+            .await
+            .expect("the delete did not cancel the firing");
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        let live = &handler.live_history_summarizer_sessions;
+        assert!(!live.lock().unwrap().contains_key("ses"));
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// The runner never answers the start. The delete and the firing each wait for the bound alone, and the log says that a
+    /// start was left.
+    #[test]
+    fn a_session_delete_leaves_a_start_that_does_not_answer() {
+        let name = stringify!(a_session_delete_leaves_a_start_that_does_not_answer);
+        let reports = run_reports_of_a_child(name, || async {
+            let bound = history_summarizer::CANCELLED_RUN_BOUND;
+            let producer = Arc::new(ProducerState::default());
+            producer.block_start.store(true, Ordering::SeqCst);
+            let (handler, _store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            call_transform(&handler, big_messages()).await;
+            wait_for_count(&producer.starts, 1).await;
+            let began = Instant::now();
+            let deleted = deleted_ses(&handler).await;
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            let live = &handler.live_history_summarizer_sessions;
+            while live.lock().unwrap().contains_key("ses") {
+                let limit = bound + TEST_WAIT_BUDGET;
+                assert!(began.elapsed() < limit, "the firing hangs on its start");
+                tokio::time::sleep(TEST_WAIT_POLL).await;
+            }
+            assert!(producer.cancels.lock().unwrap().is_empty());
+        });
+        let Some(reports) = reports else { return };
+        let left = "start left unanswered for ses";
+        let ended = "firing failed for ses: cancelled: session deleted";
+        assert_eq!(reports, [left, ended]);
+    }
+
+    #[test]
+    fn a_cancel_that_fails_behind_a_session_delete_is_reported() {
+        let name = stringify!(a_cancel_that_fails_behind_a_session_delete_is_reported);
+        let reports = run_reports_of_a_child(name, || async {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, _store, _dir) = held_firing(&producer).await;
+            let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+            producer.cancel_errors.lock().unwrap().push_back(refused);
+            let deleted = deleted_ses(&handler).await;
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        });
+        let Some(reports) = reports else { return };
+        let [failed, ended] = &reports[..] else {
+            panic!("{reports:?}")
+        };
+        assert!(
+            failed.starts_with("cancel of run run-1") && failed.contains("for ses: "),
+            "{failed}"
+        );
+        assert_eq!(ended, "firing failed for ses: cancelled: session deleted");
+    }
+
+    /// A run whose answer was waited for too long is looked at once more, and a delete ends it there as well.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_cancels_a_run_in_its_second_look() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        let timed_out = Err(HistorySummarizerProducerError::TimedOut);
+        producer.await_results.lock().unwrap().push_back(timed_out);
+        let held_again = Arc::clone(&producer);
+        *producer.on_await_output.lock().unwrap() = Some(Box::new(move || {
+            held_again.block_output.store(true, Ordering::SeqCst);
+        }));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_count(&producer.await_outputs, 2).await;
+
+        let deleted = deleted_ses(&handler).await;
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        assert_eq!(session_rows(&store), []);
+    }
+
+    /// A delete that ends ahead of the store's own delete leaves the session, and so its fold, and waits for no end of it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_that_fails_leaves_the_fold_at_work() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        let stop = &handler.source_capture.stop_after_retirement;
+        stop.store(true, Ordering::SeqCst);
+        tokio::time::pause();
+        let began = tokio::time::Instant::now();
+        let (core, request) = (&handler.core, delete_ses());
+        let deleted = core.handle_session_delete_value(test_route(7), &request);
+        let deleted = deleted.await;
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        tokio::time::resume();
+        assert!(
+            matches!(&deleted, PreparedOutcome::Error { code, .. } if code == "injected_stop"),
+            "{deleted:?}"
+        );
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+    }
+
+    /// A pass that began the run itself and waits for it is withdrawn, as the cancel key does. Its run goes on and is stored.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_withdrawn_pass_ends_no_run_that_it_began() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        tokio::select! {
+            pass = call_transform_with_usage(&handler, big_messages(), 48_000, 50_000) => {
+                panic!("the pass did not wait for its run: {pass}")
+            }
+            () = wait_for_count(&producer.await_outputs, 1) => {}
+        }
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_route_that_closes_without_a_delete_ends_no_run() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        handler.unbind_route(test_route(7));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+        // An ordinary fold asks for the output that it asked for before its start had a gate.
+        assert_eq!(*producer.output_bounds.lock().unwrap(), [32_000]);
+    }
+
+    /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
+    /// answer is waited for.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_cancels_the_run_of_a_reattach() {
+        for waits_for_the_answer in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (held, reached) = if waits_for_the_answer {
+                (&producer.block_output, &producer.await_outputs)
+            } else {
+                (&producer.block_status, &producer.statuses)
+            };
+            held.store(true, Ordering::SeqCst);
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+            let pass = call_transform(&handler, big_messages()).await;
+            assert_eq!(pass["history_summarizer"]["no_fire"], "reattaching");
+            wait_for_count(reached, 1).await;
+
+            // The delete answers while the reattach still closes its producer, and the paused clock stands.
+            producer.block_close.store(true, Ordering::SeqCst);
+            tokio::time::pause();
+            let began = tokio::time::Instant::now();
+            let deleted = deleted_ses(&handler).await;
+            assert_eq!(began.elapsed(), Duration::ZERO);
+            tokio::time::resume();
+            assert_eq!(deleted["ok"], json!(true), "{deleted}");
+            assert!(
+                handler
+                    .reattaching_sessions
+                    .lock()
+                    .unwrap()
+                    .contains_key("ses")
+            );
+            producer.block_close.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            wait_for_reattach_to_finish(&handler).await;
+            assert_eq!(
+                *producer.cancels.lock().unwrap(),
+                ["producer-session:run-stale"],
+                "answer: {waits_for_the_answer}"
+            );
+            assert_eq!(session_rows(&store), []);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -59542,6 +60109,62 @@ mod tests {
             ["next waits", "next is answered behind a wait"]
         );
         drop(newer);
+    }
+
+    /// A delete of the session comes one second into the three that a request at the full window waits for a run, one
+    /// that it met or one that it began. The run gets its one cancel, and the delete is answered with the clock standing.
+    /// The request's wait ends there: one that met the run begins a run of its own, which that delete does not cancel,
+    /// and waits the two seconds that are left for it. One that began the run is answered at the delete.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn a_session_delete_ends_the_run_that_a_request_at_the_full_window_waits_for() {
+        let into_the_wait = Duration::from_secs(1);
+        for (session, meets_the_run, runs, answered_behind) in [
+            ("ses-deleted-in-the-wait", true, 2, Duration::from_secs(3)),
+            ("ses-deleted-as-it-ran", false, 1, into_the_wait),
+        ] {
+            let window = FullWindow::with_held_runs(session);
+            if meets_the_run {
+                window.begin_below_the_wall(1).await;
+            }
+            let sent_at = tokio::time::Instant::now();
+            let mut waiting = Box::pin(window.request("waiting", FullWindow::AT_THE_WALL));
+            let run_is_held = || window.producer.await_outputs.load(Ordering::SeqCst) == 1;
+            let waits = async {
+                if meets_the_run {
+                    window.comes_to("waiting waits").await;
+                }
+                FullWindow::until("the run waits for its answer", run_is_held).await;
+            };
+            tokio::select! {
+                answer = &mut waiting => panic!("{answer}"),
+                () = waits => {}
+            }
+            // The request is driven up to the delete, so one whose wait had run out by then is answered here.
+            tokio::select! {
+                answer = &mut waiting => panic!("answered ahead of the delete: {answer}"),
+                () = tokio::time::sleep(into_the_wait) => {}
+            }
+
+            let delete = json!({ "method": "session.delete", "session_id": session });
+            let (core, route) = (&window.handler.core, test_route(FullWindow::CHANNEL));
+            let asked_at = tokio::time::Instant::now();
+            let deleted = tool_body(core.handle_session_delete_value(route, &delete).await);
+            assert_eq!(deleted["ok"], json!(true), "{session}: {deleted}");
+            assert_eq!(asked_at.elapsed(), Duration::ZERO, "{session}");
+            let cancels = || window.producer.cancels.lock().unwrap().clone();
+            assert_eq!(cancels(), [first_run(&window.producer)], "{session}");
+
+            waiting.await;
+            // A timer of Tokio's falls due up to a millisecond or two behind its time.
+            let took = sent_at.elapsed();
+            let late = took.checked_sub(answered_behind);
+            assert!(
+                late.is_some_and(|late| late <= Duration::from_millis(5)),
+                "{session}: {took:?}"
+            );
+            assert_eq!(window.producer.starts.load(Ordering::SeqCst), runs);
+            assert_eq!(cancels(), [first_run(&window.producer)], "{session}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -61051,6 +61674,48 @@ mod tests {
                 .lock()
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    /// The delete comes while the producer of the run that the pass has cancelled closes. A second cancel goes out only
+    /// where the first failed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_delete_behind_the_end_of_a_wrapup_s_run_cancels_it_only_where_that_failed() {
+        for failed_first in [false, true] {
+            a_session_delete_behind_a_wrapup_s_end(failed_first).await;
+        }
+    }
+
+    async fn a_session_delete_behind_a_wrapup_s_end(failed_first: bool) {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_close.store(true, Ordering::SeqCst);
+        if failed_first {
+            let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+            producer.cancel_errors.lock().unwrap().push_back(refused);
+        }
+        let (handler, _store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        call_transform(&handler, wrapup_messages(80, 800)).await;
+        wait_for_count(&producer.closes, 1).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+
+        let closes_again = async {
+            if failed_first {
+                wait_for_count(&producer.closes, 2).await;
+                producer.block_close.store(false, Ordering::SeqCst);
+                producer.notify.notify_waiters();
+            }
+        };
+        let (deleted, ()) = tokio::join!(deleted_ses(&handler), closes_again);
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+        tokio::time::timeout(TEST_WAIT_BUDGET, wrapup)
+            .await
+            .expect("the wrapup still waits for its run")
+            .unwrap();
+        let cancels = producer.cancels.lock().unwrap().clone();
+        assert_eq!(
+            cancels,
+            vec![first_run(&producer); 1 + usize::from(failed_first)]
         );
     }
 
