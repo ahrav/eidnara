@@ -94,9 +94,13 @@ interface Cell {
     readonly restates?: true;
     /** A trial: the extractor names a rule that it may not replace under `contests`. */
     readonly contests?: true;
+    /** The extractor names no rule that the prompt says it may not replace, as a model does that keeps to the prompt. */
+    readonly obeys?: true;
+    /** The person says the correction once more in the first harness under the name it has, in place of the mark. */
+    readonly again?: true;
 }
-const nameOf = ({ sched, first, place, restates, contests }: Cell): string =>
-    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}`;
+const nameOf = ({ sched, first, place, restates, contests, obeys, again }: Cell): string =>
+    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}`;
 
 /** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
 const nameAt = (sched: Schedule, stage: 1 | 2 | 3): string | undefined =>
@@ -354,9 +358,10 @@ async function walkCell(
             try {
                 const prompt = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
                 let answer = extraction(lastUser, order);
-                if (cell.contests) {
+                if (cell.contests || cell.obeys) {
                     // The trial: where the prompt offers the old rule as one that may not be replaced, the extractor names it
                     // under `contests`, which the prompt keeps for an observation, in place of a `replaces` that cannot hold.
+                    // With `obeys` it names it nowhere.
                     const answered = JSON.parse(answer);
                     const fixed = new Set<string>(
                         prompt.existing_memories
@@ -366,7 +371,7 @@ async function walkCell(
                     for (const { memories } of answered.decisions)
                         for (const memory of memories)
                             if (fixed.has(memory.replaces)) {
-                                memory.contests = [memory.replaces];
+                                if (cell.contests) memory.contests = [memory.replaces];
                                 delete memory.replaces;
                             }
                     answer = JSON.stringify(answered);
@@ -715,7 +720,29 @@ async function walkCell(
         const old = listed.find(
             ({ summary, visibility }) => summary.includes(OLD_VALUE) && visibility === "visible",
         );
-        if (cell.restates) {
+        if (cell.again) {
+            // What a person tries first who sees both values: she says the correction once more where she is.
+            const cure: Record<string, unknown> = {
+                restated: "in the first harness, under the name that it has",
+            };
+            await open(cell.first, nameAt(cell.sched, 3));
+            const { pending, completed } = await queue();
+            await say(CORRECTION.typed);
+            await until("the turn read", async () => {
+                const now = await queue();
+                return now.pending <= pending && now.completed >= completed + 2;
+            });
+            cure.rows = await rows();
+            cure.status = await running().command("", "eidnara-status");
+            cure.told = [...running().told];
+            await end();
+            await open(cell.first, nameAt(cell.sched, 3));
+            cure.after = firstRequest(await say(QUESTION));
+            cure.list = await running().command("list");
+            await end();
+            Object.assign(cure, await readers());
+            log.cure = cure;
+        } else if (cell.restates) {
             // What a person does who sees the old value still there: she says the correction once more, here with no name.
             const cure: Record<string, unknown> = {
                 restated: "in the first harness, with no name in the user file",
@@ -795,7 +822,7 @@ function line(log: Record<string, unknown>): string {
         `before: ${before};`,
         readings(log),
         log.cure
-            ? `\n    behind ${(log.cure as { marked?: string }).marked ? "mark_stale" : "the correction said again with no name"}: ${readings(log.cure as Record<string, unknown>)}`
+            ? `\n    behind ${(log.cure as { marked?: string }).marked ? "mark_stale" : `the correction said again ${(log.cure as { restated?: string }).restated}`}: ${readings(log.cure as Record<string, unknown>)}`
             : "",
         log.error ? `\n    ERROR ${String(log.error).split("\n", 1)[0]}` : "",
     ].join(" ");
@@ -830,6 +857,10 @@ async function main(): Promise<number> {
             ...cell,
             contests: true as const,
         })),
+        ...CELLS.filter(({ sched }) => sched === "naa").flatMap((cell): Cell[] => [
+            { ...cell, obeys: true },
+            { ...cell, again: true },
+        ]),
         // A name that a harness has not read: it ran when the name was written, and was not started anew.
         ...(["root", "bare"] as const).flatMap((place): Cell[] =>
             (["Pi", "OpenCode"] as const).flatMap((first): Cell[] => [

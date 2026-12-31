@@ -23,7 +23,9 @@ correction said once more with no name) or `contest` (a trial of the extractor's
 - `runs/run7/`: the trial `contest`, and two cells again, with the example of this branch's third commit, whose task
   refuses a second start under another principal.
 - `runs/run8/`: two cells with what Pi set in its footer.
-- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 8): one line a
+- `runs/run9/`: `naa` with an extractor that names no rule that it may not replace (`*-obeys.json`), and `naa` with
+  the correction said once more under the person's name (`*-again.json`).
+- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 9): one line a
   record, counted, as `for f in runs/run*/*.json; do jq -r -f summary.jq $f; done | sort | uniq -c` gives it.
 - `resumed-task-checks-its-name.patch`: the third commit of this branch as a patch against the default branch's tip.
 
