@@ -3636,3 +3636,51 @@ fn retired_decisions_behind_a_transient_first_row_are_dropped() {
     assert_eq!(verifier.attempts(&repo.scope_id()), 1);
     assert_eq!(verifier.remembered(&repo.scope_id()), 0);
 }
+
+/// An archive that comes behind the evaluation refuses the stale mark inside its own commit, and behind the restore
+/// the mark is written. Rejects a verifier that asks for the archive as it lists the projects alone.
+#[test]
+fn an_archive_behind_the_evaluation_refuses_the_stale_mark_until_the_restore() {
+    use daemon::attestation_verifier::applicability::{Applicability, evaluate, mark_republished};
+    let store = Store::open();
+    let witnessed = text(0, 1024);
+    let repo = Repo::new("archived", &[("doc.md".into(), witnessed.clone())]);
+    store.scope(&repo);
+    let model = store.decision(&repo, "a0", "doc.md", &witnessed);
+    pass(
+        &mut Verifier::default(),
+        &store,
+        &repo,
+        &Counters::default(),
+    );
+    let attested = attestation(&model, &repo);
+    republish(&store, &repo, "a0", "doc.md", &text(1, 1024), 2);
+
+    let budget = EvalBudget::unbounded();
+    let target = store.kernel.capture_commit_read_target().unwrap();
+    let Applicability::Republished(republished) =
+        evaluate(&store.kernel, &attested, target, &budget).unwrap()
+    else {
+        panic!("the document was republished with another digest");
+    };
+    let scope = repo.scope_id();
+    let digest = scope.strip_prefix("project:").unwrap();
+    let log = |state: &str| {
+        let act = CommitIntent {
+            producer: "eidnara-daemon/kernel-archive".into(),
+            ..intent(&format!("{digest}:archive_state:{state}:0"))
+        };
+        store.kernel.commit(act, |_| Ok(String::new())).unwrap();
+    };
+    log("archived");
+    let refused = mark_republished(&store.kernel, target, &republished, &budget);
+    assert!(
+        matches!(refused, Outcome::Refused(KernelError::Busy)),
+        "{refused:?}"
+    );
+    assert!(stale_marks(&store, &attested).is_empty());
+    log("open");
+    let written = mark_republished(&store.kernel, target, &republished, &budget);
+    assert!(matches!(written, Outcome::StaleCommitted(_)), "{written:?}");
+    assert_eq!(stale_marks(&store, &attested).len(), 1);
+}

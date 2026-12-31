@@ -1,20 +1,21 @@
 /**
- * What a status says of the model calls of Eidnara's daemon and the tokens they took, by `model_usage` of
- * `session.status`: the numbers that came with the answers, since the daemon started. It names no price and adds no lines
- * up, and where nobody counted it says so in place of a zero.
+ * What a status says of the model calls of Eidnara and the tokens they took, by `model_usage` of `session.status`: the
+ * numbers that came with the answers, since the daemon started. It names no price and adds no lines up, and where nobody
+ * counted it says so in place of a zero.
  */
 
 type Row = Record<string, unknown>;
 
 const isRow = (value: unknown): value is Row =>
     value !== null && typeof value === "object" && !Array.isArray(value);
-const isTokenCount = (value: unknown): value is number =>
+export const isTokenCount = (value: unknown): value is number =>
     Number.isSafeInteger(value) && (value as number) >= 0;
 const countOf = (value: unknown): number => (isTokenCount(value) ? value : 0);
 const shown = (count: number): string => count.toLocaleString("en-US");
 const some = (count: number, one: string, more: string): string =>
     `${shown(count)} ${count === 1 ? one : more}`;
-const timeOf = (ms: unknown): string | undefined =>
+/** A time as each line of a status shows it. */
+export const timeOf = (ms: unknown): string | undefined =>
     countOf(ms) > 0
         ? new Date(ms as number).toLocaleString(undefined, {
               dateStyle: "medium",
@@ -27,6 +28,7 @@ const NAMES: ReadonlyMap<string, string> = new Map([
     ["summary", "Summaries"],
     ["sorting", "Sorting of memories"],
     ["review", "Review of memories"],
+    ["extraction", "Reading of messages for memory, as reported by harnesses"],
 ]);
 
 /** A review by the owner's recorded approval is sent past the calls that the daemon counts. */
@@ -103,14 +105,15 @@ export function modelUsageLines(status: unknown, isProjectKnown: boolean): strin
         ...(isProjectKnown ? all(usage.project, ", for the whole project") : []),
     ];
     const excluded = status.recorded_review_usage_excluded === true ? [NO_RECORDED_REVIEW] : [];
-    const heading = "### Model calls of Eidnara's daemon";
+    const heading = "### Model calls of Eidnara";
     if (lines.length === 0) return excluded.length === 0 ? [] : [heading, ...excluded];
     const from = timeOf(since);
     return [
-        `${heading} since it started${from === undefined ? "" : `, ${from}`}`,
+        `${heading} since its daemon started${from === undefined ? "" : `, ${from}`}`,
         ...lines,
         ...excluded,
-        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. " +
-            "A call or a report can be missing, so this is no bill.",
+        "- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more " +
+            "than one request, since a harness tries a failed request again, and a call or a report can be missing, so " +
+            "this is no bill.",
     ];
 }

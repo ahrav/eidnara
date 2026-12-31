@@ -6,9 +6,9 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`insert_decision_inner` (`crates/kernel/src/slice/write.rs:157`) replaces the asserted class with `fold_cited_evidence_class` (`:999`), which reads the live evidence row's `sensitivity_class` and returns `asserted.restrictive(stored)`. `insert_observation_inner` applies the same fold. An absent or invalidated evidence row leaves the class as asserted and `require_parents` refuses the insert.
+`insert_decision_inner` (`crates/kernel/src/slice/write.rs#insert_decision_inner`) replaces the asserted class with that of `cited_class` (`crates/kernel/src/slice/write.rs#cited_class`): the strictest of the asserted class, the live evidence row's `sensitivity_class`, and each class that the project of the decision's scope has given the same bytes, by references live and ended, with those of the rows whose project cannot be read. `insert_observation_inner` applies the same fold. A correction (`crates/kernel/src/slice/write.rs#correct_decision_inner`, `crates/kernel/src/slice/write.rs#correct_observation_inner`) hands `cited_class` the asserted class folded with the class of the row that it replaces. An absent or invalidated evidence row leaves the class as asserted and `require_parents` refuses the insert.
 
-The decision-event path (`append_decision_event`, `:208`) checks evidence liveness and applies no fold, which is why the owner chose event placement for OQ2-10.
+The decision-event path (`crates/kernel/src/slice/write.rs#append_decision_event_inner`) checks evidence liveness and applies no fold, which is why the owner chose event placement for OQ2-10.
 
 ## Failure scenario
 
@@ -26,7 +26,7 @@ Evidence stored `Sensitive`, a decision asserted `Normal` citing it, and a read 
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined: `crates/kernel/tests/kernel_slice.rs:1629`, `:1702`; `crates/kernel/tests/kernel_review_acceptance.rs:1006`, read at the branch that adds this part (base `3a3b916b7`).
+- Sources examined: `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence`, `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today`; `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today`, read by their lines at the branch that adds this part (base `3a3b916b7`).
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.

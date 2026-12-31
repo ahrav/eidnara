@@ -1,0 +1,1 @@
+{"case":1,"daemon":"fixture","probes":{"1.1":{"registered":"prohibited_retention"},"1.8":{"registered":"duplicate_effect"},"1.9":"same"}}

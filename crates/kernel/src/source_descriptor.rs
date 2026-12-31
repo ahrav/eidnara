@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
 use super::redaction::{identity, redact};
-use super::slice::{EVIDENCE_CITED_SQL, ObservationPayload, ObservationSpec};
+use super::slice::{EVIDENCE_CITED_SQL, EvidenceStanding, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
 use super::source_identity::{
     self, EncodedOccurrence, Occurrence, OccurrenceClass, OccurrenceRefusal, encode,
@@ -347,6 +347,32 @@ pub(crate) fn stored_detail(payload: &[u8]) -> Result<SourceDescriptorDetail, Ke
     Ok(detail)
 }
 
+/// The stored `payload` with `address` in the place of the artifact's digest, in both members that hold it.
+///
+/// # Errors
+///
+/// `Conflict` for a descriptor of a part of the bytes or with a tool's outcome, whose own digest and length would stay;
+/// `CorruptCanonicalRow` for one that names another artifact than `digest`.
+pub(crate) fn readdressed(
+    payload: &[u8],
+    digest: &str,
+    address: &str,
+) -> Result<Vec<u8>, KernelError> {
+    let mut detail = stored_detail(payload)?;
+    if detail.span.is_some() || detail.outcome.is_some() {
+        return Err(KernelError::Conflict);
+    }
+    if detail.artifact_digest != digest || detail.payload_id != digest {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
+    address.clone_into(&mut detail.artifact_digest);
+    address.clone_into(&mut detail.payload_id);
+    let mut stored: ObservationPayload =
+        serde_json::from_slice(payload).map_err(|_| KernelError::CorruptCanonicalRow)?;
+    stored.detail = Some(serde_json::to_string(&detail).map_err(|_| KernelError::InvalidInput)?);
+    serde_json::to_vec(&stored).map_err(|_| KernelError::InvalidInput)
+}
+
 impl SourceDescriptorDetail {
     /// Whether the stored identity re-encodes to itself and names `object_id`. Publication derived every field from one encoding, so `false` is corruption of the stored row, and every Kernel read refuses such a row; a reader outside the Kernel applies the same test before trusting a span or tuple.
     pub fn is_consistent_with(&self, object_id: &str) -> bool {
@@ -406,6 +432,7 @@ impl Envelope<'_> {
     /// Each lineage may appear once per envelope, and all calls share [`MAX_DESCRIPTORS_PER_COMMIT`].
     /// Publication replaces a live predecessor atomically and refuses stale revisions, domain changes, and unequal tuples sharing a digest.
     /// A refusal poisons the envelope, so the commit fails even if the caller discards the error.
+    /// At the commit's end each evidence row that a descriptor names is folded with its project's other references to the bytes, which can tighten the project's rows, each live one with a `classify` change.
     pub fn publish_source_descriptors(
         &mut self,
         requests: &[SourceDescriptorRequest<'_>],
@@ -556,6 +583,7 @@ impl Envelope<'_> {
                 Some(replaced)
             }
         };
+        (self.described_evidence).insert(request.evidence_id.to_owned());
         Ok(SourceDescriptorOutcome {
             object_id,
             occurrence_id: encoded.occurrence_id,
@@ -1415,6 +1443,83 @@ impl Envelope<'_> {
             }
         }
         Ok(found)
+    }
+
+    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One is `retirable` here where it is live. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn uncited_captures_of_decision(
+        &self,
+        object_id: &str,
+    ) -> Result<Vec<(String, EvidenceStanding)>, KernelError> {
+        let sql = format!(
+            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL
+             FROM evidence_meta e
+             JOIN object_registry g ON g.object_id=e.object_id AND g.object_kind='evidence'
+             WHERE e.evidence_id IN (SELECT n.evidence_id FROM decisions n WHERE n.object_id=?1
+                                     UNION ALL
+                                     SELECT c.evidence_id FROM decision_events c
+                                     JOIN decisions r ON r.decision_id=c.decision_id
+                                     WHERE r.object_id=?1)
+               AND e.retention_class=?2 AND NOT {EVIDENCE_CITED_SQL}"
+        );
+        let standing = |row: &rusqlite::Row<'_>| {
+            let standing = EvidenceStanding {
+                artifact_digest: row.get(1)?,
+                live: row.get(2)?,
+                retirable: row.get(2)?,
+            };
+            Ok((row.get(0)?, standing))
+        };
+        let of = [object_id, crate::HARNESS_CAPTURE_RETENTION_CLASS];
+        self.tx
+            .prepare_cached(&sql)
+            .and_then(|mut statement| statement.query_map(of, standing)?.collect())
+            .map_err(map_sqlite)
+    }
+
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here as they do for the expiry sweep: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn captures_past_their_last_citation(
+        &self,
+        now: i64,
+        max_rows: std::num::NonZeroUsize,
+    ) -> Result<Vec<String>, KernelError> {
+        // Two covering indexes answer whether a decision ever cited the row, so that test stands ahead of the others.
+        let sql = format!(
+            "SELECT e.object_id FROM evidence_meta e INDEXED BY idx_evidence_live_retention
+             WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
+               AND (EXISTS(SELECT 1 FROM decisions n WHERE n.evidence_id=e.evidence_id)
+                    OR EXISTS(SELECT 1 FROM decision_events c WHERE c.evidence_id=e.evidence_id))
+               AND NOT {EVIDENCE_CITED_SQL}
+               AND EXISTS(SELECT 1 FROM object_registry g WHERE g.object_id=e.object_id
+                            AND g.object_kind='evidence' AND g.invalidated_commit_seq IS NULL)
+               AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
+                              WHERE r.evidence_id=e.evidence_id AND p.pin_kind IN (?2,?3)
+                                AND COALESCE(r.released_at,p.released_at,p.purge_degraded_at) IS NULL
+                                AND (p.expires_at IS NULL OR p.expires_at>?4))
+             ORDER BY e.retain_until,e.evidence_id"
+        );
+        let of = rusqlite::params![
+            crate::HARNESS_CAPTURE_RETENTION_CLASS,
+            crate::MEMORY_REVIEWER_EXECUTION_HOLD_KIND,
+            crate::MEMORY_REVIEWER_REVIEW_HOLD_KIND,
+            now,
+        ];
+        let is_refused = |id: &String| !crate::is_clean_identity(id);
+        self.tx
+            .prepare_cached(&sql)
+            .and_then(|mut statement| {
+                let ids = statement.query_map(of, |row| row.get(0))?;
+                let ids = ids.filter(|id| !id.as_ref().is_ok_and(is_refused));
+                ids.take(max_rows.get()).collect()
+            })
+            .map_err(map_sqlite)
     }
 }
 

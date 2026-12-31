@@ -167,6 +167,9 @@ export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
     thinking_level: PiThinkingLevelSchema.describe(
         "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
     ),
+    maxTokens: AgentOverrideConfigSchema.shape.maxTokens.describe(
+        "Pi's context_researcher does not read it, and OpenCode is handed it as an agent setting.",
+    ),
 }).optional();
 export type ContextResearcherConfig = NonNullable<z.infer<typeof ContextResearcherConfigSchema>>;
 
@@ -308,6 +311,8 @@ export interface EidnaraConfig {
      */
     compaction: {
         enabled: boolean;
+        /** Whether the agent keeps `eidnara_reduce` where Eidnara makes no summary. Only user configuration can set it. */
+        edits: boolean;
     };
     /** Eidnara exposes its OpenCode-parity `todowrite` surface only on Pi. */
     todowrite: {
@@ -470,7 +475,7 @@ export const EidnaraConfigSchema = z
             "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
                 "name and serves them to sessions of the same project that set the same one. It is no password. " +
                 "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
-                "OpenCode reads this key when its server starts: restart the server after you change it.",
+                "OpenCode reads this key each time its server starts Eidnara for a directory: restart the server after you change it.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
@@ -667,7 +672,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out. Project values are ignored with a warning. A session that names its person is left out.",
+                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out, and so is the model's answer to them. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
             })
             .default({ enabled: false })
@@ -681,7 +686,7 @@ export const EidnaraConfigSchema = z
                     .max(MAX_TRANSIENT_TOOLS)
                     .optional()
                     .describe(
-                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result is stored, summarized or captured; the harness's own transcript still holds it. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result, or of the model's first answer to a request that carried it, is stored, summarized or captured; the harness's own transcript still holds both. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
                     ),
             })
             .optional()
@@ -777,10 +782,16 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "When false, Eidnara stops managing the context window and keeps its knowledge layer: memory and docs/user-profile/key-files injection through additive m[0]/m[1], raw-message FTS indexing, memory_classifier, notes, eidnara_search, and eidnara_memory remain available. Eidnara's history_summarizer/history_segment preparation, tagging, markers, pruning, folding, drops, strips, splicing, synthetic context-management todos, temporal markers, nudges, and fail-closed blocking stop. fail_closed_blocking is inert: a transform failure passes the input messages through without blocking or cancelling. This setting does not enable native compaction: OpenCode's compaction.auto / compaction.prune or Pi's equivalent owns the window, or nothing does. Eidnara's compaction.enabled in eidnara.jsonc is distinct from OpenCode's compaction.auto / compaction.prune in opencode.jsonc; they are different files and different owners. On the first turn after disabling, a long session may trigger one native compaction cycle; Eidnara removes only its own marker boundary, leaves native boundaries and stored history_segments intact, and does no pre-trimming mitigation. Marker cleanup is lazy per session, so an unresumed session is cleaned when it is next resumed. If compaction is enabled again, run /eidnara-wrapup when the history_summarizer is runnable to catch up. OpenCode peer verification against v1.18.4 confirms native compaction covers child sessions: subagents receive additive memory/docs injection and no Eidnara reclaim in this mode, so keep subagent tasks small or leave compaction.enabled on for long subagent runs. This is boot-resolved and requires a process restart; project-tier compaction.enabled is stripped so a cloned repository cannot disable the user's setting. The sidebar reports raw usage as Context: <pct>% · native compaction or Context: <pct>% · no active compaction and does not show an Eidnara execute-threshold fill. /eidnara-wrapup, /eidnara-recomp, and /eidnara-flush refuse without context-management side effects. Raw content hidden by a native boundary before Eidnara's first pass is not retroactively indexed.",
+                        "When false, Eidnara stops managing the context window and keeps its knowledge layer: memory and docs/user-profile/key-files injection through additive m[0]/m[1], raw-message FTS indexing, memory_classifier, notes, eidnara_search, and eidnara_memory remain available. Eidnara's history_summarizer/history_segment preparation, tagging, markers, pruning, folding, drops, strips, splicing, synthetic context-management todos, temporal markers, nudges, and fail-closed blocking stop. fail_closed_blocking is inert: a transform failure passes the input messages through without blocking or cancelling. This setting does not enable native compaction: OpenCode's compaction.auto / compaction.prune or Pi's equivalent owns the window, or nothing does. Eidnara's compaction.enabled in eidnara.jsonc is distinct from OpenCode's compaction.auto / compaction.prune in opencode.jsonc; they are different files and different owners. On the first turn after disabling, a long session may trigger one native compaction cycle; Eidnara removes only its own marker boundary, leaves native boundaries and stored history_segments intact, and does no pre-trimming mitigation. Marker cleanup is lazy per session, so an unresumed session is cleaned when it is next resumed. If compaction is enabled again, run /eidnara-wrapup when the history_summarizer is runnable to catch up. OpenCode peer verification against v1.18.4 confirms native compaction covers child sessions: subagents receive additive memory/docs injection and no Eidnara reclaim in this mode, so keep subagent tasks small or leave compaction.enabled on for long subagent runs. This is boot-resolved and requires a process restart; project-tier compaction.enabled is stripped so a cloned repository cannot disable the user's setting. The sidebar reports raw usage as Context: <pct>% · native compaction or Context: <pct>% · no active compaction and does not show an Eidnara execute-threshold fill. /eidnara-wrapup, /eidnara-recomp, and /eidnara-flush refuse without context-management side effects. Raw content hidden by a native boundary before Eidnara's first pass is not retroactively indexed. With compaction.edits set to true, tagging and the agent's drops go on, and subagents receive no docs.",
+                    ),
+                edits: z
+                    .boolean()
+                    .default(false)
+                    .describe(
+                        "When true, the agent keeps eidnara_reduce in a session that Eidnara does not summarize (default: false). Read from the user's file alone.",
                     ),
             })
-            .default({ enabled: true })
+            .default({ enabled: true, edits: false })
             .describe(
                 "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),
@@ -873,7 +884,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "Extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again.",
+                        "Extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again. While retention.transient_tools names a tool, the model's answer to that tool's result is left out, and any other answer is read once a later request of the session follows it.",
                     ),
                 pasted_text: z
                     .strictObject({
@@ -977,7 +988,7 @@ export const EidnaraConfigSchema = z
             })
             .describe("Cross-session memory configuration"),
         context_researcher: ContextResearcherConfigSchema.describe(
-            "Optional context_researcher agent configuration for session-start memory retrieval",
+            "The researcher that `/eidnara-aug` runs",
         ),
     })
     .transform((data): EidnaraConfig => {
@@ -1024,6 +1035,8 @@ export interface ConfigKeySource {
     writtenText: string;
     /** `true` when the tier's loader replaces `{env:}` and `{file:}` tokens, keys included, before it parses. */
     tokensSubstituted: boolean;
+    /** The file's tokens that gave no value. */
+    substitutionFailures?: SubstituteFailure[];
 }
 
 /** The message names at most this many unknown key paths and counts the rest. */
@@ -1040,9 +1053,13 @@ export class RefusedConfigError extends Error {}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
-    constructor(configPath: string) {
+    constructor({ path, substitutionFailures: failures = [] }: ConfigKeySource) {
+        const isNotUtf8 = failures.some((it) => it.isNotUtf8);
+        const cause = isNotUtf8
+            ? "names a file that is not UTF-8, so its name cannot be read"
+            : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
         super(
-            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+            `The "principal" in ${shownFilePath(path)} ${cause}. ` +
                 "Without the name, your statements would be stored as the project's. " +
                 "Correct the file, or take the name out.",
         );
@@ -1059,9 +1076,19 @@ export function writesPrincipal(text: string): boolean {
     return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
-/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
-export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
-    return failures.some(({ path }) => path?.[0] === "principal");
+/**
+ * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, holds a U+FFFD:
+ * a lost byte reads so. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
+ * its encoding alone.
+ */
+export function lostPrincipal(
+    principal: unknown,
+    failures: readonly SubstituteFailure[],
+    refusals: readonly string[],
+): boolean {
+    const lostByte =
+        refusals.length > 0 && typeof principal === "string" && principal.includes("\uFFFD");
+    return lostByte || failures.some(({ path }) => path?.[0] === "principal");
 }
 
 /** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
@@ -1069,10 +1096,10 @@ export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unkno
     if (typeof raw.principal === "string") defaults.principal = raw.principal;
 }
 
-/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
-export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
+/** Throws where `parse`, of the user file `source`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, source: ConfigKeySource): void {
     if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
-        throw new UnusablePrincipalError(configPath);
+        throw new UnusablePrincipalError(source);
 }
 
 /**
@@ -1217,6 +1244,55 @@ function shownSegment(segment: string): string {
  */
 export function shownPlainText(text: string, limit: number): string {
     return shownPrefix(text, limit, escapePlainCodePoint);
+}
+
+const VARIATION_SELECTOR = /\p{Variation_Selector}/u;
+const JOINER_AT_END = /[\u200C\u200D]$/;
+
+function isVisible(char = ""): boolean {
+    return /\S/.test(char) && !DISPLAY_UNSAFE.test(char);
+}
+
+/**
+ * The code points of a sentence as it is shown. A variation selector stays literal behind a visible
+ * code point, and a joiner or non-joiner between two of them, selectors passed over; every other one
+ * is shown as `shownPlainText` shows it. This is a loop and no expression with a lookbehind, since
+ * Bun 1.3.14 fails to match a selector above U+FFFF inside one.
+ */
+function sentencePieces(text: string): string[] {
+    const chars = Array.from(text);
+    const isVisibleBeside = (at: number, step: 1 | -1): boolean => {
+        let near = at + step;
+        while (VARIATION_SELECTOR.test(chars[near] ?? "")) near += step;
+        return isVisible(chars[near]);
+    };
+    return chars.map((char, at) => {
+        const isKept = JOINER_AT_END.test(char)
+            ? isVisibleBeside(at, -1) && isVisibleBeside(at, 1)
+            : VARIATION_SELECTOR.test(char) && isVisible(chars[at - 1]);
+        return isKept ? char : escapePlainCodePoint(char);
+    });
+}
+
+/**
+ * The display form of a sentence, in which joiners and variation selectors shape emoji and letters.
+ * On overflow the result is the longest prefix of whole grapheme clusters of `text` that fits within
+ * `limit` UTF-16 units as shown and does not end in a literal joiner, followed by `…`, which stands alone
+ * where the first cluster does not fit. A path takes `shownFilePath`, since a joiner can hide a name.
+ */
+export function shownSentence(text: string, limit: number): string {
+    // No code point is shown shorter than it is, so these units decide the cut. The code point behind `limit` can take both of the two more units and belong to the cluster ahead of it; half of its pair would be a cluster of its own.
+    const near = text.slice(0, limit + 2);
+    const pieces = sentencePieces(near);
+    let at = 0;
+    let shown = "";
+    let head = "";
+    for (const { segment } of new Intl.Segmenter().segment(near)) {
+        for (const _ of segment) shown += pieces[at++];
+        if (shown.length > limit) return `${head}…`;
+        if (!JOINER_AT_END.test(shown)) head = shown;
+    }
+    return shown;
 }
 
 /**

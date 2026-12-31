@@ -10,11 +10,11 @@
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
-use super::admission::{AdmissionKey, StoredAdmission};
+use super::admission::{AdmissionKey, DecisionContent, StoredAdmission};
 use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
 use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
@@ -230,6 +230,16 @@ pub struct SupersessionRow {
     pub scope_id: Option<String>,
 }
 
+/// One commit as the log holds it: its key and its actor as they were stored, and when the store recorded it, in
+/// milliseconds since the Unix epoch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedCommit {
+    pub commit_seq: i64,
+    pub operation_key: String,
+    pub actor: String,
+    pub recorded_at: i64,
+}
+
 /// Why a mutation token no longer names the object the caller read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenConflict {
@@ -357,6 +367,8 @@ pub struct Envelope<'tx> {
     pub(super) admission_ordinal: usize,
     pub(super) admission_latest: HashMap<AdmissionKey, StoredAdmission>,
     pub(super) descriptor_objects: HashMap<String, String>,
+    /// The evidence that this envelope's descriptors name.
+    pub(super) described_evidence: BTreeSet<String>,
     /// Causality subject to the `claimcauseobj:` row this envelope wrote for it.
     pub(super) causality_objects: HashMap<String, String>,
     /// Capture evidence id to the `localfileobj:` row this envelope wrote for it.
@@ -701,6 +713,122 @@ impl Envelope<'_> {
         self.project_decisions(project, true)
     }
 
+    /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
+    /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
+    /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.
+    /// The join starts at the project's rows: a store without statistics starts a plain one at the domain's, which every
+    /// project of the store fills.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] where one of those scopes does not decode, such as one that names a second
+    /// project, and where one table holds a row of the domain as live and the other as ended, as
+    /// [`Self::remediate_project`] refuses it.
+    pub fn count_project_decisions(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+    ) -> Result<ProjectDecisionCount, KernelError> {
+        self.check_project_scopes(project)?;
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
+                        COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
+                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
+                 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
+            )
+        });
+        let (count, torn) = self
+            .tx
+            .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
+                let count = ProjectDecisionCount {
+                    live: row.get(0)?,
+                    kept_for_one_principal: row.get(1)?,
+                };
+                Ok((count, row.get::<_, i64>(2)?))
+            })
+            .map_err(map_sqlite)?;
+        if torn > 0 {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
+        Ok(count)
+    }
+
+    /// Every decision of the domain `domain_id` under a scope with the exact `project` term, live or not, in ascending
+    /// order of the commit that created it and then of its object id: the rows of every principal are read, as
+    /// [`Self::count_project_decisions`] counts them, whose walk and check of the scopes this is. No text is read; see
+    /// [`Self::decision_content`].
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] as there, and for a row that one table holds as live and the other as retired.
+    pub fn project_revisions(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+    ) -> Result<Vec<ProjectRevision>, KernelError> {
+        self.check_project_scopes(project)?;
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq,
+                        d.decision_id,d.scope_id,d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?3
+                 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2
+                 ORDER BY o.created_commit_seq,o.object_id"
+            )
+        });
+        let marker = operator_marker()?;
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let rows = statement.query_map(params![project.digest(), domain_id, marker], |row| {
+            let revision = ProjectRevision {
+                object: object_row_from(row)?,
+                decision_id: row.get(11)?,
+                scope_id: row.get(12)?,
+                erased: row.get(13)?,
+            };
+            Ok(row.get::<_, bool>(10)?.then_some(revision))
+        });
+        rows.map_err(map_sqlite)?
+            .map(|row| {
+                row.map_err(map_sqlite)?
+                    .ok_or(KernelError::CorruptCanonicalRow)
+            })
+            .collect()
+    }
+
+    /// The kind and the stored payload of the decision `object_id`, live or not; [`KernelError::Io`] for an id of none.
+    pub fn decision_content(&self, object_id: &str) -> Result<DecisionContent, KernelError> {
+        let content = self.tx.query_row_cached(
+            "SELECT decision_kind,decision_payload FROM decisions WHERE object_id=?1",
+            [object_id],
+            |row| {
+                Ok(DecisionContent {
+                    decision_kind: row.get(0)?,
+                    stored_payload: row.get(1)?,
+                })
+            },
+        );
+        content.map_err(map_sqlite)
+    }
+
+    /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
+    fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
+        let scopes: Vec<String> = self
+            .tx
+            .prepare_cached(PROJECT_SCOPES_SQL)
+            .and_then(|mut statement| {
+                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
+                scopes.collect()
+            })
+            .map_err(map_sqlite)?;
+        for scope_id in &scopes {
+            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
+        }
+        Ok(())
+    }
+
     fn project_decisions(
         &self,
         project: &ProjectScope,
@@ -715,26 +843,11 @@ impl Envelope<'_> {
         let sql = format!(
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
-             WHERE d.scope_id IN (SELECT scope_id FROM scope_term
-                                  WHERE dimension='project' AND operator='exact' AND exact_value=?1)
+             WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
                AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
         let marker = operator_marker()?;
-        // One matching term is no proof: a damaged scope can name a second project, whose rows no batch may take.
-        let scopes: Vec<String> = self
-            .tx
-            .prepare_cached(
-                "SELECT DISTINCT scope_id FROM scope_term
-                 WHERE dimension='project' AND operator='exact' AND exact_value=?1",
-            )
-            .and_then(|mut statement| {
-                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
-                scopes.collect()
-            })
-            .map_err(map_sqlite)?;
-        for scope_id in &scopes {
-            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
-        }
+        self.check_project_scopes(project)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
             .query(params![project.digest(), marker, remediated])
@@ -771,6 +884,31 @@ impl Envelope<'_> {
                 |row| row.get(0),
             )
             .map_err(map_sqlite)
+    }
+
+    /// The commits of `producer` whose operation key begins with `prefix`, oldest first. Inside a commit's operation the
+    /// log holds that commit too.
+    pub fn commits_of(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Vec<LoggedCommit>, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT commit_seq,operation_key,actor,recorded_at FROM commit_log
+                 WHERE producer=?1 AND substr(operation_key,1,length(?2))=?2 ORDER BY commit_seq",
+            )
+            .map_err(map_sqlite)?;
+        let commits = statement.query_map([producer, prefix], |row| {
+            Ok(LoggedCommit {
+                commit_seq: row.get(0)?,
+                operation_key: row.get(1)?,
+                actor: row.get(2)?,
+                recorded_at: row.get(3)?,
+            })
+        });
+        commits.and_then(Iterator::collect).map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
@@ -2107,6 +2245,7 @@ fn commit_prepared_with_writer(
         admission_ordinal: 0,
         admission_latest: HashMap::new(),
         descriptor_objects: HashMap::new(),
+        described_evidence: BTreeSet::new(),
         causality_objects: HashMap::new(),
         local_file_objects: HashMap::new(),
         accepted_decisions: HashMap::new(),
@@ -2118,6 +2257,7 @@ fn commit_prepared_with_writer(
     if let Some(error) = envelope.poisoned {
         return Err(error);
     }
+    crate::cas::fold_described_evidence(&mut envelope)?;
     envelope.check_descriptor_ownership()?;
     envelope.check_causality_ownership()?;
     envelope.check_local_file_ownership()?;
@@ -2517,6 +2657,28 @@ pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_
      o.source_id,o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,\
      o.superseded_by,o.sensitivity_class";
 
+/// The scopes that hold the exact `project` term `?1`, whatever terms stand beside it.
+const PROJECT_SCOPES_SQL: &str = "SELECT scope_id FROM scope_term
+     WHERE dimension='project' AND operator='exact' AND exact_value=?1";
+
+/// What [`Envelope::count_project_decisions`] counts of one project and one domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProjectDecisionCount {
+    pub live: i64,
+    /// Those of `live` that are kept for one principal, whichever it is.
+    pub kept_for_one_principal: i64,
+}
+
+/// A row of [`Envelope::project_revisions`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRevision {
+    pub object: ObjectRow,
+    pub decision_id: String,
+    pub scope_id: String,
+    /// Whether an operator's rewrite stands in the place of its text: `false` for a live row whose own text is the same.
+    pub erased: bool,
+}
+
 /// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
 fn operator_marker() -> Result<Vec<u8>, KernelError> {
     serde_json::to_vec(&super::DecisionPayload {
@@ -2710,7 +2872,7 @@ fn load_object(tx: &Transaction<'_>, object_id: &str) -> Result<Option<ObjectRow
     .map_err(map_sqlite)
 }
 
-fn load_object_any_generation(
+pub(crate) fn load_object_any_generation(
     tx: &Transaction<'_>,
     object_id: &str,
 ) -> Result<Option<ObjectRow>, KernelError> {
@@ -2811,24 +2973,42 @@ impl KernelStore {
         })
     }
 
-    /// The owner and the artifact that a route's egress decision names, as [`Self::egress_candidates`] reads a
-    /// candidate, and whether an event of that owner, a live decision, cites live evidence of the artifact, as
-    /// [`Envelope::evidence_cited_in`] counts one. Both are of one snapshot.
+    /// The owner that a route's egress decision names and the artifact's facts as the project `asker` holds the bytes,
+    /// with whether the owner cites them by its own row, or by an event alone. `None` stands for an owner that is not
+    /// the asker's own: one that is not live, that a successor replaced, whose scope does not name the asker, or that
+    /// cites no live evidence of the artifact, as [`Envelope::evidence_cited_in`] counts one. The served class and the
+    /// facts are read for the asker's own owner alone, the facts also where no surface serves it, and all in one
+    /// snapshot, so an ingest that reclassifies the digest cannot land between them.
     pub fn egress_owner(
         &self,
+        asker: &ProjectScope,
         object_id: &str,
         digest: &str,
         destination: crate::ArtifactDestination,
-    ) -> Result<(crate::EgressCandidate, bool), KernelError> {
+    ) -> Result<Option<(crate::EgressCandidate, bool)>, KernelError> {
         use crate::admission::{ArtifactFacts, egress_candidates_tx};
-        let named = [(object_id, Some(digest))];
+        if !crate::cas::is_artifact_digest(digest) {
+            return Err(KernelError::InvalidInput);
+        }
         let read = |tx: &Transaction<'_>, tip| {
-            let candidate =
-                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)?
-                    .pop()
-                    .ok_or(KernelError::Io)?;
-            let cites_by_event = tx
-                .query_row_cached(
+            // Only a live, unsuperseded owner vouches: a retired or replaced object's registry row still carries its
+            // scope and citation. Without a citation any own-project object id would authorize any digest.
+            let Some(owner) = load_object_state(tx, object_id)?.filter(|state| {
+                state.object.invalidated_commit_seq.is_none()
+                    && state.object.superseded_by.is_none()
+            }) else {
+                return Ok(None);
+            };
+            // The scope is judged ahead of the citation, and by its `exact` project value where that settles it:
+            // another project's owner whose scope does not load answers as an id never written, whatever it cites.
+            // The asker's own scope that does not load is an error.
+            let own = match owner.scope_id.as_deref() {
+                Some(scope_id) => asker.names_stored_in(tx, scope_id)?,
+                None => false,
+            };
+            let cites_directly = owner.artifact_digest.as_deref() == Some(digest);
+            let cites_by_event = || {
+                tx.query_row_cached(
                     "SELECT EXISTS(SELECT 1 FROM decisions d
                        JOIN decision_events e ON e.decision_id=d.decision_id
                        JOIN evidence_meta m ON m.evidence_id=e.evidence_id
@@ -2837,8 +3017,15 @@ impl KernelStore {
                     [object_id, digest],
                     |row| row.get(0),
                 )
-                .map_err(map_sqlite)?;
-            Ok((candidate, cites_by_event))
+                .map_err(map_sqlite)
+            };
+            if !own || !(cites_directly || cites_by_event()?) {
+                return Ok(None);
+            }
+            let named = [(object_id, Some(digest))];
+            let facts = ArtifactFacts::Of(asker);
+            let candidate = egress_candidates_tx(tx, tip, &named, destination, facts)?.pop();
+            Ok(candidate.map(|candidate| (candidate, cites_directly)))
         };
         self.egress_read(read).map(|(_, owner)| owner)
     }
@@ -2862,6 +3049,7 @@ impl<'tx> Preview<'tx> {
                 admission_ordinal: 0,
                 admission_latest: HashMap::new(),
                 descriptor_objects: HashMap::new(),
+                described_evidence: BTreeSet::new(),
                 causality_objects: HashMap::new(),
                 local_file_objects: HashMap::new(),
                 accepted_decisions: HashMap::new(),

@@ -23,7 +23,7 @@
         },
         "history_editing": {
             "state": "yes",
-            "reason": "once a summarizer model is named at `eidnara setup`",
+            "reason": "once a summarizer model is named at `eidnara setup`, or with `compaction.edits`",
             "default": "compaction.enabled"
         }
     }

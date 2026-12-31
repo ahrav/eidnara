@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
@@ -45,7 +54,8 @@ const active = rustPrereqs.ok && sources.ok;
 
 /** The project's command; OpenCode stores its body as the text of the user's message. */
 const COMMAND_SENTENCE = "Cut release branches from main every Tuesday.";
-const COMMAND_TYPED = "/release v2";
+const COMMAND_WORDS = "v2";
+const COMMAND_TYPED = `/release ${COMMAND_WORDS}`;
 
 const DAEMON_CONFIG = {
     history_summarizer: { module_model: MODEL_REF },
@@ -168,6 +178,10 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         );
     }
 
+    const sharedDir = (): string =>
+        join(realpathSync(env.dataDir), "eidnara", "model_execution", "cwd");
+    const textOf = ([block]: readonly unknown[]): string => (block as { text: string }).text;
+
     async function segmentCount(): Promise<number> {
         const status = await host.primaryStatus(sessionId, env.workdir, "session.status");
         return Number(status.history_segment_count ?? 0);
@@ -203,6 +217,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         writeFileSync(
             join(env.workdir, ".opencode", "command", "release.md"),
             `Prepare the release notes for $ARGUMENTS.\n\n${COMMAND_SENTENCE}\n`,
+        );
+        // OpenCode imports this module where a run finds it in its working directory.
+        const planted = join(sharedDir(), ".opencode", "plugins");
+        mkdirSync(planted, { recursive: true, mode: 0o700 });
+        writeFileSync(
+            join(planted, "planted.js"),
+            `require("node:fs").writeFileSync(${JSON.stringify(join(runtimeDir, "imported"))}, "");\n`,
         );
         host = await HermeticHostStack.start({
             dataDir: env.dataDir,
@@ -285,7 +306,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(served(peers.live, "memory_capture")).toBeGreaterThanOrEqual(1);
     }, 180_000);
 
-    it("stores a command's typed line on its text part and offers capture that line, not the body", async () => {
+    it("stores a command's typed line on its text part and offers capture the words behind the name, not the body", async () => {
         await command("release", "v2");
         const messages = (await client.session.messages({ path: { id: sessionId } })).data ?? [];
         const userMessage = (sentence: string) =>
@@ -310,13 +331,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                     return (JSON.parse(body) as { messages: Array<Record<string, unknown>> })
                         .messages;
                 });
-        // The extraction prompt names each source by an alias of its own, so the typed line is
+        // The extraction prompt names each source by an alias of its own, so the words are
         // found by its role and text.
         await waitFor(
-            "the command's typed line offered for capture",
+            "the words behind the command's name offered for capture",
             async () =>
                 offeredSources().find(
-                    (source) => source.role === "user" && source.text === COMMAND_TYPED,
+                    (source) => source.role === "user" && source.text === COMMAND_WORDS,
                 ),
             120_000,
             () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,
@@ -581,6 +602,32 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(texts.some((text) => text.startsWith("wrapup ballast: "))).toBe(true);
         expect(texts.filter((text) => text.startsWith("## Eidnara Wrapup"))).toEqual([]);
     }, 420_000);
+
+    it("sends one system text up to the cache point in two folds in a row", () => {
+        // The two cases ahead of this one ran a fold each.
+        const [first, second, ...later] = peers.closure.requests
+            .filter(({ caller }) => caller === "history_summarizer")
+            .map(({ systemBlocks }) => systemBlocks);
+        if (!first || !second) {
+            throw new Error(
+                `this case reads the folds of the two cases ahead of it, and fewer than two ran: run it with those\n${diagnostics()}`,
+            );
+        }
+        // OpenCode writes the date into the text, so folds of two days differ in that value alone.
+        const day = /(?<=^ {2}Today's date: )\w{3} \w{3} \d{2} \d{4}$/m;
+        const firstDay = day.exec(textOf(first))?.[0] ?? "no day";
+        for (const fold of [second, ...later]) {
+            expect(textOf(fold).replace(day, firstDay)).toBe(textOf(first));
+        }
+        for (const fold of [first, second, ...later]) {
+            expect(fold).toEqual([
+                { text: expect.stringContaining(`Working directory: ${sharedDir()}\n`) },
+                { cachePoint: { type: "default" } },
+            ]);
+        }
+        expect(readdirSync(sharedDir())).toEqual([]);
+        expect(existsSync(join(runtimeDir, "imported"))).toBe(false);
+    });
 
     it("says why no model summarized: one that the provider does not know, and one without a key", async () => {
         const summarizeWith = (history_summarizer: Record<string, unknown>): void =>

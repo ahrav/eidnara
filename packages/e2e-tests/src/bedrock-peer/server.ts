@@ -38,6 +38,10 @@ export interface CapturedBedrockRequest {
     userAgent: string;
     status: number;
     system: string;
+    /** `system` as the request sent it, with its cache points. */
+    systemBlocks: readonly unknown[];
+    /** The names of the tools that the request itself defines, so none of the provider's own (`systemTool`). */
+    toolNames: readonly string[];
     /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
     request: ConverseRequest | undefined;
@@ -225,6 +229,8 @@ export class BedrockPeer {
             userAgent: received.headers["user-agent"] ?? "",
             status: 0,
             system: "",
+            systemBlocks: [],
+            toolNames: [],
             lastUser: "",
             request: undefined,
         };
@@ -245,7 +251,12 @@ export class BedrockPeer {
             }
             let request: ConverseRequest;
             try {
-                request = converseText(JSON.parse(received.body.toString("utf8")));
+                const body = JSON.parse(received.body.toString("utf8"));
+                request = converseText(body);
+                capture.systemBlocks = body?.system ?? [];
+                capture.toolNames = (body?.toolConfig?.tools ?? []).flatMap(
+                    (tool: { toolSpec?: { name: string } }) => tool.toolSpec?.name ?? [],
+                );
             } catch {
                 return errorReply(400, "ValidationException", "malformed body");
             }
