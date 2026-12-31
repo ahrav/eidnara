@@ -1,0 +1,6 @@
+#!/bin/sh
+# eidnara-host: sha256 8b58f60725e1636d11562c647fc2079ea9fc30b289fbc5bdc626778af4e34ee3
+if [ "$1 $2" = 'gateway --seed' ]; then
+  exec '/data/tsw/checkout/target/debug/examples/test_seeder' "$@"
+fi
+exec '/data/tsw/checkout/target/debug/eidnara-host' "$@"

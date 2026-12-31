@@ -1,0 +1,351 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "e039e6b73e59181e59164e206cb15ab3b93e3eae46f93a9ab6e2a9936e87ef3b",
+  "host_revision": "h414-filter",
+  "cases": [
+    {
+      "name": "a find or a read that names a project, a user, a harness or any other member the request does not define is refused before its handle is weighed, and so is a find that carries candidates",
+      "result": "pass"
+    },
+    {
+      "name": "a find and a read sent behind the answer that found the store down answer unavailable too, and a new bind behind a close cannot reach the store",
+      "result": "pass"
+    },
+    {
+      "name": "bind answers a version both sides serve, and the binding serves the capabilities it lists",
+      "result": "pass"
+    },
+    {
+      "name": "a second bind on a gateway is refused and leaves the first binding serving",
+      "result": "pass"
+    },
+    {
+      "name": "a host that offers only versions the provider does not serve gets no binding",
+      "result": "pass"
+    },
+    {
+      "name": "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves",
+      "result": "pass"
+    },
+    {
+      "name": "an expired rejected approach that would rank first is left out ahead of the cut, beside one that has not expired",
+      "result": "pass"
+    },
+    {
+      "name": "the limit cuts the results, and a second run over the same memories gives the same answer",
+      "result": "pass"
+    },
+    {
+      "name": "a query of letters and spaces finds every memory whose summary or rationale holds its words, in any letter case, or none of them, and finds nothing by a word of which a memory holds the parts alone, in its two texts or as two words of one, by a word cut short or by a lineage",
+      "result": "pass"
+    },
+    {
+      "name": "a query that no memory matches answers no results with complete coverage",
+      "result": "pass"
+    },
+    {
+      "name": "the empty query and a query of marks that no text holds answer no results with complete coverage",
+      "result": "pass"
+    },
+    {
+      "name": "a find cut at a limit holds the first results of the same find at a longer limit, where a memory that holds every term stands among memories that hold one",
+      "result": "pass"
+    },
+    {
+      "name": "without the scan bound the same memories answer complete coverage with every one among the results",
+      "result": "pass"
+    },
+    {
+      "name": "the scan bound counts only the records the binding may see",
+      "result": "pass"
+    },
+    {
+      "name": "a scan bound below the matching memories answers partial coverage with the scan_bound gap, and the bounded scan reads the binding's rows latest write first, a correction counting as a write",
+      "result": "pass"
+    },
+    {
+      "name": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+      "result": "not_served",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+      "result": "not_served",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+      "result": "not_served",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+      "result": "not_served",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a memory that holds a query term ranks ahead of the older and the newer ones that lack it",
+      "result": "pass"
+    },
+    {
+      "name": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a find of the host's own records behind a restart of the store finds what its own request carries, and nothing of an earlier one",
+      "result": "not_served",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "result": "not_served",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a find of memory and of the host's own records makes one ranked list with one limit, and a stronger memory of another workspace takes no place in it",
+      "result": "not_served",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a find of the host's own records ranks the candidates it carries and nothing else, so a record the host withholds shapes no answer, in the binding that saw it and in one bound behind a close",
+      "result": "not_served",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused",
+      "result": "pass"
+    },
+    {
+      "name": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "a memory with no stated caution is found and read with the label inferred",
+      "result": "pass"
+    },
+    {
+      "name": "a limit or a deadline outside its range is refused, never clamped, and the binding still serves",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone",
+      "result": "pass"
+    },
+    {
+      "name": "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names",
+      "result": "pass"
+    },
+    {
+      "name": "an unwritten key and a retired memory read missing, and find no longer returns the retired memory",
+      "result": "pass"
+    },
+    {
+      "name": "a memory whose lineage passes the contract's bound is no result of find and reads missing, and one at the bound is served, both records a real build holds",
+      "result": "pass"
+    },
+    {
+      "name": "a key and revision stored before the binding closed still read after it is bound again",
+      "result": "pass"
+    },
+    {
+      "name": "a gateway closed and bound again to another workspace serves that workspace's memory alone",
+      "result": "pass"
+    },
+    {
+      "name": "a restart of the store leaves it unavailable to each gateway that stays bound across it, and a gateway bound behind it is answered as one was ahead of it",
+      "result": "pass"
+    },
+    {
+      "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is lost and comes back stays unavailable to each gateway bound ahead of the loss, and a gateway bound behind the return is answered as one was ahead of it",
+      "result": "pass"
+    },
+    {
+      "name": "find returns a seeded memory with complete coverage, and read of its pair returns its text and provenance",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+      "result": "not_served",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it",
+      "result": "pass"
+    },
+    {
+      "name": "two workspace ids that read alike and differ in bytes are two workspaces, each of which finds its own memory alone",
+      "result": "pass"
+    },
+    {
+      "name": "a memory the memory tool writes and a memory a user marks are found and read with their writer as the source kind",
+      "result": "pass"
+    }
+  ],
+  "not_served": [
+    {
+      "case": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a find of the host's own records behind a restart of the store finds what its own request carries, and nothing of an earlier one",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a find of memory and of the host's own records makes one ranked list with one limit, and a stronger memory of another workspace takes no place in it",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a find of the host's own records ranks the candidates it carries and nothing else, so a record the host withholds shapes no answer, in the binding that saw it and in one bound behind a close",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+      "capability": {
+        "source": "derived",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    }
+  ],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}

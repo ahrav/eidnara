@@ -1,0 +1,38 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "a00064e2c6bb918671ab4caf9cb834d9c1ccc1811adb14fec7cc855f8d2df66d",
+  "host_revision": "h414-filter",
+  "cases": [
+    {
+      "name": "each source of a Find over several reached workspaces reports its own coverage",
+      "result": "fail",
+      "step": 13,
+      "reason": "the provider failed: the gateway's output ended before it answered"
+    },
+    {
+      "name": "behind an end of the binding every request answers as under a handle that no gateway issued, the gateway takes no other Bind, and another gateway serves on",
+      "result": "fail",
+      "step": 24,
+      "reason": "a source is reported denied exactly where the binding does not allow Find on it"
+    },
+    {
+      "name": "behind an end of an alias its records are neither returned nor displace a result, its keys answer denied alike and missing under memory, and another gateway serves the workspace on",
+      "result": "fail",
+      "step": 37,
+      "reason": "a source is reported denied exactly where the binding does not allow Find on it"
+    },
+    {
+      "name": "a refused reach maps none of its entries and leaves the binding open to a later one",
+      "result": "fail",
+      "step": 23,
+      "reason": "the provider failed: the gateway's output ended before it answered"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

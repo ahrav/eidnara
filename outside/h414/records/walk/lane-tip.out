@@ -1,0 +1,10 @@
+passed=true cases=51 pass=42 fail=0 not_served=9 listed_but_not_served=0 contract_version=1 bound_versions={1} build=5e213f1ff3546ab6a6389fd6c96220c96b8d30e69f6d1784e03f04eb50ccc874 host_revision=h414-filter seconds=18.8
+exit 0 after 19 s
+passed=true cases=83 pass=41 fail=0 not_served=42 listed_but_not_served=0 contract_version=1 bound_versions={1, 2} build=5e213f1ff3546ab6a6389fd6c96220c96b8d30e69f6d1784e03f04eb50ccc874 host_revision=h414-filter seconds=32.7
+exit 0 after 32 s
+passed=true cases=83 pass=41 fail=0 not_served=42 listed_but_not_served=0 contract_version=1 bound_versions={1, 2} build=5e213f1ff3546ab6a6389fd6c96220c96b8d30e69f6d1784e03f04eb50ccc874 host_revision=h414-filter seconds=39.7
+exit 0 after 40 s
+passed=true cases=51 pass=42 fail=0 not_served=9 listed_but_not_served=0 contract_version=1 bound_versions={1} build=2c5a2cad332b1373da45e1aaba1e97539627c0f3475dbc7cc102f2e184279868 host_revision=h414-filter seconds=36.1
+exit 0 after 37 s
+passed=false cases=83 pass=37 fail=4 not_served=42 listed_but_not_served=0 contract_version=1 bound_versions={1, 2} build=2c5a2cad332b1373da45e1aaba1e97539627c0f3475dbc7cc102f2e184279868 host_revision=h414-filter seconds=68.4
+exit 0 after 69 s

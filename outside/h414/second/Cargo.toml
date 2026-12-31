@@ -1,0 +1,14 @@
+# Outside seat h414: a second repository that takes the two crates of the default branch (here by path, at the
+# checkout's commit) and runs the case directories on a provider, at the interface or through a client's program.
+[package]
+name = "second"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+portable-contract = { path = "../../../crates/portable-contract" }
+portable-conformance = { path = "../../../crates/portable-conformance" }
+serde_json = "1"
+
+[workspace]

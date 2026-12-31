@@ -1,0 +1,10 @@
+#!/bin/sh
+# eidnara-host: sha256 8b58f60725e1636d11562c647fc2079ea9fc30b289fbc5bdc626778af4e34ee3
+if [ "$1 $2" = 'gateway --seed' ]; then
+  exec '/data/tsw/checkout/target/debug/examples/test_seeder' "$@"
+fi
+if [ "$1" = gateway ] && [ "$2" != --seed ]; then
+  export H414_FILTER_LOG='/data/tsw/checkout/outside/h414/records/run-1/release.tip-place.client.filter.log' H414_END_WITH_GATEWAY=''
+  exec '/usr/bin/bun' run '/data/tsw/checkout/outside/h414/second/filter.ts' '/data/tsw/checkout/target/debug/eidnara-host' "$@"
+fi
+exec '/data/tsw/checkout/target/debug/eidnara-host' "$@"

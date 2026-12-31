@@ -1,0 +1,30 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "5e213f1ff3546ab6a6389fd6c96220c96b8d30e69f6d1784e03f04eb50ccc874",
+  "host_revision": "h414-filter",
+  "cases": [
+    {
+      "name": "each source of a Find over several reached workspaces reports its own coverage",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of the binding every request answers as under a handle that no gateway issued, the gateway takes no other Bind, and another gateway serves on",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of an alias its records are neither returned nor displace a result, its keys answer denied alike and missing under memory, and another gateway serves the workspace on",
+      "result": "pass"
+    },
+    {
+      "name": "a refused reach maps none of its entries and leaves the binding open to a later one",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}
