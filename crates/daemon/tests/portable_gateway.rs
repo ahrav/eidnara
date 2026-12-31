@@ -34,6 +34,8 @@ mod draws;
 mod end;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/h469_dead_rows.rs"]
+mod h469_dead_rows;
 #[path = "portable_gateway/held.rs"]
 mod held;
 #[path = "portable_gateway/host_records.rs"]
