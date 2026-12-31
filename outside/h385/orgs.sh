@@ -12,6 +12,7 @@ case $tag in
 pin) BUILD=$S/pin/build VERS='[1]' ;;
 tip) BUILD=$S/tip/build VERS='[2,1]' ;;
 proto) BUILD=$S/proto/build VERS='[2,1]' ;;
+exp) BUILD=$S/exp/build VERS='[2,1]' ;;
 *) echo "unknown build $tag" >&2; exit 2 ;;
 esac
 DIGEST=$(head -c -1 "$BUILD/payload-manifest.json" | sha256sum | cut -d ' ' -f 1)

@@ -14,6 +14,11 @@ name outside their own directories.
 - `table.sh <dir>...`: one line a run; `records/table-all.tsv`.
 - `census.sh`, `census-report.sh`: the system-call census of two organizations; `records/census-tip/`.
 - `perf.sh <tip|proto> <R> <dir>`: one daemon under R records, for two builds; `records/perf-*/summary.txt`.
+- `perf-par.sh <tip|proto> <R> <G> <F> <dir>`: one daemon under G gateways at once; `records/par-*/summary.txt`, with the
+  eighteen runs side by side in `records/par-tip.txt` and `records/par-proto.txt` (name, ms, a Find's median, PSS in kB,
+  ticks, minor faults, ticks in the system). The spread of one build against itself is 37 % there.
+- `many.sh <tip|proto> <N> <seq|par> <dir>`: 64 to 256 organizations at once, for a bound on N; `records/many-*/`.
+- `iso-tip/`: the repository's isolation target at the tip's own sources, ten times on each daemon and under load.
 - `disk.sh <build> <N> <dir>`: what N first starts write; `records/disk-all-runs.txt` (the runs that stood beside a
   compile hold that compile's files in their `df` figure).
 - `make-payload.ts`: stages a production-mode payload of a plain release build's launcher.

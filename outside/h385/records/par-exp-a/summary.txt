@@ -1,0 +1,2 @@
+build=exp R=2000 gateways=8 finds=800 wall_ms=3474 finds_per_s=230 median_us=29112 p95_us=75145 outcomes=complete:800 
+daemon[rss pss anon file shm pc pd thp thr fd ticks]=158304 141687 96076 45611 0 31024 96204 0 15 285 1876 minor_faults=64815 user_ticks=1357 system_ticks=519

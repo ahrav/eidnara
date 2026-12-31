@@ -1,0 +1,1 @@
+daemons=64 threads=647

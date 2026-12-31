@@ -1,0 +1,2 @@
+build=tip R=2000 gateways=8 finds=800 wall_ms=2730 finds_per_s=293 median_us=24130 p95_us=50010 outcomes=complete:800 
+daemon[rss pss anon file shm pc pd thp thr fd ticks]=238640 234720 198880 35840 0 33564 199368 104448 15 285 1633 minor_faults=39439 user_ticks=1234 system_ticks=399

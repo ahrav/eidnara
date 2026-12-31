@@ -1,0 +1,2 @@
+build=proto R=2000 gateways=8 finds=800 wall_ms=3715 finds_per_s=215 median_us=29491 p95_us=92122 outcomes=complete:800 
+daemon[rss pss anon file shm pc pd thp thr fd ticks]=165916 148992 103220 45772 0 30828 103380 0 15 285 1924 minor_faults=66771 user_ticks=1350 system_ticks=574

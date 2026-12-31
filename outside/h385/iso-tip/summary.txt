@@ -1,0 +1,21 @@
+fixture 1 exit=0 ms=34316  Summary [ 19.385s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 2 exit=0 ms=4950  Summary [ 4.406s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 3 exit=0 ms=5190  Summary [ 4.634s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 4 exit=0 ms=5245  Summary [ 4.699s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 5 exit=0 ms=5117  Summary [ 4.570s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 6 exit=0 ms=5085  Summary [ 4.541s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 7 exit=0 ms=7638  Summary [ 7.092s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 8 exit=0 ms=6102  Summary [ 5.555s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 9 exit=0 ms=5115  Summary [ 4.566s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+fixture 10 exit=0 ms=5003  Summary [ 4.457s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 1 exit=0 ms=26308  Summary [ 25.759s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 2 exit=0 ms=26300  Summary [ 25.754s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 3 exit=0 ms=26312  Summary [ 25.761s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 4 exit=0 ms=26304  Summary [ 25.752s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 5 exit=0 ms=26304  Summary [ 25.759s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 6 exit=0 ms=26308  Summary [ 25.757s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 7 exit=0 ms=26302  Summary [ 25.754s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 8 exit=0 ms=26312  Summary [ 25.765s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 9 exit=0 ms=26316  Summary [ 25.759s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+build 10 exit=0 ms=26325  Summary [ 25.758s] 34 tests run: 34 passed, 0 skipped isolation-counts unauthorized_disclosure=0 prohibited_retention=0 duplicate_effect=0 none=0
+restored: [] at 01:16:36

@@ -1,0 +1,7 @@
+build=proto R=6000 written=5999 start=[452 0 running] seed_ms=84004
+find_common n=200 median_us=20179 p95_us=24367 max_us=34851 outcomes=complete:200  results_of_last=32 outcome_of_last=["complete"]
+find_unique n=200 median_us=6632 p95_us=7929 max_us=10826 outcomes=complete:200 
+read n=200 median_us=800 p95_us=973 max_us=4520 outcomes=content:200 
+daemon_rest[rss pss anon file shm pc pd thp thr fd ticks]=89860 87559 56892 30667 0 30428 56956 0 10 30 18
+daemon_work[rss pss anon file shm pc pd thp thr fd ticks]=171440 165751 125464 40263 24 36732 125480 0 20 300 8613
+context_bytes=204453414

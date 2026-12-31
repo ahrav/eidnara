@@ -1,0 +1,5 @@
+build=tip N=256 mode=par all_started_ms=29313 running=256 stopped=256
+start_ms: min=7181 median=28401 max=28708
+finds=768 not_as_required=0 reads=256 reads_of_another=0
+daemons: pss_sum_mb=33663 mean_mb=131.5 anon=101.0 file=30.5 thp=45.5
+daemons=256 threads=2308
