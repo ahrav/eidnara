@@ -1,0 +1,15 @@
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
+
+running 1 test
+test the_histories_as_cases_through_the_loader has been running for over 60 seconds
+## the histories of 4 steps over 3 writers as case files, with the model's answers, on the scripted provider
+cases 57211551
+
+### count | what the suite says | a history of the class
+57211551 | passes | delete(a) ; delete(a) ; delete(a) ; delete(a)
+
+test the_histories_as_cases_through_the_loader ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 523.25s
+

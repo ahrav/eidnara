@@ -1,0 +1,5 @@
+## the histories of 4 steps over 3 writers as case files, with the model's answers, on the scripted provider
+cases 57211551
+
+### count | what the suite says | a history of the class
+57211551 | passes | delete(a) ; delete(a) ; delete(a) ; delete(a)

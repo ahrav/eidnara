@@ -1,0 +1,23 @@
+## each wrong provider against the histories of 3 steps over 4 writers as case files
+
+### wrong provider | cases | cases that the suite fails on it | the first of them, and what the suite says
+ErasePutsBack | 1520223 | 336 | gb(bob@a):w1:correct(S@First,x) ; erase(S) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers missing
+DeletePutsBack | 1520223 | 336 | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers missing
+RefusesARetireBehindAnErase | 1520223 | 16 | gb(bob@a):w1:retire(S@First) ; delete(a) ; gb(bob@a):w1:retire(S@First) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+FoldsTheCase | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+TrimsTheEnd | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+ComposesTheLetters | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+CutsAt(64) | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+CutsAt(32) | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+CutsAt(16) | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+CutsAt(8) | 1520223 | 157416 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers the refusal WriteIdReused
+FoldsTheText | 1520223 | 9224 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w1:put(y) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers written
+AnswersAheadOfTheShape | 1520223 | 0 | none
+AnswersUnderAnyHandle | 1520223 | 0 | none
+SpendsOnDenied | 1520223 | 121128 | delete(a) ; ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+SpendsOnUnavailable | 1520223 | 0 | none
+SpendsOnMissing | 1520223 | 185184 | delete(a) ; gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,y) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+MissesACorrectBehindARetire | 1520223 | 48 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:retire(S@Latest) ; gb(bob@a):w1:correct(S@First,x) | the run fails: expected the `write` to answer Written { memory: _  }, it answers missing
+RefersSpend | 1520223 | 0 | none
+TellsNoResend | 1520223 | 160440 | delete(a) ; gb(bob@a):w1:put(x) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers written
+ForgetsAtARestart | 1520223 | 504 | gb(bob@a):w1:correct(S@First,x) ; restart ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers missing

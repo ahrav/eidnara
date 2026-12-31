@@ -1,0 +1,18 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `release` profile [optimized] target(s) in 9.92s
+     Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
+
+running 1 test
+## the histories of 3 steps over 4 writers as case files, with the model's answers, on the scripted provider
+cases 1520223
+
+### count | what the suite says | a history of the class
+1512595 | passes | delete(a) ; delete(a) ; delete(a)
+60 | the loader refuses it: step #: _  names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+7568 | the loader refuses it: step #: _  was put or moved by a `write`, so a provider's seeding holds no pair of it | delete(a) ; gb(bob@a):w1:put(x) ; erase(P)
+
+test the_histories_as_cases_through_the_loader ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 13.09s
+
+exit 0

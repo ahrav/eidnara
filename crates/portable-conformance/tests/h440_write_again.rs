@@ -1898,3 +1898,313 @@ fn behind_an_erase_the_loader_takes_written_under_a_new_write_id_alone() {
     }
     keep("loader-behind-an-erase.txt", &text);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The histories as case files: each history written in the case grammar with the model's answers as its expectations,
+// then loaded and run by the suite itself on the scripted provider. A history that the loader refuses is one that the
+// grammar cannot state, or one of which the loader and the model say different things.
+
+/// The writers of a history that is written as a case: the loader takes four gateways bound at once.
+const CASE_WRITERS: usize = 4;
+
+/// The history as a case file, or `None` where a step of it cannot be taken or the model names no answer.
+fn as_case(history: &[Op], writers: usize, of: Option<Mutant>) -> Option<serde_json::Value> {
+    use serde_json::json;
+    // The `write_id`s and the texts that the wrong provider `of` takes for one; the model takes them for two.
+    let ids = ids_for(of);
+    let mut world = World::new(scripted(), None, &ids);
+    let bind = |writer: usize| {
+        let (gateway, workspace, principal, session) = WRITERS[writer];
+        let operations: &[&str] = match gateway == READER {
+            true => &["find", "read"],
+            false => &["find", "read", "write"],
+        };
+        json!({"bind": {"gateway": gateway, "workspace": workspace, "principal": principal, "host_session": session, "versions": [2], "sources": ["memory"], "operations": operations, "expect": {"bound": {}}}})
+    };
+    let mut steps = vec![
+        json!({"workspace": {"name": "a"}}),
+        json!({"workspace": {"name": "b"}}),
+        json!({"put": {"memory": "S", "workspace": "a", "category": "DECISION", "summary": "delta sierra", "rationale": "the memory that a statement put", "writer": "assistant", "lineage": "eidnara_memory"}}),
+    ];
+    steps.extend((0..writers).map(bind));
+    // The case's name of each key, and of each first write that took effect its own name and its memory's.
+    let mut names = HashMap::from([(world.seeded.0.clone(), "S".to_owned())]);
+    let mut firsts = HashMap::<Identity, (String, String)>::new();
+    for (number, op) in history.iter().enumerate() {
+        let named = |world: &World<ScriptedProvider>, target: &Target| match target {
+            Target::Seeded => Some("S".to_owned()),
+            Target::Put => world.put.as_ref().map(|(key, _)| names[key].clone()),
+        };
+        match op {
+            Op::Write { writer, id, form } => {
+                let (gateway, workspace, principal, _) = WRITERS[*writer];
+                let identity = Identity {
+                    owner: format!("workspace:{workspace}"),
+                    principal: principal.into(),
+                    write_id: ids[*id].clone(),
+                };
+                let sent = world.form(form);
+                let receipt = world.shadow.receipts.get(&identity);
+                let is_again = receipt.is_some_and(|receipt| receipt.form == sent);
+                let key = |target: &Target, at: &At| match (named(&world, target), at) {
+                    (None, _) => json!("unwritten"),
+                    (Some(name), At::Latest) => json!({"latest": name}),
+                    (Some(name), At::First) => json!({"first": name}),
+                };
+                let content = |text: &usize| json!({"category": "DECISION", "summary": texts_for(of)[*text], "rationale": "a history's text"});
+                let (line, target) = match form {
+                    Form::Put(text) => (json!({"put": {"content": content(text)}}), None),
+                    Form::Correct(target, at, text) => (
+                        json!({"correct": {"key": key(target, at), "content": content(text)}}),
+                        named(&world, target),
+                    ),
+                    Form::Retire(target, at) => (
+                        json!({"retire": {"key": key(target, at)}}),
+                        named(&world, target),
+                    ),
+                };
+                let seen = world.apply(op)??;
+                let predicted = seen.predicted?;
+                let expect = match predicted.as_str() {
+                    "written:new-pair" => {
+                        let name = format!("m{number}");
+                        let key = world.shadow.receipts.get(&identity)?.pair.0.clone();
+                        names.insert(key, name.clone());
+                        firsts.insert(identity.clone(), (format!("w{number}"), name.clone()));
+                        json!({"written": {"memory": name}})
+                    }
+                    "written:its-pair" => {
+                        firsts.insert(identity.clone(), (format!("w{number}"), target.clone()?));
+                        json!({"written": {"memory": target?}})
+                    }
+                    "written:first-pair" => {
+                        json!({"written": {"memory": firsts.get(&identity)?.1}})
+                    }
+                    "changed" => json!({"changed": {"memory": target?}}),
+                    "missing" => json!({"missing": {}}),
+                    "denied" => json!("denied"),
+                    "write_id_reused" => json!({"refused": "write_id_reused"}),
+                    _ => return None,
+                };
+                steps.push(match is_again {
+                    true => json!({"write": {"gateway": gateway, "again": firsts.get(&identity)?.0, "expect": expect}}),
+                    false => {
+                        let mut call = json!({"write": {"gateway": gateway, "source": "memory", "write_id": ids[*id], "deadline_ms": 5000, "form": line, "expect": expect}});
+                        if predicted.starts_with("written:") {
+                            call["write"]["name"] = json!(format!("w{number}"));
+                        }
+                        call
+                    }
+                });
+            }
+            Op::Erase(target) => {
+                let name = named(&world, target);
+                world.apply(op)?;
+                steps.push(json!({"erase": {"memory": name?}}));
+            }
+            Op::Delete => {
+                world.apply(op)?;
+                steps.push(json!({"delete": {"workspace": "a"}}));
+            }
+            Op::Restart => {
+                world.apply(op)?;
+                let closes =
+                    (0..writers).map(|writer| json!({"close": {"gateway": WRITERS[writer].0}}));
+                steps.extend(closes);
+                steps.push(json!({"store": "restarted"}));
+                steps.extend((0..writers).map(bind));
+            }
+        }
+    }
+    let look = world.look();
+    let live = look.keys().filter_map(|key| key.strip_prefix("gb/"));
+    let live: Vec<&String> = live.filter_map(|key| names.get(key)).collect();
+    let mut expect = json!({"count": live.len(), "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]});
+    if !live.is_empty() {
+        expect["includes"] = json!(live);
+    }
+    steps.push(json!({"find": {"gateway": "gb", "query": "delta", "sources": ["memory"], "limit": 20, "deadline_ms": 1000, "expect": expect}}));
+    let name = history.iter().map(show).collect::<Vec<_>>().join(" ; ");
+    Some(json!({"name": name, "steps": steps}))
+}
+
+/// What the suite says of a case, without the names and the numbers that differ from history to history.
+fn class_of(result: &CaseResult) -> String {
+    let plain = |reason: &str| {
+        let mut text = String::new();
+        let (mut quoted, mut digits) = (false, false);
+        for letter in reason.chars() {
+            match letter {
+                '"' => {
+                    quoted = !quoted;
+                    text.push(if quoted { '_' } else { ' ' });
+                }
+                _ if quoted => {}
+                '0'..='9' if !digits => text.push('#'),
+                '0'..='9' => {}
+                other => text.push(other),
+            }
+            digits = letter.is_ascii_digit();
+        }
+        text.chars().take(230).collect::<String>()
+    };
+    match result {
+        CaseResult::Pass => "passes".into(),
+        CaseResult::Fail { step: None, reason } => {
+            format!("the loader refuses it: {}", plain(reason))
+        }
+        CaseResult::Fail {
+            step: Some(_),
+            reason,
+        } => format!("the run fails: {}", plain(reason)),
+        CaseResult::NotServed { .. } => "is not served".into(),
+    }
+}
+
+/// Every history of exactly `H440_CASE_DEPTH` steps over four writers, written as a case with the model's answers and
+/// run by the suite on the scripted provider.
+#[test]
+fn the_histories_as_cases_through_the_loader() {
+    let depth = setting("H440_CASE_DEPTH", 2);
+    let writers = setting("H440_CASE_WRITERS", CASE_WRITERS).min(CASE_WRITERS);
+    let ops = alphabet(writers);
+    let total = Mutex::new((0u64, BTreeMap::<String, (u64, String)>::new()));
+    fn leaves(
+        ops: &[Op],
+        writers: usize,
+        depth: usize,
+        history: &mut Vec<Op>,
+        into: &mut (u64, BTreeMap<String, (u64, String)>),
+    ) {
+        if history.len() == depth {
+            let Some(case) = as_case(history, writers, None) else {
+                return;
+            };
+            let name = case["name"].as_str().unwrap_or_default().to_owned();
+            let class = match serde_json::from_value::<portable_conformance::Case>(case) {
+                Ok(case) => class_of(&run(&mut scripted(), &[case], "h440").cases[0].result),
+                Err(error) => format!("the case does not decode: {error}"),
+            };
+            into.0 += 1;
+            let entry = into.1.entry(class).or_insert_with(|| (0, name.clone()));
+            entry.0 += 1;
+            if name < entry.1 {
+                entry.1 = name;
+            }
+            return;
+        }
+        for op in ops {
+            history.push(*op);
+            leaves(ops, writers, depth, history, into);
+            history.pop();
+        }
+    }
+    std::thread::scope(|scope| {
+        for first in &ops {
+            let (ops, total) = (&ops, &total);
+            scope.spawn(move || {
+                let mut own = (0, BTreeMap::new());
+                leaves(ops, writers, depth, &mut vec![*first], &mut own);
+                let mut total = total.lock().expect("no worker panicked");
+                total.0 += own.0;
+                for (class, (count, name)) in own.1 {
+                    let entry = total.1.entry(class).or_insert_with(|| (0, name.clone()));
+                    entry.0 += count;
+                    if name < entry.1 {
+                        entry.1 = name;
+                    }
+                }
+            });
+        }
+    });
+    let (cases, classes) = total.into_inner().expect("no worker panicked");
+    let mut text = format!(
+        "## the histories of {depth} steps over {writers} writers as case files, with the model's answers, on the scripted provider\ncases {cases}\n\n### count | what the suite says | a history of the class\n"
+    );
+    for (class, (count, name)) in &classes {
+        writeln!(text, "{count} | {class} | {name}").unwrap();
+    }
+    keep(
+        &format!("histories-as-cases-depth-{depth}-writers-{writers}.txt"),
+        &text,
+    );
+}
+
+/// The same generated cases against each wrong provider: how many of the cases of `H440_CASE_DEPTH` steps the suite
+/// fails on it, and the first of them. The cases carry the two `write_id`s and the two texts that the wrong provider takes
+/// for one. A wrong provider that needs a step the histories do not hold (a lost store, a malformed line, another
+/// gateway's handle, a `refer`) fails none.
+#[test]
+fn the_histories_as_cases_against_the_wrong_providers() {
+    let depth = setting("H440_CASE_DEPTH", 2);
+    let writers = setting("H440_CASE_WRITERS", CASE_WRITERS).min(CASE_WRITERS);
+    let ops = alphabet(writers);
+    fn leaves(
+        ops: &[Op],
+        writers: usize,
+        depth: usize,
+        mutant: Mutant,
+        history: &mut Vec<Op>,
+        into: &mut (u64, u64, Option<(String, String)>),
+    ) {
+        if history.len() < depth {
+            for op in ops {
+                history.push(*op);
+                leaves(ops, writers, depth, mutant, history, into);
+                history.pop();
+            }
+            return;
+        }
+        let Some(case) = as_case(history, writers, Some(mutant)) else {
+            return;
+        };
+        let name = case["name"].as_str().unwrap_or_default().to_owned();
+        let Ok(case) = serde_json::from_value::<portable_conformance::Case>(case) else {
+            return;
+        };
+        into.0 += 1;
+        let mut wrong = Shadow::new(scripted(), Some(mutant));
+        let result = run(&mut wrong, &[case], "h440").cases.remove(0).result;
+        if result != CaseResult::Pass {
+            into.1 += 1;
+            if into.2.as_ref().is_none_or(|(first, _)| name < *first) {
+                into.2 = Some((name, class_of(&result)));
+            }
+        }
+    }
+    let mut text = format!(
+        "## each wrong provider against the histories of {depth} steps over {writers} writers as case files\n\n### wrong provider | cases | cases that the suite fails on it | the first of them, and what the suite says\n"
+    );
+    for mutant in MUTANTS {
+        let total = Mutex::new((0u64, 0u64, None::<(String, String)>));
+        std::thread::scope(|scope| {
+            for first in &ops {
+                let (ops, total) = (&ops, &total);
+                scope.spawn(move || {
+                    let mut own = (0, 0, None);
+                    leaves(ops, writers, depth, mutant, &mut vec![*first], &mut own);
+                    let mut total = total.lock().expect("no worker panicked");
+                    total.0 += own.0;
+                    total.1 += own.1;
+                    if let Some((name, class)) = own.2
+                        && total.2.as_ref().is_none_or(|(first, _)| name < *first)
+                    {
+                        total.2 = Some((name, class));
+                    }
+                });
+            }
+        });
+        let (cases, failed, first) = total.into_inner().expect("no worker panicked");
+        let first = first.map_or_else(
+            || "none".to_owned(),
+            |(name, class)| format!("{name} | {class}"),
+        );
+        writeln!(text, "{mutant:?} | {cases} | {failed} | {first}").unwrap();
+    }
+    keep(
+        &format!(
+            "histories-as-cases-against-the-wrong-providers-depth-{depth}-writers-{writers}.txt"
+        ),
+        &text,
+    );
+}

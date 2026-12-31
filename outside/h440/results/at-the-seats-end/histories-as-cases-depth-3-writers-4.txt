@@ -1,0 +1,7 @@
+## the histories of 3 steps over 4 writers as case files, with the model's answers, on the scripted provider
+cases 1520223
+
+### count | what the suite says | a history of the class
+1512595 | passes | delete(a) ; delete(a) ; delete(a)
+60 | the loader refuses it: step #: _  names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again | gb(bob@a):w1:correct(S@First,x) ; delete(a) ; gb(bob@a):w1:correct(S@First,x)
+7568 | the loader refuses it: step #: _  was put or moved by a `write`, so a provider's seeding holds no pair of it | delete(a) ; gb(bob@a):w1:put(x) ; erase(P)

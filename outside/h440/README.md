@@ -3,7 +3,7 @@
 The rig and the records behind the requests `OUTSIDE-explore-bet`, `OUTSIDE-explore-erase-rule-no-case`,
 `OUTSIDE-explore-rules-no-case-holds`, `OUTSIDE-explore-prototype-erase-cases`, `OUTSIDE-explore-text-that-reads-alike`,
 `OUTSIDE-explore-spent-id-ahead-of-the-shape`, `OUTSIDE-explore-spent-id-under-another-handle`,
-`OUTSIDE-explore-unavailable-then-again`,
+`OUTSIDE-explore-unavailable-then-again`, `OUTSIDE-explore-histories-as-cases`,
 `OUTSIDE-explore-result-table` and
 `OUTSIDE-explore-result`, for the source's statement O5.1 (explicit authorized memory writes and corrections work across
 harnesses, and a retried write takes effect once). This directory is a seat's measurement and belongs to no tree that a
@@ -25,7 +25,7 @@ one sentence broken in each, run against the published cases (a specification's 
 
 ## What stands here
 
-- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, seven tests.
+- `crates/portable-conformance/tests/h440_write_again.rs`: the rig, nine tests.
   - `the_scripted_provider_against_the_model`: every history up to `H440_DEPTH` steps over the first `H440_WRITERS`
     of seven writers (bob in `a`, carol in `a`, bob in `b`, bob in `a` on a binding that lists no `write`, bob in `a`
     under another host session, and dora under two workspace names of one existing project), two `write_id`s, fourteen
@@ -44,6 +44,10 @@ one sentence broken in each, run against the published cases (a specification's 
     as the tree's own test runs version 2's.
   - `behind_an_erase_the_loader_takes_written_under_a_new_write_id_alone`: with the prototype, what the loader says of
     three writes behind an erase that expect `written`.
+  - `the_histories_as_cases_through_the_loader`: every history of exactly `H440_CASE_DEPTH` steps over
+    `H440_CASE_WRITERS` writers (four at most, since the loader takes four gateways bound at once) written as a case
+    file with the model's answers as its expectations, loaded and run by the suite on the scripted provider.
+  - `the_histories_as_cases_against_the_wrong_providers`: the same generated cases on each wrong provider.
 - `cases/`: eight case files that the loader of the default branch takes as they stand.
 - `cases-behind-an-erase/`: three that the loader takes with the prototype alone.
 - `results/`: the records at the default branch's loader and scripted provider, as the first requests quote them
