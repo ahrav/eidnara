@@ -21,7 +21,7 @@ erase, a delete, an archive, a move of the folder, a stale mark and a reject. De
   gateway, one Bind and one Find or Read. `rig/pj.sh`, `rig/look.sh`: the list as pairs of digest and count, and one
   look behind an event.
 - `rig/walk.sh`: the whole first part once more on a fresh data root (the second pass, `out2/`).
-- `rig/build-fixture.sh` and `rig/roads.ts`, `roads2.ts`, `roads3.ts`, `roads4.ts`, `roads5.ts`: the second part, on
+- `rig/build-fixture.sh` and `rig/roads.ts` to `roads7.ts`: the second part, on
   the pieces of `packages/e2e-tests/scripts/typed-walk.ts` (the pinned Pi, the fixture daemon, the scripted model
   peer). Each ran as a copy in `packages/e2e-tests/scripts/`, from `packages/e2e-tests`, with `TMPDIR` set to a short
   directory and `S` to the scratch directory, and was removed from the tree again.

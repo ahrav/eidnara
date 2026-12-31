@@ -1,0 +1,228 @@
+# roads.ts at 2026-12-31T14:07:28.688Z: data root $B/data, project $W = $B/work
+## Z01 one typed rule is stored list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:07:30.092Z
+
+## Z01 one typed rule is stored list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:07:30.249Z
+
+## Z01 one typed rule is stored show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:30.267Z
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+1 memory of $W.
+
+- mem_7a4dcbee5a623519c6634728a18e158a
+  block: User stated: Name every temporary file with the prefix zq17.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+at: 2026-12-31T14:07:30.289Z
+
+## typed in Pi at $W
+> /eidnara-status
+shown:
+### Memory Project
+- Memories: 1 (unavailable:no_required_consumer)
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+at: 2026-12-31T14:07:30.311Z
+
+## Z01 one typed rule is stored export
+$ host workspace export --workspace any --directory $W --operator opr-h439 --to $S/x/roads6.mem
+stdout: {"records":1,"revisions":1,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:30.361Z
+
+## Z01 one typed rule is stored: the states of the file's lines
+      1 "state":"live" 
+
+## Z02 the rule's correction is typed and stored list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:07:30.846Z
+
+## Z02 the rule's correction is typed and stored list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:07:30.999Z
+
+## Z02 the rule's correction is typed and stored show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.018Z
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+1 memory of $W.
+
+- mem_403c7d3e74045a4caa1de5869276fee1
+  block: User stated: Name every temporary file with the prefix kw83.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+at: 2026-12-31T14:07:31.026Z
+
+## typed in Pi at $W
+> /eidnara-status
+shown:
+### Memory Project
+- Memories: 1 (unavailable:no_required_consumer)
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+at: 2026-12-31T14:07:31.040Z
+
+## Z02 the rule's correction is typed and stored export
+$ host workspace export --workspace any --directory $W --operator opr-h439 --to $S/x/roads6.mem
+stdout: {"records":1,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.087Z
+
+## Z02 the rule's correction is typed and stored: the states of the file's lines
+      1 "state":"corrected"       1 "state":"live" 
+
+## Z03 seed exp-old
+$ host gateway --seed {"workspace":"any","directory":"$W","existing_project":true,"write":{"put":{"name":"exp-old","memory":{"category":"REJECTED_APPROACH","summary":"Trigger: a temporary file of the harbor gate is stuck zqexp2\nRejected strategy: force the harbor gate\nRejection reason: it bent the hinge\nExpires at: 1700000000000","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_e76ff63c7e9c7fb9ab2dffb332298ab4","revision":1}
+stderr: 
+exit: 0   at: 2026-12-31T14:07:31.135Z
+
+## Z03 a rejected approach that expired in 2023 is seeded list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 2  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:07:31.287Z
+
+## Z03 a rejected approach that expired in 2023 is seeded list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb","path":"$W","directory":"present","memories":2,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:07:31.443Z
+
+## Z03 a rejected approach that expired in 2023 is seeded show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":2,"kept_for_one_person":0,"state":"open","root":"$W","project":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.461Z
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+1 memory of $W.
+1 rejected approach is past its expiry and not listed; its text stays in the store: mem_e76ff63c7e9c7fb9ab2dffb332298ab4.
+
+- mem_403c7d3e74045a4caa1de5869276fee1
+  block: User stated: Name every temporary file with the prefix kw83.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+at: 2026-12-31T14:07:31.471Z
+
+## typed in Pi at $W
+> /eidnara-status
+shown:
+### Memory Project
+- Memories: 1 (unavailable:no_required_consumer)
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+at: 2026-12-31T14:07:31.483Z
+
+## Z03 a rejected approach that expired in 2023 is seeded export
+$ host workspace export --workspace any --directory $W --operator opr-h439 --to $S/x/roads6.mem
+stdout: {"records":2,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.530Z
+
+## Z03 a rejected approach that expired in 2023 is seeded: the states of the file's lines
+      1 "state":"corrected"       2 "state":"live" 
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+1 memory of $W.
+1 rejected approach is past its expiry and not listed; its text stays in the store: mem_e76ff63c7e9c7fb9ab2dffb332298ab4.
+
+- mem_403c7d3e74045a4caa1de5869276fee1
+  block: User stated: Name every temporary file with the prefix kw83.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+at: 2026-12-31T14:07:31.563Z
+
+# the id that the list's line gave for the expired approach: mem_e76ff63c7e9c7fb9ab2dffb332298ab4
+
+## Z04 erase by the listed id
+$ host workspace erase-record --workspace any --directory $W --key mem_e76ff63c7e9c7fb9ab2dffb332298ab4 --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.592Z
+
+## Z04 behind the erase of the expired approach by the id that the list printed list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:07:31.748Z
+
+## Z04 behind the erase of the expired approach by the id that the list printed list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:07:31.900Z
+
+## Z04 behind the erase of the expired approach by the id that the list printed show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"fe4b2f3c554cefc72f6de3dbb5fbf67af65ed70be86265829234af527b1041eb"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.919Z
+
+## typed in Pi at $W
+> /eidnara-memory-mark list --all
+shown:
+## Eidnara Memory
+
+1 memory of $W.
+
+- mem_403c7d3e74045a4caa1de5869276fee1
+  block: User stated: Name every temporary file with the prefix kw83.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+at: 2026-12-31T14:07:31.926Z
+
+## typed in Pi at $W
+> /eidnara-status
+shown:
+### Memory Project
+- Memories: 1 (unavailable:no_required_consumer)
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+at: 2026-12-31T14:07:31.939Z
+
+## Z04 behind the erase of the expired approach by the id that the list printed export
+$ host workspace export --workspace any --directory $W --operator opr-h439 --to $S/x/roads6.mem
+stdout: {"records":1,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $B/data
+exit: 0   at: 2026-12-31T14:07:31.991Z
+
+## Z04 behind the erase of the expired approach by the id that the list printed: the states of the file's lines
+      1 "state":"corrected"       1 "state":"live" 
+
+## Z04: files under the data root that hold the expired approach's made-up word zqexp2
+0
+

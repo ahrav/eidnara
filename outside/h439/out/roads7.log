@@ -1,0 +1,53 @@
+# roads.ts at 2026-12-31T14:09:04.391Z: data root $B/data, project $W = $B/work
+## W01 one rule typed in Pi and stored, the session closed list
+$ eidnara projects
+stdout: $W  directory: here  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:09:05.821Z
+
+## W01 one rule typed in Pi and stored, the session closed list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"7e349120ab76b18eadf4deb40eb3427da1bac44d1908b2ec3545f60c994a2552","path":"$W","directory":"present","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:09:05.975Z
+
+## W02 the daemon is sent session.delete for the one session of the project
+answer: {"deleted_rows":9,"ok":true}
+at: 2026-12-31T14:09:05.991Z
+
+## W02 behind the delete of the session's rows list
+$ eidnara projects
+stdout: project:7e349120ab76b18eadf4deb40eb3427da1bac44d1908b2ec3545f60c994a2552  (no path is kept for it)  memories stored: 1  waiting: none
+stderr: 
+exit: 0   at: 2026-12-31T14:09:06.149Z
+
+## W02 behind the delete of the session's rows list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[{"digest":"7e349120ab76b18eadf4deb40eb3427da1bac44d1908b2ec3545f60c994a2552","memories":1,"waiting":{}}],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:09:06.301Z
+
+## W02 show
+$ host workspace show --workspace any --directory $W
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$W","project":"7e349120ab76b18eadf4deb40eb3427da1bac44d1908b2ec3545f60c994a2552"}
+stderr: eidnara-host workspace: read; nothing was written; data root: $B/data
+exit: 0   at: 2026-12-31T14:09:06.320Z
+
+## W03 delete
+$ host workspace delete-memory --workspace any --directory $W --operator opr-h439
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: $B/data
+exit: 0   at: 2026-12-31T14:09:06.357Z
+
+## W03 behind the delete of the project's memory as well list
+$ eidnara projects
+stdout: This data root holds memory for no project.
+stderr: 
+exit: 0   at: 2026-12-31T14:09:06.513Z
+
+## W03 behind the delete of the project's memory as well list --json
+$ eidnara projects --json
+stdout: {"kind":"projects","projects":[],"more":0}
+stderr: 
+exit: 0   at: 2026-12-31T14:09:06.669Z
+
