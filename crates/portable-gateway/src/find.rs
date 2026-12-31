@@ -957,14 +957,17 @@ pub(crate) async fn search<D: Daemon>(
         of_memory.unwrap_or(usize::MAX),
         place_of,
     );
-    // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
-    let parted = match list.get(limit.saturating_sub(1)..=limit) {
-        Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
-            if query.orders_by_key && of == of_next && last.standing() == next.standing() =>
-        {
-            Some((*of, last.standing()))
-        }
-        _ => None,
+    // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes: the
+    // last memory of the cut and the first one behind it. At the tip the two stand next to each other; under another
+    // merge a candidate can stand between them.
+    let parted = {
+        let standing = |record: &Ranked| match record {
+            Ranked::Memory(of, memory) => Some((*of, memory.standing())),
+            Ranked::Candidate(..) => None,
+        };
+        let last = list.iter().take(limit).rev().find_map(standing);
+        let next = list.iter().skip(limit).find_map(standing);
+        last.filter(|last| query.orders_by_key && Some(*last) == next)
     };
     // The result in each place of the list; a memory's place is empty until its row is confirmed.
     let place = |(rank, record)| match record {
@@ -1066,8 +1069,8 @@ pub(crate) async fn search<D: Daemon>(
 /// the order above, and the candidates. `of_memory` is the place in the Find's `sources` of the source of memory that
 /// stands first there, and `place_of` gives that of a candidate's source. So the rule decides between a memory and a
 /// candidate alone, and two memories stand as they do at the tip. Two equal memories of one source stand apart wherever
-/// a candidate takes the place between them, and [`search`] looks up the equal memories that the cut parts only where
-/// they stand next to each other: the prototype leaves that case as it is.
+/// a candidate takes the place between them, so [`search`] takes the equal memories that the cut parts from the last
+/// memory of the cut and the first one behind it, wherever the two stand.
 fn ranking(
     memories: Vec<(usize, Memory)>,
     candidates: Vec<Ranked>,

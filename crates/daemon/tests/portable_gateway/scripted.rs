@@ -2379,6 +2379,36 @@ fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
     answers(results, &[report, of_host(complete())])
 }
 
+/// A prototype's test of the outside seat h451, which runs where `EIDNARA_PROTOTYPE_MERGE` is `least-served` in the test's
+/// environment and passes unrun elsewhere, since the gateway reads the variable once for its process. Under that rule
+/// a candidate stands between two memories that hold as many terms. The two memories here are of one commit, so their
+/// keys order them, and the key of the second is the lesser: at limit 2 the cut holds one memory and the candidate, the
+/// lookup names both memories, and the memory of the cut is `short-key`, worked by hand from the contract's sentence
+/// that of two equal results of one source the one with the lesser key comes first.
+///
+/// A gateway that looks for the parted memories on the two places at the cut alone finds a candidate on one of them,
+/// looks up `max-key` alone and answers it.
+#[tokio::test]
+async fn under_least_served_a_candidate_between_two_equal_memories_leaves_them_to_their_keys() {
+    if std::env::var("EIDNARA_PROTOTYPE_MERGE").as_deref() != Ok("least-served") {
+        return;
+    }
+    use host_records_scripted::{answers, carrying, hosted, of_host};
+    let (fixture, handle) = bound_at_version_2(usize::MAX).await;
+    let both = ["max-key", "short-key"];
+    let rows = both.map(|id| memory(9, id, "alpha")).to_vec();
+    fixture.script(vec![
+        read(0, page(rows, false)),
+        lookup(0, &both),
+        heads(0, &["short-key"]),
+    ]);
+    let sources = ["memory", "host_records"];
+    let request = carrying(&handle, &sources, "alpha", 2, &[("c-0", "alpha")]);
+    let found = fixture.find(&request).await;
+    let results = vec![stated("short-key"), hosted("c-0")];
+    assert_eq!(found, answers(results, &[complete(), of_host(complete())]));
+}
+
 /// Under version 2 two memories that one commit wrote as corrections and that hold equally many terms come in the order of
 /// their keys, which run against their object ids here, in the answer and at the cut. The one lookup names the rows of
 /// the cut and behind them the row equal to the last of them, and the read of the heads names the returned rows alone. At
