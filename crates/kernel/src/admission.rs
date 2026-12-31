@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "82ec48ace2f4c2f8a8214f9f5b175e048c5044686827d1c95b45b66f686d240c";
+    "b9397ec95d440516c53b6e4c9a08ba940a0d6b916354d6e62b440e6dc3dedf9f";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -2890,14 +2890,17 @@ fn chain_rows_valid(
 /// has given a class stricter than normal. The predicate reads the class of the cited row alone, and an ingest by the
 /// project leaves that row as it is where its holder cannot be told. The chain is the one at the commit `at`, which is
 /// today's at `i64::MAX`; a class is always today's. Where the address of a cited row has been overwritten, which a read
-/// at an earlier commit can meet, nothing tells what class the project gave the bytes, so the answer is no.
+/// at an earlier commit can meet, nothing tells what class the project gave the bytes, so the answer is no. So it is where
+/// the scope's stored set is JSON of another shape than an array of strings, which names no project to ask about; a set
+/// that is no JSON is an error.
 fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<bool, KernelError> {
     static SQL: LazyLock<String> = LazyLock::new(|| {
         let as_of = AuthorityAsOf::Snapshot(":governing_as_of");
         let chain = authority_chain_cte(":approval", as_of);
         format!(
             "WITH RECURSIVE {chain}
-             SELECT DISTINCT COALESCE(p.exact_value,m.value),e.artifact_digest
+             SELECT DISTINCT iif(p.operator='exact',p.exact_value,iif(m.type='text'
+                AND json_type(CAST(p.set_values AS TEXT))='array',m.value,NULL)),e.artifact_digest
              FROM chain CROSS JOIN decisions d ON d.object_id=chain.object_id
              CROSS JOIN evidence_meta e ON e.evidence_id=d.evidence_id
              CROSS JOIN scope_term p ON p.scope_id=d.scope_id
@@ -2909,7 +2912,10 @@ fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<b
     let bound = rusqlite::named_params! { ":governing_as_of": at, ":approval": approval };
     let cited = statement.query_map(bound, |row| row.try_into());
     for row in cited.map_err(map_sqlite)? {
-        let (project, digest): (String, String) = row.map_err(map_sqlite)?;
+        let (project, digest): (Option<String>, String) = row.map_err(map_sqlite)?;
+        let Some(project) = project else {
+            return Ok(false);
+        };
         let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
         if crate::cas::is_forgotten_address(&digest)
             || crate::cas::class_given_by(tx, &project, &digest, open)?.0 != Sensitivity::Normal

@@ -6514,81 +6514,32 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
 
     // The row of evidence of no readable holder keeps its class where a project gives the same bytes another, so what the
     // approval vouches for turns on the class that its own project gave them. Each case names the scope and the citation of
-    // the approval that a memory leans on, those of the approval behind it, and what is ingested afterwards.
-    let (secret, sensitive) = (Sensitivity::Secret, Sensitivity::Sensitive);
+    // the approval that a memory leans on, those of the approval behind it, and who ingests which bytes afterwards. In the
+    // last three the stored set of the scope stops being an array of strings instead, and names no project to ask about.
+    let (normal, secret) = (Sensitivity::Normal, Sensitivity::Secret);
+    let sensitive = Sensitivity::Sensitive;
     let (one, set, entity) = (Some("exact"), Some("set"), Some("entity"));
     let (cites, second) = (Some("cited-evidence"), Some("second-evidence"));
-    let (own, bytes, bytes_2) = ((one, cites), "evidence cited", "evidence second");
-    for (case, seed, behind, declared_by, payload, class, stands) in [
+    let (own, two, sets, other) = ((one, cites), (one, second), (set, cites), (entity, cites));
+    let (bare, scoped, cited) = ((None, None), (one, None), (None, cites));
+    let (bytes, more, bad) = ("evidence cited", "evidence second", "damage");
+    for (case, seed, behind, by, payload, class, stands) in [
         ("its own project", own, None, "1", bytes, secret, false),
-        ("as sensitive", own, None, "1", bytes, sensitive, false),
-        (
-            "one of its set",
-            (set, cites),
-            None,
-            "1",
-            bytes,
-            secret,
-            false,
-        ),
-        (
-            "behind it",
-            (None, None),
-            Some(own),
-            "1",
-            bytes,
-            secret,
-            false,
-        ),
-        (
-            "two citations, the first",
-            (one, second),
-            Some(own),
-            "1",
-            bytes_2,
-            secret,
-            false,
-        ),
-        (
-            "two citations, the last",
-            (one, second),
-            Some(own),
-            "1",
-            bytes,
-            secret,
-            false,
-        ),
-        (
-            "a scope and a citation apart",
-            (one, None),
-            Some((None, cites)),
-            "1",
-            bytes,
-            secret,
-            true,
-        ),
+        ("sensitive", own, None, "1", bytes, sensitive, false),
+        ("one of its set", sets, None, "1", bytes, secret, false),
+        ("behind it", bare, Some(own), "1", bytes, secret, false),
+        ("first of two", two, Some(own), "1", more, secret, false),
+        ("last of two", two, Some(own), "1", bytes, secret, false),
+        ("apart", scoped, Some(cited), "1", bytes, secret, true),
         ("another project", own, None, "2", bytes, secret, true),
-        (
-            "as normal",
-            own,
-            None,
-            "1",
-            bytes,
-            Sensitivity::Normal,
-            true,
-        ),
-        ("other bytes", own, None, "1", bytes_2, secret, true),
-        ("nothing cited", (one, None), None, "1", bytes, secret, true),
-        ("no scope", (None, cites), None, "1", bytes, secret, true),
-        (
-            "a scope of no project",
-            (entity, cites),
-            None,
-            "1",
-            bytes,
-            secret,
-            true,
-        ),
+        ("as normal", own, None, "1", bytes, normal, true),
+        ("other bytes", own, None, "1", more, secret, true),
+        ("nothing cited", scoped, None, "1", bytes, secret, true),
+        ("no scope", cited, None, "1", bytes, secret, true),
+        ("no project", other, None, "1", bytes, secret, true),
+        ("a string", sets, None, bad, r#""P""#, secret, false),
+        ("an array", sets, None, bad, r#"[["P"]]"#, secret, false),
+        ("an object", sets, None, bad, r#"{"1":"P"}"#, secret, false),
     ] {
         let directory = tempfile::tempdir().unwrap();
         seed_approval(directory.path());
@@ -6597,8 +6548,8 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
         for key in ["cited", "second"] {
             ingest_evidence(&store, key, "domain", Sensitivity::Normal);
         }
-        let [ours, declaring] =
-            ["1", declared_by].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap());
+        let project = |digit: &str| ProjectScope::new(&digit.repeat(64)).unwrap();
+        let ours = project("1");
         let mut term = project_term(&ours);
         if seed.0 == set {
             term.operator = "set".to_string();
@@ -6633,7 +6584,13 @@ fn an_approval_over_evidence_tightened_since_grants_nothing() {
         assert!(served_ids(&store).contains("object-leans"), "{case}");
 
         let (rows, ahead) = (stored_approvals(&db), store.tip().unwrap());
-        ingest_evidence_of(&store, "again", payload, &declaring, class);
+        if by == bad {
+            let laid = "UPDATE scope_term SET set_values=CAST(?1 AS BLOB)";
+            let set = payload.replace('P', ours.digest());
+            assert_eq!(db.execute(laid, [set]), Ok(1));
+        } else {
+            ingest_evidence_of(&store, "again", payload, &project(by), class);
+        }
         assert_eq!(
             served_ids(&store).contains("object-leans"),
             stands,
