@@ -810,6 +810,12 @@ async function walk(
     await look(last, "G. What mirel is shown and given behind tovik's archive");
 
     section(
+        "G. mirel asks for the note of the project's that is gone, by the id that her list had shown",
+    );
+    await last.command(`/eidnara-memory-mark show ${idOf("noteProject")}`);
+    await last.command("/eidnara-memory-mark list hx02");
+
+    section(
         "I. The same project through the gateway's tool mode, as the README launches it and under version 2",
     );
     await toolMode([
