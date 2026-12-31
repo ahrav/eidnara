@@ -1206,15 +1206,20 @@ describe("what a request offers and what its turn did", () => {
                 command,
                 description: "Lists.",
             });
+            const twoLists = [
+                bashStep("ls one"),
+                bashStep("ls two"),
+                { kind: "text" as const, text: "Two files." },
+            ];
 
             /** The answer to `messages` in a turn of history with `steps`, who asked, and what was counted and forwarded. */
-            async function answered(steps: Turn["steps"], messages: object[]) {
+            async function answered(steps: Turn["steps"], messages: object[], user = prompt) {
                 let forwarded = 0;
                 let met = {};
                 await withGateway(
                     async () => ({ usage: {}, forwarded: ++forwarded }),
                     async (gateway, _, heard) => {
-                        const lived = { ...turn(prompt), steps };
+                        const lived = { ...turn(user), steps };
                         gateway.scope = { ...(gateway.scope as TurnScope), turn: lived };
                         const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
                             method: "POST",
@@ -1247,24 +1252,22 @@ describe("what a request offers and what its turn did", () => {
                 });
             });
 
-            it("answers a turn that is done as ended where its last step is a tool call", async () => {
-                const messages = [...summary, ask, ...listed, followUp];
-                expect(await answered([bashStep("ls one")], messages)).toEqual({
-                    events: expect.stringContaining('"text":"Done."'),
-                    callers: ["main_scripted"],
-                    count: 0,
-                    forwarded: 0,
-                });
+            it("answers a turn that is done as ended where its last step is a tool call or it has none", async () => {
+                for (const steps of [[bashStep("ls one")], []]) {
+                    const behind = steps.length > 0 ? listed : [];
+                    const messages = [...summary, ask, ...behind, followUp];
+                    expect(await answered(steps, messages)).toEqual({
+                        events: expect.stringContaining('"text":"Done."'),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
             });
 
             it("goes on with the next step of a turn that it stands in", async () => {
-                const steps = [
-                    bashStep("ls one"),
-                    bashStep("ls two"),
-                    { kind: "text" as const, text: "Two files." },
-                ];
                 const messages = [...summary, ask, ...listed, followUp];
-                expect(await answered(steps, messages)).toEqual({
+                expect(await answered(twoLists, messages)).toEqual({
                     events: expect.stringContaining("ls two"),
                     callers: ["main_scripted"],
                     count: 0,
@@ -1274,7 +1277,7 @@ describe("what a request offers and what its turn did", () => {
                     { role: "assistant", content: [use("t2", "bash", { command: "ls two" })] },
                     { role: "user", content: [result("t2", "two")] },
                 ];
-                expect(await answered(steps, [...messages, ...second])).toEqual({
+                expect(await answered(twoLists, [...messages, ...second])).toEqual({
                     events: expect.stringContaining('"text":"Two files."'),
                     callers: ["main_scripted"],
                     count: 0,
@@ -1282,14 +1285,39 @@ describe("what a request offers and what its turn did", () => {
                 });
             });
 
-            it("forwards and counts a request that holds the turn's prompt nowhere", async () => {
-                const steps = [{ kind: "text" as const, text: "Going on." }];
-                expect(await answered(steps, [...summary, followUp])).toEqual({
-                    events: expect.not.stringContaining("Going on."),
-                    callers: ["main"],
-                    count: 1,
-                    forwarded: 1,
+            it("counts a summary behind the turn's prompt for no step", async () => {
+                const messages = [ask, ...listed, ...summary, followUp];
+                expect(await answered(twoLists, messages)).toEqual({
+                    events: expect.stringContaining("ls two"),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
                 });
+            });
+
+            it("reads the user's last text where no message of the user holds a long prompt whole", async () => {
+                const opening = "An invented prompt of many words. ".repeat(3);
+                const steps = [{ kind: "text" as const, text: "Going on." }];
+                const messages = [...summary, says("user", `${opening}One tail.`)];
+                expect(await answered(steps, messages, `${opening}Another tail.`)).toEqual({
+                    events: expect.stringContaining('"text":"Going on."'),
+                    callers: ["main_scripted"],
+                    count: 0,
+                    forwarded: 0,
+                });
+            });
+
+            it("forwards and counts a request in which no message of the user holds the turn's prompt", async () => {
+                const steps = [{ kind: "text" as const, text: "Going on." }];
+                const quoting = [says("user", "An invented question."), says("assistant", prompt)];
+                for (const opening of [summary, quoting]) {
+                    expect(await answered(steps, [...opening, followUp])).toEqual({
+                        events: expect.not.stringContaining("Going on."),
+                        callers: ["main"],
+                        count: 1,
+                        forwarded: 1,
+                    });
+                }
             });
         });
     });

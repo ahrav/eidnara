@@ -755,11 +755,12 @@ export class BedrockGateway {
             .filter((text) => text.includes(turn.user.slice(0, 80)))
             .at(-1);
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
-        const done = messages.slice(anchor + 1).filter((m) => m.role === "assistant").length;
-        // The log of the arm `keyed` takes a turn's last answer, which "Done." would replace.
-        const last = turn.steps.at(-1);
-        const ended = last?.kind === "text" ? last : { kind: "text" as const, text: "Done." };
-        const step = turn.steps[done] ?? ended;
+        // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
+        // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.
+        const done = messages
+            .slice(anchor + 1)
+            .filter((m) => m.role === "assistant" && m.content.some((b) => b.toolUse)).length;
+        const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(
             (tool) => tool.toolSpec?.name === step.tool,
