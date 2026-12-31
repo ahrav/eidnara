@@ -575,8 +575,12 @@ impl BuildProvider {
         let name = args[0].as_ref().to_string_lossy();
         let (state, reason) = (&value["state"], &value["reason"]);
         let status = ran.status;
+        // The build states the cause of a refusal on standard error, as the bound of a data root that is too long.
+        let said = String::from_utf8_lossy(&ran.stderr);
+        let said = Some(said.trim()).filter(|said| !said.is_empty());
+        let said = said.map(|said| format!(": {said}")).unwrap_or_default();
         Err(error(format!(
-            "`{name}` ended with {status}, {state}, {reason}"
+            "`{name}` ended with {status}, {state}, {reason}{said}"
         )))
     }
 

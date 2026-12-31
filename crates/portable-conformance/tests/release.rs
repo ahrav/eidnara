@@ -442,8 +442,12 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     // Ahead of the assertions, so that the provider's drop can stop what it started.
     mode(&parent, 0o755);
     let refused = refused.expect("no daemon under that parent").to_string();
-    let insecure = r#", "unavailable", "data_dir_insecure""#;
-    assert!(refused.ends_with(insecure), "{refused}");
+    // The two words of the build's answer, then the build's own line, which names the directory that broke the rule.
+    let insecure = r#", "unavailable", "data_dir_insecure": "#;
+    let named = parent.canonicalize().expect("the parent's real path");
+    let named = named.to_str().expect("a UTF-8 path");
+    assert!(refused.contains(insecure), "{refused}");
+    assert!(refused.contains(named), "{refused}");
     provider.open(None).expect("the daemon starts");
 
     let mut bind = |count: usize| {
