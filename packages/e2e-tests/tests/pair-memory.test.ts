@@ -74,9 +74,10 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
                 ["spaces-dunmore", 1],
                 ["velmont", 1],
             ]);
-            // It stands in every request from there to its withdrawal, also behind the fold, but for one. Where B's agent
-            // withdraws a rule inside a turn, the elements of B's block leave together, and a rule that still stands is told
-            // again beside the next message that the user types.
+            // It stands in every request from there to its withdrawal, also behind the fold, but for one. Where a told rule
+            // is withdrawn inside a turn, the elements of the block leave together, and a rule that still stands is told
+            // again beside the next message that the user types. The play withdraws a copy that the fixture verified, by
+            // B's archive; the daemon refuses that act for a rule that the user stated or approved.
             const untold = stored.flatMap(({ actor, seq, stored: word }) => {
                 const end = acts.find((act) => act.withdrawn === word)?.seq ?? Infinity;
                 const lacking = requests.filter(

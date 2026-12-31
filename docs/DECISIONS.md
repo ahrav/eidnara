@@ -2988,8 +2988,11 @@ exception and no precedent.
 - A message's hint is decided once, by the record of that decision. The highest number of a dated message no longer
   excludes one: a message typed behind a revert takes the number of one that left, and it got neither an element nor a
   search hint.
-- Known limits: a memory stored inside a turn is told beside the next typed message. Where the agent withdraws one memory
-  inside a turn, the other told ones are missing from the rest of that turn as well. Behind a restart of the daemon the
+- Known limits: a memory stored inside a turn is told beside the next typed message. Where the user's own mark
+  (`/eidnara-memory-mark`) or a correction stored from another session takes a told memory back inside a turn, the other
+  told ones are missing from the rest of that turn as well. The agent cannot cause that for a memory that the user stated
+  or approved, since the daemon refuses its archive; it can for one that the attestation verifier alone vouches for, and
+  that verifier is off by default. Behind a restart of the daemon the
   rows wait for one typed message more, unless the pass rewrites the prefix anyway. A user's own text that holds the tag
   is not told apart from an element. A session whose harness folds is told at its next rebuild, as before. Where a
   reset takes a session's list and its harness folds from then on, a told text stays in the stored hint, which nobody
