@@ -16,12 +16,14 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
-import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
+import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -268,6 +270,23 @@ export function memoryAutoCaptureEnabled(config: {
     );
 }
 
+/**
+ * Why capture is off, or `undefined` while it is on, by the same answer as {@link memoryAutoCaptureEnabled}: the switch that
+ * says no, with each file in which the load read a written `false`. A no of the load to `memory.auto_capture` that no file
+ * wrote stands for a value that is no boolean; the load does not tell the two apart for `memory.auto_promote`. It is asked
+ * only while `memory.enabled` is on, which it does not name.
+ */
+export function captureOffCause(
+    config: LoadedOffSources & Parameters<typeof memoryAutoCaptureEnabled>[0],
+): string | undefined {
+    if (memoryAutoCaptureEnabled(config)) return undefined;
+    if (config.memory?.auto_capture !== false)
+        return "memory.auto_promote is set to a value other than true";
+    const files = config.captureOffSources?.filter(({ unread }) => !unread);
+    if (!files?.length) return "memory.auto_capture holds a value that is neither true nor false";
+    return memoryOffCause(files, "memory.auto_capture");
+}
+
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
 /** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
  * queue, that of its project, harness and principal, has been asked for work for an hour, and past thirty
@@ -335,9 +354,14 @@ function waitingIn(status: unknown) {
     return { count, since, others, text };
 }
 
+/** Whether the `capture` of a `session.status` says that it takes nothing of the session. */
+export function saysCaptureOff(status: unknown): boolean {
+    return record(status)?.capture === "off";
+}
+
 /** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
 export function waitingMessagesText(status: unknown): string | undefined {
-    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
+    return saysCaptureOff(status) ? undefined : waitingIn(status)?.text;
 }
 
 /**
@@ -394,38 +418,62 @@ export function captureNoStands(
  * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
  * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
- * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one.
+ * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
+ * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
+ * subagent's, and one for which its harness knows that no summary can come.
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
- * says nothing of that, as for a subagent's session.
+ * that where `capture` is `"on"` or `"unanswered"`, with the same word on summaries behind it, and `notice` does not
+ * stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session.
  */
 export function memoryStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
     offers?: boolean,
+    isUnsummarized?: boolean,
 ): string | undefined {
     const capture = record(status)?.capture;
+    const isSummarized = !isUnsummarized && isStillSummarized(status);
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
     if (offers === false && (capture === "on" || capture === "unanswered"))
-        return `${waitingStatusText({ capture: "off" }, undefined)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
+        return `${waitingStatusText({ capture: "off" }, undefined, undefined, isSummarized)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff), loss];
+    const texts = [waitingStatusText(status, notice, projectOff, isSummarized), loss];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+/** Behind the sentence on capture that is off, which is no word on the history. */
+const STILL_SUMMARIZED =
+    "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+
+/**
+ * Whether nothing in this `session.status` keeps the daemon from a next summary. Eidnara folds the session, and no change
+ * to the harness's own compaction waits, which comes of a user's no or of no model; no stall is noted, Pi has a model of
+ * the chain, and nothing at the last try waits for the user. A stall is noted once a summary is due, so a no of the user's
+ * shows here later than it holds.
+ */
+function isStillSummarized(status: unknown): boolean {
+    const { summary, refused_models: refused } = record(status) ?? {};
+    const { applied, pending, stalled } = parseDaemonFoldAuthority(summary);
+    const isStopped = stalled || record(refused)?.summarizer_stopped === true;
+    const isFailing = waitsForUser(status);
+    return applied === "eidnara" && pending?.target !== "native" && !isStopped && !isFailing;
 }
 
 function waitingStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
+    isSummarized?: boolean,
 ): string | undefined {
-    const isOff = record(status)?.capture === "off";
-    const off =
+    const isOff = saysCaptureOff(status);
+    const own =
         projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const off = isSummarized ? `${own} ${STILL_SUMMARIZED}` : own;
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;
@@ -572,6 +620,45 @@ export function storedMemoryOffNotice(config: KernelClientConfig): string | unde
 /** Whether memory is off since a settings file could not be read, and not by a switch that somebody wrote. */
 export function isMemoryOffUnread(config: KernelClientConfig): boolean {
     return config.memoryOffSources?.some(({ unread }) => unread) === true;
+}
+
+/**
+ * Whether the project's file that an instance of `directory` loaded counts for a session that OpenCode has in `named`. A
+ * terminal can open a session of another project, and one whose directory could not be read is taken for such a one.
+ */
+export function isOfLoadedProject(named: string | undefined, directory: string): boolean {
+    return named !== undefined && sessionConfigRoot(named) === sessionConfigRoot(directory);
+}
+
+/**
+ * `memoryOffNotice` by the files that count for a session: the user's own for each, the project's where it `isOfProject`.
+ * One of them that could not be read makes it `unread`, also beside a `false`; else it is `written`. It is empty where
+ * none of them holds a `false` and each could be read. With `isStored` each file goes by its name alone.
+ */
+export function sessionMemoryOff(
+    config: KernelClientConfig,
+    isOfProject: boolean,
+    isStored = false,
+): { unread?: string; written?: string } {
+    const memoryOffSources = config.memoryOffSources?.filter(
+        ({ tier }) => isOfProject || tier === "user",
+    );
+    if (!memoryOffSources?.length) return {};
+    const notice = isStored ? storedMemoryOffNotice : memoryOffNotice;
+    const said = notice({ ...config, memoryOffSources });
+    return isMemoryOffUnread({ memoryOffSources }) ? { unread: said } : { written: said };
+}
+
+/**
+ * The memory-off sentence of a status, which gives way where {@link memoryStatusText} says `projectOff` of the same
+ * answer: that names the file too, and also what its no leaves open for later.
+ */
+export function memoryOffBeside(
+    status: unknown,
+    memoryOff: string | undefined,
+    projectOff: string | undefined,
+): string | undefined {
+    return projectOff !== undefined && saysCaptureOff(status) ? undefined : memoryOff;
 }
 
 /**
@@ -1130,9 +1217,23 @@ export interface NativeCaptureWork {
     maxDurationMs: number;
 }
 
+/**
+ * What the harness says a call took, in the four counts of the wire's `usage`: `input` without the two
+ * cache counts, `output` with the model's reasoning. The daemon counts the call for the project with them.
+ */
+interface NativeCaptureUsage {
+    input: number;
+    output: number;
+    cache_read: number;
+    cache_write: number;
+}
+
 export type NativeCaptureExecutor = (
     work: NativeCaptureWork,
     signal: AbortSignal,
+    /** Hears what the harness says the call took, also one whose answer was cut. The pump hands it to the daemon with
+     * the submit. */
+    reportUsage?: (usage: NativeCaptureUsage) => void,
 ) => Promise<{ model: string; text: string }>;
 
 /**
@@ -1477,16 +1578,49 @@ function isLossTold({ count, lastAtMs }: GivenUp): boolean {
     return lastAtMs !== undefined && told?.count === count && told.lastAtMs === lastAtMs;
 }
 
-/** The most rejected memories the daemon names in one answer. */
-const MAX_REJECTED_REPEATS = 64;
+/** The most memories the daemon names in one member of an answer. */
+const MAX_NAMED_MEMORIES = 64;
 
-/** The memories a `ready` or `pending` answer names, each once: the user of the calling session
- * stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
-function rejectedRepeats(response: unknown): string[] {
-    const ids = record(response)?.rejected_repeats;
+/** The memories a `ready` or `pending` answer names in `member`, each once. In `rejected_repeats` the user of the
+ * calling session stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
+function namedMemories(response: unknown, member: string, form = /^mem_[0-9a-f]{32}$/): string[] {
+    const ids = record(response)?.[member];
     if (!Array.isArray(ids)) return [];
-    const memories = ids.filter((id) => typeof id === "string" && /^mem_[0-9a-f]{32}$/.test(id));
-    return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
+    const memories = ids.filter((id) => typeof id === "string" && form.test(id));
+    return [...new Set<string>(memories)].slice(0, MAX_NAMED_MEMORIES);
+}
+
+/** What the user is told of a correction: `notice` in the session where they made it, and `elsewhere` where only another
+ * session's terminal can show it, so it names no memory. */
+export type CorrectionNotice = { notice: string; elsewhere: string };
+
+/** By the member of the answer: how the notice opens for one memory and for several, and what is said elsewhere. */
+const CORRECTIONS = {
+    replaced: [
+        "Memory replaced this rule with what you said:",
+        "Memory replaced these rules with what you said:",
+        "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+    ],
+    not_replaced: [
+        "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+        "Memory kept what you said for search and did not replace these rules, which still stand; a correction in a plain sentence of its own can replace one:",
+        "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
+    ],
+} as const;
+
+/** What `response` tells of corrections, empty where it tells of none. It is one notice, since a toast covers the one
+ * before it. Each id has a line to itself, to be copied as a word. */
+export function correctionNotice(response: unknown): CorrectionNotice {
+    const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
+        // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
+        const memories = namedMemories(response, member, /^\P{Cs}+$/u).map(markableId);
+        const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
+        return memories.length === 0 ? [] : [{ notice, elsewhere }];
+    });
+    return {
+        notice: told.map(({ notice }) => notice).join("\n"),
+        elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
+    };
 }
 
 /** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
@@ -1529,12 +1663,13 @@ export function rejectedRepeatNotice(
           ].join("\n");
 }
 
-/** Native auth/model execution stays in the harness. Only bounded proposals go
- * back to the daemon; its confirmed receipts, not model success, finish capture.
+/** Native auth/model execution stays in the harness. Only bounded proposals, a failure's code and the counts that the
+ * executor reported go back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
  * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
- * memories the session's user stated again, where the last answer has any. Each hears
+ * memories the session's user stated again, where the last answer has any, and `onCorrection` what became of a
+ * correction. Each hears
  * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
@@ -1544,6 +1679,7 @@ export async function flushMemoryCapture(
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
+    onCorrection?: (told: CorrectionNotice, isUnattended: boolean) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1582,9 +1718,9 @@ export async function flushMemoryCapture(
     };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
     // the daemon's answer, or `undefined` when the notification was lost.
-    const release = (lease: string, code: NativeCaptureError["code"]) =>
+    const release = (lease: string, code: NativeCaptureError["code"], usage?: NativeCaptureUsage) =>
         withTimeout(
-            call("memory.capture.submit", { lease, error: code }),
+            call("memory.capture.submit", { lease, error: code, usage }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
         ).catch(() => undefined);
@@ -1599,9 +1735,12 @@ export async function flushMemoryCapture(
         if (outcome !== "work") {
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
-            const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted)
+            if (!names || signal?.aborted) return outcome;
+            const repeats = namedMemories(response, "rejected_repeats");
+            if (repeats.length > 0)
                 onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
+            const told = correctionNotice(response);
+            if (told.notice) onCorrection?.(told, answered.isUnattended);
             return outcome;
         }
         let lease: string;
@@ -1623,9 +1762,12 @@ export async function flushMemoryCapture(
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
+        let usage: NativeCaptureUsage | undefined;
         try {
             result = await withTimeout(
-                execute(work, controller.signal),
+                execute(work, controller.signal, (said) => {
+                    usage = said;
+                }),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );
@@ -1641,7 +1783,7 @@ export async function flushMemoryCapture(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
-            const settled = await release(lease, failure.code);
+            const settled = await release(lease, failure.code, usage);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
@@ -1655,6 +1797,7 @@ export async function flushMemoryCapture(
             lease,
             model: result.model,
             output: result.text,
+            usage,
         });
         const receipt = stateOf(submitted.answer);
         if (receipt === "processed") continue;
@@ -1701,6 +1844,8 @@ export interface MemoryCaptureDrainHooks {
         isUnattended: boolean,
         starts: RepeatStarts,
     ): void;
+    /** Receives what became of the corrections that the user of `scope.sessionId` made. */
+    onCorrection?(scope: MemoryCaptureScope, told: CorrectionNotice, isUnattended: boolean): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -1766,6 +1911,7 @@ export function createMemoryCaptureDrain(
                             guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
+                        (...told) => notify(() => hooks.onCorrection?.(scope, ...told)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));

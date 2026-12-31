@@ -301,7 +301,7 @@ pub(crate) fn judge_with_states_in_tx(
             )
         })
         .collect();
-    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::WhenServed)?;
+    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Judged(project))?;
     let mut scopes = ScopeVerdicts {
         project,
         verdicts: HashMap::new(),
@@ -355,7 +355,7 @@ fn judge_surface_served_in_tx<'c>(
             )
         })
         .collect();
-    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::WhenServed)?;
+    let facts = egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Judged(project))?;
     let mut scopes = ScopeVerdicts {
         project,
         verdicts: HashMap::new(),
@@ -660,7 +660,11 @@ impl ProjectScope {
     }
 
     /// [`Self::names_stored`] inside `tx`.
-    fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
+    pub(crate) fn names_stored_in(
+        &self,
+        tx: &Transaction<'_>,
+        scope_id: &str,
+    ) -> Result<bool, KernelError> {
         let own = [Dimension::Project, Dimension::Entity]
             .map(|dimension| (dimension.as_str(), self.context.value(dimension)));
         let another = |dimension: String, value: String| {

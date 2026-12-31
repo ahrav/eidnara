@@ -28,6 +28,7 @@ catalog.
 | 6416 | `a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit` | a preview answers `available`; the only project citer retires; the commit answers `not_found` with counts unchanged | liveness, visibility, preview | unaudited |
 | 6459 | `a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval` | against a `contradicted` prior: without an approval `denied: true` and the disposition kept; with a valid approval `denied: false`, `disputed`, `outcome = deny`, evidence on the row | standing | unaudited |
 | 6516 | `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` | uncited live evidence answers `not_found`; an envelope with an `insert_decision` citing it and then the dispute lands with the id on the row (portfolio gap G1) | visibility | unaudited |
+| - | `a_record_cites_a_reference_of_its_own_holder_alone` (`crates/daemon/tests/kernel_routes/asking_project.rs#a_record_cites_a_reference_of_its_own_holder_alone`) | a decision, a successor and an observation that cite evidence another project holds answer `not_found` and write nothing, where nobody, the holder, its retired record or a live record of the project itself cites it; evidence of the project and evidence with no named holder is taken | visibility | unaudited |
 
 Helpers the tests rely on: `assert_refused_without_writing` (`:5703`),
 `write_counts` (`:5597`), `latest_admission` (`:5625`), `project_evidence`
@@ -54,7 +55,7 @@ landing.
 
 | Location | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| `crates/kernel/src/admission.rs:5593` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | over every consistent maturity pair, disposition, dispute event, and evidence flag: `Deny`, historical kept, effective not raised, restrictiveness not lowered, prior kept on a relaxing request | standing | unaudited |
+| `crates/kernel/src/admission.rs#a_dispute_with_evidence_never_raises_standing_across_the_grid` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | over every consistent maturity pair, disposition, dispute event, and evidence flag: `Deny`, historical kept, effective not raised, restrictiveness not lowered, prior kept on a relaxing request | standing | unaudited |
 | `crates/kernel/tests/kernel_slice.rs:2337` | `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted` | live decisions, observations, and decision events offer their scopes once each; unscoped and retired citers offer none; the walk ends at the accepted scope; retired and unknown ids are cited nowhere | liveness, visibility | unaudited |
 | `crates/kernel/tests/kernel_slice.rs:2492` | `evidence_cited_in_matches_the_citation_model_under_seeded_citers` | over 24 seeded rounds of interleaved scoped, unscoped, live, and retired decisions, observations, and decision events, the answer equals the model for every accepted scope set; each scope is offered at most once and only when a live citer carries it; no scope before the last is accepted; a refusal offered every citing scope | visibility | unaudited |
 
@@ -117,7 +118,7 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:1337`,
 - No test constructs a retirement queued on the writer while a dispute
   holds it. For the cited evidence row this state is not constructible:
   `retire_evidence` refuses evidence a live row cites
-  (`crates/kernel/src/slice/write.rs:598-621`). The reachable form is a
+  (`crates/kernel/src/slice/write.rs#retire_evidence`). The reachable form is a
   citer retirement queued behind the dispute; `kernel_routes.rs:6424`
   constructs its sequential form only.
 - No test cites evidence through an asserted-edge citer, and no Rust code
@@ -135,7 +136,7 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:1337`,
   decode-idempotence, a detection in the raw value, and a detection in
   the composed reason; their shape is otherwise unchecked before the
   Kernel read, which answers `not_found` for anything not stored.
-- `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs:520-598`)
+- `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`)
   stops at the first accepted citer, but a refused dispute still visits
   every live citer of the id inside the writer transaction, one table
   seek per citer. Bounding it by distinct citing scopes needs an index

@@ -1,5 +1,5 @@
 import { parse } from "node:path";
-import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
+import { shownFilePath, shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { bedrockEndpointReport, NOT_SHOWN } from "@eidnara/opencode/shared/bedrock";
 import { captureQueueLines } from "@eidnara/opencode/shared/capture-queue";
 import {
@@ -334,7 +334,11 @@ export async function harnessStorageCheck(
     };
 }
 
-export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): string {
+export function renderDaemonHuman(
+    result: DaemonResultV1,
+    obstacle?: string,
+    dataRoot?: string,
+): string {
     // Without the daemon's own report nothing vouches for `healthy`.
     const reason =
         result.reason === "healthy" && result.checks.some(isMissingReport)
@@ -343,6 +347,7 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
     // The state of a daemon at which nobody could look is a guess from the directories that exist.
     const isGuess = result.reason === "native_probe_unavailable" && obstacle !== undefined;
     const lines = [`Daemon ${result.command}: ${isGuess ? "unknown" : result.state} (${reason})`];
+    if (dataRoot !== undefined) lines.push(`Data root: ${dataRoot}`);
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
         result.command !== "restart" && !result.ok
@@ -445,7 +450,12 @@ export async function runDaemonCommand(
             doctor || kept
                 ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
                 : undefined;
-        const lines = [renderDaemonHuman(redacted, obstacle)];
+        // For a person at this terminal, who has to tell one root from another: the path in full, where `redactResult` masks
+        // it. It stands wherever a root resolves, also one that a later check refuses, and is no part of the result.
+        const root =
+            parsed.action === "status" ? resolveLifecycleDataRoot(dependencies.env) : undefined;
+        const dataRoot = root?.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
+        const lines = [renderDaemonHuman(redacted, obstacle, dataRoot)];
         if (kept) {
             lines.push(
                 "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +

@@ -1,0 +1,323 @@
+//! What leaves a request where nobody but the harness summarizes the session: what the agent named, and nothing else.
+
+use std::collections::BTreeSet;
+
+use serde_json::json;
+
+use super::tests::{assistant_tool_call, item, pctx, req, store, tool_result, with_usage};
+use super::*;
+
+const MINUTE_MS: i64 = 60_000;
+
+fn message(mid: &str, ordinal: u64, role: &str, blocks: Vec<wire::BlockKind>) -> IngressMessage {
+    let blocks = blocks.into_iter().map(WireBlock::bare).collect();
+    let meta = wire::HarnessMeta {
+        harness_id: Some(mid.to_string()),
+        ..Default::default()
+    };
+    let extras = wire::ProviderExtras::new();
+    IngressMessage {
+        mid: mid.to_string(),
+        ordinal,
+        ck: WireMessage::from_parts(role, blocks, None, extras, meta),
+    }
+}
+
+fn text(text: &str) -> wire::BlockKind {
+    wire::BlockKind::Text {
+        text: text.to_string(),
+    }
+}
+
+fn thought(text: &str) -> wire::BlockKind {
+    wire::BlockKind::Reasoning {
+        text: text.to_string(),
+        signature: Some(format!("sig-{text}")),
+    }
+}
+
+/// One message for each kind of cut that a folding pass makes by itself, and a short end that none reaches.
+fn window() -> Vec<IngressMessage> {
+    let image = wire::BlockKind::Media(wire::MediaBlock {
+        kind: wire::MediaKind::Image,
+        media_type: "image/png".to_string(),
+        filename: None,
+        source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+    });
+    let call = |mid: &str, ordinal, name: &str, input| {
+        let call = wire::BlockKind::ToolCall {
+            id: format!("c-{mid}"),
+            name: name.to_string(),
+            input,
+            provider_executed: false,
+        };
+        message(mid, ordinal, "assistant", vec![call])
+    };
+    let output = |mid: &str, ordinal, call: &str, tool_name: &str, text: &str| {
+        let output = wire::BlockKind::ToolResult {
+            id: format!("c-{call}"),
+            tool_name: tool_name.to_string(),
+            output: wire::ToolOutput::bare(wire::OutputKind::Text {
+                text: text.to_string(),
+            }),
+            provider_executed: false,
+        };
+        message(mid, ordinal, "tool", vec![output])
+    };
+    let long =
+        "I would really just like you to make sure that all of the tests are run. ".repeat(20);
+    vec![
+        item("long", 1, &long),
+        item(
+            "reminded",
+            2,
+            "Do it.\n\n<system-reminder>of the host</system-reminder>",
+        ),
+        message(
+            "thought",
+            3,
+            "assistant",
+            vec![thought("old"), text("said")],
+        ),
+        message("pictured", 4, "user", vec![text("look"), image]),
+        assistant_tool_call("call", 5, "c-old"),
+        tool_result("out", 6, "c-old", &"spent output ".repeat(400)),
+        call("reduce", 7, "eidnara_reduce", json!({ "drop": "1" })),
+        output("ack", 8, "reduce", "eidnara_reduce", "Queued."),
+        call("built", 9, "bash", json!({ "command": "make" })),
+        output(
+            "log",
+            10,
+            "built",
+            "bash",
+            &"compiled one more file\n".repeat(600),
+        ),
+        call("listed", 11, "eidnara_note", json!({ "action": "read" })),
+        output("notes", 12, "listed", "eidnara_note", "None."),
+        message("emptied", 13, "assistant", vec![text("[dropped]")]),
+        message(
+            "merged",
+            14,
+            "assistant",
+            vec![text("then"), thought("in a run")],
+        ),
+        item("prompt", 15, "Go on."),
+        message("answer", 16, "assistant", vec![text("done")]),
+        item("last", 17, "Thanks."),
+    ]
+}
+
+/// The messages that the pass serves otherwise than they came, their tags apart.
+fn changed(response: &TransformResponse, came: &[IngressMessage]) -> BTreeSet<String> {
+    let known = |served: &WireMessage| {
+        let mid = served.meta.harness_id.as_deref();
+        came.iter().position(|came| Some(came.mid.as_str()) == mid)
+    };
+    let places: Vec<usize> = response
+        .messages()
+        .iter()
+        .filter_map(|served| known(served))
+        .collect();
+    assert!(
+        places.is_sorted_by(|before, behind| before < behind),
+        "{places:?}"
+    );
+    came.iter()
+        .filter(|came| content_of(response, &came.mid).as_ref() != Some(&content(&came.ck)))
+        .map(|came| came.mid.clone())
+        .collect()
+}
+
+/// The role and the blocks of a message, without the tag that opens a block.
+fn content(message: &WireMessage) -> String {
+    let tag = regex::Regex::new("\"§[0-9]+§ ").unwrap();
+    let json = serde_json::to_string(&(&message.role, message.content())).unwrap();
+    tag.replace_all(&json, "\"").into_owned()
+}
+
+fn content_of(response: &TransformResponse, mid: &str) -> Option<String> {
+    let served = response.messages().iter();
+    served
+        .filter(|served| served.meta.harness_id.as_deref() == Some(mid))
+        .map(|served| content(served))
+        .next()
+}
+
+/// Serves `messages` at their start and twice in a full window behind a pause, with each switch on that lets a pass cut more.
+fn serve(
+    store: &MemoryStore,
+    messages: &[IngressMessage],
+    agent_drops_alone: bool,
+) -> Vec<BTreeSet<String>> {
+    served(store, messages, agent_drops_alone)
+        .iter()
+        .map(|response| changed(response, messages))
+        .collect()
+}
+
+fn served(
+    store: &MemoryStore,
+    messages: &[IngressMessage],
+    agent_drops_alone: bool,
+) -> [TransformResponse; 3] {
+    let mut request = req("ses", "cfg0", messages.to_vec());
+    request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
+    request.provider_id = Some("anthropic".to_string());
+    request.tool_present = true;
+    request.protected_tags = 0;
+    request.clear_reasoning_age = 1;
+    request.terse_text_compression_enabled = true;
+    request.terse_text_compression_min_chars = 100;
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+    ctx.temporal_awareness = false;
+    ctx.smart_drops = true;
+    ctx.agent_drops_alone = agent_drops_alone;
+    [
+        (0, 10_000),
+        (7 * MINUTE_MS, 96_000),
+        (14 * MINUTE_MS, 97_000),
+    ]
+    .map(|(now_ms, tokens)| {
+        ctx.now_ms = now_ms;
+        ctx.observed_last_response_at_ms = Some(1);
+        let request = with_usage(request.clone(), tokens, 100_000);
+        transform(store, &request, &ctx).unwrap()
+    })
+}
+
+fn named(mids: &[&str]) -> BTreeSet<String> {
+    mids.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing_else() {
+    let folds = tempfile::tempdir().unwrap();
+    let cuts = serve(&store(folds.path()), &window(), false);
+    // The window holds something for each of a folding pass's own cuts, and the three passes each reach another rule for
+    // old outputs: a look at the notes that nobody needs, the largest one of a full window, and what an earlier full window held.
+    let texts = [
+        "long", "reminded", "thought", "pictured", "reduce", "ack", "emptied", "merged",
+    ];
+    let mut own_cuts = named(&texts);
+    for (cut, outputs) in cuts
+        .iter()
+        .zip([["listed", "notes"], ["built", "log"], ["call", "out"]])
+    {
+        own_cuts.extend(named(&outputs));
+        assert_eq!(cut, &own_cuts);
+    }
+
+    let edits = tempfile::tempdir().unwrap();
+    let edits = store(edits.path());
+    assert_eq!(serve(&edits, &window(), true), vec![named(&[]); 3]);
+
+    let drops = ["call#0", "out#0"].map(str::to_string);
+    edits.append_pending_agent_drops("ses", &drops, 1).unwrap();
+    let behind = serve(&edits, &window(), true);
+    assert_eq!(behind.last(), Some(&named(&["call", "out"])));
+    assert!(edits.load_pending_agent_drops("ses").unwrap().is_empty());
+}
+
+/// The provider reads neighboring assistant messages as one turn, and refuses one with two runs of reasoning. OpenCode
+/// keeps the output of a call in the message of its step, so two steps are neighbors of the provider's once it is gone.
+#[test]
+fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lose_theirs() {
+    let said = |mid: &str| vec![text(mid), thought(&format!("why {mid}"))];
+    let step = |mid: &str, ordinal| {
+        let blocks = [said(mid), read(mid, false)].concat();
+        message(mid, ordinal, "assistant", blocks)
+    };
+    // The provider ran a search of its own in the marked step, whose result is no message between the two.
+    let searched = [said("marked"), read("marked", false), read("own", true)].concat();
+    let messages = vec![
+        item("prompt", 1, "Look."),
+        message("marked", 2, "assistant", searched),
+        message("between", 3, "assistant", vec![text("between")]),
+        step("behind", 4),
+        step("later", 5),
+        item("more", 6, "Go on."),
+        message("neighbor", 7, "assistant", said("neighbor")),
+        message("its neighbor", 8, "assistant", said("its neighbor")),
+        item("still more", 9, "And on."),
+        message(
+            "ran",
+            10,
+            "assistant",
+            [said("ran"), read("ran", true)].concat(),
+        ),
+        message("behind it", 11, "assistant", said("behind it")),
+        item("even more", 12, "And on."),
+        step("newest", 13),
+        item("last", 14, "Thanks."),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    assert_eq!(serve(&store, &messages, true), vec![named(&[]); 3]);
+
+    let drops = ["marked#2", "marked#3"].map(str::to_string);
+    store.append_pending_agent_drops("ses", &drops, 1).unwrap();
+    let passes = served(&store, &messages, true);
+    let both = named(&["marked", "behind"]);
+    let each = passes.each_ref().map(|pass| changed(pass, &messages));
+    assert!(
+        each.iter().all(|pass| *pass == both || pass.is_empty()),
+        "{each:?}"
+    );
+    assert_eq!(each[2], both);
+    let left =
+        |blocks: Vec<wire::BlockKind>| Some(content(&message("left", 1, "assistant", blocks).ck));
+    let marked = [said("marked"), read("own", true)].concat();
+    assert_eq!(content_of(&passes[2], "marked"), left(marked));
+    let behind = [vec![text("behind"), text("")], read("behind", false)].concat();
+    assert_eq!(content_of(&passes[2], "behind"), left(behind));
+}
+
+/// A call and its output in the message of one step, as OpenCode keeps them.
+fn read(mid: &str, provider_executed: bool) -> Vec<wire::BlockKind> {
+    vec![
+        wire::BlockKind::ToolCall {
+            id: format!("c-{mid}"),
+            name: "read".to_string(),
+            input: json!({ "path": "notes.txt" }),
+            provider_executed,
+        },
+        wire::BlockKind::ToolResult {
+            id: format!("c-{mid}"),
+            tool_name: "read".to_string(),
+            output: wire::ToolOutput::bare(wire::OutputKind::Text {
+                text: "an output".to_string(),
+            }),
+            provider_executed,
+        },
+    ]
+}
+
+/// A provider can refuse reasoning that stands alone, so the output of a step without a text waits.
+#[test]
+fn a_marked_output_of_a_step_of_reasoning_and_calls_alone_stays() {
+    let messages = vec![
+        item("prompt", 1, "Look."),
+        message(
+            "silent",
+            2,
+            "assistant",
+            [vec![thought("why")], read("silent", false)].concat(),
+        ),
+        item("more", 3, "Go on."),
+        message(
+            "said",
+            4,
+            "assistant",
+            [vec![text("I look.")], read("said", false)].concat(),
+        ),
+        item("still more", 5, "And on."),
+        message("newest", 6, "assistant", vec![text("done")]),
+        item("last", 7, "Thanks."),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    let drops = ["silent#1", "silent#2", "said#1", "said#2"].map(str::to_string);
+    store.append_pending_agent_drops("ses", &drops, 1).unwrap();
+    let served = serve(&store, &messages, true);
+    assert_eq!(served.last(), Some(&named(&["said"])));
+}

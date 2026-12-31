@@ -27,6 +27,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_CANDIDATES, 1024);
     assert_eq!(c::MAX_CANDIDATE_FIELDS, 16);
     assert_eq!(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES, 4096);
+    assert_eq!(c::MAX_REFERENCE_FIELDS_TOTAL_BYTES, 512);
     assert_eq!(c::MAX_TEXT_FIELD_BYTES, 524_288);
     assert_eq!(c::WRITE_ID_BYTES, (1, 128));
     assert_eq!(c::WRITE_CATEGORY_BYTES, (1, 256));
@@ -111,14 +112,15 @@ fn the_document_states_each_bound_with_the_constants_value() {
         // The two rules of an entry's alias, which the decoder's tests in `requests.rs` hold.
         (
             "source",
-            "an alias; neither `memory` nor `host_records`, and no two entries name one".to_owned(),
+            "a source name; neither `memory` nor `host_records`, and no two entries name one"
+                .to_owned(),
             1,
         ),
         // The rule of an `end`'s source, held there too.
         (
             "source",
             "a source name; neither `memory` nor `host_records`".to_owned(),
-            1,
+            2,
         ),
         ("operations", format!("1 to {list} distinct words"), 1),
         (
@@ -266,7 +268,7 @@ fn each_requests_table_lists_its_own_members() {
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
         (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
-        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire"),
+        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire refer"),
         (&["\n### Capture's request\n"], all, None, "request_id handle deadline_ms offer work result"),
     ];
     for (ahead, header, sources, members) in tables {
@@ -374,8 +376,8 @@ const PROPERTY_SENTENCES: [(&str, &str); 25] = [
     (
         "R1",
         "In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as \
-         `durable`; what this document says that a provider keeps of `host_records` holds whether or not its class is \
-         named.",
+         `durable`; what this document says that a provider keeps of `host_records` and `host_references` holds \
+         whether or not its class is named.",
     ),
     (
         "I2",

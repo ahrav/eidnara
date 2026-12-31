@@ -59,7 +59,8 @@ impl ToolLaunch {
 /// bound as well. The log is that function's, with these differences:
 /// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
-///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind;
+///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind, and
+///   `data_root` as a line of a bound Bind does there, since a refused launch is where an operator looks for the root;
 /// - a call's `request_id` is the mode's, `call-<n>` (`tool-<n>` where the launch's id begins with `call-`), and never
 ///   the message's id;
 /// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
@@ -193,6 +194,7 @@ async fn bind<D: Daemon>(
     let launched = Launched {
         answered,
         mapped,
+        data_root: gateway.config.data_root.as_deref(),
         answer,
     };
     note(log, &launched);
@@ -200,14 +202,16 @@ async fn bind<D: Daemon>(
     Ok(bound)
 }
 
-/// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace and what
-/// the answer says of the build.
+/// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace, the data
+/// root and what the answer says of the build.
 #[derive(Serialize)]
 struct Launched<'a> {
     #[serde(flatten)]
     answered: Note<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mapped: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_root: Option<&'a str>,
     #[serde(flatten)]
     answer: Map<String, Value>,
 }

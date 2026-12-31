@@ -267,6 +267,12 @@ disabled selection differs from the handoff; the stop then waits for an
 authorized recovery. `request_rebuild` records only over a
 Current record.
 
+A staging temp that a killed stager left, and a replaced seed whose removal was
+cut, are removed under the exclusive lifecycle lock by the next stage and by the
+replay of the removal. A temp that cannot be removed is left and named in one
+log line; the rebuild goes on, and a disable that retires a replaced family is
+refused until the temp is gone.
+
 An unselected rebuild whose fixed target the kernel tip has reached cannot
 count on capturing at that target again, since a capture is taken at the tip
 and any commit before it moves the tip past the target. Its builder clears the
