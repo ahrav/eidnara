@@ -569,6 +569,103 @@ describe("Pi doctor", () => {
         );
     });
 
+    it("names each file whose memory.enabled turns the project's memory off", async () => {
+        const root = makeTempRoot();
+        const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, repository);
+        writeHealthyFiles(agentDir, repository);
+        const userFile = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const projectFile = join(repository, ".eidnara", "eidnara.jsonc");
+        const said = async (user: unknown, project: unknown) => {
+            writeFileSync(userFile, JSON.stringify(user));
+            writeFileSync(projectFile, JSON.stringify(project));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, repository, prompts));
+            return prompts.messages.filter((message) => message.includes("Memory is off"));
+        };
+        const off = { memory: { enabled: false } };
+        const line = (files: string) =>
+            `info:INFO Memory is off for this project: memory.enabled is false in ${files}. A new session here is given no project memory and stores none.`;
+
+        expect(await said({}, off)).toEqual([line(projectFile)]);
+        expect(await said(off, {})).toEqual([line(userFile)]);
+        expect(await said(off, off)).toEqual([line(`${userFile} and in ${projectFile}`)]);
+        // A project's true turns nothing on, so the user's file is the one to open.
+        expect(await said(off, { memory: { enabled: true } })).toEqual([line(userFile)]);
+        expect(await said({}, {})).toEqual([]);
+        expect(await said({ memory: { enabled: true } }, {})).toEqual([]);
+    });
+
+    // Rejects a line for a switch that is not set, or that is off beside this one, and a file that is not read whole which
+    // counts as a no or silences the other.
+    it("says that memory is off for a `false` that a file writes alone", async () => {
+        const root = makeTempRoot();
+        const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, repository), repository);
+        const said = async (user: string, project: string) => {
+            writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), user);
+            writeFileSync(join(repository, ".eidnara", "eidnara.jsonc"), project);
+            const prompts = new MockPrompts();
+            await runCapturing(baseOptions(root, repository, prompts));
+            return prompts.messages.filter((message) => message.includes("Memory is off"));
+        };
+
+        expect(await said('{ "memory": { "auto_capture": false } }', "{}")).toEqual([]);
+        expect(await said('{ "memory": { "enabled": "false" } }', "{}")).toEqual([]);
+        expect(await said('"no object"', "{}")).toEqual([]);
+        const [line, ...more] = await said('"no object"', '{ "memory": { "enabled": false } }');
+        expect(line).toContain(` is false in ${join(repository, ".eidnara", "eidnara.jsonc")}. `);
+        expect(more).toEqual([]);
+    });
+
+    // Rejects a line that shows the model as resolved, and one that is silent about a researcher that a variable names.
+    it("prints no byte of a substituted researcher model, whether the configuration is resolved or not", async () => {
+        const root = makeTempRoot();
+        const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, repository), repository);
+        const value = ["quokka", "zephyr", "obelisk"].join("-");
+        const file = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const models = '"model": "{env:EIDNARA_TEST_DOCTOR_VALUE}"';
+        const blocks = `"history_summarizer": { ${models} }, "context_researcher": { ${models} }`;
+        const names = ["EIDNARA_TEST_DOCTOR_VALUE", "EIDNARA_TEST_DOCTOR_KEY", "OPENAI_API_KEY"];
+        const saved = names.map((name) => [name, process.env[name]] as const);
+        process.env.EIDNARA_TEST_DOCTOR_VALUE = `github-copilot/${value}`;
+        process.env.EIDNARA_TEST_DOCTOR_KEY = "model";
+        // With a key in the shell nobody would tell of the model.
+        delete process.env.OPENAI_API_KEY;
+        // Nothing screens the value of a key that a variable names, so the model of the chain is the variable's.
+        const keyed = (provider: string) =>
+            `"history_summarizer": { "{env:EIDNARA_TEST_DOCTOR_KEY}": "${provider}{env:EIDNARA_TEST_DOCTOR_VALUE}" }`;
+        try {
+            // The second file is JSONC behind the replacement of its tokens alone, so its admission is unresolved.
+            for (const [text, isUnresolved] of [
+                [`{ ${blocks} }`, false],
+                [`{ ${blocks}, "language": {env:EIDNARA_TEST_DOCTOR_UNSET} "en" }`, true],
+                [`{ ${keyed("")}, "context_researcher": { ${models} } }`, true],
+                [`{ ${keyed("openai/")}, "context_researcher": { ${models} } }`, true],
+            ] as const) {
+                writeFileSync(file, text);
+                const prompts = new MockPrompts();
+                const { output } = await runCapturing(baseOptions(root, repository, prompts));
+                expect(output.includes("configuration unresolved")).toBe(isUnresolved);
+                expect(output).toContain(
+                    "context_researcher runs a GitHub Copilot model without a thinking level",
+                );
+                for (const part of value.split("-")) expect(output).not.toContain(part);
+            }
+            // Of an admitted configuration the doctor still tells.
+            writeFileSync(file, '{ "history_summarizer": { "model": "openai/gpt-6" } }');
+            const prompts = new MockPrompts();
+            const { output } = await runCapturing(baseOptions(root, repository, prompts));
+            expect(output).toContain("The daemon asks openai/gpt-6 to ");
+        } finally {
+            for (const [name, was] of saved) {
+                if (was === undefined) delete process.env[name];
+                else process.env[name] = was;
+            }
+        }
+    });
+
     it("names the project of a session at the root of the checkout, and none for one that has none", async () => {
         const root = makeTempRoot();
         const tree = checkoutTree();
@@ -2743,7 +2840,7 @@ describe("Pi doctor", () => {
         for (const [text, where] of [
             ['{\n  "enabled": tru\n}', " at line 2, "],
             ["[]", "expected a JSON object at the document root"],
-            ['{ "__proto__": {} }', "unsafe prototype-pollution key at __proto__"],
+            ['{ "__proto__": {} }', 'unsafe prototype-pollution key "__proto__"'],
         ]) {
             writeFileSync(settings, text);
             const unparsed = await run();

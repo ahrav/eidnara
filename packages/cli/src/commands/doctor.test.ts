@@ -75,8 +75,10 @@ describe("eidnara doctor", () => {
     });
 
     test.each([
+        ["both harnesses", ["opencode", "pi"], undefined],
+        // A repair writes into the settings of a harness that nobody named.
         [
-            "both harnesses",
+            "both harnesses under --force",
             ["opencode", "pi"],
             "OpenCode and Pi are both installed, and with no terminal nobody can say which one to diagnose. " +
                 "Nothing was done. Name it with --harness opencode or --harness pi.",
@@ -90,7 +92,8 @@ describe("eidnara doctor", () => {
                 "and the README's section \"The gateway's tool mode\" gives the launch.",
         ],
         ["one harness", ["pi"], undefined],
-    ] as const)("with no terminal and %s it checks the one there is, or fails and says how to name one", async (_name, kinds, said) => {
+    ] as const)("with no terminal and %s it checks each one there is, or fails and says how to name one", async (name, kinds, said) => {
+        const args = name.endsWith("--force") ? ["--force"] : [];
         const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
         Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
         const asked = [
@@ -98,6 +101,7 @@ describe("eidnara doctor", () => {
             spyOn(prompts, "selectOne").mockResolvedValue("pi"),
         ];
         const checked = spyOn(piDoctor, "runDoctor").mockResolvedValue(1);
+        const checkedToo = spyOn(openCodeDoctor, "runDoctor").mockResolvedValue(0);
         const quiet = [
             spyOn(adapters, "getInstalledAdapters").mockReturnValue(kinds.map(getAdapter)),
             spyOn(prompts.log, "info").mockImplementation(() => undefined),
@@ -105,12 +109,67 @@ describe("eidnara doctor", () => {
             spyOn(prompts.log, "step").mockImplementation(() => undefined),
         ];
         try {
-            const outcome = await dispatchCli(["doctor"]).catch((error: Error) => error.message);
+            const outcome = await dispatchCli(["doctor", ...args]).catch(
+                (error: Error) => error.message,
+            );
             expect(outcome).toBe(said ?? 1);
             expect(checked).toHaveBeenCalledTimes(said === undefined ? 1 : 0);
+            expect(checkedToo).toHaveBeenCalledTimes(
+                said === undefined && kinds.length === 2 ? 1 : 0,
+            );
             for (const question of asked) expect(question).not.toHaveBeenCalled();
         } finally {
-            for (const spy of [...asked, checked, ...quiet]) spy.mockRestore();
+            for (const spy of [...asked, checked, checkedToo, ...quiet]) spy.mockRestore();
+            if (terminal === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+            else Object.defineProperty(process.stdin, "isTTY", terminal);
+        }
+    });
+
+    // Rejects a status of one doctor alone or of the number of harnesses, and a choice that is not told.
+    test.each([
+        [0, 0, 0],
+        [1, 0, 1],
+        [0, 1, 1],
+    ])("with no terminal it says that it takes both harnesses, and %i and %i of their doctors end it with %i", async (openCode, pi, status) => {
+        const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+        Object.defineProperty(process.stdin, "isTTY", { value: undefined, configurable: true });
+        const said = spyOn(prompts.log, "info").mockImplementation(() => undefined);
+        const spies = [
+            spyOn(openCodeDoctor, "runDoctor").mockResolvedValue(openCode),
+            spyOn(piDoctor, "runDoctor").mockResolvedValue(pi),
+            spyOn(adapters, "getInstalledAdapters").mockReturnValue(
+                (["opencode", "pi"] as const).map(getAdapter),
+            ),
+            spyOn(prompts.log, "step").mockImplementation(() => undefined),
+        ];
+        try {
+            expect(await dispatchCli(["doctor"])).toBe(status);
+            expect(said.mock.calls).toEqual([[expect.stringContaining("OpenCode and Pi")]]);
+        } finally {
+            for (const spy of [said, ...spies]) spy.mockRestore();
+            if (terminal === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+            else Object.defineProperty(process.stdin, "isTTY", terminal);
+        }
+    });
+
+    // Rejects a refusal under --force that holds in a terminal too.
+    test("in a terminal a repair asks which harnesses it is for", async () => {
+        const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+        Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+        const asked = spyOn(prompts, "selectMany").mockResolvedValue(["pi"]);
+        const repaired = spyOn(piDoctor, "runDoctor").mockResolvedValue(0);
+        const quiet = [
+            spyOn(adapters, "getInstalledAdapters").mockReturnValue(
+                (["opencode", "pi"] as const).map(getAdapter),
+            ),
+            spyOn(prompts.log, "step").mockImplementation(() => undefined),
+        ];
+        try {
+            expect(await runDoctor({ force: true })).toBe(0);
+            expect(asked).toHaveBeenCalledTimes(1);
+            expect(repaired.mock.calls).toEqual([[expect.objectContaining({ force: true })]]);
+        } finally {
+            for (const spy of [asked, repaired, ...quiet]) spy.mockRestore();
             if (terminal === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
             else Object.defineProperty(process.stdin, "isTTY", terminal);
         }

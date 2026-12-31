@@ -30,6 +30,7 @@ import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/su
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
+import { readConfigurationTier } from "../lib/configuration-tier";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { endWithoutFailure } from "../lib/doctor-end";
 import { changedMeanwhile } from "../lib/file-snapshot";
@@ -39,7 +40,7 @@ import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
-import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
+import { describeMemoryOff, describePastedText, describeSwitchesOff } from "../lib/pasted-text";
 import {
     getEidnaraLogPath,
     getPiAgentDir,
@@ -67,7 +68,7 @@ import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
 import { copiedRelease } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
-import { missingLevelNotice } from "../lib/standing-researcher";
+import { missingLevelNotice, standingResearcher } from "../lib/standing-researcher";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -442,6 +443,7 @@ async function runHealthChecks(options: {
     }
     // Under a home that no reader reads there is no user's file to check or create, and the load's warning says why.
     const fault = before ?? homeFault();
+    const files: { path: string; label: "user" | "project" }[] = [];
     for (const [label, base, required] of [
         ...(userConfigBase === undefined || fault ? [] : [["user", userConfigBase, true] as const]),
         ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
@@ -457,6 +459,7 @@ async function runHealthChecks(options: {
             continue;
         }
         // The daemon counts a file that it refuses as no missing one, so `--force` writes none beside it.
+        files.push({ path, label });
         const fileName = basename(path);
         let text: string | undefined;
         try {
@@ -484,6 +487,8 @@ async function runHealthChecks(options: {
         const off = describeSwitchesOff(path, label);
         if (off !== undefined) add(results, "info", off);
     }
+    const memoryOff = describeMemoryOff(files);
+    if (memoryOff !== undefined) add(results, "info", memoryOff);
     const unread = unreadProjectFileNotice(options.startedIn);
     if (unread !== undefined) add(results, "warn", unread);
 
@@ -528,6 +533,11 @@ async function runHealthChecks(options: {
             ? missingLevelNotice(
                   { model: researcher.model, thinkingLevel: researcher.thinking_level },
                   "your eidnara.jsonc",
+                  files.some(
+                      ({ path, label }) =>
+                          standingResearcher(readConfigurationTier(path, label).written).model ===
+                          researcher.model,
+                  ),
               )
             : undefined;
     if (levelless !== undefined) add(results, "warn", levelless);
@@ -548,9 +558,11 @@ async function runHealthChecks(options: {
     if (waiting !== undefined) add(results, "warn", waiting);
     const waitsWhileOff = waitsWhileOffNotice(loadedConfig, inPi);
     if (waitsWhileOff !== undefined) add(results, "info", waitsWhileOff);
-    const keyless = keylessModelNotice(loadedConfig?.config ?? {});
+    // A key that a variable names can carry a model past the screen of the loader, which then admits nothing of the file.
+    const admitted = loadedConfig?.admission.status === "admitted" ? loadedConfig.config : {};
+    const keyless = keylessModelNotice(admitted);
     if (keyless !== undefined) add(results, "info", keyless);
-    const uncallable = uncallableModelWarning(loadedConfig?.config ?? {}, "Pi");
+    const uncallable = uncallableModelWarning(admitted, "Pi");
     if (uncallable !== undefined) add(results, "warn", uncallable);
     if (loading.length > 1) {
         add(

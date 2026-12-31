@@ -8,6 +8,7 @@ import {
     MAX_CONFIG_TIER_BYTES,
 } from "@eidnara/opencode/config/config-paths";
 import { emptyChainCause, normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { memorySwitchIn } from "@eidnara/opencode/config/project-security";
 import {
     StatementReadingModelSchema,
     shownFilePath,
@@ -60,6 +61,40 @@ export function describeSwitchesOff(path: string, tier: "user" | "project"): str
     return off.length === 0
         ? undefined
         : `Memory switches: ${shownFilePath(path)} holds ${off.map(([key]) => `${key}: false`).join(" and ")}.`;
+}
+
+/**
+ * What both doctors say where one of `files` writes `memory.enabled: false`: each such file, in their order, and what
+ * follows for a session. It goes by the files alone, and one that is not read whole says nothing here.
+ */
+export function describeMemoryOff(
+    files: readonly { path: string; label: "user" | "project" }[],
+): string | undefined {
+    const off = files.filter(
+        ({ path, label }) =>
+            memorySwitchIn(readConfigurationTier(path, label).written, "enabled") === false,
+    );
+    if (off.length === 0) return undefined;
+    const named = off.map(({ path }) => shownFilePath(path)).join(" and in ");
+    return `Memory is off for this project: memory.enabled is false in ${named}. A new session here is given no project memory and stores none.`;
+}
+
+/**
+ * What OpenCode's doctor says of the project's file that it looked for at `base`: that none is there, or what the one at
+ * `path` writes of the memory switch. Below a checkout's root there are two of them, and no word here says which one decides.
+ */
+export function describeProjectFile(base: string, path: string | undefined): string {
+    if (path === undefined)
+        return `No project Eidnara config found at ${shownFilePath(`${base}.jsonc`)}`;
+    const { written, refusal } = readConfigurationTier(path, "project");
+    const value = memorySwitchIn(written, "enabled");
+    const said =
+        refusal !== undefined
+            ? "is not read whole, so doctor cannot say what it writes of memory.enabled"
+            : typeof value === "boolean"
+              ? `writes memory.enabled: ${value}`
+              : "writes neither true nor false at memory.enabled";
+    return `Project file ${shownFilePath(path)} ${said}.`;
 }
 
 /**

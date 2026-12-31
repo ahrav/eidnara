@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { redactConfigValue } from "../config/schema/issue-path";
 import { getDataDir } from "./data-path";
 import { modelRefLookupOrder } from "./harness-provider-map";
 import { sessionLog } from "./logger";
@@ -361,28 +362,29 @@ export function readWindowOverlayFile(
     path: string,
     log: (message: string) => void = (message) => sessionLog("global", message),
 ): WindowOverlay | undefined {
+    const shown = redactConfigValue(path);
     let raw: string;
     try {
         raw = readFileSync(path, "utf8");
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-        log(`window-overlay: unable to read ${path}; overlay ignored`);
+        log(`window-overlay: unable to read its file (${shown}); overlay ignored`);
         return undefined;
     }
     let decoded: unknown;
     try {
         decoded = JSON.parse(raw);
     } catch {
-        log(`window-overlay: invalid JSON in ${path}; overlay ignored`);
+        log(`window-overlay: invalid JSON in its file (${shown}); overlay ignored`);
         return undefined;
     }
     const parsed = parseWindowOverlay(decoded);
     if (parsed.refusal) {
-        log(`window-overlay: ${parsed.refusal} in ${path}; entire overlay ignored`);
+        log(`window-overlay: ${parsed.refusal} in its file (${shown}); entire overlay ignored`);
         return undefined;
     }
     if (parsed.badCells > 0) {
-        log(`window-overlay: skipped ${parsed.badCells} invalid cell(s) from ${path}`);
+        log(`window-overlay: skipped ${parsed.badCells} invalid cell(s) from its file (${shown})`);
     }
     return parsed.overlay;
 }

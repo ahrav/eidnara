@@ -49,6 +49,12 @@ export async function resolveAdaptersForCommand(
 
     const installed = getInstalledAdapters();
 
+    if (installed.length > 1 && options.allowMulti && !promptIO.interactive) {
+        const names = installed.map((adapter) => adapter.displayName).join(" and ");
+        log.info(`There is no terminal to ask in, so each installed harness is taken: ${names}.`);
+        return installed;
+    }
+
     // A question that nobody can answer ends as a cancelled one, which does not say how to go on without a terminal.
     if (installed.length !== 1 && !promptIO.interactive) {
         const found =

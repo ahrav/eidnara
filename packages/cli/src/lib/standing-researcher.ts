@@ -24,13 +24,17 @@ export function standingResearcher(document: Record<string, unknown>): StandingR
     };
 }
 
-/** What is told where the researcher runs on GitHub Copilot and the file at `path` names no thinking level for it. */
+/**
+ * What is told where the researcher runs on GitHub Copilot and the file at `path` names no thinking level for it.
+ * `isWritten` says that a file writes the model as this text; one that a variable gave is not shown.
+ */
 export function missingLevelNotice(
     { model, thinkingLevel }: Omit<StandingResearcher, "enabled">,
     path: string,
+    isWritten: boolean,
 ): string | undefined {
     if (!model?.startsWith("github-copilot/") || thinkingLevel !== undefined) return undefined;
-    return `context_researcher runs ${model} without a thinking level, which GitHub Copilot refuses for a reasoning model. Set context_researcher.thinking_level in ${path}, such as "medium".`;
+    return `context_researcher runs ${isWritten ? model : "a GitHub Copilot model"} without a thinking level, which GitHub Copilot refuses for a reasoning model. Set context_researcher.thinking_level in ${path}, such as "medium".`;
 }
 
 /** `keep` leaves the block as the user's file has it. */

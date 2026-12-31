@@ -1371,3 +1371,22 @@ describe("keepMemorySwitchOptOuts", () => {
         expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(true);
     });
 });
+
+describe("the warning of a project's model key", () => {
+    // Rejects a key as the repository writes it, whose escape sequence and line break forge a line of the doctor, and a cut
+    // that takes the end of a name in use.
+    it("shows the key whole and escaped", () => {
+        const model = "amazon-bedrock/global.anthropic.claude-opus-5-6";
+        const warnings = constrainProjectThresholdOverrides({
+            mergedRaw: {},
+            projectRaw: { execute_threshold_percentage: { [`${model}\u001b[2J\n`]: "low" } },
+            trustedBaseConfig: {},
+        });
+
+        expect(warnings).toEqual([
+            expect.stringContaining(
+                `Ignoring execute_threshold_percentage.${model}\\u001b[2J\\u000a from project config (`,
+            ),
+        ]);
+    });
+});

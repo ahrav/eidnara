@@ -13,6 +13,7 @@ import {
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
     shownFilePath,
+    shownPlainText,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
@@ -235,7 +236,8 @@ function setMergedTokenThreshold(
 }
 
 function makeProjectThresholdWarning(field: string, reason: string): string {
-    return `Ignoring ${field} from project config (${reason})`;
+    // A repository writes the model key, and hosts show this text.
+    return `Ignoring ${shownPlainText(field, 160)} from project config (${reason})`;
 }
 
 /**

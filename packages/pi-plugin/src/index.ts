@@ -274,6 +274,11 @@ const PI_RESTART_RETRY = "Restart Pi after fixing the file to retry loading it."
 const PI_RERUN_RETRY = "Run the command again after fixing the file to retry loading it.";
 const MAX_SHOWN_REFUSAL_CHARS = 512;
 
+/** How the loader's warning of a project key begins that it takes nothing from. */
+const IGNORED_PROJECT_KEY = /^\[project config\] ignoring /i;
+/** More than the fields that a project cannot set. A model key of a threshold has a warning of its own, and a file can hold any number. */
+const MAX_SHOWN_IGNORED_KEYS = 64;
+
 /**
  * The configuration notice stays in this run's `session_start` handler: `pendingStartNotices` has
  * module scope, and the configuration refusal belongs to the `pi` instance that registered the
@@ -809,6 +814,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
+        /** What the load warns of each key that it takes nothing from in the project's file. */
+        ignoredProjectKeys: string[];
         withholdsResults: boolean;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
@@ -831,7 +838,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission, unreadTransientTools, withholdsResults }: LoadPiConfigResult,
+        {
+            config: cfg,
+            admission,
+            unreadTransientTools,
+            warnings,
+            withholdsResults,
+        }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
@@ -839,6 +852,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             config: cfg,
             admission,
             unreadTransientTools,
+            ignoredProjectKeys: warnings.filter((text) => IGNORED_PROJECT_KEY.test(text)),
             withholdsResults,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
@@ -1144,7 +1158,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     );
     info(
         bootProjectDeps.context_researcherConfig
-            ? `registered /eidnara-aug (context_researcher model=${bootProjectDeps.context_researcherConfig.model})`
+            ? "registered /eidnara-aug (context_researcher on)"
             : "registered /eidnara-aug (context_researcher disabled — set context_researcher.disable=false and context_researcher.model in config)",
     );
 
@@ -1254,6 +1268,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
+    const ignoredShownIn = new Set<string>();
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const { projectDir, ignoredProjectKeys: ignored } = resolveCurrentProjectDeps(ctx);
+            if (ignored.length === 0 || ignoredShownIn.has(projectDir)) return;
+            const shown = ignored.slice(0, MAX_SHOWN_IGNORED_KEYS);
+            if (ignored.length > shown.length)
+                shown.push(`... and ${ignored.length - shown.length} more ignored project key(s)`);
+            for (const warning of shown) {
+                const text = shownPlainText(warning, MAX_SHOWN_REFUSAL_CHARS);
+                ctx.ui.notify(`Eidnara config warning: ${text}`, "warning");
+            }
+            ignoredShownIn.add(projectDir);
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "ignored project keys notice not shown:", error);
         }
     });
     pi.on("session_start", (_event, ctx) => {

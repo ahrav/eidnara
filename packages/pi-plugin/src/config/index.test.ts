@@ -2469,7 +2469,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             [TOKEN, digits, `${root} number, 5 chars`, `${top} number`],
             [`"${TOKEN}"`, word, `${root} string, ${word.length} chars`, `${top} string`],
             [`["${TOKEN}"]`, word, `${root} array, 1 item`, `${top} array`],
-            ["true", word, `${root} boolean true`, `${top} boolean`],
+            ["true", word, `${root} boolean`, `${top} boolean`],
             [TOKEN, word, "Invalid JSONC", "Invalid JSONC"],
         ]) {
             await withUserFile({ text, value }, (cwd, path) => {
@@ -2489,7 +2489,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
 
     it("renders each shape of a rejected value as OpenCode's loader does", async () => {
         for (const [literal, shape] of [
-            ["true", "boolean true"],
+            ["true", "boolean"],
             ["null", "null"],
             ['""', "string, 0 chars"],
             ["[]", "array, 0 items"],
