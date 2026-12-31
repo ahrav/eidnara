@@ -61,7 +61,11 @@ describe("test selection arguments", () => {
         const first = selectedTestFiles("rust", "fixture-1");
         const second = selectedTestFiles("rust", "fixture-2");
         expect([...first, ...second].sort()).toEqual(fixture);
-        expect(first[0]).toBe("tests/whole-history.test.ts");
+        const order = startOrder(fixture);
+        for (const [index, file] of order.entries()) {
+            const shard = index % 2 === 0 ? first : second;
+            expect(shard[Math.floor(index / 2)]).toBe(file);
+        }
         expect(first.length).toBe(Math.ceil(fixture.length / 2));
         expect(second.length).toBe(Math.floor(fixture.length / 2));
     });

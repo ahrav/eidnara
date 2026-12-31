@@ -81,8 +81,16 @@ test("the native addon job runs both fixture shards and the payload", () => {
     expect(job?.strategy.matrix.part.toSorted()).toEqual(["fixture-1", "fixture-2", "payload"]);
     const steps = job?.steps.filter((step) => step.run?.includes("test:rust --part")) ?? [];
     expect(steps).toHaveLength(2);
-    expect(steps.find((step) => step.if === "matrix.part == 'payload'")?.run).toContain("test:rust --part payload");
+    const payload = steps.find((step) => step.if === "matrix.part == 'payload'");
+    expect(payload?.run?.split("\n")).toContain("bun run --cwd packages/e2e-tests test:rust --part payload");
     const fixture = steps.find((step) => step.if === "matrix.part != 'payload'");
     expect(fixture?.env?.FIXTURE_PART).toBe("${{ matrix.part }}");
-    expect(fixture?.run).toContain('test:rust --part "$FIXTURE_PART"');
+    // Both shards must reach the final command, even though only the first runs the two shared checks.
+    expect(fixture?.run?.trimEnd().split("\n").slice(-5)).toEqual([
+        'if [ "$FIXTURE_PART" = fixture-1 ]; then',
+        "  bun run --cwd packages/e2e-tests test:fixture-contract",
+        "  bun run --cwd packages/e2e-tests validate-mode-manifest",
+        "fi",
+        'bun run --cwd packages/e2e-tests test:rust --part "$FIXTURE_PART"',
+    ]);
 });

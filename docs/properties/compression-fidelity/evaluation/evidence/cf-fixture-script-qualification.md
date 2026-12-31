@@ -21,27 +21,27 @@ receipt consumed by later delivery rows does not.
 ## Evidence trail
 
 - [Fixture target](../../../../../crates/daemon/Cargo.toml#L12-L15) requires
-  `direct-host-fixture`. The [control enum](../../../../../crates/daemon/examples/direct_host_fixture.rs#L660-L685)
+  `direct-host-fixture`. The [control enum](../../../../../crates/daemon/examples/direct_host_fixture.rs#L671-L726)
   accepts success, block, release, failure, outage, counters, shutdown, and the
   three script commands `script-cases`, `script-status`, and `script-source`.
-  [Dispatch](../../../../../crates/daemon/examples/direct_host_fixture.rs#L853-L865)
+  [Dispatch](../../../../../crates/daemon/examples/direct_host_fixture.rs#L1047-L1084)
   routes them to `CaseScript::select`, `CaseScript::status`, and
   `source_records`, returning each `ScriptError` code as a typed rejection.
-- [Case script](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L33)
+- [Case script](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L35)
   bounds a selection at `MAX_QUEUE = 8`.
-  [`select`](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L673-L703)
+  [`select`](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L723-L761)
   rejects an empty or over-bound queue and an unknown scenario before any state
   changes, then arms a new generation.
-  [`answer`](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L720-L755)
+  [`answer`](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L780-L823)
   consumes the front entry per admitted summarizer request, binds the scenario
   to the presented records, and returns `Exhausted` or `Mismatch` as a failure
   while counting it.
-  [`delivered`](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L759-L770)
+  [`delivered`](../../../../../crates/daemon/examples/direct_host_fixture/case_script.rs#L827-L839)
   records a binding only after the sink accepts the emitted text.
-- [Backend execution](../../../../../crates/daemon/examples/direct_host_fixture.rs#L405-L435)
+- [Backend execution](../../../../../crates/daemon/examples/direct_host_fixture.rs#L416-L443)
   parses the presented records from the request prompt and asks the armed
   script for an answer on a success or block behavior.
-  [`summary_text` and `emit_summary`](../../../../../crates/daemon/examples/direct_host_fixture.rs#L233-L269)
+  [`summary_text` and `emit_summary`](../../../../../crates/daemon/examples/direct_host_fixture.rs#L271-L308)
   turn a refused answer into a typed failure and hand the receipt to
   `delivered` only when the sink status is `Accepted`; `fixture-success` is the
   fallback for a prompt with no presented records.
@@ -63,11 +63,11 @@ receipt consumed by later delivery rows does not.
   gates the actual fold scenario and otherwise checks that the flag is false.
   [The flag](../../../../../packages/e2e-tests/src/rust-scenario-support.ts#L12-L18)
   is `EIDNARA_E2E_FOLD=1`; the live scenario checks nonempty history at lines 82-86.
-- [Current CI](../../../../../.github/workflows/ci.yml), the `fixture` part of
-  `.github/workflows/ci.yml#native-addon`, builds the fixture, sets
-  `EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `test:rust --part fixture`, which
-  includes the qualification test through `mode-manifest.json`. The fold flag
-  stays unset there. No specific CI run is claimed here.
+- [Current CI](../../../../../.github/workflows/ci.yml) runs two fixture
+  shards of the `native-addon` job. Both build the fixture and set
+  `EIDNARA_E2E_REQUIRE_FIDELITY=1`. The selector takes the qualification
+  test from the manifest and assigns it to one of the two shards in
+  start order. The fold flag stays unset. No specific CI run is claimed here.
 
 ## Failure scenario
 
