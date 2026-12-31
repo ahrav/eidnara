@@ -373,6 +373,10 @@ struct CaseState {
     /// answer of the case is held to them, apart from what the run holds between two cases.
     further: Option<HashSet<Operation>>,
     classes: HashMap<String, Option<Retention>>,
+    /// The handles and the work ids that the case's own answers issued, so that one issued twice inside the case is
+    /// told from one that another case issued first.
+    own_handles: HashSet<String>,
+    own_work: HashSet<String>,
 }
 
 struct BindTarget {
@@ -567,6 +571,8 @@ impl Run<'_> {
             quoted: Vec::new(),
             further: None,
             classes: HashMap::new(),
+            own_handles: HashSet::new(),
+            own_work: HashSet::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
             match self.step(&mut state, step) {
@@ -946,8 +952,11 @@ impl Run<'_> {
                 self.issued_handles
                     .entry(handle.clone())
                     .or_insert(state.number);
+                // A handle that the case itself drew before is the case's own break, whichever case drew it first.
+                let again = !state.own_handles.insert(handle.clone());
                 if let Some(first) = earlier {
                     let rule = "the binding's handle is one an earlier Bind of the run issued";
+                    let first = if again { state.number } else { first };
                     self.between(first, state.number, rule.into())?;
                 }
                 let (fewest, most) = NAME_BYTES;
@@ -1405,8 +1414,10 @@ impl Run<'_> {
             (CaptureCallForm::Work { piece }, CaptureOutcome::Work(work)) => {
                 let earlier = self.issued_work.get(&work.work_id).copied();
                 (self.issued_work.entry(work.work_id.clone())).or_insert(state.number);
+                let again = !state.own_work.insert(work.work_id.clone());
                 if let Some(first) = earlier {
                     let rule = "the `work_id` names an earlier lease of the run, or none of it";
+                    let first = if again { state.number } else { first };
                     self.between(first, state.number, rule.into())?;
                 }
                 state.holds_its_own_parts(gateway, &work)?;

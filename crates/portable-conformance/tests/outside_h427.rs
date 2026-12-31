@@ -236,6 +236,7 @@ fn a_fault_between_two_bindings_by_the_arrangement_that_shows_it() {
         Fault::ListsWhatBindAllows,
         Fault::BindsTheLowerVersion,
         Fault::ListsWriteUnderVersion2Alone,
+        Fault::HandleByPrincipal,
     ] {
         for (dir, cases) in &dirs {
             let ran = |cases: &[Filed]| -> Ran {

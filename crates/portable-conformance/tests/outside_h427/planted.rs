@@ -26,6 +26,9 @@ pub enum Fault {
     /// The build lists `write` of `memory` under version 2 alone, though it lists it for every binding as built: a binding
     /// of version 1 and one of version 2 are listed differently, also inside one case.
     ListsWriteUnderVersion2Alone,
+    /// The build makes a handle from the Bind's principal, so two bindings of one principal hold one handle, inside a
+    /// case and across cases.
+    HandleByPrincipal,
 }
 
 impl Fault {
@@ -35,6 +38,7 @@ impl Fault {
             Self::ListsWhatBindAllows => "lists what the Bind allows",
             Self::BindsTheLowerVersion => "binds the lower of two versions",
             Self::ListsWriteUnderVersion2Alone => "lists write under version 2 alone",
+            Self::HandleByPrincipal => "a handle made from the principal",
         }
     }
 }
@@ -45,7 +49,7 @@ pub struct Planted {
     /// The accepted Binds of the store in hand.
     bound: u64,
     /// The inner provider's handle for each handle that this provider gave out in the store in hand.
-    handles: HashMap<String, String>,
+    handles: HashMap<(String, String), String>,
 }
 
 impl Planted {
@@ -58,9 +62,10 @@ impl Planted {
         }
     }
 
-    /// The inner provider's handle for one that the suite sends.
-    fn inner_handle(&self, handle: &str) -> String {
-        (self.handles.get(handle)).map_or_else(|| handle.to_owned(), Clone::clone)
+    /// The inner provider's handle for one that the suite sends on a gateway.
+    fn inner_handle(&self, gateway: &str, handle: &str) -> String {
+        let given = (gateway.to_owned(), handle.to_owned());
+        (self.handles.get(&given)).map_or_else(|| handle.to_owned(), Clone::clone)
     }
 }
 
@@ -110,7 +115,12 @@ impl Provider for Planted {
                     self.bound += 1;
                     let given = format!("store-handle-{:06}", self.bound);
                     let inner = std::mem::replace(handle, given.clone());
-                    self.handles.insert(given, inner);
+                    self.handles.insert((gateway.to_owned(), given), inner);
+                }
+                Fault::HandleByPrincipal => {
+                    let given = format!("principal-handle-{}", request.request.principal);
+                    let inner = std::mem::replace(handle, given.clone());
+                    self.handles.insert((gateway.to_owned(), given), inner);
                 }
                 Fault::BindsTheLowerVersion => {}
                 Fault::ListsWriteUnderVersion2Alone => {
@@ -140,7 +150,7 @@ impl Provider for Planted {
         request: &Sent<ReachRequest>,
     ) -> Result<ReachAnswer, ProviderError> {
         let mut request = request.clone();
-        request.request.handle = self.inner_handle(&request.request.handle);
+        request.request.handle = self.inner_handle(gateway, &request.request.handle);
         self.inner.reach(gateway, &request)
     }
 
@@ -150,7 +160,7 @@ impl Provider for Planted {
         request: &Sent<EndRequest>,
     ) -> Result<EndAnswer, ProviderError> {
         let mut request = request.clone();
-        request.request.handle = self.inner_handle(&request.request.handle);
+        request.request.handle = self.inner_handle(gateway, &request.request.handle);
         self.inner.end(gateway, &request)
     }
 
@@ -160,7 +170,7 @@ impl Provider for Planted {
         request: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let mut request = request.clone();
-        request.request.handle = self.inner_handle(&request.request.handle);
+        request.request.handle = self.inner_handle(gateway, &request.request.handle);
         self.inner.write(gateway, &request)
     }
 
@@ -170,7 +180,7 @@ impl Provider for Planted {
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
         let mut request = request.clone();
-        request.handle = self.inner_handle(&request.handle);
+        request.handle = self.inner_handle(gateway, &request.handle);
         self.inner.capture(gateway, &request)
     }
 
@@ -184,7 +194,7 @@ impl Provider for Planted {
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let mut request = request.clone();
-        request.request.handle = self.inner_handle(&request.request.handle);
+        request.request.handle = self.inner_handle(gateway, &request.request.handle);
         self.inner.find(gateway, &request)
     }
 
@@ -194,7 +204,7 @@ impl Provider for Planted {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let mut request = request.clone();
-        request.request.handle = self.inner_handle(&request.request.handle);
+        request.request.handle = self.inner_handle(gateway, &request.request.handle);
         self.inner.read(gateway, &request)
     }
 
