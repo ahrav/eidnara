@@ -1,7 +1,12 @@
-import type { IsolatedEnv, SpawnedOpencode } from "../opencode-runner/spawn";
+import {
+    type IsolatedEnv,
+    type SpawnedOpencode,
+    type SpawnOptions,
+    spawnOpencode,
+} from "../opencode-runner/spawn";
 import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
-import { MODEL, type Peers, peerDiagnostics } from "./scenario";
+import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
 
 interface OpencodeClient {
     session: {
@@ -50,4 +55,42 @@ export async function opencodeTalk(
         },
         identity: (session) => ({ project_root: env.workdir, harness: "opencode", session }),
     };
+}
+
+/**
+ * Starts OpenCode in the window and with the thresholds at which the turns of `laterSession` fold a session, as `piTalk`
+ * starts Pi.
+ */
+export function spawnFoldingOpencode(
+    peers: Peers,
+    env: IsolatedEnv,
+    host: HermeticHostStack,
+    {
+        eidnaraConfig,
+        extraEnv,
+        openCodeConfigExtra,
+    }: Pick<SpawnOptions, "eidnaraConfig" | "extraEnv" | "openCodeConfigExtra"> = {},
+): Promise<SpawnedOpencode> {
+    const { live, sentinel } = peers;
+    return spawnOpencode({
+        mockProviderURL: sentinel.http1Url,
+        existingEnv: env,
+        userHostConnectionFile: host.connectionFile,
+        modelContextLimit: 30_000,
+        bedrock: {
+            baseURL: live.http1Url,
+            region: CREDENTIALS.region,
+            model: MODEL,
+            anthropicSentinelURL: sentinel.http1Url,
+        },
+        eidnaraConfig: {
+            execute_threshold_percentage: 25,
+            protected_tags: 1,
+            history_summarizer: { model: MODEL_REF },
+            memory: { auto_capture: true, auto_search: { enabled: false } },
+            ...eidnaraConfig,
+        },
+        extraEnv: { ...AWS_ENV, ...extraEnv },
+        openCodeConfigExtra,
+    });
 }

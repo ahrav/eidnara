@@ -1,5 +1,5 @@
 import { PiRpcClient } from "../pi-runner/rpc-client";
-import type { PiIsolatedEnv } from "../pi-runner/spawn";
+import type { PiIsolatedEnv, PiRunnerOptions } from "../pi-runner/spawn";
 import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
 import { AWS_ENV, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
@@ -17,7 +17,12 @@ export function piTalk(
         command,
         principal,
         extraArgs,
-    }: { command?: string; principal?: string; extraArgs?: readonly string[] } = {},
+        eidnaraConfig,
+        piSettingsExtra,
+    }: { command?: string; principal?: string } & Pick<
+        PiRunnerOptions,
+        "extraArgs" | "eidnaraConfig" | "piSettingsExtra"
+    > = {},
 ): Talk & { client(): PiRpcClient; close(): Promise<void>; readonly notices: readonly string[] } {
     let rpc: PiRpcClient | undefined;
     const notices: string[] = [];
@@ -43,6 +48,7 @@ export function piTalk(
             rpc = new PiRpcClient({
                 ...(command === undefined ? {} : { command }),
                 extraArgs,
+                piSettingsExtra,
                 mockProviderURL: peers.sentinel.http1Url,
                 env,
                 // As a shell has it, which keeps the name of a directory that was entered through a link.
@@ -66,6 +72,7 @@ export function piTalk(
                         auto_search: { enabled: false },
                         git_commit_indexing: { enabled: false },
                     },
+                    ...eidnaraConfig,
                 },
             });
             rpc.onEvent((event) => {

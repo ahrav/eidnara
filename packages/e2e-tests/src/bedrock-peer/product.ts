@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HermeticHostStack } from "../rust-runner/hermetic-host";
+import { type HermeticHostOptions, HermeticHostStack } from "../rust-runner/hermetic-host";
 import {
     detectHarnessRuntimeSources,
     ensurePiInstall,
@@ -21,7 +21,11 @@ import {
 export interface BedrockProduct {
     readonly peers: Peers;
     /** Starts a daemon on `dataDir`, whose model calls go through the real harnesses to the peer. */
-    startHost(dataDir: string, fixtureBin: string): Promise<HermeticHostStack>;
+    startHost(
+        dataDir: string,
+        fixtureBin: string,
+        options?: Pick<HermeticHostOptions, "daemonConfig" | "productionSearchManifest">,
+    ): Promise<HermeticHostStack>;
     stop(): Promise<void>;
 }
 
@@ -63,7 +67,7 @@ export async function startBedrockProduct(prepare = prepareRuntime): Promise<Bed
         return {
             peers,
             stop,
-            startHost: (dataDir, fixtureBin) =>
+            startHost: (dataDir, fixtureBin, options) =>
                 HermeticHostStack.start({
                     dataDir,
                     fixtureBin,
@@ -71,6 +75,7 @@ export async function startBedrockProduct(prepare = prepareRuntime): Promise<Bed
                     harnessRuntime,
                     credentialSource: AWS_ENV,
                     daemonConfig: { history_summarizer: { module_model: MODEL_REF } },
+                    ...options,
                 }),
         };
     } catch (error) {
