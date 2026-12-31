@@ -517,7 +517,8 @@ pub struct RipeSource {
     pub job_id: String,
     pub attempts: u32,
     pub failures: u32,
-    /// Its last extraction ended with no answer ([`MemoryStore::last_extraction_got_no_answer`]).
+    /// Its last extraction, or a reading behind that, ended with no answer
+    /// ([`MemoryStore::last_extraction_got_no_answer`]).
     pub got_no_answer: bool,
 }
 
@@ -624,7 +625,8 @@ impl CaptureSinceOpen {
 const OVERVIEW_SQL: &str = "SELECT rowid,CASE WHEN prepared_json IS NULL THEN 0 ELSE 1 END,CASE WHEN prepared_json IS NULL THEN attempts ELSE 0 END,CASE WHEN prepared_json IS NULL THEN paused_until_ms ELSE 0 END,created_at_ms FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL";
 /// What a source keeps in the place of an error whose statement reading, or change reading, was given up: it is extracted
 /// without it. Its freeze and its completion keep the code, and any later error of the source writes over it.
-pub const READING_GIVEN_UP_ERRORS: [&str; 2] = ["reading_given_up", "change_reading_given_up"];
+pub const READING_GIVEN_UP: &str = "reading_given_up";
+pub const CHANGE_READING_GIVEN_UP: &str = "change_reading_given_up";
 
 /// The codes that an abandoned row holds where the queue gave its source up, by which
 /// [`MemoryStore::memory_capture_overview`] counts it. A new code of such an end is added here.
@@ -1788,9 +1790,8 @@ impl MemoryStore {
             }
             prepared => prepared?,
         };
-        let [reading, change_reading] = READING_GIVEN_UP_ERRORS;
         let (stored, counts) = write.execute(&self.inner, |tx| {
-            let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=iif(last_error IN (?5,?6),last_error,NULL),retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,output,row.rowid,reading,change_reading])?;
+            let changed = tx.tx().execute("UPDATE memory_capture_jobs SET prepared_json=?3,last_error=iif(last_error IN (?5,?6),last_error,NULL),retry_at_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,output,row.rowid,READING_GIVEN_UP,CHANGE_READING_GIVEN_UP])?;
             let stored = tx.tx().query_row("SELECT prepared_json FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL",params![row.project,row.job_id,row.rowid],|row| row.get(0)).optional()?.flatten();
             // A write that lost the race stored nothing, so it owes no audit.
             Ok(if changed == 1 {
@@ -1876,10 +1877,9 @@ impl MemoryStore {
                 "invalid capture commit sequence".into(),
             ));
         }
-        let [reading, change_reading] = READING_GIVEN_UP_ERRORS;
         let counts = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=iif(last_error IN (?5,?6),last_error,NULL) WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid,reading,change_reading])?;
+            let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=iif(last_error IN (?5,?6),last_error,NULL) WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid,READING_GIVEN_UP,CHANGE_READING_GIVEN_UP])?;
             if changed == 1 {
                 retire_capture_scans(tx, &self.memory_capture_said_at, row.project, row.job_id)?;
                 self.mark_text_cleared();
@@ -1941,7 +1941,7 @@ impl MemoryStore {
         Ok(is_given_up)
     }
 
-    /// Whether the last extraction of a source that awaits another one ended with no answer.
+    /// Whether the last extraction of a source that awaits another one, or a reading behind that, ended with no answer.
     pub fn last_extraction_got_no_answer(
         &self,
         row: CaptureRow<'_>,

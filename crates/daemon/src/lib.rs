@@ -30955,6 +30955,20 @@ mod tests {
                 .await
         }
 
+        /// Holds each claim from here on where it has its reservation and looks for no work yet: tells when one has
+        /// begun, and lets one go for each word sent.
+        fn hold_claims(&self) -> (Arc<tokio::sync::Notify>, std::sync::mpsc::Sender<()>) {
+            let begun = Arc::new(tokio::sync::Notify::new());
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let held = Mutex::new(held);
+            let begins = Arc::clone(&begun);
+            self.native().preparing_for_test = Some(Arc::new(move || {
+                begins.notify_one();
+                let _ = held.lock().unwrap().recv();
+            }));
+            (begun, release)
+        }
+
         fn native(&self) -> std::sync::MutexGuard<'_, memory_capture::NativeCaptureState> {
             self.handler.native_capture.lock().unwrap()
         }
@@ -30997,31 +31011,58 @@ mod tests {
     }
 
     /// A lease that runs out behind the end of its route is taken back: no such issue counts, and the source waits from the
-    /// end of the lease, twice as long each time. The claim that finds one ran out may be of any queue and time.
+    /// end of the lease, twice as long each time. A claim of another queue takes one back too, and where that is refused
+    /// the next one does.
     #[tokio::test]
     async fn a_reading_whose_lease_runs_out_behind_its_route_is_taken_back() {
         for changes in [false, true] {
             let kind = if changes { "changes" } else { "reading" };
             let rig = ReadingRig::start(changes).await;
-            for (end, delay_ms) in [1_000, 2_000, 4_000].into_iter().enumerate() {
+            // A slow host does not outlast the waits behind these.
+            for _ in 0..5 {
+                let work = rig.next(7).await;
+                assert_eq!(rig.cancel(7, &work).await, "pending");
+                end_waits(&rig.store);
+            }
+            for (end, delay_ms) in [32_000, 64_000, 128_000].into_iter().enumerate() {
                 let route = 7 + end as u16;
                 let work = rig.next(route).await;
                 assert_eq!(ReadingRig::kind(&work), kind, "issue {end}");
                 rig.handler.unbind_route(test_route(route));
                 rig.dial(route + 1, true, changes);
                 let since_ms = now_ms();
+                let other = capture_binding(&rig.project, "opencode");
+                rig.handler.bind_route(test_route(20), other);
+                if end == 1 {
+                    let (begun, release) = rig.hold_claims();
+                    let mut held = Box::pin(rig.next(20));
+                    tokio::select! {
+                        claimed = &mut held => panic!("the claim is held, {claimed}"),
+                        () = begun.notified() => {}
+                    }
+                    rig.native().run_out_for_test(Duration::ZERO);
+                    assert_eq!(rig.next(20).await["state"], "pending", "a second one");
+                    assert_eq!(rig.row().0, 0, "a refused claim takes nothing back");
+                    release.send(()).unwrap();
+                    held.await;
+                    rig.native().preparing_for_test = None;
+                }
                 rig.native().run_out_for_test(Duration::ZERO);
+                if end == 2 {
+                    rig.next(20).await;
+                    assert_ne!(rig.row().0, 0, "the claim of another queue stores the wait");
+                }
                 let claimed = rig.next(route + 1).await;
                 assert_eq!(ReadingRig::kind(&claimed), "pending", "the source waits");
                 rig.waited(since_ms, delay_ms);
                 assert_eq!(rig.answer(route + 1, &work).await, "stale");
             }
-            // The lease ran out ten seconds ago, so the wait of eight behind its end is over.
+            // The lease ran out 130 seconds ago, so the wait of 128 behind its end is over.
             let work = rig.next(10).await;
             assert_eq!(ReadingRig::kind(&work), kind);
             rig.handler.unbind_route(test_route(10));
             rig.dial(11, true, changes);
-            rig.native().run_out_for_test(Duration::from_secs(10));
+            rig.native().run_out_for_test(Duration::from_secs(130));
             let work = rig.next(11).await;
             assert_eq!(ReadingRig::kind(&work), kind);
             assert_eq!(rig.answer(11, &work).await, "processed");
@@ -31109,14 +31150,7 @@ mod tests {
             rig.dial(8, true, changes);
             let since_ms = now_ms();
             if meets_it {
-                let begun = Arc::new(tokio::sync::Notify::new());
-                let (release, held) = std::sync::mpsc::channel::<()>();
-                let held = Mutex::new(held);
-                let begins = Arc::clone(&begun);
-                rig.native().preparing_for_test = Some(Arc::new(move || {
-                    begins.notify_one();
-                    let _ = held.lock().unwrap().recv();
-                }));
+                let (begun, release) = rig.hold_claims();
                 let mut claim = Box::pin(rig.next(8));
                 tokio::select! {
                     claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
@@ -31169,6 +31203,40 @@ mod tests {
         }
     }
 
+    /// A claim that gets the work of another source replaces the lease of a harness that left. The reading of that one is
+    /// taken back, its source waits, and the other source's work goes out. A store that fails to hold the wait takes no
+    /// work back.
+    #[tokio::test]
+    async fn a_reading_replaced_by_the_work_of_another_source_is_taken_back() {
+        for (changes, is_stored) in [(false, true), (true, true), (false, false)] {
+            let case = format!("changes: {changes}, stored: {is_stored}");
+            let rig = ReadingRig::start(changes).await;
+            let left = rig.next(7).await;
+            rig.offer("u3", "we keep quokka notes in the ledger").await;
+            let holds_ms = now_ms() + 60_000;
+            let mut sql = format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms={holds_ms} WHERE message_id='u2';"
+            );
+            if !is_stored {
+                sql += "CREATE TRIGGER fails BEFORE UPDATE ON memory_capture_jobs WHEN NEW.last_error='cancelled' BEGIN SELECT RAISE(ABORT,'planted'); END;";
+            }
+            rig.store.execute_tag_sql_for_test(&sql).unwrap();
+            rig.handler.unbind_route(test_route(7));
+            rig.dial(8, true, changes);
+            let since_ms = now_ms();
+            let work = rig.next(8).await;
+            assert_eq!(ReadingRig::kind(&work), "reading", "{case}");
+            assert!(work["prompt"].as_str().unwrap().contains("ledger"));
+            assert_eq!(rig.answer(8, &left).await, "stale", "{case}");
+            if is_stored {
+                rig.waited(since_ms, 1_000);
+            } else {
+                assert_eq!(rig.row().0, holds_ms, "{case}");
+            }
+            assert_eq!(rig.answer(8, &work).await, "processed", "{case}");
+        }
+    }
+
     /// A claim on a route with the reading off takes the source of a harness that left for its extraction. The reading's
     /// end counts, and the deadline that the dispatch has stored stands, though the wait would be longer.
     #[tokio::test]
@@ -31214,6 +31282,12 @@ mod tests {
     #[tokio::test]
     async fn a_reading_whose_lease_runs_out_under_a_claim_is_taken_back() {
         let rig = ReadingRig::start(false).await;
+        // A slow host does not outlast the waits behind these.
+        for _ in 0..5 {
+            let work = rig.next(7).await;
+            assert_eq!(rig.cancel(7, &work).await, "pending");
+            end_waits(&rig.store);
+        }
         let left = rig.next(7).await;
         assert_eq!(ReadingRig::kind(&left), "reading");
         rig.handler.unbind_route(test_route(7));
@@ -31233,12 +31307,12 @@ mod tests {
         rig.native().preparing_for_test = None;
         assert_eq!(rig.answer(8, &left).await, "stale");
         assert_eq!(rig.next(8).await["state"], "pending");
-        rig.waited(since_ms, 1_000);
+        rig.waited(since_ms, 32_000);
         let work = rig.next(8).await;
         assert_eq!(ReadingRig::kind(&work), "reading");
         let since_ms = now_ms();
         assert_eq!(rig.cancel(8, &work).await, "pending");
-        rig.waited(since_ms, 2_000);
+        rig.waited(since_ms, 64_000);
     }
 
     /// A harness that lost or closed its route with a batch in flight answers on a route that it opens

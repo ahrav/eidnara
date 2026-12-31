@@ -6,7 +6,7 @@ use crate::config::{CaptureModels, StatementReadingConfig};
 use crate::model_usage::{Call, ProjectKind};
 use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
-use memory_store::memory_capture::RipeSource;
+use memory_store::memory_capture::{CHANGE_READING_GIVEN_UP, READING_GIVEN_UP, RipeSource};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -253,11 +253,11 @@ impl NativeCaptureState {
     }
 
     /// Says whether a claim looks for work in the place of `lease`, whose reading is open to be found then.
-    fn mark_left(&mut self, lease: &NativeLease, is_left: bool) {
+    fn mark_displaced(&mut self, lease: &NativeLease, is_displaced: bool) {
         if let Some((rowid, kind)) = lease.plan.as_ref().and_then(NativePlan::reading)
             && let Some(issues) = self.readings.issues(rowid, kind)
         {
-            issues.is_left = is_left;
+            issues.is_displaced = is_displaced;
         }
     }
 
@@ -309,11 +309,7 @@ impl NativeCaptureState {
     }
 
     pub(crate) fn expire_ready_for_test(&mut self) {
-        for lease in self.leases.values_mut() {
-            if lease.plan.is_some() {
-                lease.expires = Instant::now();
-            }
-        }
+        self.run_out_for_test(Duration::ZERO);
     }
 
     pub(crate) fn expire_all_for_test(&mut self) {
@@ -560,7 +556,7 @@ impl Drop for LeaseGuard {
                 let displaced = ended.and_then(|lease| lease.displaced);
                 // One that has run out meanwhile stands again too: the next claim takes its reading back.
                 if let Some(Displaced { lease, .. }) = displaced {
-                    state.mark_left(&lease, false);
+                    state.mark_displaced(&lease, false);
                     state.leases.insert(self.key.clone(), *lease);
                 }
             }
@@ -809,12 +805,10 @@ impl HandlerCore {
                 state.leases.extend(over);
                 return state.end_of_drain(caller, None, json!({"state":"pending"}));
             }
-            let over = over.into_iter();
-            let taken_back: Vec<_> = over
-                .filter_map(|(_, lease)| state.take_back(lease))
-                .collect();
+            let over = over.into_iter().map(|(_, lease)| lease);
+            let taken_back: Vec<_> = over.filter_map(|lease| state.take_back(lease)).collect();
             if let Some(displaced) = &displaced {
-                state.mark_left(&displaced.lease, true);
+                state.mark_displaced(&displaced.lease, true);
             }
             state.leases.insert(
                 key.clone(),
@@ -866,14 +860,14 @@ impl HandlerCore {
                     preparing();
                 }
             }
+            if work.store_waits(taken_back).is_err() {
+                return respond(json!({"state":"store_failed"}));
+            }
             let word = consent.word();
             let Some(named) = word.models() else {
                 return word.refusal();
             };
             work.keep_named_models(named);
-            if work.store_waits(taken_back).is_err() {
-                return respond(json!({"state":"store_failed"}));
-            }
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
                 NextStep::StoreOpening => {
@@ -903,7 +897,7 @@ impl HandlerCore {
             if !wanted.load(Ordering::Acquire) {
                 return respond(json!({"state":"pending"}));
             }
-            if let Some(answer) = work.end_left_lease(&guard, &plan) {
+            if let Some(answer) = work.end_displaced_lease(&guard, &plan) {
                 return respond(answer);
             }
             // A reservation that lapsed during preparation issues nothing, so
@@ -933,7 +927,7 @@ impl HandlerCore {
                 })
                 .collect();
             // A reading is no extraction attempt: it leaves the source's
-            // dispatch count and backoff as they are, and the count of its
+            // dispatch count as it is, and the count of its
             // issues that were not taken back bounds it
             // ([`super::reading::MAX_READING_ISSUES`]). Its
             // source is read from the queue again here, so a source swept
@@ -1006,8 +1000,9 @@ impl HandlerCore {
                             (PlanKind::Extraction, _) | (_, None) => {}
                         }
                         taken_back = displaced.and_then(|left| state.take_back(*left.lease));
-                        // This dispatch of the same source has stored a deadline of its own.
-                        taken_back.take_if(|(source, _)| rows.contains(&source.rowid));
+                        // An extraction of the same source has stored a deadline of its own.
+                        let is_dispatch = kind == PlanKind::Extraction;
+                        taken_back.take_if(|(job, _)| is_dispatch && rows.contains(&job.rowid));
                         None
                     }
                     lease => Some((plan, lease.is_none())),
@@ -1036,10 +1031,10 @@ impl HandlerCore {
                     respond(json!({"state":"pending"}))
                 };
             }
-            if work.store_waits(taken_back).is_err() {
-                return respond(json!({"state":"store_failed"}));
-            }
             guard.retained = true;
+            if work.store_waits(taken_back).is_err() {
+                reportln!("daemon: a source whose reading was taken back waits for nothing");
+            }
             respond(response)
         })
         .await
@@ -2077,7 +2072,7 @@ impl CaptureWork {
 
     /// Where `plan` asks for the very reading of the lease that the claim of `guard` displaced, ends that lease and gives
     /// the claim's answer: nothing is handed out, and the source waits.
-    fn end_left_lease(&self, guard: &LeaseGuard, plan: &NativePlan) -> Option<Value> {
+    fn end_displaced_lease(&self, guard: &LeaseGuard, plan: &NativePlan) -> Option<Value> {
         let reading = plan.reading()?;
         let mut state = self.native.lock().expect("native capture leases mutex");
         let lease = (state.leases.get_mut(&guard.key)).filter(|lease| lease.token == guard.token);
@@ -2120,19 +2115,20 @@ impl CaptureWork {
         let Some(cause) = (native().readings).cause_to_give_up(job.rowid, kind, is_late) else {
             return Ok(false);
         };
-        let [reading, change_reading] = memory_store::memory_capture::READING_GIVEN_UP_ERRORS;
         let is_change = kind == PlanKind::Changes;
-        let code = if is_change { change_reading } else { reading };
+        let (name, code) = if is_change {
+            ("change", CHANGE_READING_GIVEN_UP)
+        } else {
+            ("statement", READING_GIVEN_UP)
+        };
         (self.store)
             .fail_memory_capture(job.row(), code, 0, false, now_ms())
             .map_err(|_| "store_failed")?;
-        let name = if is_change {
+        if is_change {
             native().readings.settle_changes(job.rowid, Vec::new());
-            "change"
         } else {
             native().readings.record(job.rowid, Vec::new());
-            "statement"
-        };
+        }
         reportln!("daemon: {name} reading given up: {cause}");
         Ok(true)
     }
@@ -2428,6 +2424,7 @@ impl CaptureWork {
             for job in &unprepared {
                 self.give_up(job, PlanKind::Reading, is_late(job))?;
                 if self.reading.changes {
+                    // Whether its time is up is asked below, behind what settles one with no change.
                     self.give_up(job, PlanKind::Changes, false)?;
                 }
             }

@@ -13,6 +13,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use host_runtime::{Client, ClientRoute, RequestOptions, TargetKind};
+use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, wait_for_store};
 
@@ -27,28 +28,18 @@ fn start_with_user_tier(root: &Path, user_tier: &str) -> FixtureProcess {
         .start()
 }
 
-/// The rows of `sql` over the fixture's memory store, as the `sqlite3` program prints them.
+/// The rows of `sql` over the fixture's memory store.
 fn store_rows(root: &Path, sql: &str) -> Vec<String> {
     let descriptor = daemon::managed_store_descriptor(root).expect("descriptor");
     let storage::StorageBackend::Sqlite { path } = &descriptor.backend else {
         panic!("the fixture store is SQLite");
     };
     let path: std::path::PathBuf = path.clone().into();
-    let output = std::process::Command::new("sqlite3")
-        .arg("-readonly")
-        .arg(&path)
-        .arg(sql)
-        .output()
-        .expect("sqlite3 runs");
-    assert!(
-        output.status.success(),
-        "sqlite3: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::to_owned)
-        .collect()
+    let store =
+        Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).expect("store");
+    let mut rows = store.prepare(sql).expect("query");
+    let rows = rows.query_map([], |row| row.get(0)).expect("rows");
+    rows.collect::<rusqlite::Result<_>>().expect("row")
 }
 
 /// The capture queue in short: for each state of a row, how many rows are in it.

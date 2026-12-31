@@ -22,6 +22,8 @@ const BOUND_MS: i64 = 6 * HOUR_MS;
 /// The longest wait behind one end.
 const LONGEST_WAIT_MS: i64 = 128 * SECOND_MS;
 
+/// The words under which a harness gives a reading back with no answer of a model.
+const GIVEN_BACK_AS: [&str; 2] = ["provider_unavailable", "cancelled"];
 const FIRST: &str = "We tag quokka releases from the wombat branch.";
 const SECOND: &str = "We tag quokka releases from the numbat branch now.";
 
@@ -123,9 +125,8 @@ impl Rig {
     }
 
     async fn give_back_on(&self, channel: u16, work: &Value, end: usize) {
-        let word = ["provider_unavailable", "cancelled"][end % 2];
         let ended = json!({"method": "memory.capture.submit", "session_id": SESSION,
-            "lease": work["lease"], "error": word});
+            "lease": work["lease"], "error": GIVEN_BACK_AS[end % 2]});
         assert_eq!(self.call_on(channel, ended).await["state"], "pending");
     }
 
@@ -246,6 +247,7 @@ async fn a_reading_that_is_given_back_is_asked_again_behind_a_wait() {
             "end {end}: {row:?}"
         );
         assert_eq!((row.attempts, row.failures), (0, 0), "end {end}");
+        assert_eq!(row.error.as_deref(), Some(GIVEN_BACK_AS[end % 2]));
         waited_ms.push(row.retry_at_ms - before_ms);
         kernel::test_clock::step(back_ms + wait_ms);
         work = rig.next_is("reading").await;
@@ -377,6 +379,7 @@ async fn a_change_reading_that_is_given_back_for_six_hours_is_given_up() {
     rig.state("first", FIRST).await;
     rig.offer("second", SECOND).await;
     let work = rig.next_is("reading").await;
+    kernel::test_clock::step(3 * HOUR_MS);
     rig.answer(&work).await;
     let work = rig.give_back_until_given_up("second", "changes").await;
     rig.completes("second", &work, Some("change_reading_given_up"))
