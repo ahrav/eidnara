@@ -44775,19 +44775,22 @@ mod tests {
     }
 
     /// A person's call that makes the session's stored row marks the session as her pass does: another person's pass on the
-    /// root is refused and changes nothing, and she and a route that names nobody are served. It rejects a write of the root
+    /// root and his discovery at a second root are refused and change nothing, and she and a route that names nobody are
+    /// served. It rejects a write of the root
     /// with no mark.
     #[tokio::test(flavor = "current_thread")]
     async fn a_persons_call_ahead_of_any_pass_marks_the_session() {
         for (method, request) in makers_of_the_row() {
-            let (handler, store, _dir, root) =
+            let (handler, store, dir, root) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
             bind_persons(&handler, &root, &default_test_config());
+            bind_elsewhere(&handler, dir.path(), &default_test_config());
             let made = answer_on(&handler, HERS, request).await;
             assert!(made.contains("\"ok\":true"), "{method}: {made}");
             let marked = root_values(&root, &[ALICES_TERM]);
             assert_eq!(rows_of(&store, "ses").2, marked, "{method}");
             assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            assert_refused_to(&handler, &store, HIS_ELSEWHERE, boundary_of_ses()).await;
             for channel in [HERS, NOBODYS] {
                 accepted_pass(&handler, channel, stored_window()).await;
             }
