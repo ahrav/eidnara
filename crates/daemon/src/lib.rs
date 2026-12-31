@@ -272,7 +272,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it. A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it, the lineage row that a pass's commit or a descent's copy writes among them. The lineage row that a call writes with a session's stored state holds the bound root (`route_lineage`). A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -371,7 +371,7 @@ fn binding_intent(
     first_pass: bool,
 ) -> FoldAuthorityIntent {
     FoldAuthorityIntent {
-        eidnara_folds: binding.config.eidnara_folds(),
+        eidnara_folds: binding.config.serves_edits(),
         admitted: binding.config.admission == config::ConfigAdmission::Admitted,
         sibling_bound,
         first_pass,
@@ -3333,7 +3333,8 @@ pub struct HandlerCore {
     transform_route_channels: Mutex<HashMap<RouteHandle, (String, PathBuf)>>,
     /// In-process lineage for sessions with a bound route; the durable `transform_session_roots`
     /// table is the authority that outlives teardown and restart. Beside a root stands a [`marked_root`] of it for each
-    /// person whose accepted transform there this process ran or read; the store can hold marks that are missing here.
+    /// person of whose accepted transform there, or call that made the session's row there, this process knows; the store can
+    /// hold marks that are missing here.
     /// `durable_lineage`
     /// re-populates this from it, so the map stays bounded by live sessions. A `session.delete` that outlives its
     /// route and fails leaves its session's root here until the session's last route closes or a delete is served.
@@ -5906,7 +5907,7 @@ impl HandlerCore {
             .any(|(session, root)| session == session_id && root == resolved_root)
     }
 
-    /// The persons of whom this process holds an accepted transform of `session_id` on `resolved_root`, by their terms.
+    /// The persons of whom this process holds a mark of `session_id` on `resolved_root`, by their terms.
     fn process_persons(&self, session_id: &str, resolved_root: &Path) -> Vec<String> {
         let roots = self
             .transform_session_roots
@@ -5919,7 +5920,7 @@ impl HandlerCore {
     }
 
     /// Whether what this process holds is enough to serve `session_id` on the route of `project`: the root is proven, and
-    /// the person that the route names, where it names one, has an accepted transform there. Another person's mark can
+    /// the person that the route names, where it names one, has a mark there. Another person's mark can
     /// stand in the store alone, so without the route's own the store is asked.
     fn process_serves(
         &self,
@@ -8451,7 +8452,13 @@ impl HandlerCore {
         if !binding.config.transient_tools.is_empty() {
             return respond(json!({ "ok": true }));
         }
-        match store.set_todo_state(&session_id, &normalized, owner_message_id, &state_hash) {
+        match store.set_todo_state_by_route(
+            &session_id,
+            &normalized,
+            owner_message_id,
+            &state_hash,
+            route_lineage(&binding.reader()),
+        ) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
             }
@@ -8468,7 +8475,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let store = self.store();
-        let (session_id, _binding) =
+        let (session_id, binding) =
             match self.bound_session(channel, request, "session.flush").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
@@ -8477,7 +8484,7 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
-        match store.arm_soft_refresh(&session_id) {
+        match store.arm_soft_refresh_by_route(&session_id, route_lineage(&binding.reader())) {
             Ok(armed) => respond(json!({ "ok": true, "armed": armed })),
             Err(error) => PreparedOutcome::Error {
                 code: "store_write_failed".to_string(),
@@ -8905,7 +8912,10 @@ impl HandlerCore {
         };
         let plan = fold_authority::plan(record, intent);
         let applied = match record.applied {
-            Some(true) if let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) => {
+            Some(true)
+                if !binding.config.edits_alone()
+                    && let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) =>
+            {
                 format!("eidnara, summarizer stalled ({why} at the last pass)")
             }
             Some(applied) => fold_authority::authority_name(applied).to_string(),
@@ -9269,6 +9279,7 @@ impl HandlerCore {
             && record
                 .applied
                 .unwrap_or_else(|| binding.config.eidnara_folds())
+            && !binding.config.edits_alone()
         {
             let summarizer = &mut response["history_summarizer"];
             if let Some(failures) = &loaded.meta.history_summarizer.model_failures {
@@ -9571,7 +9582,7 @@ impl HandlerCore {
             }
         };
         let eidnara_folds = applied.unwrap_or_else(|| binding.config.eidnara_folds());
-        if !eidnara_folds {
+        if !eidnara_folds || binding.config.edits_alone() {
             return respond(json!({
                 "ok": false,
                 "disposition": "failed",
@@ -10541,6 +10552,7 @@ impl HandlerCore {
             Ok(selection) => selection,
             Err(error) => return error,
         };
+        let has_no_summaries = binding.config.edits_alone();
         if requested_selection.guidance_override.is_none() {
             requested_selection.guidance_override = binding.config.prompt_surface_guidance_override;
         }
@@ -10574,9 +10586,11 @@ impl HandlerCore {
             prompt_surface::GuidanceVariant::NoReduce
         };
         let asset = prompt_surface::guidance_asset(selection.preset, variant);
+        let cut = has_no_summaries.then(|| prompt_surface::without_summaries(asset.bytes));
         let base_text = selection
             .guidance_override
             .as_deref()
+            .or(cut.as_deref())
             .unwrap_or(asset.bytes);
         let language_text = request
             .get("language")
@@ -10970,6 +10984,10 @@ impl HandlerCore {
             };
         }
         if let Ok(binding) = self.resolve_binding(channel, &parsed.session_id) {
+            // The harness has the tool, and a list that the daemon adds by itself is no drop of the agent's.
+            if binding.config.edits_alone() {
+                parsed.todo_tool_present = Some(false);
+            }
             parsed.transient_tools = binding.config.transient_tools;
         }
         let derive_ck = match derive_native_window(entry.meter, &mut parsed, serializer_profile) {
@@ -11792,6 +11810,7 @@ impl HandlerCore {
             memory_project: binding.kernel_project.digest(),
             memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
+            agent_drops_alone: binding.config.edits_alone(),
             folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -12148,7 +12167,7 @@ impl HandlerCore {
                 .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error.into()))?
                 .then_some(term);
         }
-        // Lineage is proof that this root produced accepted session state, so it is recorded
+        // Lineage is proof that this root produced session state, so a transform's is recorded
         // only after the transform succeeds; a rejected attempt must not authorize facade
         // routes for a root the session never served. The copy of a committed descent has its row
         // in the store from the descent on, also where the attempt is rejected behind it.
@@ -12214,6 +12233,26 @@ impl HandlerCore {
         if !summarizer.eidnara_folds {
             return PreparedHistorySummarizerAction::Complete(
                 HistorySummarizerDiagnostics::disabled(NATIVE_AUTHORITY),
+            );
+        }
+        // Ahead of the archive too, which takes messages out of a full window.
+        let config = &env.binding.config;
+        if config.edits_alone() {
+            // A run of an earlier configuration is ended here too: while it stands, each ordinary pass waits for it.
+            self.maybe_spawn_reattach(
+                Arc::clone(&env.store),
+                summarizer.served,
+                &env.binding,
+                summarizer.projection,
+                env.pass_now,
+            );
+            let no_fire = if config.model_chain.is_empty() {
+                "no_models"
+            } else {
+                "compaction_off"
+            };
+            return PreparedHistorySummarizerAction::Complete(
+                HistorySummarizerDiagnostics::disabled(no_fire),
             );
         }
         self.prepare_history_summarizer_fire(
@@ -13182,7 +13221,7 @@ impl HandlerCore {
         {
             hook();
         }
-        match store.apply_authority_state_sync(ModuleStateSyncRequest {
+        let sync = ModuleStateSyncRequest {
             session_id: &binding.session,
             project_path: &root_path,
             shadow_generation: parsed.shadow_generation,
@@ -13224,7 +13263,8 @@ impl HandlerCore {
             last_todo_state: parsed.last_todo_state,
             project_memory_epoch: parsed.project_memory_epoch,
             acked_watermarks,
-        }) {
+        };
+        match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader())) {
             Ok(result) => {
                 self.set_note_evaluation_capability(
                     binding.kernel_project.root(),
@@ -14429,8 +14469,7 @@ impl HandlerCore {
         // with lineage under another root and no accepted transform on this one, or with another person's here and none of
         // the route's own, is refused by
         // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
-        // A session without any transform lineage (one
-        // before its first accepted transform, or one running compaction-off, has sent none)
+        // A session without any transform lineage
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
         // on this root and not proven by it asks the resolver. The same predicate applies to
@@ -19105,6 +19144,17 @@ fn mcp_text_result(text: String, is_error: bool) -> PreparedOutcome {
 
 fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
     mcp_text_result(message.into(), true)
+}
+
+/// The lineage that a call of the route `reader` gives a session whose stored row it makes. The root is the one that the bind
+/// resolved, or the name that its directory had where that was gone by then, as for a person's separate mark. `None` for a
+/// root that is not UTF-8: the store holds roots as text, so the row would name another root and refuse the session its own.
+fn route_lineage(reader: &kernel_routes::ProjectBinding) -> Option<memory_store::RouteLineage<'_>> {
+    let root = reader.named.as_deref().unwrap_or(reader).root();
+    Some(memory_store::RouteLineage {
+        root: root.to_str()?,
+        person: reader.principal_term(),
+    })
 }
 
 /// The refusal for a session whose transform lineage is on another root alone, or that another person's route made here.
@@ -33582,6 +33632,7 @@ mod tests {
             model_chain: vec!["test/model".to_string()],
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
+            compaction_edits: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -44201,6 +44252,67 @@ mod tests {
         }
     }
 
+    /// A stored state that a route made ahead of any pass counts on its root as an accepted transform of that route, also once
+    /// another project's pass is let in by its window: the first project is served, in the process and behind a restart. No
+    /// ordered calls give the session a stored message with no pass of the first project, so the test stores one. It rejects
+    /// a rule that asks the first project for an accepted transform there.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_write_proves_its_root_beside_the_pass_of_another() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        bind_ses(&handler, 7, &root);
+        bind_ses(&handler, 8, &other);
+        answer_on(&handler, 7, todo_of_ses()).await;
+        assert_refused_to(&handler, &store, 8, stored_window()).await;
+
+        let donor = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "donor");
+        handler.bind_route(test_route(9), donor);
+        let mut window = stored_window();
+        window["session_id"] = json!("donor");
+        accepted_pass(&handler, 9, window).await;
+        let shown = store.load_block_identities("donor", &["m1"]).unwrap();
+        store.upsert_block_identities_for_test("ses", shown);
+        accepted_pass(&handler, 8, stored_window()).await;
+        let mut roots = [root_values(&root, &[]), root_values(&other, &[])].concat();
+        roots.sort();
+        assert_eq!(rows_of(&store, "ses").2, roots);
+        let anew = restarted(&store, &[root.clone(), other]);
+        for handler in [&handler, &anew] {
+            let status = answer_on(handler, 7, status_with_segments()).await;
+            assert!(status.contains("\"ok\":true"), "{status}");
+        }
+        let fork = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+        anew.bind_route(test_route(9), fork);
+        let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+        let descent = answer_on(&anew, 9, descent).await;
+        assert!(!descent.contains("session_unresolved"), "{descent}");
+        let another = request(vec![ck("x1", 1, "another conversation")]);
+        accepted_pass(&anew, 7, another).await;
+    }
+
+    /// The row that a pass's commit writes follows the path that the route was opened with, and the daemon's own record of the
+    /// pass the root that the bind resolved: here a link that leads to another project's directory by then. It rejects a
+    /// commit that writes on the bind's root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_stores_the_root_that_its_opened_path_names_and_holds_the_binds() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+        std::fs::create_dir_all(&other).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bind_ses(&handler, 7, &link);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let passed = accepted_pass(&handler, 7, stored_window()).await;
+        assert_eq!(passed["committed"], json!(true), "{passed}");
+        assert_eq!(rows_of(&store, "ses").2, root_values(&other, &[]));
+        let held = handler.transform_session_roots.lock().unwrap();
+        assert_eq!(held["ses"], [canonical_root(&root)].into());
+    }
+
     /// A person's mark goes to the root that the route's bind resolved, which is the one the guard asks about, also where
     /// the link that the route was opened through leads elsewhere by the time of the pass.
     #[cfg(unix)]
@@ -44345,6 +44457,159 @@ mod tests {
         accepted_pass(&handler, HIS, stored_window()).await;
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
         assert_refused_to(&handler, &store, HERS, stored_window()).await;
+    }
+
+    /// The methods that make the session's stored row ahead of any pass, each with a request of it.
+    fn makers_of_the_row() -> [(&'static str, Value); 3] {
+        [
+            ("todo_state.set", todo_of_ses()),
+            ("session.flush", flush_ses()),
+            ("state_sync", state_sync_of_ses()),
+        ]
+    }
+
+    /// Of the requests here, sent ahead of any pass, those of three methods alone make the session's stored row, and each
+    /// stores with it the root that its route's bind resolved, also where a link to another project has taken the place of that
+    /// root by then. It rejects a further method among them that makes the row, a row with no root, the spelling of the link
+    /// that the route was opened through, and a root that is resolved anew at the call.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_ahead_of_any_pass_stores_its_routes_root_with_the_sessions_row() {
+        let seed = json!({
+            "method": "authority.seed",
+            "context_store_uuid": "authority-uuid",
+            "project": "git:a",
+            "domain": "notes",
+            "rows": [{ "source_row_id": 1, "snapshot": {
+                "id": 1, "project_path": "git:a", "session_id": "ses", "type": "session",
+                "status": "active", "content": "a note", "created_at": 1, "updated_at": 1,
+            }}],
+        });
+        let register = json!({
+            "method": "note.evaluation.register",
+            "evaluator_instance": "evaluator",
+            "policy_version": 0,
+            "capacity": 2,
+            "wake_owned": false,
+        });
+        let requests = requests_of_the_session()
+            .into_iter()
+            .chain(further_requests_of_the_session())
+            .filter(|request| request["kind"] != "transform")
+            .chain([seed, register, seed_batch(0, 1, 0, 0)]);
+        let makers = makers_of_the_row().map(|(method, _)| method);
+        let mut made = std::collections::BTreeSet::new();
+        for request in requests {
+            let (handler, store, dir, root) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+            std::fs::create_dir_all(&other).unwrap();
+            std::os::unix::fs::symlink(&root, &link).unwrap();
+            bind_persons(&handler, &link, &default_test_config());
+            if ["authority.seed", "note.evaluation.register"]
+                .map(Value::from)
+                .contains(&request["method"])
+            {
+                activate_notes_module_authority_via_finish_prepare(&store, link.to_str().unwrap());
+                let served = answer_on(&handler, NOBODYS, request.clone()).await;
+                assert!(served.contains("\"ok\":true"), "{served}");
+                assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{request}");
+                continue;
+            }
+            let bound = root_values(&root, &[]);
+            replace_by_link(&root, &other);
+            answer_on(&handler, NOBODYS, request.clone()).await;
+            let (version, _, roots) = rows_of(&store, "ses");
+            if version.is_some() {
+                assert_eq!(roots, bound, "{request}");
+                made.insert(request["method"].as_str().unwrap().to_owned());
+            }
+        }
+        assert_eq!(made, makers.map(str::to_owned).into());
+    }
+
+    /// A root that was gone at its bind and is a spelling through a link is stored by the name that its directory had, so that
+    /// a route bound at that name is served its session. It rejects the spelling.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_at_a_removed_root_stores_the_name_that_its_directory_had() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let own = canonical_root(&root);
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        bind_ses(&handler, 7, &dir.path().join("home/project"));
+        bind_ses(&handler, 8, &own);
+        answer_on(&handler, 7, flush_ses()).await;
+        assert_eq!(rows_of(&store, "ses").2, [own.to_str().unwrap()]);
+        for route in [7, 8] {
+            let status = answer_on(&handler, route, status_with_segments()).await;
+            assert!(status.contains("\"ok\":true"), "{route}: {status}");
+        }
+    }
+
+    /// A root whose directory's name is not UTF-8 is stored with no lineage row, and the session's own pass is served behind
+    /// the call. It rejects a row under the name with its bytes replaced, which is another root's to the lineage rule.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_at_a_root_that_is_not_utf8_leaves_the_session_to_its_own_project() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let (handler, store, dir, _) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (root, link) = (
+            dir.path().join(std::ffi::OsStr::from_bytes(b"app-\xff")),
+            dir.path().join("link"),
+        );
+        std::fs::create_dir(&root).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        bind_ses(&handler, 7, &link);
+        let made = answer_on(&handler, 7, todo_of_ses()).await;
+        assert!(made.contains("\"ok\":true"), "{made}");
+        assert_eq!(rows_of(&store, "ses"), (Some(1), 0, Vec::new()));
+        accepted_pass(&handler, 7, stored_window()).await;
+    }
+
+    /// A person's call that makes the session's stored row marks the session as her pass does: another person's pass on the
+    /// root is refused and changes nothing, and she and a route that names nobody are served. It rejects a write of the root
+    /// with no mark.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_persons_call_ahead_of_any_pass_marks_the_session() {
+        for (method, request) in makers_of_the_row() {
+            let (handler, store, _dir, root) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            bind_persons(&handler, &root, &default_test_config());
+            let made = answer_on(&handler, HERS, request).await;
+            assert!(made.contains("\"ok\":true"), "{method}: {made}");
+            let marked = root_values(&root, &[ALICES_TERM]);
+            assert_eq!(rows_of(&store, "ses").2, marked, "{method}");
+            assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            for channel in [HERS, NOBODYS] {
+                accepted_pass(&handler, channel, stored_window()).await;
+            }
+            assert_eq!(rows_of(&store, "ses").2, marked, "{method}");
+        }
+    }
+
+    /// Behind a call that makes the session's stored row, another project's status, pass and `eidnara_note` are each answered
+    /// the one refusal and change nothing, and `eidnara_note` is served on the route of the project that sent the call, as
+    /// behind a pass. It rejects a row that proves the session on no root, and a proof that goes for any root.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_call_ahead_of_any_pass_proves_the_session_to_its_own_project_alone() {
+        for (method, request) in makers_of_the_row() {
+            let (handler, store, dir, root) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let other = dir.path().join("other-project");
+            std::fs::create_dir_all(&other).unwrap();
+            bind_ses(&handler, 7, &root);
+            bind_ses(&handler, 8, &other);
+            answer_on(&handler, 7, request).await;
+            let note = json!({ "name": "eidnara_note", "arguments": note_write() });
+            for request in [status_with_segments(), stored_window(), note.clone()] {
+                assert_refused_to(&handler, &store, 8, request).await;
+            }
+            let served = answer_on(&handler, 7, note).await;
+            assert!(served.contains("Saved session note"), "{method}: {served}");
+        }
     }
 
     /// With no store open the guard goes by the marks that this process holds, also where no live route proves the root,
@@ -59278,6 +59543,7 @@ mod tests {
                 memory_project: transform::tests::PROJECT_DIGEST,
                 memory_reader: None,
                 smart_drops: false,
+                agent_drops_alone: false,
                 folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,

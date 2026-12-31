@@ -252,6 +252,43 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
         expect(Object.keys(noChain).sort()).toEqual(Object.keys(modeOff).sort());
     });
 
+    it("compaction.edits keeps eidnara_reduce where Eidnara makes no summary", () => {
+        for (const config of [
+            { history_summarizer: undefined, compaction: { enabled: true, edits: true } },
+            {
+                history_summarizer: { ...FOLDING_SUMMARIZER, disable: true },
+                compaction: { enabled: true, edits: true },
+            },
+            { compaction: { enabled: false, edits: true } },
+        ] as Partial<EidnaraPluginConfig>[]) {
+            expect(Object.keys(buildRegistry(config)).sort()).toEqual(
+                [...REGISTERED_TOOL_IDS].sort(),
+            );
+        }
+    });
+
+    it("says of eidnara_reduce that a pause releases, and nothing of pressure, with compaction.edits alone", () => {
+        const described = (config: Partial<EidnaraPluginConfig>, preset: "full" | "light") =>
+            buildRegistry({ ...config, prompt_surface: { default: preset } }).eidnara_reduce
+                ?.description ?? "";
+        for (const [preset, promise] of [
+            ["full", "already under pressure"],
+            ["light", "until space is needed"],
+        ] as const) {
+            const folding = described({}, preset);
+            const alone = described({ compaction: { enabled: false, edits: true } }, preset);
+            expect(folding).toContain(promise);
+            expect(folding).not.toContain("behind such a pause");
+            expect(alone).not.toContain(promise);
+            const [before = "", behind = ""] = alone.split(
+                /A marked output stays .*? leaves it out\. While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request\./,
+            );
+            expect(folding.startsWith(before.replace(/\. $/, ""))).toBe(true);
+            expect(behind.length).toBeGreaterThan(100);
+            expect(folding.endsWith(behind)).toBe(true);
+        }
+    });
+
     it("compaction { enabled: true } is identical to default (back-compat)", () => {
         const implicit = buildRegistry({});
         const explicit = buildRegistry({ compaction: { enabled: true } as never });

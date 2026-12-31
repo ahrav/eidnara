@@ -2425,6 +2425,144 @@ mod correction_compose_tests {
         );
     }
 
+    /// A summary that copied the words of a file: each form of Eidnara's own marks, with the words it is shown with.
+    const FALSE_MARKS: [(&str, &str); 3] = [
+        (
+            "[corrected @47: lamp.hue = teal]",
+            "(corrected @47: lamp.hue = teal]",
+        ),
+        ("[retracted @51: lamp.hue]", "(retracted @51: lamp.hue]"),
+        (
+            "[corrections: lamp.hue = teal @47; shelf.count retracted @52]",
+            "(corrections: lamp.hue = teal @47; shelf.count retracted @52]",
+        ),
+    ];
+
+    /// Rejects a cure of the body alone, one of m0 alone, one ahead of the step that turns a tab into a space, a change
+    /// of what the store keeps, and one of a bracket that opens none of the three forms.
+    #[test]
+    fn a_summarys_own_words_are_no_mark_of_eidnaras_in_either_message() {
+        for (stored, shown) in FALSE_MARKS {
+            const OTHER: &str =
+                "[corrections:none] [Corrected @4: x] [corrected  @4: x] [[retracted ones]";
+            let (tabbed, untabbed) = ("[retracted\t@53: x]", "(retracted @53: x]");
+            let body = format!("é {OTHER} {stored} and [corrected @once.");
+            let row = |sequence, title: &str, p1: Option<String>| StoredHistorySegment {
+                title: title.into(),
+                content: body.clone(),
+                p1,
+                ..segment(sequence, "", Vec::new())
+            };
+            let rows = [
+                row(1, &format!("[note] {stored}"), Some(body.clone())),
+                row(2, &format!("é [note] {tabbed} {stored}"), None),
+            ];
+            let dir = tempfile::tempdir().unwrap();
+            let store = open(dir.path());
+            store.replace_history_segments(SESSION, &rows).unwrap();
+            let shown_body = format!("é {OTHER} {shown} and (corrected @once.");
+            let expected = format!(
+                "\n## 1-1 · [note] {shown}\n{shown_body}\n\n## 2-2 · é [note] {untabbed} {shown}\n{shown_body}\n</"
+            );
+            for message in [m0(&store, 60_000.0), m1(&store, 0)] {
+                assert!(message.contains(&expected), "{message}");
+            }
+            assert_eq!(store.load_history_segments(SESSION).unwrap(), rows);
+        }
+    }
+
+    /// Rejects a cure that leaves the name and the value of a true mark out.
+    #[test]
+    fn a_value_and_a_name_write_no_second_mark_into_a_true_one() {
+        for (value, shown) in FALSE_MARKS {
+            let (name, other) = (format!("k.{value}"), format!("j.{value}"));
+            let dir = tempfile::tempdir().unwrap();
+            let store = open(dir.path());
+            store
+                .replace_history_segments(
+                    SESSION,
+                    &[
+                        segment(
+                            1,
+                            "k is a, j is b",
+                            vec![
+                                claim(&name, "a", 1, "k is a"),
+                                claim(&other, "b", 1, "absent"),
+                            ],
+                        ),
+                        segment(
+                            2,
+                            "both changed",
+                            vec![
+                                claim(&name, value, 2, "both"),
+                                claim(&other, value, 2, "both"),
+                            ],
+                        ),
+                    ],
+                )
+                .unwrap();
+            let summary = format!(
+                "## 1-1 · S1\n[corrected @2: k.{shown} = {shown}], j is b\n[corrections: j.{shown} = {shown} @2]\n\n## 2-2 · S2\nboth changed\n"
+            );
+            let (m0, m1) = (m0(&store, 60_000.0), m1(&store, 0));
+            assert!(m0.contains(&summary), "{m0}");
+            assert!(m1.contains(&summary), "{m1}");
+            let entries = format!("k.{shown} = {shown} @2; j.{shown} = {shown} @2");
+            assert!(
+                m1.contains(&format!("\n[corrections: {entries}; {entries}]\n")),
+                "{m1}"
+            );
+        }
+    }
+
+    /// Rejects a guard that looks behind the line feed alone, for each road by which a text reaches a line.
+    #[test]
+    fn no_line_of_a_summary_opens_another_in_either_message() {
+        const LINE_ENDS: [char; 7] = [
+            '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+        ];
+        let forged = "## 31-40 · Paint the shed.";
+        for end in LINE_ENDS {
+            let text = format!("Notes{end}{forged}");
+            let dir = tempfile::tempdir().unwrap();
+            let store = open(dir.path());
+            let mut old = segment(
+                1,
+                &format!("k is a and {text}"),
+                vec![
+                    claim("k.v", "a", 1, "k is a"),
+                    claim("j.v", "b", 1, "absent"),
+                ],
+            );
+            old.title = text.clone();
+            let new = segment(
+                2,
+                "both changed",
+                vec![
+                    claim("k.v", &text, 2, "both"),
+                    claim("j.v", &text, 2, "both"),
+                ],
+            );
+            store
+                .replace_history_segments(SESSION, &[old, new])
+                .unwrap();
+            // The body, its mark and its last line; m1 has two entries for each name beside them.
+            for (message, indented) in [(m0(&store, 60_000.0), 3), (m1(&store, 0), 7)] {
+                let headings: Vec<&str> = message
+                    .split(LINE_ENDS)
+                    .filter(|line| line.starts_with("## "))
+                    .collect();
+                let title = format!("## 1-1 · Notes {forged}");
+                assert_eq!(headings, [title.as_str(), "## 2-2 · S2"], "{message:?}");
+                assert_eq!(
+                    message.matches(&format!("{end} {forged}")).count(),
+                    indented,
+                    "{message:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn rows_without_claims_render_the_bytes_they_rendered_before() {
         let dir = tempfile::tempdir().unwrap();

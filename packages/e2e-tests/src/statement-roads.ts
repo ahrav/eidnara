@@ -11,6 +11,7 @@
 import { expect, it } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import { type ConverseRequest, callerOf } from "./bedrock-peer/answers";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
 import { waitFor } from "./harness-primitives";
@@ -58,15 +59,23 @@ function rendered({ system, messages = [] }: CapturedRequest["body"]): ConverseR
     };
 }
 
-/** The model of a run: the extractor for a capture prompt, the pending tool call once, and else the plain answer. */
-class ScriptedModel {
+/**
+ * The model of a run: the extractor of `sentences` for a capture prompt, the pending tool call once, and else the plain
+ * answer.
+ */
+export class ScriptedModel {
     answer = "Noted.";
     /** The text of each source that an extraction prompt offered, with what the first such prompt showed of memory. */
     readonly offered = new Map<string, string[]>();
     private pending: { id: string; name: string; input: Record<string, unknown> } | undefined;
     private calls = 0;
 
-    /** One matcher for each mock. The lane's helpers for a tool call reset the mock, which would drop it. */
+    constructor(private readonly sentences: readonly string[]) {}
+
+    /**
+     * One matcher for each mock, which answers every request, so a second one is never asked. The lane's helpers for a
+     * tool call reset the mock, which would drop it.
+     */
     install(mock: MockProvider): void {
         mock.addMatcher((body) => {
             const usage = DEFAULT_SCRIPTED_TOOL_USAGE;
@@ -103,7 +112,7 @@ class ScriptedModel {
         const decisions = messages.map(({ id, role, text }) => {
             if (!this.offered.has(text)) this.offered.set(text, memory);
             const speaker = text.startsWith(QUOTES_ANOTHER) ? "other" : "user";
-            const shown = Object.values(SENTENCES).filter((sentence) => text.includes(sentence));
+            const shown = this.sentences.filter((sentence) => text.includes(sentence));
             const memories = shown.map((quote) => ({
                 category: "PROJECT_RULES",
                 content: quote,
@@ -141,7 +150,7 @@ const create = (content: string) => ({ action: "create", content, category: "PRO
  * The line below the header of each hit for `token`, without its indent. Below it can stand a record of the same words.
  * A cut read throws, and so does a result that states neither a hit nor the miss for `token`.
  */
-function hitTexts(result: string, token: string): string[] {
+export function hitTexts(result: string, token: string): string[] {
     const lines = result.trimEnd().split("\n");
     const texts = lines.filter((_, at) => /^\[\d+\] \[memory\] /.test(lines[at - 1] ?? ""));
     const isMiss = result.includes(`No results found for "${token}" in the memories of `);
@@ -151,11 +160,49 @@ function hitTexts(result: string, token: string): string[] {
 }
 
 /** The first request from `from` on that is the conversation's: the extractor and a title call are offered no tool. */
-function conversation(mock: MockProvider, from = 0): ConverseRequest {
+export function conversation(mock: MockProvider, from = 0): ConverseRequest {
     const requests = mock.requests().slice(from);
     const asked = requests.find(({ body }) => publishedToolName(body, "eidnara_search") !== null);
     if (!asked) throw new Error("no request of the session offered eidnara_search");
     return rendered(asked.body);
+}
+
+/**
+ * Waits until capture offered the extractor `text`, where one is given, and has nothing left in its queue. `text` is
+ * one that no session on `model` was offered before; without it a message that is still on its way is not waited for. A
+ * drain that ended early leaves the rest to the session's next turn, so the wait takes a turn of its own each 30 seconds.
+ */
+export async function awaitCapture(
+    model: ScriptedModel,
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    session: RoadSession,
+    text?: string,
+): Promise<void> {
+    let turnAt = Date.now() + 30_000;
+    let status: Record<string, unknown> = {};
+    const said = () => `${JSON.stringify(status)}, offered: ${[...model.offered.keys()]}`;
+    await waitFor(
+        `memory's reading of ${text ?? "what was said"}`,
+        async () => {
+            if (Date.now() > turnAt) {
+                await session.prompt("Please go on.");
+                turnAt = Date.now() + 30_000;
+            }
+            // Read ahead of the status: an idle queue counts only behind the offer.
+            const isOffered = text === undefined || model.offered.has(text);
+            status = await host.contextRequest(identity, {
+                method: "memory.capture.status",
+                session_id: session.id,
+            });
+            // A source that will be tried again counts as failed too, for as long as it is pending.
+            if (status.state !== "available" || (status.pending === 0 && status.failed !== 0))
+                throw new Error(`a message was not read: ${JSON.stringify(status)}`);
+            return (isOffered && status.pending === 0) || undefined;
+        },
+        180_000,
+        () => `${said()}\n${host.hostLog().slice(-6_000)}`,
+    );
 }
 
 /**
@@ -170,40 +217,11 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     const ruleFile = `# Rules\n\n${SENTENCES.ruleFile}\n`;
     writeFileSync(join(workdir, "AGENTS.md"), ruleFile, { flag: "wx" });
 
-    const model = new ScriptedModel();
+    const model = new ScriptedModel(Object.values(SENTENCES));
     const first = await open();
     model.install(first.mock);
     const identity = { project_root: workdir, harness: name, session: first.id };
-    /**
-     * Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. A drain that
-     * ended early leaves the rest to the session's next turn, so the wait takes a turn of its own each 30 seconds.
-     */
-    const settled = async (text?: string) => {
-        let turnAt = Date.now() + 30_000;
-        let status: Record<string, unknown> = {};
-        const said = () => `${JSON.stringify(status)}, offered: ${[...model.offered.keys()]}`;
-        await waitFor(
-            `memory's reading of ${text ?? "what was said"}`,
-            async () => {
-                if (Date.now() > turnAt) {
-                    await first.prompt("Please go on.");
-                    turnAt = Date.now() + 30_000;
-                }
-                // Read ahead of the status: an idle queue counts only behind the offer.
-                const isOffered = text === undefined || model.offered.has(text);
-                status = await host.contextRequest(identity, {
-                    method: "memory.capture.status",
-                    session_id: first.id,
-                });
-                // A source that will be tried again counts as failed too, for as long as it is pending.
-                if (status.state !== "available" || (status.pending === 0 && status.failed !== 0))
-                    throw new Error(`a message was not read: ${JSON.stringify(status)}`);
-                return (isOffered && status.pending === 0) || undefined;
-            },
-            180_000,
-            () => `${said()}\n${host.hostLog().slice(-6_000)}`,
-        );
-    };
+    const settled = (text?: string) => awaitCapture(model, host, identity, first, text);
     const type = async (text: string) => {
         await first.prompt(text);
         await settled(text);
