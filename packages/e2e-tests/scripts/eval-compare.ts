@@ -345,7 +345,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     }).filter(([, path]) => path);
     named.unshift(...harnesses.flatMap(programsOf));
     // What the registration fixed and what the scores are read under is stated and held as each binary is. These
-    // stand ahead of the binaries: a small read behind the large ones frees their buffers inside the step.
+    // stand ahead of the binaries, so that the large reads end the step as they did.
     if (registered)
         named.unshift(
             ...Object.entries({ labels, thresholds: thresholds ?? "", workflow: asked.workflow }),
