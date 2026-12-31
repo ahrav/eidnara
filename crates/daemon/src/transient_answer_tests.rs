@@ -2732,3 +2732,26 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         assert_eq!(stored.contains_key(newest), !hands_through);
     }
 }
+
+/// A file that the person gave with a message of Pi stands in the text that the plugin offers for memory. Where the list
+/// takes `read`, the queue holds the size of its lines and none of them, and the typed words; under another list the text
+/// is the one that was offered, and so is one from OpenCode, whose plugin offers the typed parts alone. A daemon that
+/// takes the lines out of the message's row alone lets the model that reads for memory have them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_that_the_person_gave_leaves_the_text_that_is_read_for_memory() {
+    let lines = "granite whistle borrows a slow umbrella";
+    let text = format!("<file name=\"/w/notes.md\">\n{lines}\n</file>\ncount the coins");
+    let without =
+        "<file name=\"/w/notes.md\">\n[output withheld; bytes=40]</file>\ncount the coins";
+    for (harness, tools, kept) in [
+        ("pi", ["read"], without),
+        ("pi", ["bash"], text.as_str()),
+        ("opencode", ["read"], text.as_str()),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, dir, _project) = bound(producer, harness, &tools).await;
+        let offered = json!([{ "id": "u1", "role": "user", "text": text }]);
+        assert_eq!(offer(&handler, offered).await, 1, "{harness} {tools:?}");
+        assert_eq!(text_of(&dir, "u1"), kept, "{harness} {tools:?}");
+    }
+}

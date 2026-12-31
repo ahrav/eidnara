@@ -120,6 +120,18 @@ impl TransientTools {
         }
     }
 
+    /// Takes the lines of a file that the user gave out of `text`, a message of the user's that Pi offers for memory,
+    /// where [`FILE_TOOL`] is one of these tools: their size stands in their place, as in the message's row.
+    pub(crate) fn without_a_given_file(&self, text: &mut String) {
+        if !self.matches(FILE_TOOL) {
+            return;
+        }
+        if let Some(place) = codec::pi::given_files_place(text).filter(|place| !place.is_empty()) {
+            let size = format!("[output withheld; bytes={}]", place.len());
+            text.replace_range(place, &size);
+        }
+    }
+
     /// Lists the tools of `other` too.
     pub(crate) fn add(&mut self, other: &Self) {
         let new = other.names.iter().filter(|name| !self.matches(name));

@@ -3332,7 +3332,9 @@ message of OpenCode the text part marked `synthetic` that follows the synthetic 
 `Called the Read tool with the following input: `, and in a user message of Pi whose first text begins with
 `<file name="` what stands between that opening line and the last `</file>`. The row and the History Summarizer have
 `[output withheld; bytes=N]` in the place of those N bytes, and the first assistant answer behind them is transient.
-`memory.capture` is not under this rule.
+A user message that Pi offers to `memory.capture` loses the same place before it is queued, with
+`[output withheld; bytes=N]` in it, where the route's list takes `read`; a message that is offered in parts loses it
+only where the block closes in the part that begins with it.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not

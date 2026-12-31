@@ -1075,27 +1075,32 @@ fn decode_user_message(
     }
 }
 
-/// Marks the lines of the files that the user gave with the message, as Pi 1.10.0 puts them ahead of what was typed
-/// (`pi @notes.md "question"`): each in a block `<file name="PATH">`, its lines, `</file>`. The place runs from behind
-/// the first opening line to the last closing one, so the first file's name and the typed text stand outside it.
-fn mark_given_files(content: &mut [WireBlock]) {
+/// Where the lines of the files stand that the user gave with a message of the text `text`, as Pi 1.10.0 puts them
+/// ahead of what was typed (`pi @notes.md "question"`): each in a block `<file name="PATH">`, its lines, `</file>`.
+/// The place runs from behind the first opening line to the last closing one, so the first file's name and the typed
+/// text stand outside it. `None` for a text that begins with no such block.
+pub(crate) fn given_files_place(text: &str) -> Option<std::ops::Range<usize>> {
     const OPENS: &str = "<file name=\"";
+    const ENDS_THE_LINE: &str = "\">\n";
     const CLOSES: &str = "</file>";
+    if !text.starts_with(OPENS) {
+        return None;
+    }
+    let lines = text.find(ENDS_THE_LINE)? + ENDS_THE_LINE.len();
+    let closes = text.rfind(CLOSES)?;
+    (lines <= closes).then_some(lines..closes)
+}
+
+/// Marks that place in the first text of a message of the user's.
+fn mark_given_files(content: &mut [WireBlock]) {
     let Some(block) = content.first_mut() else {
         return;
     };
     let BlockKind::Text { text } = block.kind() else {
         return;
     };
-    if !text.starts_with(OPENS) {
-        return;
-    }
-    let (Some(opened), Some(closes)) = (text.find("\">\n"), text.rfind(CLOSES)) else {
-        return;
-    };
-    let lines = opened + "\">\n".len();
-    if lines <= closes {
-        block.shell_output = Some(lines..closes);
+    if let Some(place) = given_files_place(text) {
+        block.shell_output = Some(place);
         block.given_file = true;
     }
 }

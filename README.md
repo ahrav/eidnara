@@ -1968,9 +1968,9 @@ unless you set it otherwise: list `codemode` too, which leaves out what each scr
 command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
 ended, and none of its output. A file that you give yourself counts as `read`: in OpenCode one that you name with `@` in the
 prompt or in a command's text or give with `opencode run -f`, in Pi one that you give as `pi @notes.md`. Where the list
-names `read`, Eidnara keeps the file's name and the size of its lines, and none of them; in Pi the model that reads your
-messages for memory still gets them. What a command's text prints between backquotes behind `!` is part of your message
-and is kept. But for the cases
+names `read`, Eidnara keeps the file's name and the size of its lines, and none of them, and the model that reads your
+messages for memory gets none of them either, but for a file so long that Pi's message is read in parts. What a
+command's text prints between backquotes behind `!` is part of your message and is kept. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen

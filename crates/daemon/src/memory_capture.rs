@@ -2880,7 +2880,7 @@ impl HandlerCore {
         let Ok(offered) = <Vec<OfferedMessage>>::deserialize(received) else {
             return invalid_params_error("memory.capture requires messages");
         };
-        let (messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
+        let (mut messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
             offered.into_iter().map(OfferedMessage::split).unzip();
         let sizes = beside
             .iter()
@@ -2904,6 +2904,15 @@ impl HandlerCore {
         }
         if let Err(error) = validate_capture_messages(&messages) {
             return invalid_params_error(error);
+        }
+        // A file that the user gave with a message of Pi stands in the message's text, and is no word of theirs.
+        if binding.harness == "pi" {
+            let users = messages
+                .iter_mut()
+                .filter(|message| message.role == CaptureRole::User);
+            for message in users {
+                (binding.config.transient_tools).without_a_given_file(&mut message.text);
+            }
         }
         let _model = match request.get("model") {
             None => None,
