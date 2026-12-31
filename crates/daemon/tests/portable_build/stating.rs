@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{commit_request, route_identity};
 use host_runtime::{Client, RequestOptions, RouteTarget, TargetKind};
@@ -65,7 +65,16 @@ impl Stating {
         let (session, sent_as) = ("plugin-session", format!("stated-{}", self.sent));
         let request = commit_request(root, session, &sent_as, vec![operation], vec![]);
         let exchange = async {
-            let client = Client::connect(&self.connection_file).await;
+            // A connect that fails sends no event, so it is made again for up to ten seconds.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let client = loop {
+                match Client::connect(&self.connection_file).await {
+                    Err(_) if Instant::now() < deadline => {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    client => break client,
+                }
+            };
             let client = client.map_err(|cause| failed("a plugin's connection", cause))?;
             let target = RouteTarget {
                 module_id: "context".to_owned(),
