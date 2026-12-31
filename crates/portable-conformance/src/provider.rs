@@ -37,11 +37,14 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `ThroughProgram` holds its program's lines to the rule all the same.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
-/// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
+/// `CLIENT_GRACE_MS`, to which `ThroughProgram` adds 2 s for its program to write the client's answer, and each other call
+/// that returns a `Result` by a bound of its own; at the bound it ends the
 /// gateway and returns `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
-/// A call that returns `ProviderError` fails its case at that step (each call in turn, in
-/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
+/// A call that returns `ProviderError` fails its step, and `open` the case ahead of its first step (each call in turn, in
+/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A case that fails at a step can read as not served,
+/// with no reason, by the rule of [`Report::not_served`](crate::Report::not_served), wherever these pages say that it fails.
+/// A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
 /// whose malformed Find or Read is answered.
@@ -122,7 +125,7 @@ pub trait Provider {
     ) -> Result<BindAnswer, ProviderError>;
 
     /// Sends a `reach`, version 2's request, on the gateway. The default is the error of a provider that carries none,
-    /// which fails each case that holds a `reach`; a provider of version 1 alone that does carry it refuses the line
+    /// which fails the step of each `reach`; a provider of version 1 alone that does carry it refuses the line
     /// with `malformed_request`.
     fn reach(
         &mut self,
@@ -211,9 +214,9 @@ pub trait Provider {
     /// answer that may have found the store lost, the close passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
-    /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
-    /// deadline. The default, 120 s, stands above the real-build provider's bounds on a start and on a Bind's
-    /// resends.
+    /// The longest a client between the suite and this provider waits for the answer to a Bind, a `reach` or an `end`,
+    /// since none of the three carries a deadline. The default, 120 s, stands above the real-build provider's bounds on a
+    /// start and on a Bind's resends.
     fn bind_wait(&self) -> Duration {
         Duration::from_secs(120)
     }
@@ -584,14 +587,19 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
     line
 }
 
-/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// A provider that could not do what the suite asked; the step it served fails with this message, or the case ahead of its
+/// first step where `open` returned it. The suite opens the
 /// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
-/// `ThroughProgram` finds in its client's program.
+/// `ThroughProgram` finds in its client's program, or "the suite's far end failed: ", as that of a Bind does which was
+/// bound at a version that the far end behind a client does not carry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError(pub String);
 
 /// How the message of a failure opens that a client's program made and no provider.
 pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
+
+/// How the message of a failure opens that is the own one of the suite's far end behind a client, and no provider's.
+pub(crate) const FAR_END_FAILED: &str = "the suite's far end failed: ";
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

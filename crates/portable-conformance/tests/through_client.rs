@@ -10,9 +10,9 @@ use std::thread;
 use std::time::Duration;
 
 use portable_conformance::{
-    Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
-    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, Step,
-    StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
+    Answers, Case, CaseClient, CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Opened,
+    Provider, ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement,
+    Step, StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
@@ -349,13 +349,20 @@ fn a_failure_of_the_provider_behind_the_client_s_line_fails_the_step() {
     }
 }
 
-/// A wrapped provider that binds an offered version 2 fails the Bind's step, since the far end would refuse the
-/// binding's `reach`. One that binds a version outside the offer leaves it to the client, which takes no such binding.
+/// A wrapped provider that binds an offered version 2 fails the Bind's step in the far end's own name, since the far end
+/// would refuse the binding's `reach`. One that binds a version outside the offer leaves it to the client, which takes no
+/// such binding. Rejects a suite that calls the first failure the provider's.
 #[test]
 fn a_provider_that_binds_version_2_fails_the_bind_through_a_client() {
     for (version, said) in [
-        (2, "the provider bound version 2"),
-        (9, "the client's own outcome, an unoffered version"),
+        (
+            2,
+            "the suite's far end failed: it carries the contract up to version 1, and the provider bound version 2",
+        ),
+        (
+            9,
+            "the provider failed: Bind through the client: the client's own outcome, an unoffered version",
+        ),
     ] {
         let binding = Counted {
             version: Some(version),
@@ -369,8 +376,7 @@ fn a_provider_that_binds_version_2_fails_the_bind_through_a_client() {
         ]}));
         let report = run(&mut provider, &[offering.expect("a case")], HOST_REVISION);
         drop(provider.into_inner());
-        let reason = failed_at(&report.cases[0].result, 1);
-        assert!(reason.contains(said), "{reason}");
+        assert_eq!(failed_at(&report.cases[0].result, 1), said);
     }
 }
 
@@ -936,7 +942,7 @@ fn the_comparison_names_a_differing_case_and_each_case_out_of_place() {
     assert_eq!(comparison(&both, &swapped), ["a", "b"]);
     let mut listed = both.clone();
     let capability = serde_json::from_value(json!({"source": "derived", "operation": "find"}));
-    let capability = capability.expect("a capability");
+    let capability = Lacked::Capability(capability.expect("a capability"));
     let case = "b".to_owned();
     listed
         .listed_but_not_served
