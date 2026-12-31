@@ -95,6 +95,15 @@ export function selectedTestFiles(mode: Mode, part: Part | null = null): string[
     return files;
 }
 
+const STARTS_FIRST = "tests/whole-history.test.ts";
+
+export function startOrder(files: readonly string[]): string[] {
+    return [
+        ...files.filter((file) => file === STARTS_FIRST),
+        ...files.filter((file) => file !== STARTS_FIRST),
+    ];
+}
+
 /**
  * Runs `command` once for each file, `jobs` of them at once, and returns the files whose run failed or did not start, in
  * the order of `files`. A run's output is printed whole behind its end, so the lines of two files never mix. The start of
@@ -146,7 +155,7 @@ export async function runEach(
 
 async function main(): Promise<number> {
     const args = parseArgs(Bun.argv.slice(2));
-    const files = selectedTestFiles(args.mode, args.part);
+    const files = startOrder(selectedTestFiles(args.mode, args.part));
     console.log(`Running ${files.length} selected test files, ${args.jobs} at once`);
     const failed = await runEach(
         files,

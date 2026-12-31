@@ -5,7 +5,8 @@
 //! matches ([`WireBlock::called_tools`]), is a transient result: it goes to the
 //! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
 //! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
-//! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
+//! fixed word in the place of a digest; and the summarizer is shown its call, its status, its size and that its output was
+//! withheld.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).

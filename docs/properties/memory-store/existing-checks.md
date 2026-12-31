@@ -274,12 +274,19 @@ Clustered:
   `an_agreeing_clock_prunes_roots_idle_past_the_window_and_keeps_its_boundary`,
   and `an_unreadable_clock_keeps_every_transform_session_root` (unaudited)
   check. Each root keeps a trigger-maintained copy of its session's cache
-  activity, `session_activity_at`, and the prune deletes one range of
-  `transform_session_roots_by_retention`;
+  activity, `session_activity_at`, and the prune deletes, from the range of
+  `transform_session_roots_by_retention` ahead of the retention window, the rows
+  of sessions that have no
+  `cache_state` row: a session's roots and marks stand as long as its stored
+  state, which
+  `retention_takes_the_rows_of_an_idle_session_only_where_its_state_is_gone`
+  (unaudited) checks;
   `root_retention_tracks_cache_activity_through_every_write` (unaudited) checks
-  the copy and the deleted set against the window predicate under random
-  writes, and `the_transform_root_prune_reads_only_its_two_indexes` (unaudited)
-  pins the query plans. The
+  the copy, and the set that the prune's statement takes against the window and
+  the missing state, under random writes, and
+  `the_transform_root_prune_reads_only_indexes` (unaudited)
+  pins the query plans. The plan is no bound on the work: each open whose clock
+  agrees visits every row of that range, the rows it keeps among them. The
   refusal at `lib.rs:1375-1385` is asymmetric: it errors on `recorded <
   OLDEST_ADOPTABLE_MIGRATION_VERSION` and falls through to `_ => Ok(())` for
   everything else, and `OLDEST_ADOPTABLE_MIGRATION_VERSION` is
