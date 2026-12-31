@@ -137,6 +137,10 @@ export type EidnaraSearchExecution =
           reason: ExplicitDeliveryReason;
       };
 
+/** Stands behind a search that found nothing, the same for each query, so it tells nothing of what a withheld result said. */
+const RESULTS_WITHHELD =
+    "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
+
 /** What an answer without a memory in it says of the memories. */
 const NO_MEMORIES = {
     status: "complete",
@@ -185,7 +189,7 @@ export async function executeEidnaraSearch(
     }
 
     const directory = deps.resolveSessionDirectory
-        ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory)
+        ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory, true)
         : toolContext.directory;
     const projectPath = deps.resolveProjectPath(directory);
     if (!projectPath) {
@@ -275,6 +279,8 @@ export async function executeEidnaraSearch(
             return tokenCountingUnavailable(error);
         }
     };
+    const withheld =
+        hasQuery && deps.withholdsResults?.(projectRoot) ? `\n${RESULTS_WITHHELD}` : "";
     if (!asks("memory")) {
         if (asks("session") && !hasQuery) {
             return {
@@ -289,7 +295,7 @@ export async function executeEidnaraSearch(
             const text = !asks("session")
                 ? "No results found: no source was named, so nothing was searched."
                 : found.length === 0
-                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.`
+                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.${withheld}`
                   : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
             return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -318,7 +324,18 @@ export async function executeEidnaraSearch(
     if (answer.status === "invalid" && client.connectionIdentity() !== connection) {
         answer = await searchPass(pass);
     }
-    return withSummaries(await withNewestVersions(pass, answer));
+    const full = await withSummaries(await withNewestVersions(pass, answer));
+    const found = await summaries;
+    const hasHit = !("hasFailed" in found) && found.length > 0;
+    // A memory or a summary that was found and has no room in the answer is a hit too. A search of the summaries that failed is
+    // none: its line stands ahead of the sentence.
+    if (!withheld || full.status !== "complete" || full.prePack.length > 0 || hasHit) return full;
+    const text = full.text + withheld;
+    try {
+        return { ...full, text, tokenCount: estimateTokens(text) };
+    } catch (error) {
+        return tokenCountingUnavailable(error);
+    }
 }
 
 /** What one pass of a search reads with. Every pass of a search ranks inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */

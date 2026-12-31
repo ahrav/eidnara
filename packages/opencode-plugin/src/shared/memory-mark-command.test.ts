@@ -2326,6 +2326,40 @@ test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () =>
     expect(h.kernel.receipts.size).toBe(1);
 });
 
+// Rejects an answer that names no way back, one by a command, and a verdict on it that is asked of the daemon.
+test("an applied contradiction says that stating the rule again brings it back", async () => {
+    const back = [
+        "The memory's text stays in the store and is hidden from every read while the memory is contradicted.",
+        "To have it back, state the rule again. A rule stored again has a new id.",
+        "Another copy of the same words that you took out can still hold them back.",
+    ];
+    const h = harness();
+    const mark = args("contradict", "mem_verified", true);
+    const applied = await run(h, mark);
+    const reply = formatMemoryMarkOutcome(applied, mark);
+    expect(reply.split("\n").slice(3)).toEqual([
+        "Disposition active -> contradicted, by contradict on mem_verified",
+        ...back,
+        "Receipt #3.",
+    ]);
+    const previews = h.transport.calls.map(({ body }) => (body as { preview?: true }).preview);
+    expect(previews).toEqual([true, undefined]);
+    // A session that names a person has the same way back, for her own name alone.
+    if (applied.kind !== "applied") throw new Error(applied.kind);
+    expect(formatMemoryMarkOutcome({ ...applied, reach: ALICE_REACH }, mark)).toBe(
+        `${reply}\n${ALICE_REACH}\n${ALICE_BACK}`,
+    );
+    const again = await runMemoryMarkCommand({
+        client: h.client,
+        operationId: memoryMarkOperationId(SESSION, mark),
+        repeats: true,
+        actor: "user:test",
+        args: mark,
+    });
+    expect(formatMemoryMarkOutcome(again, mark).split("\n").slice(3)).toEqual(back);
+    expect(h.kernel.receipts.size).toBe(1);
+});
+
 import { ALICE, ALICE_BACK, ALICE_REACH } from "../testing/named-person";
 
 test("an applied mark says under its reach that it holds back no rule that a person states again, where it took the rule out", async () => {
@@ -2396,8 +2430,9 @@ test("the answer to any applied mark says what that mark did, in the usage's own
         expect(title).toBe("## Eidnara Memory: Applied");
         expect(meaning).toStartWith(`${event}: `);
         expect(MEMORY_MARK_USAGE.split("\n")).toContain(meaning);
-        // The way back by stating the rule again is a stale rule's alone: each of these is found or hidden otherwise.
-        expect(reply).not.toContain("To have it back");
+        // The way back by stating the rule again is a stale rule's and a contradicted rule's: a rejected and a quarantined
+        // one stay out when stated again, and a disputed one was never taken out.
+        expect(reply.includes("To have it back"), event).toBe(event === "contradict");
     }
 });
 

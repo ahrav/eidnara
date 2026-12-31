@@ -234,9 +234,9 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
     memoryNotice?: string;
-    /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
+    /** That capture is on or refused for the session, or that nobody could tell; {@link memoryNotice} says where it is off. */
     captureStatus?: string;
-    /** What `personLine` says of the person whose name the session's route was opened with. */
+    /** What `sessionNameLines` says of the persons whose names the session's routes were opened with; one that does not stand yet counts with the name that it would be opened with now. */
     personLine?: string;
     /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
     checkoutNotice?: string;
