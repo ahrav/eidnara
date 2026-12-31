@@ -1356,7 +1356,10 @@ the mode that serves a `write` (`ScriptedProvider::optional_operations().with_wr
 runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, nor the source
 `host_references`, so its report names each case that needs one, or that source, as not served, and which leaves the
 cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned
-build of release 1, which binds version 1 alone.
+build of release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: on the crates of the
+default branch the run against the pinned build leaves 12 cases not served, and the block fails at its last line. Such a
+run compares `report.not_served` with the manifest's `not_served` of the same checkout, as
+`crates/portable-conformance/tests/release.rs` does.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
