@@ -1,0 +1,117 @@
+@@ XDG_DATA_HOME='' with HOME=/data/tsw/tmp/h480.vCUihk/acme
+### eidnara-host status
+eidnara-host: XDG_DATA_HOME="" is not an absolute path; a harness given this value goes by $HOME/.local/share
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,
+--- exit 1
+### eidnara-host probe
+eidnara-host: XDG_DATA_HOME="" is not an absolute path; a harness given this value goes by $HOME/.local/share
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,
+--- exit 1
+### eidnara-host stop
+eidnara-host: XDG_DATA_HOME="" is not an absolute path; a harness given this value goes by $HOME/.local/share
+{"schema":"eidnara.daemon/v1","command":"stop","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"c
+--- exit 1
+### eidnara-host search status
+eidnara-host: search search.lifecycle.status: XDG_DATA_HOME="" is not an absolute path; a harness given this value goes by $HOME/.local/share
+--- exit 1
+### eidnara-host workspace show --workspace ws-1
+eidnara-host workspace: no data directory; nothing was written
+--- exit 1
+### eidnara-host workspace delete-memory --workspace ws-1 --operator op-1
+eidnara-host workspace: no data directory; nothing was written
+--- exit 1
+### eidnara-host gateway --tools '<bind>'
+eidnara-host gateway: no data directory (XDG_DATA_HOME="" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable
+{"event":"answered","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":360,"wait_us":0,"mapped":false}
+--- exit 3
+### eidnara daemon status
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h480.vCUihk/acme/.local/share
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- exit 1
+### eidnara daemon stop
+Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- exit 0
+### eidnara daemon start
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- exit 0
+### eidnara projects
+This data root holds memory for no project.
+--- exit 0
+@@ XDG_DATA_HOME='acme/data' with HOME=/data/tsw/tmp/h480.vCUihk/acme
+### eidnara-host status
+eidnara-host: XDG_DATA_HOME="acme/data" is not an absolute path; a harness given this value goes by $HOME/.local/share
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,
+--- exit 1
+### eidnara-host probe
+eidnara-host: XDG_DATA_HOME="acme/data" is not an absolute path; a harness given this value goes by $HOME/.local/share
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,
+--- exit 1
+### eidnara-host stop
+eidnara-host: XDG_DATA_HOME="acme/data" is not an absolute path; a harness given this value goes by $HOME/.local/share
+{"schema":"eidnara.daemon/v1","command":"stop","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"skip","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"c
+--- exit 1
+### eidnara-host search status
+eidnara-host: search search.lifecycle.status: XDG_DATA_HOME="acme/data" is not an absolute path; a harness given this value goes by $HOME/.local/share
+--- exit 1
+### eidnara-host workspace show --workspace ws-1
+eidnara-host workspace: no data directory; nothing was written
+--- exit 1
+### eidnara-host workspace delete-memory --workspace ws-1 --operator op-1
+eidnara-host workspace: no data directory; nothing was written
+--- exit 1
+### eidnara-host gateway --tools '<bind>'
+eidnara-host gateway: no data directory (XDG_DATA_HOME="acme/data" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable
+{"event":"answered","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":304,"wait_us":0,"mapped":false}
+--- exit 3
+### eidnara daemon status
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h480.vCUihk/acme/.local/share
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- exit 0
+### eidnara daemon stop
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- exit 0
+### eidnara daemon start
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- exit 0
+### eidnara projects
+This data root holds memory for no project.
+--- exit 0
+@@ what stands under the first organization's HOME behind these runs
+. .. .config .local data export-own-2.jsonl export-own-ws-1.jsonl export-ws-1.jsonl 
+. .. .eidnara-coordination eidnara 
+@@ the first organization's daemon: Daemon status: running (healthy) Data root: /data/tsw/tmp/h480.vCUihk/acme/data 

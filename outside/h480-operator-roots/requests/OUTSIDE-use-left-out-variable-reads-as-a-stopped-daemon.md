@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h480 (use, ergonomics; statement O2.3), host x86_64, default branch at `ea0815e01d`, installed by the README's Install block (inputs from the release `eidnara-2026.12.29`, 8 of 8). The organization `acme` has `HOME=$S/acme`, the data root `$S/acme/data` and a running daemon with two memories in the workspace `ws-1` (`S=/data/tsw/tmp/h480.vCUihk`). Its operator types the commands with the right `HOME` and without `XDG_DATA_HOME`: the slip the README names ("one that leaves it out is served by the default root with no refusal"). Records: `runs/02-walk1-reads.txt` (the `acme-noxdg` runs) and `runs/06-walk4-life.txt`, step 5.
+Seat h480 (use, ergonomics; statement O2.3), host x86_64, default branch at `ea0815e01d`, installed by the README's Install block (inputs from the release `eidnara-2026.12.29`, 8 of 8). The organization `acme` has `HOME=$S/acme`, the data root `$S/acme/data` and a running daemon with one memory in the workspace `ws-1` and one in a project (`S=/data/tsw/tmp/h480.vCUihk`). Its operator types the commands with the right `HOME` and without `XDG_DATA_HOME`: the slip the README names ("one that leaves it out is served by the default root with no refusal"). Records: `runs/02-walk1-reads.txt` (the `acme-noxdg` runs) and `runs/06-walk4-life.txt`, step 5.
 
 **What each command said, word for word.**
 

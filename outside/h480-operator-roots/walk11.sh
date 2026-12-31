@@ -9,7 +9,7 @@ as globex eidnara daemon stop | head -2
 sums "$S/globex/data" > "$S/globex-before.sums"
 echo "@@ files under the second organization's root, its daemon stopped: $(wc -l < "$S/globex-before.sums")"
 quiet() { as acme "$@" > /dev/null 2>&1; echo "exit $? : $(printf '%s ' "$@" | sed "s|$I/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/||g" | cut -c1-110)"; }
-out=$(as acme "$HOSTBIN" gateway --seed "$(stmt fifth 'the winch of zorvexa is oiled on mondays')"); K=$(echo "$out" | jq -r .object_id)
+out=$(as acme "$HOSTBIN" gateway --seed "$(stmt "${1:-fifth}" "the winch of zorvexa is oiled on mondays")"); K=$(echo "$out" | jq -r .object_id)
 echo "seeded as acme: $out"
 quiet "$HOSTBIN" status
 quiet "$HOSTBIN" probe

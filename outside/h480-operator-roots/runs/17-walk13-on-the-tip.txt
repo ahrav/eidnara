@@ -1,0 +1,34 @@
+### [globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+pid 884992 serves acme/data: variables HOME ; made-up values of zorvexa in it: 0
+pid 885105 serves login/.local/share: variables HOME ; made-up values of zorvexa in it: 0
+pid 885164 serves globex/data: variables HOME ; made-up values of zorvexa in it: 0
+@@ the first organization's terminal, with its two made-up keys, restarts with the second one's root in the variable
+### [acme-as-globex + keys] eidnara daemon restart
+Daemon restart: running (harness_unavailable)
+Effects: stop_committed=false start_committed=false
+pid 884992 serves acme/data: variables HOME ; made-up values of zorvexa in it: 0
+pid 885105 serves login/.local/share: variables HOME ; made-up values of zorvexa in it: 0
+pid 885164 serves globex/data: variables HOME ; made-up values of zorvexa in it: 0
+@@ the second organization takes its daemon back
+### [globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+pid 884992 serves acme/data: variables HOME ; made-up values of zorvexa in it: 0
+pid 885105 serves login/.local/share: variables HOME ; made-up values of zorvexa in it: 0
+pid 885333 serves globex/data: variables HOME ; made-up values of zorvexa in it: 0

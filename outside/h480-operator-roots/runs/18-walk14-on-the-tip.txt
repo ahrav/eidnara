@@ -1,0 +1,36 @@
+### [globex] eidnara daemon restart (its own terminal, no key)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+--- exit 0
+pid 885443 serves globex/data with HOME=globex
+### [acme-as-globex + two made-up keys] eidnara daemon restart
+Daemon restart: running (harness_unavailable)
+Effects: stop_committed=false start_committed=false
+--- exit 1
+pid 885443 serves globex/data with HOME=globex
+### [acme-as-globex + two made-up keys] eidnara daemon stop
+Daemon stop: stopped (stopped)
+--- exit 0
+### [acme-as-globex + two made-up keys] eidnara daemon start
+Daemon start: running (started)
+--- exit 0
+pid 885589 serves globex/data with HOME=acme
+### [globex] eidnara daemon status (its own terminal, no key)
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h480.vCUihk/globex/data
+AWS credentials: none unknown
+--- exit 0
+### [globex] eidnara daemon restart (its own terminal, no key)
+Daemon restart: running (harness_unavailable)
+Effects: stop_committed=false start_committed=false
+--- exit 1
+pid 885589 serves globex/data with HOME=acme
+### [globex] eidnara daemon stop, then start (its own terminal, no key)
+Daemon stop: stopped (stopped)
+Daemon start: running (started)
+pid 885753 serves globex/data with HOME=globex
+### [globex] eidnara daemon restart (its own terminal, no key)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+--- exit 0
+pid 885843 serves globex/data with HOME=globex

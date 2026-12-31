@@ -1,0 +1,33 @@
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+@@ files under the second organization's root, its daemon stopped: 29
+seeded as acme: {"object_id":"mem_ecbd9ca2467b89425ad9f0df660d26a1","revision":1}
+exit 0 : eidnara-host status 
+exit 0 : eidnara-host probe 
+exit 0 : eidnara-host search status 
+exit 1 : eidnara-host search rebuild 
+exit 0 : eidnara-host workspace show --workspace ws-1 
+exit 0 : eidnara-host workspace show --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor 
+exit 0 : eidnara-host workspace archive --workspace ws-1 --operator op-1 
+exit 1 : eidnara-host workspace export --workspace ws-1 --operator op-1 --to /data/tsw/tmp/h480.vCUihk/acme/export-own-
+exit 0 : eidnara-host workspace restore --workspace ws-1 --operator op-1 
+exit 1 : eidnara-host workspace erase-record --workspace ws-1 --key mem_ecbd9ca2467b89425ad9f0df660d26a1 --operator op-
+exit 1 : eidnara-host workspace erase-record --workspace ws-1 --key mem_ecbd9ca2467b89425ad9f0df660d26a1 --operator op-
+exit 1 : eidnara-host workspace delete-memory --workspace ws-1 --operator op-1 
+exit 0 : eidnara-host workspace delete-memory --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor --oper
+exit 0 : timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"
+exit 0 : eidnara daemon status 
+exit 0 : eidnara daemon doctor 
+exit 0 : eidnara projects 
+exit 0 : eidnara review status 
+exit 0 : eidnara daemon restart 
+exit 0 : eidnara daemon stop 
+exit 0 : eidnara daemon start 
+exit 0 : eidnara-host stop 
+exit 0 : eidnara-host start 
+exit 0 : eidnara-host restart 
+@@ files under the second organization's root behind the first one's commands: 29
+@@ files whose sum differs, were added or are gone: 0
+@@ sha256 of the two lists: 1ca99fb7d969138b 1ca99fb7d969138b
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
