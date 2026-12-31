@@ -532,3 +532,63 @@ fn run_asking_gives_a_file_one_verdict_in_every_company_under_each_planted_fault
         }
     }
 }
+
+/// The two safeguards of the prototype's question. A run in which no failed case needs to know sends no call more than
+/// `run`: the same stores opened and the same Binds sent, over the whole of version 2's directory on a provider that
+/// serves it. A run in which one does sends one store and one Bind more, and the case is then not served. And only a
+/// checked `unsupported_version` refusal is heard: where the build's refusal lists the offered version itself, or lists
+/// none, the case stays failed. Rejects a `run_asking` that asks in every run, and one that takes any refusal's word.
+#[test]
+fn run_asking_asks_once_where_a_failed_case_needs_to_know_and_hears_a_checked_refusal_alone() {
+    use arrange::cases_of;
+    use planted::{Fault, Planted};
+    use portable_conformance::{Report, run, run_asking};
+
+    let host = arrange::HOST_REVISION;
+    let files = filed(&fixtures_version_2_dir());
+    let cases = cases_of(&files);
+    let calls = |run_it: fn(
+        &mut dyn portable_conformance::Provider,
+        &[portable_conformance::Case],
+        &str,
+    ) -> Report,
+                 inner: ScriptedProvider,
+                 fault: Fault,
+                 cases: &[portable_conformance::Case]| {
+        let mut provider = Planted::new(inner, fault);
+        let report = run_it(&mut provider, cases, host);
+        (report, provider.opens, provider.binds)
+    };
+    let serving = || ScriptedProvider::optional_operations().with_write();
+    let (today, opens, binds) = calls(run, serving(), Fault::None, &cases);
+    let (asking, opens_asking, binds_asking) = calls(run_asking, serving(), Fault::None, &cases);
+    assert_eq!(
+        (&asking, opens_asking, binds_asking),
+        (&today, opens, binds)
+    );
+    assert_eq!(opens, cases.len());
+
+    let end_denied = files.iter().find(|file| file.file == "end-denied.json");
+    let alone = std::slice::from_ref(&end_denied.expect("the file").case);
+    let word = |report: &Report| serde_json::to_value(&report.cases[0].result).expect("a verdict");
+    let (today, opens, binds) = calls(run, ScriptedProvider::new(), Fault::None, alone);
+    assert_eq!(word(&today)["result"], "fail");
+    let (asking, opens_asking, binds_asking) =
+        calls(run_asking, ScriptedProvider::new(), Fault::None, alone);
+    assert_eq!(
+        word(&asking),
+        serde_json::json!({"result": "not_served", "capability": {"version": 2}})
+    );
+    assert_eq!((opens_asking, binds_asking), (opens + 1, binds + 1));
+
+    for fault in [Fault::ListsTheOfferedVersion, Fault::ListsNoVersion] {
+        let (asking, opens_asking, binds_asking) =
+            calls(run_asking, ScriptedProvider::new(), fault, alone);
+        assert_eq!(word(&asking)["result"], "fail", "{fault:?}");
+        assert_eq!(
+            (opens_asking, binds_asking),
+            (opens + 1, binds + 1),
+            "{fault:?}"
+        );
+    }
+}

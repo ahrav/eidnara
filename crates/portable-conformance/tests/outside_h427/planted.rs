@@ -11,7 +11,7 @@ use portable_conformance::{
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CaptureAnswer, CaptureBody, CaptureOutcome, EndAnswer,
     EndRequest, FindAnswer, FindRequest, LeasedWork, Operation, ReachAnswer, ReachRequest,
-    ReadAnswer, ReadRequest, WriteAnswer, WriteRequest,
+    ReadAnswer, ReadRequest, Refusal, WriteAnswer, WriteRequest,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +35,13 @@ pub enum Fault {
     OneWorkId,
     /// The build names the retention class of `memory` under version 2 only where the Bind names one source.
     ClassWhereOneSource,
+    /// No fault: the provider as it stands, with its calls counted.
+    None,
+    /// The build refuses a Bind that offers one version it does not serve with `unsupported_version` and a list that
+    /// holds the offered version, which no refusal may.
+    ListsTheOfferedVersion,
+    /// The build refuses such a Bind with `unsupported_version` and no list.
+    ListsNoVersion,
 }
 
 impl Fault {
@@ -48,6 +55,9 @@ impl Fault {
             Self::WorkIdsByStore => "work ids numbered in each store",
             Self::OneWorkId => "one work id for every lease",
             Self::ClassWhereOneSource => "names a class where the Bind names one source",
+            Self::None => "no fault",
+            Self::ListsTheOfferedVersion => "lists the offered version as served",
+            Self::ListsNoVersion => "refuses a version with no list",
         }
     }
 }
@@ -55,6 +65,9 @@ impl Fault {
 pub struct Planted {
     inner: ScriptedProvider,
     fault: Fault,
+    /// How many stores the suite opened on this provider and how many Binds it sent, over the provider's life.
+    pub opens: usize,
+    pub binds: usize,
     /// The accepted Binds of the store in hand.
     bound: u64,
     /// The leases of the store in hand, and the inner provider's work id for each that this provider gave out there.
@@ -72,6 +85,8 @@ impl Planted {
             bound: 0,
             leased: 0,
             work: HashMap::new(),
+            opens: 0,
+            binds: 0,
             handles: HashMap::new(),
         }
     }
@@ -92,6 +107,7 @@ impl Provider for Planted {
         self.bound = 0;
         self.leased = 0;
         self.work.clear();
+        self.opens += 1;
         self.handles.clear();
         self.inner.open(scan_bound)
     }
@@ -109,6 +125,7 @@ impl Provider for Planted {
         gateway: &str,
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
+        self.binds += 1;
         let both = [1, 2]
             .iter()
             .all(|version| request.request.versions.contains(version));
@@ -138,7 +155,12 @@ impl Provider for Planted {
                     let inner = std::mem::replace(handle, given.clone());
                     self.handles.insert((gateway.to_owned(), given), inner);
                 }
-                Fault::BindsTheLowerVersion | Fault::WorkIdsByStore | Fault::OneWorkId => {}
+                Fault::BindsTheLowerVersion
+                | Fault::WorkIdsByStore
+                | Fault::OneWorkId
+                | Fault::None
+                | Fault::ListsTheOfferedVersion
+                | Fault::ListsNoVersion => {}
                 Fault::ClassWhereOneSource => {
                     for capability in capabilities.iter_mut().filter(|of| of.source == "memory") {
                         if *version == 2 && request.request.sources.len() != 1 {
@@ -162,6 +184,18 @@ impl Provider for Planted {
                         capability.operations.retain(allowed);
                     }
                 }
+            }
+        }
+        if let BindBody::Refused {
+            refusal: Refusal::UnsupportedVersion,
+            versions,
+        } = &mut answer.body
+            && request.request.versions.len() == 1
+        {
+            match self.fault {
+                Fault::ListsTheOfferedVersion => *versions = Some(request.request.versions.clone()),
+                Fault::ListsNoVersion => *versions = None,
+                _ => {}
             }
         }
         Ok(answer)

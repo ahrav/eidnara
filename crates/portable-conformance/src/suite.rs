@@ -829,9 +829,10 @@ impl Run<'_> {
         self.unserved_version(sets).is_none() && sets.iter().any(|set| unshown(&set))
     }
 
-    /// Asks the build which versions it serves: on a store and a gateway of its own, behind the last case, a Bind that
-    /// offers one version that no build serves, whose `unsupported_version` refusal lists the served ones. An answer that
-    /// is no such refusal, or a provider that fails, tells nothing, and the failed cases stay failed.
+    /// Asks the build which versions it serves: on a store and a gateway of its own, behind the last case, one Bind that
+    /// offers one version that no build serves, whose `unsupported_version` refusal lists the served ones. Only that
+    /// refusal is heard, under the request id the suite sent and with a list that passes the checks the suite makes of
+    /// one. Any other answer, or a provider that fails, tells nothing, and the failed cases stay failed.
     fn ask_versions(&mut self, number: usize) {
         if self.provider.open(None).is_err() {
             return;
@@ -866,9 +867,15 @@ impl Run<'_> {
             return;
         };
         let (id, _) = judged(&sent.line());
-        if echoed(id.as_deref(), answer.request_id.as_deref()).is_ok()
+        let unsupported = Refusal::UnsupportedVersion;
+        let is_checked = matches!(
+            &answer.body,
+            BindBody::Refused { refusal, versions: Some(served) } if *refusal == unsupported
+                && served_versions(&sent.request.versions, unsupported, Some(served.as_slice())).is_ok()
+        );
+        if is_checked
+            && echoed(id.as_deref(), answer.request_id.as_deref()).is_ok()
             && encodes(&answer.body).is_ok()
-            && matches!(answer.body, BindBody::Refused { .. })
         {
             self.hear(&sent.request, &answer.body);
         }
