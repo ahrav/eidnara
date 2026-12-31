@@ -1745,7 +1745,7 @@ that were merged into it. Each is another memory, and this erase left its text a
 
 Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
-erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
+erase was applied and not printed, `outcome unknown`, or that a signal ended the command, asks for the same command again. Status 2 is for arguments
 that the command does not take.
 
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that

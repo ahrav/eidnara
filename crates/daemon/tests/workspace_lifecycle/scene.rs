@@ -2,9 +2,10 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, ExitStatus};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
 use super::support::data_files::{holding, rows_holding};
@@ -71,6 +72,20 @@ pub fn without_root(root: &Path, stderr: &str) -> String {
 pub fn ended_under(root: &Path, command: Command) -> (i32, String, String) {
     let (status, stdout, stderr) = ended(command);
     (status, stdout, without_root(root, &stderr))
+}
+
+/// Sends `signal` to `child`, whose end nobody has waited for, so that the process id is still its own.
+pub fn send_signal(child: &Child, signal: Signal) {
+    kill_process(Pid::from_child(child), signal).expect("the process takes the signal");
+}
+
+/// Waits for `child`, a `workspace` command under `root`: its end, its standard output, and its line [`without_root`].
+pub fn waited(root: &Path, child: Child) -> (ExitStatus, String, String) {
+    let output = child.wait_with_output().expect("the command ends");
+    let [stdout, stderr] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).expect("UTF-8 output"));
+    assert_ne!(stderr, "", "no line: {}", output.status);
+    (output.status, stdout, without_root(root, &stderr))
 }
 
 pub fn done() -> Value {

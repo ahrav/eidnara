@@ -14,7 +14,10 @@
 //! write output, or if the launch of its tool mode does not bind.
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
-//! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
+//! where the workspace has the state they name, and exit 0 then. Where SIGINT, SIGTERM or SIGHUP comes while one of these
+//! four waits for the daemon's answer, its line on standard error names the signal, and the process then ends by it; one
+//! that stands ignored at the start changes nothing.
+//! `workspace show` prints one with the numbers that the
 //! daemon counted, zeros among them, and exits 0 only where that line was printed. `workspace export` prints one and exits 0
 //! where its file stands whole.
 
@@ -1120,18 +1123,91 @@ fn workspace_line(said: &str) {
     );
 }
 
+/// The signals that stand ignored in a process, that of number `n` at bit `n - 1`, by its `status` under `/proc`. Where
+/// that gives none, SIGHUP alone counts as ignored, since a command that was started under `nohup` has to outlive it.
+fn ignored_signals(status: &str) -> u64 {
+    let mask = status.lines().find_map(|row| row.strip_prefix("SigIgn:"));
+    mask.and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+        .unwrap_or(1)
+}
+
+/// The answer to `send`, an act's one request. Where SIGINT, SIGTERM or SIGHUP comes first, the act may have been applied:
+/// the command's line then says that the signal ended `what`, and the process ends by that signal, as without this wait.
+/// So a shell's loop over such commands ends with it, which an exit with a status of the command's own lets go on. A
+/// signal that stands ignored at the start is not taken. The send runs on the runtime's own threads, so a signal also ends
+/// the wait for a directory whose file system does not answer.
+fn unless_signalled<T: Send + 'static>(
+    runtime: Runtime,
+    send: impl Future<Output = T> + Send + 'static,
+    what: &str,
+) -> T {
+    use signal_hook::low_level::emulate_default_handler;
+    use std::task::Poll;
+    use tokio::signal::unix::{SignalKind, signal};
+
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let ignored = ignored_signals(&status);
+    let (came, signalled) = runtime.inner.block_on(async {
+        // The streams stand before the send starts. A signal whose stream is refused ends the process without a word.
+        let mut streams: Vec<_> = [
+            ("SIGINT", SignalKind::interrupt()),
+            ("SIGTERM", SignalKind::terminate()),
+            ("SIGHUP", SignalKind::hangup()),
+        ]
+        .into_iter()
+        .filter(|(_, kind)| ignored & (1 << (kind.as_raw_value() - 1)) == 0)
+        .filter_map(|(name, kind)| Some((name, kind.as_raw_value(), signal(kind).ok()?)))
+        .collect();
+        let mut signalled = std::future::poll_fn(move |cx| {
+            for (name, number, stream) in &mut streams {
+                if stream.poll_recv(cx).is_ready() {
+                    return Poll::Ready((*name, *number));
+                }
+            }
+            Poll::Pending
+        });
+        let came = tokio::select! {
+            // The signal goes ahead of an answer that is ready with it.
+            biased;
+            signal = &mut signalled => Err(signal),
+            sent = tokio::spawn(send) => Ok(sent),
+        };
+        (came, signalled)
+    });
+    // What is left is a print, which can wait without end for a reader.
+    match came {
+        Ok(sent) => {
+            // The runtime stays, to end the process in the print by a signal that comes then.
+            (runtime.inner).spawn(async move { emulate_default_handler(signalled.await.1) });
+            std::mem::forget(runtime);
+            sent.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
+        }
+        Err((name, number)) => {
+            // The send ends at its next wait, so one that waits ahead of its request asks no more.
+            runtime.inner.shutdown_background();
+            let line = format!("{name} ended {what}");
+            // A second signal does not cut the line short, since `timeout` sends two.
+            look_within(Duration::from_secs(1), move || {
+                workspace_line(&line);
+                Some(())
+            });
+            let _ = emulate_default_handler(number);
+            std::process::exit(128 + number)
+        }
+    }
+}
+
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
 /// for an answer that says `done` alone. One line on standard error says the next step of any other answer and what an
 /// applied erase leaves, or why there is no line on standard output. The command puts no value of the arguments into that line.
-fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
+fn erase_record(erase: portable_gateway::RecordErase) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let answer = runtime.inner.block_on(erase.send(&config));
-        runtime.inner.shutdown_background();
-        let answer = answer?;
+        let send = async move { erase.send(&config).await };
+        let answer = unless_signalled(runtime, send, ERASE_SIGNALLED)?;
         print_line(&answer).map_err(|error| {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
@@ -1147,6 +1223,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     status
 }
 
+const ERASE_SIGNALLED: &str = "the erase, which may have been applied; run the same command again";
 const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
 
@@ -1170,16 +1247,21 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
 /// directory below a checkout's root names the directory and the root.
-fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
+fn order_memory(order: portable_gateway::MemoryOrder) -> i32 {
+    let act = order.act;
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let settled = runtime.inner.block_on(order.send(&config));
-        runtime.inner.shutdown_background();
-        let (line, done) = settled?;
-        let (begun, status, said) = match order.act {
+        let signalled = match act {
+            MemoryAct::Delete => DELETE_SIGNALLED,
+            MemoryAct::Archive => ARCHIVE_SIGNALLED,
+            MemoryAct::Restore => RESTORE_SIGNALLED,
+        };
+        let send = async move { order.send(&config).await };
+        let (line, done) = unless_signalled(runtime, send, signalled)?;
+        let (begun, status, said) = match act {
             MemoryAct::Delete if done => ("the delete has begun", 0, DELETE_DONE),
             MemoryAct::Delete => ("the delete has begun", 1, DELETE_PENDING),
             MemoryAct::Archive => ("the workspace is archived", 0, ARCHIVED),
@@ -1205,6 +1287,11 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     status
 }
 
+const DELETE_SIGNALLED: &str = "the delete, which may have begun, so memories of this workspace can be erased; run the same command again to take the rest";
+const ARCHIVE_SIGNALLED: &str =
+    "the archive, which may have been written; read the workspace with `workspace show`";
+const RESTORE_SIGNALLED: &str =
+    "the restore, which may have been written; read the workspace with `workspace show`";
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
@@ -3953,8 +4040,8 @@ fn real_main() -> i32 {
             gateway_serve(scan_bound, tools.as_ref())
         }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
-        Command::EraseRecord(erase) => erase_record(&erase),
-        Command::Memory(order) => order_memory(&order),
+        Command::EraseRecord(erase) => erase_record(erase),
+        Command::Memory(order) => order_memory(order),
         Command::ShowWorkspace(show) => show_workspace(&show),
         Command::ExportWorkspace(export) => export_workspace(&export),
         Command::BuildProfile => {
@@ -4892,6 +4979,31 @@ mod tests {
         let refused = Runtime::built(|| Err(std::io::ErrorKind::WouldBlock.into()));
         assert_eq!(refused.map(|_| ()), failed);
         assert!(Runtime::new().is_ok());
+    }
+
+    /// The mask of a process's status gives each ignored signal its bit, and SIGHUP alone counts as ignored where no mask
+    /// is read.
+    #[test]
+    fn sighup_counts_as_ignored_where_no_mask_is_read() {
+        for (status, ignored) in [
+            ("Name:\tx\nSigIgn:\t0000000000001002\nSigCgt:\t1\n", 0x1002),
+            ("SigIgn:\t0000000000000000\n", 0),
+            ("SigIgn:\tnone\n", 1),
+            ("", 1),
+        ] {
+            assert_eq!(ignored_signals(status), ignored, "{status:?}");
+        }
+    }
+
+    /// A send that waits for a file system holds a thread, which is another than the one that waits for a signal. The
+    /// runtime has a second one of its own, which reads the signals meanwhile.
+    #[test]
+    fn a_send_runs_on_another_thread_than_the_wait_for_a_signal() {
+        let runtime = Runtime::for_gateway().ok().unwrap();
+        assert!(runtime.inner.metrics().num_workers() > 1);
+        let send = async { std::thread::current().id() };
+        let of_send = unless_signalled(runtime, send, "");
+        assert_ne!(of_send, std::thread::current().id());
     }
 
     /// The flag's reading of the arguments is the one of `parse_args`: each line that `real_main` serves as a gateway

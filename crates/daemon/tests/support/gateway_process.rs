@@ -310,6 +310,28 @@ pub fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command 
     command
 }
 
+/// [`workspace_command`] as `env` starts it with `dispositions`, as `--default-signal=INT` and `--ignore-signal=HUP`,
+/// under the process id that the caller sees: a child of a background job can inherit an ignored SIGINT, so a test that
+/// sends a signal says how the command begins.
+pub fn workspace_command_with(
+    dispositions: &[&str],
+    data_root: &Path,
+    act: &str,
+    args: &[&str],
+) -> Command {
+    let mut command = Command::new("env");
+    command
+        .args(dispositions)
+        .args([BIN, "workspace", act])
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", data_root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
 /// The test seeder, the daemon crate's example `test_seeder`: the one that [`TEST_SEEDER_BIN`] names, which starts no
 /// cargo, or else one built once a process. The build takes the packages and features of the hosted run of the tests, so
 /// that it compiles no second daemon library there; behind a run of `-p daemon` alone the first one does.

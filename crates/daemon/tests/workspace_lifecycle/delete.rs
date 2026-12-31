@@ -2,7 +2,9 @@
 //! takes and in which commits, the captured messages that wait, what it answers, and the operator's command of it.
 
 use std::collections::BTreeSet;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,6 +23,7 @@ use kernel::{
 };
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
+use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -37,6 +40,7 @@ use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
+    workspace_command_with,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -1455,6 +1459,136 @@ async fn a_kill_between_two_batches_is_unknown_and_the_same_command_takes_the_re
     let of: String = kernel(&root).query_row(of, [], |row| row.get(0)).unwrap();
     let key = "delete-459b7419c61eecdb6f8399b48157b6cbd2ee399065686acde2a3a79463057c4f";
     assert_eq!(of, format!("{key} operator workspace_delete_memory"));
+    daemon.shutdown();
+}
+
+/// Writes eight batches of records whose ids begin with `tag`, as the kill's test does.
+async fn eight_batches(daemon: &FixtureProcess, tag: &str) {
+    let project = unmapped_root("workspace-a");
+    for part in 0..8 {
+        let row = |row: usize| insert(&format!("{tag}-{row}"), &format!("{tag}{row}x"));
+        let rows = (part * 256..(part + 1) * 256).map(row).collect();
+        put(daemon, &project, &format!("{tag}-part-{part}"), rows).await;
+    }
+}
+
+/// Starts the delete of `workspace-a` with `dispositions`: the command, which waits for its answer, and the held write
+/// lock behind its first batch.
+fn between_two_batches(root: &Path, dispositions: &[&str]) -> (Child, Connection) {
+    let taken = batches(root).len();
+    let args = ["--workspace", "workspace-a", "--operator", OPERATOR];
+    let mut command = workspace_command_with(dispositions, root, "delete-memory", &args);
+    let command = command.spawn().expect("the command starts");
+    let writer = hold_behind(root, || batches(root).len() > taken);
+    (command, writer)
+}
+
+/// A signal that comes between two batches ends the command ahead of the daemon's answer: one line names the signal and
+/// asks for the same command again, standard output is empty, and the process ends by the signal. Memories are left, and
+/// behind the same command none is. It is sent until the command ends, since `timeout` sends two, and beside SIGINT and
+/// SIGTERM the other two signals stand ignored. It rejects a command that the signal ends without a word, one whose line a
+/// second signal cuts, one that waits for the delete's end, one that exits with a status of its own, and one that takes no
+/// signal where another is ignored.
+#[tokio::test]
+async fn a_signal_between_two_batches_is_named_and_the_same_command_takes_the_rest() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    for (name, signal, dispositions) in [
+        (
+            "SIGINT",
+            Signal::INT,
+            ["--default-signal=INT", "--ignore-signal=TERM,HUP"],
+        ),
+        (
+            "SIGTERM",
+            Signal::TERM,
+            ["--default-signal=TERM", "--ignore-signal=INT,HUP"],
+        ),
+        (
+            "SIGHUP",
+            Signal::HUP,
+            ["--default-signal=HUP", "--default-signal=INT,TERM"],
+        ),
+    ] {
+        eight_batches(&daemon, name).await;
+        let (mut command, writer) = between_two_batches(&root, &dispositions);
+        while command.try_wait().unwrap().is_none() {
+            send_signal(&command, signal);
+        }
+        let (end, stdout, stderr) = waited(&root, command);
+        let line = format!(
+            "eidnara-host workspace: {name} ended the delete, which may have begun, so memories of this workspace can be erased; run the same command again to take the rest\n"
+        );
+        let ended = (end.signal(), stdout.as_str(), stderr);
+        assert_eq!(ended, (Some(signal.as_raw()), "", line), "{end}");
+        assert!(left(&root) > 0, "{name}");
+        drop(writer);
+        let again = delete_in(&root, &["--workspace", "workspace-a"]);
+        assert_eq!(again, (0, done(), DONE.to_owned()), "{name}");
+        assert_eq!(left(&root), 0, "{name}");
+    }
+    daemon.shutdown();
+}
+
+/// A delete that an operator starts under `nohup`, or as a background job whose SIGINT is ignored, runs to its end behind
+/// that signal. It rejects a command that takes a signal which stood ignored at its start.
+#[tokio::test]
+async fn a_delete_that_was_started_with_a_signal_ignored_runs_to_its_end_behind_it() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    eight_batches(&daemon, "ignored").await;
+    let (command, writer) = between_two_batches(&root, &["--ignore-signal=INT,HUP"]);
+    send_signal(&command, Signal::HUP);
+    send_signal(&command, Signal::INT);
+    assert!(left(&root) > 0);
+    drop(writer);
+    let (end, stdout, stderr) = waited(&root, command);
+    let ended = (end.code(), printed(&stdout), stderr.as_str());
+    assert_eq!(ended, (Some(0), done(), DONE), "{end}");
+    assert_eq!(left(&root), 0);
+    daemon.shutdown();
+}
+
+/// One SIGINT to the process group of a shell's loop over three workspaces, as the cancel key sends it, ends the loop with
+/// the first delete, and the memories of the other two stand. It rejects a command that exits with 130: the shell then
+/// goes on to the next workspace, whose memory no command brings back.
+#[tokio::test]
+async fn one_cancel_of_a_loop_of_deletes_leaves_the_workspaces_behind_the_first() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    for workspace in ["workspace-b", "workspace-c"] {
+        let note = vec![insert(workspace, &workspace.replace('-', ""))];
+        put(&daemon, &unmapped_root(workspace), "note", note).await;
+    }
+    eight_batches(&daemon, "first").await;
+    let texts = || ["workspace-b", "workspace-c"].map(|id| payload(&root, id));
+    let stood = texts();
+    let script = r#"for workspace in workspace-a workspace-b workspace-c; do
+        "$0" workspace delete-memory --workspace "$workspace" --operator operator-1
+    done"#;
+    let program = delete_command(&root, &[]);
+    let mut shell = Command::new("env");
+    shell
+        .args(["--default-signal=INT", "bash", "-c", script])
+        .arg(program.get_program())
+        .env_clear()
+        .env("XDG_DATA_HOME", &root)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let shell = shell.spawn().expect("the shell starts");
+    let writer = hold_behind(&root, || !batches(&root).is_empty());
+    kill_process_group(Pid::from_child(&shell), Signal::INT).expect("the group takes the signal");
+    drop(writer);
+    let (end, stdout, stderr) = waited(&root, shell);
+    assert_eq!((end.signal(), stdout.as_str()), (Some(2), ""), "{stderr}");
+    let named = stderr.starts_with("eidnara-host workspace: SIGINT ended the delete, ");
+    assert!(named && stderr.lines().count() == 1, "{stderr}");
+    assert_eq!(texts(), stood);
     daemon.shutdown();
 }
 

@@ -75,9 +75,12 @@ thiserror = { workspace = true }
 regex = { workspace = true }
 aho-corasick = { workspace = true }
 memchr = { workspace = true }
-# `signal` enables the `eidnara-host serve` SIGTERM handler.
+# `signal` enables the signal streams of `eidnara-host serve` and of an operator's `workspace` command.
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { version = "0.7", features = ["rt"] }
+# Ends an operator's command by the signal that it took, for which the standard library and rustix have no safe call; its
+# one dependency beside libc is the registry that tokio's `signal` uses.
+signal-hook = { version = "0.4", default-features = false }
 # The persistent worker pool behind the order-preserving per-block map; already a transitive
 # dependency through host-runtime's embedding tokenizer, so it adds no new supply-chain root.
 rayon = "1.12"

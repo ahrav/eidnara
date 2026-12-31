@@ -2,6 +2,7 @@
 //! on standard error and its status, on the fixture daemon and on a host of the test's own that answers as told.
 
 use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,6 +17,7 @@ use portable_contract::BindRequest;
 use portable_gateway::{
     GatewayConfig, SeedMemory, SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
 };
+use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -25,7 +27,7 @@ use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, erase_command, find, gateway_command, handle_of,
-    put, read,
+    put, read, workspace_command_with,
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
@@ -1144,6 +1146,121 @@ impl HostHandler for Scripted {
     }
 
     async fn shutdown(&self) {}
+}
+
+/// Waits until `reached` holds.
+fn until(what: &str, mut reached: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !reached() {
+        assert!(std::time::Instant::now() < deadline, "{what}: not reached");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A scripted host that answers `answer`.
+fn scripted(answer: Value) -> Scripted {
+    Scripted {
+        answer: Arc::new(Mutex::new(Ok(answer))),
+        requests: Arc::default(),
+        routes: Arc::default(),
+    }
+}
+
+/// SIGINT that comes behind an act's request and ahead of its answer ends each act in a line of its own on standard
+/// error, with nothing on standard output, and the process ends by it. It rejects the line of one act for another.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_signal_ahead_of_the_answer_ends_each_act_in_a_line_of_its_own() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let whole = ["--workspace", "workspace-a", "--operator", OPERATOR];
+    let one = [&whole[..], &["--key", "note"]].concat();
+    for (act, args, said) in [
+        (
+            "erase-record",
+            &one[..],
+            "the erase, which may have been applied; run the same command again",
+        ),
+        (
+            "archive",
+            &whole,
+            "the archive, which may have been written; read the workspace with `workspace show`",
+        ),
+        (
+            "restore",
+            &whole,
+            "the restore, which may have been written; read the workspace with `workspace show`",
+        ),
+    ] {
+        // A host for each act: a handler that waits for the lock holds a thread of the runtime.
+        let host = scripted(Value::Null);
+        let wire = host_runtime::wire_digest().to_owned();
+        let (stop, running) = host.serve(&root, Some(wire)).await;
+        let (end, stdout, stderr) = {
+            // The host records a request and then takes this lock to answer it, so no answer comes meanwhile.
+            let _held = host.answer.lock().unwrap();
+            let mut command = workspace_command_with(&["--default-signal=INT"], &root, act, args);
+            let command = command.spawn().expect("the command starts");
+            until(act, || !host.requests.lock().unwrap().is_empty());
+            send_signal(&command, Signal::INT);
+            waited(&root, command)
+        };
+        let line = format!("eidnara-host workspace: SIGINT ended {said}\n");
+        let ended = (end.signal(), stdout.as_str(), stderr);
+        assert_eq!(ended, (Some(2), "", line), "{act}: {end}");
+        stop.cancel();
+        running.await.unwrap().expect("the host ends");
+    }
+}
+
+/// A command whose print waits on a pipe that nobody reads still ends by a signal: behind the answer, and where the
+/// signal's own line is what waits. It rejects a command that keeps its signals once the wait for the daemon is over.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_signal_ends_a_command_whose_print_nobody_reads() {
+    use std::io::Write as _;
+
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let erased = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
+        "known_as_of": 7, "tokens": [], "merged": [], "erase": done()});
+    for is_answered in [true, false] {
+        let host = scripted(erased.clone());
+        let wire = host_runtime::wire_digest().to_owned();
+        let (stop, running) = host.serve(&root, Some(wire)).await;
+        // Behind a timeout below the reader goes with the test, and the print that waits then fails.
+        let (_reader, mut writer) = std::io::pipe().unwrap();
+        let filled = vec![b'.'; rustix::pipe::fcntl_getpipe_size(&writer).unwrap()];
+        writer.write_all(&filled).unwrap();
+        let end = {
+            let _held = (!is_answered).then(|| host.answer.lock().unwrap());
+            let args = marked("", "");
+            let taken = ["--default-signal=TERM"];
+            let mut command = workspace_command_with(&taken, &root, "erase-record", &args)
+                .stdout(writer.try_clone().unwrap())
+                .stderr(writer)
+                .spawn()
+                .unwrap();
+            until("a request", || !host.requests.lock().unwrap().is_empty());
+            if is_answered {
+                // The first argument of the call that the main thread waits in: standard output, which it writes to.
+                let call = format!("/proc/{}/syscall", command.id());
+                until("the print", || {
+                    let call = std::fs::read_to_string(&call).unwrap();
+                    call.split(' ').nth(1) == Some("0x1")
+                });
+            }
+            send_signal(&command, Signal::TERM);
+            let mut end = None;
+            until("the end", || {
+                end = command.try_wait().unwrap();
+                end.is_some()
+            });
+            end.and_then(|end| end.signal())
+        };
+        assert_eq!(end, Some(15), "answered {is_answered}");
+        stop.cancel();
+        running.await.unwrap().expect("the host ends");
+    }
 }
 
 /// Each answer that a daemon can give, and each end ahead of the request, has its one line on standard error with the
