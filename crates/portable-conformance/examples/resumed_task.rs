@@ -48,8 +48,9 @@
 //! there, so it should be about 2 s as well; that time was not measured. It is too short for a store that opens for
 //! minutes. Each Find and Read has the contract's longest deadline, 5,000 ms, so nine that end at it take 47 s. On a slow
 //! host the deadline decides and not the count: at a tenth of a CPU or less the first Read behind a daemon's restart took
-//! more than 1,000 ms in 8 of 8 runs, and 1.1 to 3.7 s under this deadline. An `unavailable` that the client answers by itself is not sent again: the line behind it can still occupy
-//! the gateway, or the gateway has ended with its daemon, and this task starts no second one.
+//! more than 1,000 ms in 8 of 8 runs, and 1.1 to 3.7 s under this deadline. An `unavailable` that the client
+//! answers by itself is not sent again: the line behind it can still occupy the gateway, or the gateway has ended with its
+//! daemon, and this task starts no second one.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
