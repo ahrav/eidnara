@@ -1377,6 +1377,29 @@ impl MemoryStore {
         self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources])
     }
 
+    /// Outside seat h421, prototype. The ripe sources of `session` alone in the queue of `project` and `harness`, whenever
+    /// those of another session were queued, by the bounds of [`Self::pending_memory_captures_for`]; and whether anything
+    /// of that session's, or a frozen plan, waits in the queue, ripe or not. It is no ask of the queue.
+    pub fn memory_captures_of_session_alone(
+        &self,
+        project: &str,
+        harness: &str,
+        now_ms: i64,
+        session: &str,
+    ) -> Result<(Vec<CaptureJob>, bool), MemoryStoreError> {
+        let own_alone = i64::MAX;
+        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &own_alone];
+        let ripe = self.read_pending_windows(&[(PendingWindow::SourcesOfSession, &bound[..])])?;
+        let waits = self.inner.with_conn(|conn| {
+            conn.query_row(
+                WAITS_FOR_SESSION_SQL,
+                params![project, harness, session, own_alone],
+                |row| row.get(0),
+            )
+        })?;
+        Ok((ripe, waits))
+    }
+
     /// The row up to which a claim of `harness` that keeps to its session gets no source of another one: the last one
     /// that was queued before this store was opened, and every one for [`OBSERVATIONAL_CAPTURE_HARNESS`].
     fn kept_for_own_session_through(&self, harness: &str) -> i64 {

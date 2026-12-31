@@ -3226,6 +3226,11 @@ struct CaptureWork {
     judging: crate::block_order::Starter,
     pasted_text: UserConsent,
     capture_consent: UserConsent<CaptureWord>,
+    /// Outside seat h421, prototype. The other sessions that hold a route open on this work's queue.
+    others_open: std::collections::HashSet<String>,
+    /// Outside seat h421, prototype. Whether this claim left a ripe source to the open session that queued it and found
+    /// nothing of its own session's waiting.
+    left_to_others: std::sync::atomic::AtomicBool,
 }
 
 /// How long capture waits for the user's configuration file.

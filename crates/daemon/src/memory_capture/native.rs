@@ -45,6 +45,18 @@ pub(crate) struct NativeCaptureState {
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
+    /// Outside seat h421, prototype. Since when a claim of another session has passed over the ripe sources of an open
+    /// session of a queue ([`CaptureWork::own_first`]).
+    passed_over: HashMap<(LeaseKey, String), Instant>,
+    /// Whether a plugin's session takes its own sources first; `None` goes by the variable [`OWN_FIRST`].
+    #[cfg(test)]
+    pub(crate) own_first_for_test: Option<bool>,
+    /// How long a source is left to its open session; `None` is [`LEFT_TO_ITS_SESSION`].
+    #[cfg(test)]
+    pub(crate) left_for_test: Option<Duration>,
+    /// Whether an observational route's session holds a lease of its own; `None` goes by the variable [`SESSION_LEASES`].
+    #[cfg(test)]
+    pub(crate) session_leases_for_test: Option<bool>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -601,6 +613,8 @@ impl HandlerCore {
             .waits;
         // The host of an observational route runs the work on a model of its own.
         let runs_its_own = binding.is_observational();
+        let binding_key = (capture_project(&binding), binding.harness.clone());
+        let session_of_work = binding.session.clone();
         let config = &binding.config;
         let (models, model) = if runs_its_own {
             (Vec::new(), None)
@@ -633,7 +647,41 @@ impl HandlerCore {
             judging: self.block_order_starter(),
             pasted_text: self.pasted_text.clone(),
             capture_consent: self.capture_consent.clone(),
+            others_open: self.others_open_on_the_queue_of(&binding_key, &session_of_work),
+            left_to_others: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// Outside seat h421, second prototype. The key of the lease that a claim or an answer of `binding` goes by: its
+    /// queue's, and with [`SESSION_LEASES`] one of its session alone for an observational route, whose session gets no
+    /// source of another one. So the sessions of a contract host hold a lease each, and none waits for another's model.
+    fn lease_key_of(&self, queue: &LeaseKey, binding: &SessionBinding) -> LeaseKey {
+        let per_session = std::env::var_os(SESSION_LEASES).is_some();
+        #[cfg(test)]
+        let per_session = (self.native_capture.lock())
+            .expect("native capture leases mutex")
+            .session_leases_for_test
+            .unwrap_or(per_session);
+        if per_session && binding.is_observational() {
+            return (queue.0.clone(), format!("{}\0{}", queue.1, binding.session));
+        }
+        queue.clone()
+    }
+
+    /// Outside seat h421, prototype. The sessions other than `session` that hold a route open on the capture queue `queue`.
+    fn others_open_on_the_queue_of(
+        &self,
+        queue: &LeaseKey,
+        session: &str,
+    ) -> std::collections::HashSet<String> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let on_queue = |other: &&SessionBinding| {
+            other.session != session
+                && other.harness == queue.1
+                && capture_project(other) == queue.0
+        };
+        let open = bindings.values().filter(on_queue);
+        open.map(|other| other.session.clone()).collect()
     }
 
     /// `answer` with the count of messages given up and [`beside_given_up`]. The harness that asks for work or submits it is
@@ -682,6 +730,7 @@ impl HandlerCore {
             return respond(json!({"state":"disabled"}));
         }
         let key = (capture_project(&binding), binding.harness.clone());
+        let lease_key = self.lease_key_of(&key, &binding);
         let caller = (&key, session.as_str(), is_unattended);
         // The handler uses the request's `model` only for format validation.
         let _model = match request.get("model") {
@@ -726,20 +775,20 @@ impl HandlerCore {
             // gets work.
             let is_left_behind = state
                 .leases
-                .get(&key)
+                .get(&lease_key)
                 .is_some_and(|lease| lease.plan.is_some() && lease.route.is_none());
             let displaced = is_left_behind
-                .then(|| state.leases.remove(&key))
+                .then(|| state.leases.remove(&lease_key))
                 .flatten()
                 .map(|lease| Displaced {
                     lease: Box::new(lease),
                     decided: decided.clone(),
                 });
-            if state.leases.contains_key(&key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
+            if state.leases.contains_key(&lease_key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
                 return state.end_of_drain(caller, None, json!({"state":"pending"}));
             }
             state.leases.insert(
-                key.clone(),
+                lease_key.clone(),
                 NativeLease {
                     token: token.clone(),
                     session: session.clone(),
@@ -756,11 +805,13 @@ impl HandlerCore {
         };
         let guard = LeaseGuard {
             state: Arc::clone(&self.native_capture),
-            key,
+            key: lease_key,
             token: token.clone(),
             retained: false,
             decided: Some(decided),
         };
+        // The queue's key, which the memories that a session is told of go by, beside the lease's.
+        let queue = key;
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
@@ -802,7 +853,7 @@ impl HandlerCore {
                     return respond(answer);
                 }
                 NextStep::Done(answer) => {
-                    let looked = work.look_at_left(&guard.key, &session);
+                    let looked = work.look_at_left(&queue, &session);
                     #[cfg(test)]
                     step_for_test(&state, "looked");
                     let mut state = state.lock().expect("native capture leases mutex");
@@ -810,7 +861,7 @@ impl HandlerCore {
                     if !wanted.load(Ordering::Acquire) {
                         return respond(answer);
                     }
-                    let caller = (&guard.key, &*session, is_unattended);
+                    let caller = (&queue, &*session, is_unattended);
                     return state.end_of_drain(caller, looked, answer);
                 }
             };
@@ -1011,7 +1062,10 @@ impl HandlerCore {
                 "native capture requires bounded output or a recognized error",
             );
         }
-        let key = (capture_project(&binding), binding.harness.clone());
+        let key = self.lease_key_of(
+            &(capture_project(&binding), binding.harness.clone()),
+            &binding,
+        );
         let plan = loop {
             let decided = {
                 let mut state = self
@@ -1679,6 +1733,78 @@ fn widen_cut_quotations(
     }
 }
 
+/// Outside seat h421, prototype. The variable that turns on, for a process, that a plugin's session takes the ripe
+/// sources of its own session first, and those of another session of its queue only where that session holds no
+/// route open or has left them for [`LEFT_TO_ITS_SESSION`]. A session that keeps to its own sources
+/// ([`SessionBinding::capture_keeps_to`]) is as it was. Unset, a claim is as on the default branch.
+const OWN_FIRST: &str = "EIDNARA_H421_OWN_FIRST";
+/// How long the claims of other sessions pass over the ripe sources of an open session before one of them takes them.
+const LEFT_TO_ITS_SESSION: Duration = Duration::from_secs(60);
+/// Outside seat h421, second prototype. The variable that turns on, for a process, that each session of an
+/// observational route holds a lease of its own, in place of the one lease of its queue.
+const SESSION_LEASES: &str = "EIDNARA_H421_SESSION_LEASES";
+
+impl CaptureWork {
+    fn takes_own_first(&self) -> bool {
+        #[cfg(test)]
+        if let Some(set) = (self.native.lock())
+            .expect("native capture leases mutex")
+            .own_first_for_test
+        {
+            return set;
+        }
+        std::env::var_os(OWN_FIRST).is_some()
+    }
+
+    /// Of the ripe sources `window` of this work's queue, those that this claim takes: the ripe ones of its own session
+    /// where it has any, read by a window of their own; else those of `window` whose session holds no route open on
+    /// the queue, and those that the claims of other sessions have passed over for [`LEFT_TO_ITS_SESSION`].
+    fn own_first(
+        &self,
+        window: Vec<CaptureJob>,
+        project: &str,
+        now: i64,
+    ) -> Result<Vec<CaptureJob>, &'static str> {
+        let (harness, session) = (&self.binding.harness, &self.binding.session);
+        let (own, own_waits) = (self.store)
+            .memory_captures_of_session_alone(project, harness, now, session)
+            .map_err(|_| "store_failed")?;
+        let queue: LeaseKey = (project.to_owned(), harness.clone());
+        let mut state = self.native.lock().expect("native capture leases mutex");
+        #[cfg(test)]
+        let left = state.left_for_test.unwrap_or(LEFT_TO_ITS_SESSION);
+        #[cfg(not(test))]
+        let left = LEFT_TO_ITS_SESSION;
+        // A session that asks is passed over no longer, and neither is one that has gone.
+        state.passed_over.retain(|(of, other), _| {
+            *of != queue || (other != session && self.others_open.contains(other))
+        });
+        if !own.is_empty() {
+            return Ok(own);
+        }
+        let at = Instant::now();
+        let (mut taken, mut is_left) = (Vec::new(), false);
+        for job in window {
+            if self.others_open.contains(&job.session_id) {
+                let passed = (queue.clone(), job.session_id.clone());
+                let since = *state.passed_over.entry(passed).or_insert(at);
+                if at.duration_since(since) < left {
+                    is_left = true;
+                    continue;
+                }
+            }
+            taken.push(job);
+        }
+        // A session whose sources are taken at last is waited for anew with its next ones.
+        for job in &taken {
+            (state.passed_over).remove(&(queue.clone(), job.session_id.clone()));
+        }
+        let nothing_for_this_session = is_left && taken.is_empty() && !own_waits;
+        (self.left_to_others).store(nothing_for_this_session, Ordering::Relaxed);
+        Ok(taken)
+    }
+}
+
 impl CaptureWork {
     fn project(&self) -> String {
         self.reader.reader_key()
@@ -1766,7 +1892,9 @@ impl CaptureWork {
                         self.judge_drained();
                     }
                     // For what waits for others alone this session has nothing to come back for.
-                    let is_done = drained || self.waits_for_others_alone();
+                    let is_done = drained
+                        || self.waits_for_others_alone()
+                        || self.left_to_others.load(Ordering::Relaxed);
                     let mut answer = json!({"state":if is_done { "ready" } else { "pending" },
                         "pending":status.pending,"failed":status.failed,"completed":status.completed});
                     // Without a chain no plugin's session reads what waits, and the store drops it by its age. A session
@@ -2170,6 +2298,10 @@ impl CaptureWork {
                 let deadline = budget.min(Instant::now() + self.commit_wait);
                 self.publish_or_recover(&job, settlement, deadline)?;
             }
+        }
+        // Outside seat h421, prototype: a plugin's session takes its own sources first.
+        if session.is_none() && !unprepared.is_empty() && self.takes_own_first() {
+            unprepared = self.own_first(unprepared, &project, now)?;
         }
         if unprepared.is_empty() {
             return Ok(None);

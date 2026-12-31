@@ -28,12 +28,15 @@ fn connects(desk: &Desk) -> Vec<String> {
     std::mem::take(&mut *desk.rig.state.harnesses.lock().unwrap())
 }
 
-fn report(what: &str, desk: &Desk) {
+/// Prints the runs since the last call, and returns the harness of each connection that was opened for them.
+fn report(what: &str, desk: &Desk) -> Vec<String> {
+    let connected = connects(desk);
     println!("h421 case: {what}");
-    println!("h421   producers were connected for: {:?}", connects(desk));
+    println!("h421   producers were connected for: {connected:?}");
     for (caller, session, model) in runs(desk) {
         println!("h421   run | {caller:?} | names the session {session} | model {model}");
     }
+    connected
 }
 
 /// One routed request on `channel`.
@@ -78,17 +81,27 @@ async fn opencode_joins(desk: &Desk) {
     runs(desk);
 }
 
-/// The reviews of a memory, the sorting and the summary, with an OpenCode session opened behind four of Pi.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whose_work_the_daemons_own_runs_with_pi_beside_opencode() {
+/// The reviews of a memory, the sorting and the summary on a desk whose sentences were all typed in sessions of Pi,
+/// with an OpenCode session open beside them. `opencode_is_last` says whether OpenCode's route is the newest of the
+/// project and whether OpenCode asks capture for work behind each of Pi's answers; without it the sessions of Pi are
+/// bound anew behind OpenCode, and Pi alone asks. Returns the harness under which the reviews and the sorting ran.
+async fn own_runs(opencode_is_last: bool) -> (Vec<String>, Vec<String>) {
     let desk = Desk::open(File::Own("{}"), true).await;
     let rig = &desk.rig;
     opencode_joins(&desk).await;
+    let order = if opencode_is_last {
+        "opencode/o1 was bound last and asks behind each answer of pi/s1"
+    } else {
+        desk.start_sessions().await;
+        "the sessions of Pi were bound anew behind opencode/o1, and pi/s1 alone asks"
+    };
 
     rig.flagged(&[RETAIN]);
     rig.drain().await;
-    report(
-        "the first look and the review of a memory that pi/s1 typed, with later evidence of pi/s2; opencode/o1 joined last",
+    let reviewed = report(
+        &format!(
+            "the first look and the review of a memory that pi/s1 typed, with later evidence of pi/s2; {order}"
+        ),
         &desk,
     );
 
@@ -101,7 +114,7 @@ async fn whose_work_the_daemons_own_runs_with_pi_beside_opencode() {
     }
     desk.say("late", "Write the changelog in the past tense.")
         .await;
-    // Pi takes and answers each piece of its queue, and OpenCode asks behind each answer: its own queue is empty.
+    // Pi takes and answers each piece of its queue. OpenCode's own queue is empty.
     let next = |session: &str| json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
     let mut handed = Vec::new();
     for _ in 0..16 {
@@ -112,23 +125,54 @@ async fn whose_work_the_daemons_own_runs_with_pi_beside_opencode() {
         let [system, model] = ["system", "model"].map(|key| work[key].as_str().unwrap());
         handed.push(format!("{:?}", Caller::of(system, model)));
         let settled = answer_capture(&desk, FIRST, "s1", &work).await;
-        let asked = call_on(&desk, OPENCODE, next("o1")).await;
-        println!(
-            "h421   pi/s1 answered a piece ({}); opencode/o1 then asks and is told {}",
-            settled["state"], asked["state"]
-        );
+        assert_eq!(settled["state"], "processed", "{settled}");
+        if opencode_is_last {
+            let asked = call_on(&desk, OPENCODE, next("o1")).await;
+            println!(
+                "h421   pi/s1 answered a piece; opencode/o1 then asks and is told {}",
+                asked["state"]
+            );
+        }
     }
     rig.settle_capture().await;
     println!("h421   pieces handed to pi/s1: {handed:?}");
-    report(
-        "the sorting behind the last piece: opencode/o1's ask was the first to find the project's queues drained",
+    let sorted = report(
+        &format!("the sorting behind the last piece of pi/s1's queue; {order}"),
         &desk,
     );
 
     rig.answers_from(None, &["This is no summary."]);
     call_transform_request_on_channel(&rig.handler, LONG, request(big_messages())).await;
     rig.settle_capture().await;
-    report("the summary of the long session pi/ses", &desk);
+    let summarized = report("the summary of the long session pi/ses", &desk);
+    assert_eq!(
+        summarized,
+        ["pi"],
+        "a summary runs under its session's harness"
+    );
+    (reviewed, sorted)
+}
+
+/// Every sentence was typed in Pi. Where OpenCode's route is the newest and OpenCode's ask is the first to find the
+/// queues drained, the reviews and the sorting run under OpenCode; where Pi's are, under Pi.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn whose_work_the_daemons_own_runs_with_pi_beside_opencode() {
+    let (reviewed, sorted) = own_runs(true).await;
+    assert_eq!(
+        (reviewed.as_slice(), sorted.as_slice()),
+        (
+            &["opencode".to_owned(), "opencode".to_owned()][..],
+            &["opencode".to_owned()][..]
+        )
+    );
+    let (reviewed, sorted) = own_runs(false).await;
+    assert_eq!(
+        (reviewed.as_slice(), sorted.as_slice()),
+        (
+            &["pi".to_owned(), "pi".to_owned()][..],
+            &["pi".to_owned()][..]
+        )
+    );
 }
 
 /// The typed classifier's lease and the review of a session, with an OpenCode session opened behind four of Pi. The
