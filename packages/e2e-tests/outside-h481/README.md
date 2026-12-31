@@ -19,13 +19,18 @@ feature> --locked`), and both plugins built (`bun run --cwd ../opencode-plugin b
   `--workflow invented` is the invented workflow of `tests/compare-scripted.test.ts`, copied; `versions` is the seat's
   own, six tasks whose values came to be in six ways (see the file); `gen:<seed>:<tier>` is the repository's generator.
   `--reader current|replaced|first|last` makes the scripted model with that reader. `--captures plain` scripts the
-  extractor as the repository's test does, and `replaces` lets it name the rule that a sentence corrects.
-  `--harness opencode|pi`, `--means`, `--search last|every|never`. It scores the run with `eval_runner`, writes
+  extractor as the default branch's test does (it names no correction), and `replaces` lets it name the rule that a
+  sentence corrects.
+  `--harness opencode|pi`, `--means`, `--search last|every|never` (the model's search of Eidnara's memory),
+  `--keyed subject|question|never` (the model's use of the keyed search: the subject's words as the repository's
+  model takes them, the question's words, or no search). It scores the run with `eval_runner`, writes
   `reader.json` (one object a task: its kind, the lived answer, what each stage shows of the task's values and of the
   replaced sentence, each reader's answer from the model input) and prints one line an arm.
 - `table.sh <directory of logs>`: those lines as `results/table.tsv`, one line an arm.
 
-`results/table.tsv` holds the runs of the seat on an x86_64 host, default branch at `ea0815e01d`, debug builds,
+`results/table.tsv` holds the 42 runs of the seat on an x86_64 host, default branch at `ea0815e01d`, debug builds,
 OpenCode 1.19.6 and the pinned Pi 1.10.0, no provider, no run of record. `results/runs.tar.xz` holds each run's
-`reader.json`, `scores.json` (the tip's scorer), `scores-proto.json` (the prototype's, with `stale_evidence`),
-labels, workflow, records and log.
+`reader.json`, `scores.json` (what the run's own scoring step wrote: the tip's scorer in the first 18 runs, the
+prototype's from then on, which adds two members and changes none), `scores-proto.json` (every run scored again by
+the branch's head), labels, workflow, `work.json`, log and records; the records of the two `gen3s` runs, 130 MB
+each, stayed on the seat's host.

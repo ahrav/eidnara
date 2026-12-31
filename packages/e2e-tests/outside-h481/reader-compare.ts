@@ -11,11 +11,13 @@
  *
  * Run: bun outside-h481/reader-compare.ts --out <dir> [--workflow invented|versions|gen:<seed>:<tier>]
  *      [--reader current] [--captures plain|replaces] [--means none,keyed,eidnara] [--harness opencode|pi]
- *      [--search last|every|never] [--keep-arms]
+ *      [--search last|every|never] [--keyed subject|question|never] [--keep-arms]
  */
 import { spawnSync } from "node:child_process";
+import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { keyedToolName } from "../src/ab-eval/arms";
 import { type Comparison, compare, type GivenInputs, type Means } from "../src/ab-eval/compare";
 import { type ConverseBody, classify, converseRequest, toolUseEvents, turnExchanges, type Upstream } from "../src/ab-eval/gateway";
 import { readHarness } from "../src/ab-eval/harness-file";
@@ -40,6 +42,11 @@ const WHICH = flag("workflow", "invented");
 const DRIVEN = flag("harness", "opencode");
 /** `every` lets the model search the product's memory once ahead of each task's answer, `never` at no task. */
 const SEARCHES = flag("search", "last");
+/**
+ * How the model uses the keyed search: `subject` as the repository's model does (once a task, with the words of the
+ * task's subject), `question` once a task with the words of the question as a person asks it, `never` not at all.
+ */
+const KEYED = flag("keyed", "subject");
 mkdirSync(OUT, { recursive: true });
 const RUN = join(OUT, "run");
 
@@ -359,8 +366,21 @@ function generated(seed: number, tier: string): Laid {
 
 const [, SEED, TIER] = WHICH.split(":");
 const LAID = WHICH.startsWith("gen:") ? generated(Number(SEED), TIER ?? "xs") : WHICH === "versions" ? versions() : invented();
-const { workflow: WORKFLOW, labels: LABELS, truth: TRUTH } = LAID;
+const { workflow: WORKFLOW, labels: LABELS } = LAID;
+/** The words of a task's question up to its question mark, where the prompt asks in the seat's own form. */
+function questionOf(prompt: string, query: string): string {
+    const at = prompt.indexOf("what did we settle on for the ");
+    return at < 0 ? query : prompt.slice(at, prompt.indexOf("?", at));
+}
+const TRUTH: ScriptedTruth = {
+    ...LAID.truth,
+    tasks: LAID.truth.tasks.map((task) => ({
+        ...task,
+        query: KEYED === "question" ? questionOf(task.prompt, task.query) : task.query,
+    })),
+};
 const SEARCH = "eidnara_search";
+const KEYED_SEARCHES: string[] = [keyedToolName("opencode", "search"), keyedToolName("pi", "search")];
 const answering = scriptedModel(TRUTH, READER);
 async function* searching(query: string) {
     for (const [type, member] of toolUseEvents("tooluse_invented", SEARCH, { query })) yield { [type]: member };
@@ -374,7 +394,12 @@ const upstream: Upstream = async (command, sent) => {
     const used = turnExchanges(body.messages ?? [], -1).some(({ name }) => name === SEARCH);
     const wanted =
         SEARCHES === "every" ? task?.query : SEARCHES === "last" && task?.prompt === LAID.searchesAt ? LAID.searchFor : undefined;
-    return classify(body) === "main" && wanted && offers && !used ? { stream: searching(wanted) } : answering(command, sent);
+    if (classify(body) === "main" && wanted && offers && !used) return { stream: searching(wanted) };
+    if (KEYED !== "never") return answering(command, sent);
+    // The model is shown the request without the keyed search, so it answers from what the request holds.
+    const tools = (body.toolConfig?.tools ?? []).filter(({ toolSpec }) => !KEYED_SEARCHES.includes(toolSpec?.name ?? ""));
+    const input = { ...command.input, toolConfig: { ...command.input.toolConfig, tools } };
+    return answering(new ConverseStreamCommand(input as never), sent);
 };
 
 /** `--harness pi` lives the workflow in Pi, whose own tools are others. */
@@ -504,7 +529,7 @@ try {
             const { age, means } = JSON.parse(head as string) as { age: "fresh" | "aged"; means: string };
             return lines.map((line) => laidRow(age, means, JSON.parse(line) as Row, labels));
         });
-    const given = { harness: DRIVEN, workflow: WORKFLOW.id, reader: READER, captures: CAPTURES, search: SEARCHES, means: MEANS };
+    const given = { harness: DRIVEN, workflow: WORKFLOW.id, reader: READER, captures: CAPTURES, search: SEARCHES, keyed: KEYED, means: MEANS };
     const arms = reports.map(({ harness, age, means, stored, unanswered, failures }) => ({ harness, age, means, stored, unanswered, failures }));
     const kept = rows.map(({ grade, ...row }) => ({
         ...row,
