@@ -946,11 +946,48 @@ fn load_case(entry: &DirEntry) -> Result<Case, String> {
     let text = read_case(entry)?;
     let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
-    if serde_json::to_value(&case).ok() != Some(value) {
-        return Err("the file writes a value by position, as an explicit default or null, or a word as an object".into());
+    if serde_json::to_value(&case).ok() != Some(value.clone()) {
+        let at = (serde_json::to_value(&case).ok())
+            .map(|encoded| parting(&value, &encoded))
+            .filter(|place| !place.is_empty())
+            .map_or_else(String::new, |place| format!(", at {place}"));
+        return Err(format!(
+            "the file writes a value by position, as an explicit default or null, or a word as an object{at}"
+        ));
     }
     case.check()?;
     Ok(case)
+}
+
+/// The first place, by the order of an object's names and of a list's items, where the value that a file writes and the
+/// value that its case encodes to part, as a path from the case: `steps[3].find.expect.excludes`. Empty where they part
+/// at the case itself.
+fn parting(written: &Value, encoded: &Value) -> String {
+    let below = |place: String, written: &Value, encoded: &Value| {
+        let rest = parting(written, encoded);
+        let joint = if rest.is_empty() || rest.starts_with('[') {
+            ""
+        } else {
+            "."
+        };
+        format!("{place}{joint}{rest}")
+    };
+    match (written, encoded) {
+        (Value::Object(written), Value::Object(encoded)) => (written.iter())
+            .find(|(name, value)| encoded.get(*name) != Some(*value))
+            .map_or_else(String::new, |(name, value)| match encoded.get(name) {
+                Some(other) => below(name.clone(), value, other),
+                None => name.clone(),
+            }),
+        (Value::Array(written), Value::Array(encoded)) if written.len() == encoded.len() => {
+            (written.iter().zip(encoded).enumerate())
+                .find(|(_, (value, other))| value != other)
+                .map_or_else(String::new, |(at, (value, other))| {
+                    below(format!("[{at}]"), value, other)
+                })
+        }
+        _ => String::new(),
+    }
 }
 
 /// On Unix, `read_case` reads the opened file only where its device and inode numbers are the entry's, as examined
@@ -1285,6 +1322,21 @@ impl Declared {
     /// The binding the call's handle names where it is its own gateway's.
     fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    /// What stands in the way of a call that its binding does not allow, for the words of a refusal: the gateway holds no
+    /// binding at the step, the call sends another gateway's handle, or the binding asked what it names here.
+    fn shut(&self, gateway: &String, handle_of: Option<&String>) -> String {
+        match (handle_of, self.bound.get(gateway)) {
+            (Some(other), _) if other != gateway => {
+                format!("the call on {gateway:?} sends the handle of {other:?}")
+            }
+            (_, None) => format!("{gateway:?} holds no binding at this step"),
+            (_, Some(grant)) => format!(
+                "the Bind of {gateway:?} asks {:?} of {:?}",
+                grant.operations, grant.sources
+            ),
+        }
     }
 
     /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
@@ -3581,7 +3633,10 @@ impl FindExpect {
             .clone()
             .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
         {
-            return Err("a source the binding does not allow answers denied".into());
+            return Err(format!(
+                "a source the binding does not allow answers denied: {}",
+                declared.shut(&find.gateway, find.handle_of.as_ref())
+            ));
         }
         let searches = |report: &SourceReport| {
             !matches!(report.coverage, Coverage::Denied | Coverage::Unavailable)
@@ -3915,7 +3970,10 @@ impl ReadExpect {
         let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
         let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
         if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
-            return Err("a Read the binding does not allow answers denied".into());
+            return Err(format!(
+                "a Read the binding does not allow answers denied: {}",
+                declared.shut(&read.gateway, read.handle_of.as_ref())
+            ));
         }
         if let (Some(ReadWord::Content | ReadWord::Changed), Some(memory)) =
             (self.outcome, &self.memory)

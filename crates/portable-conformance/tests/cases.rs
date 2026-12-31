@@ -854,18 +854,18 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "exactly when its request is malformed".into(),
         ),
         (on("z", find(r#"{"includes": ["kept"]}"#)), "searches no source".into()),
-        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "does not allow answers denied".into()),
+        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "does not allow answers denied: \"z\" holds no binding at this step".into()),
         (
             find(r#"{"sources": [{"source": "memory", "outcome": "denied"}, {"source": "derived", "outcome": "unavailable"}]}"#)
                 .replace(r#""sources": ["memory"]"#, r#""sources": ["memory", "derived"]"#),
-            "does not allow answers denied".into(),
+            "does not allow answers denied: the Bind of \"g\" asks [\"find\", \"read\"] of [\"memory\"]".into(),
         ),
         (format!("{read_only}{}", on("h", find(r#"{"includes": ["kept"]}"#))), "searches no source".into()),
         (
             format!("{derived}{}", on("h", find(r#"{"includes": ["kept"]}"#)).replace(r#""sources": ["memory"]"#, r#""sources": ["derived"]"#)),
             "finds no memory".into(),
         ),
-        (format!("{read_only}{}", on("h", read(latest, r#"{"outcome": "missing"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)), "answers denied".into()),
+        (format!("{read_only}{}", on("h", read(latest, r#"{"outcome": "missing"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)), "a Read the binding does not allow answers denied: the Bind of \"h\" asks [\"read\"] of [\"memory\"]".into()),
         (
             format!("{derived}{}", on("h", read(latest, r#"{"outcome": "content", "memory": "kept"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)),
             "asks the memory source".into(),
@@ -874,7 +874,7 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             format!("{}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#), find(r#"{"count": 1}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "h""#)),
             "searches no source".into(),
         ),
-        (on("z", read(latest, r#"{"outcome": "missing"}"#)), "answers denied".into()),
+        (on("z", read(latest, r#"{"outcome": "missing"}"#)), "a Read the binding does not allow answers denied: \"z\" holds no binding at this step".into()),
         (find(&reports(r#""outcome": "unavailable""#, r#""includes": ["kept"], "#)), "searches no source".into()),
         (format!("{other}{}", find(r#"{"before": [["kept", "other"], ["other", "kept"]]}"#)), "holds a cycle".into()),
         (
@@ -1254,23 +1254,44 @@ const STEPS: &str = r#"[{"workspace": {"name": "a"}},
 fn a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused() {
     let base = format!(r#"{{"name": "t", "steps": {STEPS}}}"#);
     load_text("form-base", &base).expect("the case loads");
+    // Each other form with the place of its value, a path from the case as the file writes it; the first is the case
+    // itself, which has no place.
     let other_forms = [
-        format!(r#"["t", null, null, {STEPS}]"#),
-        base.replacen(r#""steps""#, r#""capability": null, "steps""#, 1),
-        base.replacen(
-            r#"{"name": "a"}"#,
-            r#"{"name": "a", "existing_project": false}"#,
-            1,
+        (format!(r#"["t", null, null, {STEPS}]"#), ""),
+        (
+            base.replacen(r#""steps""#, r#""capability": null, "steps""#, 1),
+            ", at capability",
         ),
-        base.replacen(r#"{"name": "a"}"#, r#"["a"]"#, 1),
-        base.replacen(r#"{"bound": {}}"#, r#"{"bound": []}"#, 1),
-        base.replacen(r#""unwritten""#, r#"{"unwritten": null}"#, 1),
-        base.replacen(r#""missing""#, r#"{"missing": null}"#, 1),
+        (
+            base.replacen(
+                r#"{"name": "a"}"#,
+                r#"{"name": "a", "existing_project": false}"#,
+                1,
+            ),
+            ", at steps[0].workspace.existing_project",
+        ),
+        (
+            base.replacen(r#"{"name": "a"}"#, r#"["a"]"#, 1),
+            ", at steps[0].workspace",
+        ),
+        (
+            base.replacen(r#"{"bound": {}}"#, r#"{"bound": []}"#, 1),
+            ", at steps[1].bind.expect.bound",
+        ),
+        (
+            base.replacen(r#""unwritten""#, r#"{"unwritten": null}"#, 1),
+            ", at steps[3].read.key",
+        ),
+        (
+            base.replacen(r#""missing""#, r#"{"missing": null}"#, 1),
+            ", at steps[3].read.expect.outcome",
+        ),
     ];
-    for text in other_forms {
+    for (text, place) in other_forms {
         let error = load_text("form-other", &text).unwrap_err();
+        let form = "by position, as an explicit default or null, or a word as an object";
         assert!(
-            error.reason.contains("by position, as an explicit default"),
+            error.reason.ends_with(&format!("{form}{place}")),
             "{text}: {error}"
         );
     }
