@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { settleWithin } from "./deadline";
+import { settleWithin, stopWithin } from "./deadline";
 
 const DEADLINE_MODULE = join(import.meta.dir, "deadline.ts");
 
@@ -54,5 +54,19 @@ await settleWithin(Promise.resolve(1), 30_000, { abort: async () => undefined, d
         await expect(
             settleWithin(never, 20, { abort: async () => undefined, drainMs: 30 }),
         ).rejects.toThrow(/still running/);
+    });
+
+    it("hears work that fails while its abort is still waited for", async () => {
+        const unheard: unknown[] = [];
+        const hear = (reason: unknown) => void unheard.push(reason);
+        process.on("unhandledRejection", hear);
+        try {
+            const work = new Promise((_, reject) => setTimeout(() => reject(new Error("gone")), 5));
+            const abort = () => new Promise((resolve) => setTimeout(resolve, 60));
+            await stopWithin(work, { abort, drainMs: 1_000 });
+            expect(unheard).toEqual([]);
+        } finally {
+            process.off("unhandledRejection", hear);
+        }
     });
 });
