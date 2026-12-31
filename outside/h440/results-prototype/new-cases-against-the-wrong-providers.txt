@@ -1,74 +1,79 @@
-## the seat's 9 case files
+## the seat's 10 case files
 
 on the scripted provider (writes whose answer parts from the model: 0):
     Pass | a correct sent again behind another principal's retire of its record a
     Pass | a write sent again is still subject to the checks: under a write_id th
     Pass | under a write_id that has written, a text that differs from the first 
     Pass | a write that a binding denied spends no write_id: the same write on a 
+    Pass | a write under a write_id that has written is denied as one under a new
     Pass | a write_id that handed in a reference is free for a write of memory, w
     Pass | write_ids that read alike are each a write of its own: two that differ
     Pass | behind an operator's delete of a workspace's memory a retire sent agai
     Pass | a correct sent again behind an operator's erase of the record it corre
     Pass | a put sent again behind an operator's erase of its record is refused w
 
-ErasePutsBack: fails 2 of the 9 new cases
+ErasePutsBack: fails 2 of the 10 new cases
     fails "a correct sent again behind an operator's erase of the recor" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers missing
     fails "a put sent again behind an operator's erase of its record is" at step Some(6): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-DeletePutsBack: fails 1 of the 9 new cases
+DeletePutsBack: fails 1 of the 10 new cases
     fails "behind an operator's delete of a workspace's memory a retire" at step Some(9): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-RefusesARetireBehindAnErase: fails 1 of the 9 new cases
+RefusesARetireBehindAnErase: fails 1 of the 10 new cases
     fails "behind an operator's delete of a workspace's memory a retire" at step Some(8): expected the `write` to answer Written { memory: "gone" }, it answers the refusal WriteIdReused
 
-FoldsTheCase: fails 1 of the 9 new cases
+FoldsTheCase: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(3): expected the `write` to answer Written { memory: "capital" }, it answers the refusal WriteIdReused
 
-TrimsTheEnd: fails 1 of the 9 new cases
+TrimsTheEnd: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
 
-ComposesTheLetters: fails 1 of the 9 new cases
+ComposesTheLetters: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(8): expected the `write` to answer Written { memory: "decomposed" }, it answers the refusal WriteIdReused
 
-CutsAt(64): fails 1 of the 9 new cases
+CutsAt(64): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
-CutsAt(32): fails 1 of the 9 new cases
+CutsAt(32): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
-CutsAt(16): fails 1 of the 9 new cases
+CutsAt(16): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
-CutsAt(8): fails 1 of the 9 new cases
+CutsAt(8): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
 
-FoldsTheText: fails 1 of the 9 new cases
+FoldsTheText: fails 1 of the 10 new cases
     fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-AnswersAheadOfTheShape: fails 1 of the 9 new cases
+AnswersAheadOfTheShape: fails 1 of the 10 new cases
     fails "a write sent again is still subject to the checks: under a w" at step Some(3): expected the `write` to answer Refused(MalformedRequest), it answers written
 
-SpendsOnDenied: fails 1 of the 9 new cases
+AnswersUnderAnyHandle: fails 1 of the 10 new cases
+    fails "a write under a write_id that has written is denied as one u" at step Some(4): expected the `write` to answer Denied, it answers written
+
+SpendsOnDenied: fails 1 of the 10 new cases
     fails "a write that a binding denied spends no write_id: the same w" at step Some(5): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
 
-SpendsOnMissing: fails 0 of the 9 new cases
+SpendsOnMissing: fails 0 of the 10 new cases
 
-MissesACorrectBehindARetire: fails 1 of the 9 new cases
+MissesACorrectBehindARetire: fails 1 of the 10 new cases
     fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
 
-RefersSpend: fails 1 of the 9 new cases
+RefersSpend: fails 1 of the 10 new cases
     fails "a write_id that handed in a reference is free for a write of" at step Some(3): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
 
-TellsNoResend: fails 9 of the 9 new cases
+TellsNoResend: fails 10 of the 10 new cases
     fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
     fails "a write sent again is still subject to the checks: under a w" at step Some(5): the `write` sent again answers another pair than it did the first time
     fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
     fails "a write that a binding denied spends no write_id: the same w" at step Some(7): the `write` sent again answers another pair than it did the first time
+    fails "a write under a write_id that has written is denied as one u" at step Some(6): the `write` sent again answers another pair than it did the first time
     fails "a write_id that handed in a reference is free for a write of" at step Some(4): the `write` sent again answers another pair than it did the first time
     fails "write_ids that read alike are each a write of its own: two t" at step Some(9): the `write` sent again answers another pair than it did the first time
     fails "behind an operator's delete of a workspace's memory a retire" at step Some(8): expected the `write` to answer Written { memory: "gone" }, it answers missing
     fails "a correct sent again behind an operator's erase of the recor" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers missing
     fails "a put sent again behind an operator's erase of its record is" at step Some(6): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-ForgetsAtARestart: fails 1 of the 9 new cases
+ForgetsAtARestart: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused

@@ -31,7 +31,8 @@ histories 7919257 | last steps that are a write 7800604 | answers as the section
 7056 | anew.after-changed
 276752 | anew.after-denied
 925512 | anew.after-missing
-1114372 | denied.binding-does-not-allow
+946148 | denied.binding-does-not-allow
+168224 | denied.binding-does-not-allow+spent-write-id
 1040 | erased.correct.other-members
 80 | erased.correct.same-members
 520 | erased.put.other-members

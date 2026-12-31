@@ -128,6 +128,9 @@ enum Mutant {
     /// A `write_id` is looked up ahead of the line's shape: a line that is malformed under a spent one is answered as the
     /// first write was.
     AnswersAheadOfTheShape,
+    /// A `write_id` is looked up ahead of the handle: the same write under the handle of another gateway's binding is
+    /// answered as the first time where the gateway's own binding has written under it.
+    AnswersUnderAnyHandle,
     /// A `write` that was `denied` spends its `write_id`.
     SpendsOnDenied,
     /// A `write` that was `missing` spends its `write_id` for another pair or form.
@@ -141,7 +144,7 @@ enum Mutant {
     ForgetsAtARestart,
 }
 
-const MUTANTS: [Mutant; 18] = [
+const MUTANTS: [Mutant; 19] = [
     Mutant::ErasePutsBack,
     Mutant::DeletePutsBack,
     Mutant::RefusesARetireBehindAnErase,
@@ -154,6 +157,7 @@ const MUTANTS: [Mutant; 18] = [
     Mutant::CutsAt(8),
     Mutant::FoldsTheText,
     Mutant::AnswersAheadOfTheShape,
+    Mutant::AnswersUnderAnyHandle,
     Mutant::SpendsOnDenied,
     Mutant::SpendsOnMissing,
     Mutant::MissesACorrectBehindARetire,
@@ -704,12 +708,27 @@ impl<P: Provider> Provider for Shadow<P> {
             .cloned();
         let is_memory = request.source == MEMORY;
         let (mut tags, mut predicted, mut first) = (Vec::new(), None, None);
+        // The first write under this `write_id` of the gateway's own binding, whatever handle the line names: "it is the
+        // same answer ... for a `write_id` that was sent before and one that never was".
+        let of_the_gateway = (self.gateways.get(gateway))
+            .map(|bound| Identity {
+                owner: bound.owner.clone(),
+                principal: bound.principal.clone(),
+                write_id: request.write_id.clone(),
+            })
+            .and_then(|identity| self.receipts.get(&identity))
+            .cloned();
+        let spent = if of_the_gateway.is_some() && is_memory {
+            "+spent-write-id"
+        } else {
+            ""
+        };
         match &bound {
             None => {
-                tags.push("denied.no-binding-under-the-handle".to_owned());
+                tags.push(format!("denied.no-binding-under-the-handle{spent}"));
                 predicted = Some("denied".to_owned());
             }
-            Some(_) if self.ended.contains(gateway) => tags.push("behind-an-end".into()),
+            Some(_) if self.ended.contains(gateway) => tags.push(format!("behind-an-end{spent}")),
             Some(_) if !is_memory => {
                 let source = if request.source == REFERENCES {
                     REFERENCES
@@ -719,7 +738,7 @@ impl<P: Provider> Provider for Shadow<P> {
                 tags.push(format!("source.{source}"));
             }
             Some(bound) if !bound.allows => {
-                tags.push("denied.binding-does-not-allow".into());
+                tags.push(format!("denied.binding-does-not-allow{spent}"));
                 predicted = Some("denied".into());
             }
             Some(bound) if bound.lost || self.unavailable => {
@@ -747,6 +766,15 @@ impl<P: Provider> Provider for Shadow<P> {
                 body,
             },
         };
+        if self.mutant == Some(Mutant::AnswersUnderAnyHandle)
+            && bound.is_none()
+            && word(&answer.body) == "denied"
+            && let Some(receipt) =
+                (of_the_gateway.as_ref()).filter(|receipt| receipt.form == request.form)
+        {
+            let (key, revision) = receipt.pair.clone();
+            answer.body = WriteBody::Answered(WriteOutcome::Written { key, revision });
+        }
         if self.mutant == Some(Mutant::AnswersAheadOfTheShape)
             && word(&answer.body) == "malformed_request"
             && let Some(receipt) = &receipt

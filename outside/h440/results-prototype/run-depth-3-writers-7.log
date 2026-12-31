@@ -1,91 +1,102 @@
     Finished `release` profile [optimized] target(s) in 0.08s
      Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
 
-running 5 tests
+running 6 tests
+test behind_an_erase_the_loader_takes_written_under_a_new_write_id_alone ... ## behind an erase of the text that a put wrote, what the loader and the scripted provider say
+the put sent again, expected written: Fail { step: None, reason: "step 6: no answer to the `write` \"sent\" sent again on \"g\" is Written { memory: \"new\" }: a binding of its first send's workspace identity and principal is answered as that one was, or with `write_id_reused` once the text that it wrote is erased, one that does not allow it `denied`, and one behind the loss of the store `unavailable`" }
+another text under its write_id, expected written: Fail { step: None, reason: "step 6: a `write` of the case has written under this `write_id`, so another is refused with write_id_reused, and `again` alone sends the same one: Written { memory: \"other\" }" }
+the same text under a new write_id, expected written: Pass
+
+ok
 test the_loader_takes_no_case_of_the_erase_rule ... ## what the loader says of a case that sends a write again behind an erase of its record
 put: Pass
 correct: Pass
 retire: Fail { step: None, reason: "step 5: \"kept\" is retired" }
 
 ok
-test the_new_cases_against_the_wrong_providers ... ## the seat's 9 case files
+test the_new_cases_against_the_wrong_providers ... ## the seat's 10 case files
 
 on the scripted provider (writes whose answer parts from the model: 0):
     Pass | a correct sent again behind another principal's retire of its record a
     Pass | a write sent again is still subject to the checks: under a write_id th
     Pass | under a write_id that has written, a text that differs from the first 
     Pass | a write that a binding denied spends no write_id: the same write on a 
+    Pass | a write under a write_id that has written is denied as one under a new
     Pass | a write_id that handed in a reference is free for a write of memory, w
     Pass | write_ids that read alike are each a write of its own: two that differ
     Pass | behind an operator's delete of a workspace's memory a retire sent agai
     Pass | a correct sent again behind an operator's erase of the record it corre
     Pass | a put sent again behind an operator's erase of its record is refused w
 
-ErasePutsBack: fails 2 of the 9 new cases
+ErasePutsBack: fails 2 of the 10 new cases
     fails "a correct sent again behind an operator's erase of the recor" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers missing
     fails "a put sent again behind an operator's erase of its record is" at step Some(6): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-DeletePutsBack: fails 1 of the 9 new cases
+DeletePutsBack: fails 1 of the 10 new cases
     fails "behind an operator's delete of a workspace's memory a retire" at step Some(9): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-RefusesARetireBehindAnErase: fails 1 of the 9 new cases
+RefusesARetireBehindAnErase: fails 1 of the 10 new cases
     fails "behind an operator's delete of a workspace's memory a retire" at step Some(8): expected the `write` to answer Written { memory: "gone" }, it answers the refusal WriteIdReused
 
-FoldsTheCase: fails 1 of the 9 new cases
+FoldsTheCase: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(3): expected the `write` to answer Written { memory: "capital" }, it answers the refusal WriteIdReused
 
-TrimsTheEnd: fails 1 of the 9 new cases
+TrimsTheEnd: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
 
-ComposesTheLetters: fails 1 of the 9 new cases
+ComposesTheLetters: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(8): expected the `write` to answer Written { memory: "decomposed" }, it answers the refusal WriteIdReused
 
-CutsAt(64): fails 1 of the 9 new cases
+CutsAt(64): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
-CutsAt(32): fails 1 of the 9 new cases
+CutsAt(32): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
-CutsAt(16): fails 1 of the 9 new cases
+CutsAt(16): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
-CutsAt(8): fails 1 of the 9 new cases
+CutsAt(8): fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(4): expected the `write` to answer Written { memory: "spaced" }, it answers the refusal WriteIdReused
 
-FoldsTheText: fails 1 of the 9 new cases
+FoldsTheText: fails 1 of the 10 new cases
     fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-AnswersAheadOfTheShape: fails 1 of the 9 new cases
+AnswersAheadOfTheShape: fails 1 of the 10 new cases
     fails "a write sent again is still subject to the checks: under a w" at step Some(3): expected the `write` to answer Refused(MalformedRequest), it answers written
 
-SpendsOnDenied: fails 1 of the 9 new cases
+AnswersUnderAnyHandle: fails 1 of the 10 new cases
+    fails "a write under a write_id that has written is denied as one u" at step Some(4): expected the `write` to answer Denied, it answers written
+
+SpendsOnDenied: fails 1 of the 10 new cases
     fails "a write that a binding denied spends no write_id: the same w" at step Some(5): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
 
-SpendsOnMissing: fails 0 of the 9 new cases
+SpendsOnMissing: fails 0 of the 10 new cases
 
-MissesACorrectBehindARetire: fails 1 of the 9 new cases
+MissesACorrectBehindARetire: fails 1 of the 10 new cases
     fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
 
-RefersSpend: fails 1 of the 9 new cases
+RefersSpend: fails 1 of the 10 new cases
     fails "a write_id that handed in a reference is free for a write of" at step Some(3): expected the `write` to answer Written { memory: "new" }, it answers the refusal WriteIdReused
 
-TellsNoResend: fails 9 of the 9 new cases
+TellsNoResend: fails 10 of the 10 new cases
     fails "a correct sent again behind another principal's retire of it" at step Some(6): expected the `write` to answer Written { memory: "kept" }, it answers missing
     fails "a write sent again is still subject to the checks: under a w" at step Some(5): the `write` sent again answers another pair than it did the first time
     fails "under a write_id that has written, a text that differs from " at step Some(4): expected the `write` to answer Refused(WriteIdReused), it answers written
     fails "a write that a binding denied spends no write_id: the same w" at step Some(7): the `write` sent again answers another pair than it did the first time
+    fails "a write under a write_id that has written is denied as one u" at step Some(6): the `write` sent again answers another pair than it did the first time
     fails "a write_id that handed in a reference is free for a write of" at step Some(4): the `write` sent again answers another pair than it did the first time
     fails "write_ids that read alike are each a write of its own: two t" at step Some(9): the `write` sent again answers another pair than it did the first time
     fails "behind an operator's delete of a workspace's memory a retire" at step Some(8): expected the `write` to answer Written { memory: "gone" }, it answers missing
     fails "a correct sent again behind an operator's erase of the recor" at step Some(7): expected the `write` to answer Refused(WriteIdReused), it answers missing
     fails "a put sent again behind an operator's erase of its record is" at step Some(6): expected the `write` to answer Refused(WriteIdReused), it answers written
 
-ForgetsAtARestart: fails 1 of the 9 new cases
+ForgetsAtARestart: fails 1 of the 10 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
 ok
-test the_new_cases_give_the_same_results_through_a_program ... ## the seat's 9 case files through a program (`env`) on the scripted provider
-at the interface: 9 pass | through the program: 9 pass | cases whose results differ: [] | each program ended: true
+test the_new_cases_give_the_same_results_through_a_program ... ## the seat's 10 case files through a program (`env`) on the scripted provider
+at the interface: 10 pass | through the program: 10 pass | cases whose results differ: [] | each program ended: true
 
 ok
 test the_published_cases_by_rule ... ## the published cases through the shadow of the scripted provider
@@ -93,7 +104,7 @@ cases 134 | passed 134 | writes seen 240
 
 ### writes of the cases whose answer parts from the model: count | rules | the section | the provider
 
-### rule | last steps of the histories (depth 3, 7 writers) | writes of the published cases | writes of the seat's 9 cases (9 pass)
+### rule | last steps of the histories (depth 3, 7 writers) | writes of the published cases | writes of the seat's 10 cases (10 pass)
 again.other+erased-since | 240 | 0 | 1  <- no published case
 again.other.content | 30132 | 8 | 6
 again.other.form | 350928 | 3 | 1
@@ -104,9 +115,9 @@ again.same.correct+other-gateway | 5808 | 1 | 0
 again.same.correct+other-host-session | 5808 | 1 | 0
 again.same.correct+restart | 40 | 2 | 0
 again.same.correct+retired-since | 168 | 0 | 1  <- no published case
-again.same.put | 15580 | 12 | 12
+again.same.put | 15580 | 12 | 14
 again.same.put+corrected-since | 336 | 2 | 0
-again.same.put+other-gateway | 6216 | 3 | 0
+again.same.put+other-gateway | 6216 | 3 | 1
 again.same.put+other-host-session | 3056 | 2 | 0
 again.same.put+other-workspace-id | 3160 | 1 | 0
 again.same.put+restart | 40 | 4 | 0
@@ -120,15 +131,18 @@ anew.after-changed | 7056 | 1 | 0
 anew.after-denied | 276752 | 0 | 1  <- no published case
 anew.after-missing | 925512 | 2 | 0
 behind-an-end | 0 | 10 | 0
-denied.binding-does-not-allow | 1114372 | 25 | 2
-denied.no-binding-under-the-handle | 0 | 16 | 0
+behind-an-end+spent-write-id | 0 | 0 | 2  <- no published case
+denied.binding-does-not-allow | 946148 | 24 | 1
+denied.binding-does-not-allow+spent-write-id | 168224 | 1 | 1
+denied.no-binding-under-the-handle | 0 | 16 | 1
+denied.no-binding-under-the-handle+spent-write-id | 0 | 0 | 1  <- no published case
 denied.refer-of-memory | 0 | 1 | 0
 erased.correct.other-members | 1040 | 0 | 1  <- no published case
 erased.correct.same-members | 80 | 0 | 1  <- no published case
 erased.put.other-members | 520 | 0 | 1  <- no published case
 erased.put.same-members | 40 | 0 | 3  <- no published case
 first.correct | 740968 | 18 | 3
-first.put | 879072 | 16 | 14
+first.put | 879072 | 16 | 15
 first.retire | 370484 | 4 | 2
 id.written-under-by-another-principal | 321888 | 3 | 0
 id.written-under-in-another-workspace | 207312 | 3 | 0
@@ -175,7 +189,8 @@ histories 7919257 | last steps that are a write 7800604 | answers as the section
 7056 | anew.after-changed
 276752 | anew.after-denied
 925512 | anew.after-missing
-1114372 | denied.binding-does-not-allow
+946148 | denied.binding-does-not-allow
+168224 | denied.binding-does-not-allow+spent-write-id
 1040 | erased.correct.other-members
 80 | erased.correct.same-members
 520 | erased.put.other-members
@@ -190,6 +205,6 @@ histories 7919257 | last steps that are a write 7800604 | answers as the section
 
 ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 34.77s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 35.18s
 
 exit 0

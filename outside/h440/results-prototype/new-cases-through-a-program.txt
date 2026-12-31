@@ -1,2 +1,2 @@
-## the seat's 9 case files through a program (`env`) on the scripted provider
-at the interface: 9 pass | through the program: 9 pass | cases whose results differ: [] | each program ended: true
+## the seat's 10 case files through a program (`env`) on the scripted provider
+at the interface: 10 pass | through the program: 10 pass | cases whose results differ: [] | each program ended: true
