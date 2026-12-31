@@ -74,7 +74,10 @@ sessions, and a long session keeps working inside its context window where the h
   in one answer, and with words every one that holds them. Each covers one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
   One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
-  contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
+  contradicted and quarantined memories and the named files are not listed. An approach that the agent recorded as
+  rejected carries an expiry, 90 days where the agent names none. Once that has passed, the list shows the approach in
+  no row and counts it no more, and so does the status; its text stays in the store, `eidnara projects` still counts it,
+  and the list prints its id in a line of its own, by which [erasing it](#erasing-one-memory) takes the text out. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
   stored path goes only when all of the store is deleted. When a rule no longer applies, run

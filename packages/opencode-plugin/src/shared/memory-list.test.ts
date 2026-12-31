@@ -235,6 +235,55 @@ describe("projectMemoryReach", () => {
 /** The listed ids, in order. */
 const ids = (page: string) => [...page.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
 
+describe("a rejected approach past its expiry", () => {
+    const approach = (n: number, expiresAt?: number) =>
+        ({
+            object_id: id(n),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "t",
+                rejectedStrategy: "s",
+                rejectionReason: "r",
+                ...(expiresAt === undefined ? {} : { expiresAt }),
+            }),
+        }) as const;
+
+    // A list that leaves the id out without a word, as it did, gives a person no id to erase the text by.
+    test("is named by its id in a line of the list, which shows it in no row", async () => {
+        const h = harness();
+        h.capture(1, "User stated: Shown.", false);
+        h.kernel.seedDecision(approach(2, Date.now() + 60_000));
+        h.kernel.seedDecision(approach(3));
+        const whole = await h.list();
+        expect(ids(whole).sort()).toEqual([id(1), id(2), id(3)]);
+        expect(whole).not.toContain("past");
+
+        h.kernel.seedDecision(approach(4, 1));
+        const one = await h.list();
+        expect(ids(one).sort()).toEqual([id(1), id(2), id(3)]);
+        expect(one.split("\n")).toContain(
+            `1 rejected approach is past its expiry and not listed; its text stays in the store: ${id(4)}.`,
+        );
+
+        h.kernel.seedDecision(approach(5, 2));
+        const [line] = (await h.list()).split("\n").filter((text) => text.includes(" past "));
+        expect(line).toStartWith(
+            "2 rejected approaches are past their expiry and not listed; their text stays in the store: ",
+        );
+        expect(line?.match(/mem_[0-9a-f]{32}/g)?.sort()).toEqual([id(4), id(5)]);
+    });
+
+    test("is named where the list has no memory to show", async () => {
+        const h = harness();
+        h.kernel.seedDecision(approach(4, 1));
+        const lines = (await h.list()).split("\n");
+        expect(lines[0]).toStartWith(`${PROJECT} has no memory to list.`);
+        expect(lines[1]).toBe(
+            `1 rejected approach is past its expiry and not listed; its text stays in the store: ${id(4)}.`,
+        );
+    });
+});
+
 describe("parseMemoryListArgs", () => {
     test("reads the bare command, a page and words, and leaves the mark form alone", () => {
         expect(parseMemoryListArgs("  ")).toEqual({ page: 1, words: [] });

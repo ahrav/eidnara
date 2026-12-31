@@ -589,6 +589,24 @@ export interface MemoryList {
     text: string;
 }
 
+/** How many ids the line of the expired approaches prints. */
+const MAX_EXPIRED_IDS = 8;
+
+/**
+ * The line for the rejected approaches that the read holds past their expiry. No row of the list shows one, its text
+ * stays in the store, and an erase takes its id, so the line prints the ids.
+ */
+function expiredLines(expired: readonly ReadRow[]): string[] {
+    if (expired.length === 0) return [];
+    const ids = expired.slice(0, MAX_EXPIRED_IDS).map((row) => markableId(row.object.object_id));
+    const more = expired.length - ids.length;
+    const [approach, its] =
+        expired.length === 1 ? ["approach is", "its"] : ["approaches are", "their"];
+    return [
+        `${expired.length} rejected ${approach} past ${its} expiry and not listed; ${its} text stays in the store: ${ids.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`,
+    ];
+}
+
 /** The answer to words that no memory of the project has. */
 export function noMemoryText(projectRoot: string, words: string): string {
     return `No memory of ${shownFilePath(projectRoot)} has "${shownPlainText(words, MAX_SHOWN_WORDS_CHARS)}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
@@ -658,6 +676,9 @@ async function renderPage(
     const name = person && shownPersonName(person);
     const now = Date.now();
     const stored = read.rows.filter((row) => isServedMemoryDecisionRow(row, now));
+    const expired = expiredLines(
+        read.rows.filter((row) => isMemoryDecisionRow(row) && !isServedMemoryDecisionRow(row, now)),
+    );
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
@@ -724,6 +745,7 @@ async function renderPage(
                 : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
+            ...expired,
             // Not in the list of a plugin that reads memory as off too, whose first line names the file.
             ...(!isOff && mayBeOff && read.rows.length === 0 ? [DAEMON_MAY_READ_OFF] : []),
             ...(notice === undefined ? [] : [notice]),
@@ -788,6 +810,7 @@ async function renderPage(
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
     const text = [
         place,
+        ...expired,
         ...(name === undefined
             ? []
             : [
