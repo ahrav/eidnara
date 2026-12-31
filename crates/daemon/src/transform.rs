@@ -7709,6 +7709,8 @@ fn apply_ingress_scalars(
 ) {
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
+    meta.has_withheld |=
+        !req.transient_answers.is_empty() || projection.blocks.iter().any(|block| block.transient);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -7751,9 +7753,10 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
     }
 }
 
-/// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
-/// transient shell lines, by which none is told. A pass of a session that the harness folds writes no other.
+/// The identity rows by which a later pass knows again what this one withholds: a transient result once the user's list names
+/// its tool no more, an answer once the harness's own compaction has taken the result, and a result that brought what a
+/// transient one held once it has taken what told of that. The row of a transient shell line tells of none. A pass of a
+/// session that the harness folds writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7761,18 +7764,22 @@ fn new_answer_identities(
     clears: bool,
 ) -> Result<BlockIdentityDelta, MemoryStoreError> {
     let mut rows = BlockIdentityDelta::default();
-    if req.transient_answers.is_empty() {
+    let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
+    let own = projection.identity_by_mid.iter();
+    let own: Vec<_> = own
+        .filter(|(_, vector)| vector.iter().any(is_withheld))
+        .collect();
+    if own.is_empty() {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let mids: Vec<&str> = own.iter().map(|(mid, _)| mid.as_str()).collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,
     };
-    let own = mids
-        .iter()
-        .filter_map(|mid| projection.identity_by_mid.get_key_value(*mid));
-    let new = own.filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
+    let new = own
+        .into_iter()
+        .filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
     rows.upserts
         .extend(new.map(|(mid, vector)| (mid.clone(), vector.clone())));
     Ok(rows)

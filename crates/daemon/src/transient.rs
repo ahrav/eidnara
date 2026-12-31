@@ -226,7 +226,7 @@ impl TransientAnswers {
         Self::walk(messages, native, tools, known, last, &|_| false)
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out. Without a listed tool there is none. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     fn walk(
@@ -237,9 +237,6 @@ impl TransientAnswers {
         last: LastWindow<'_>,
         waits: &dyn Fn(&str) -> bool,
     ) -> Self {
-        if tools.is_empty() {
-            return Self::default();
-        }
         let ids = |is: &dyn Fn(&Value) -> bool| -> BTreeSet<String> {
             let rows = native.iter().filter(|row| is(row));
             rows.filter_map(|row| Some(row_id(row, tools)?.into_owned()))
@@ -489,6 +486,7 @@ impl TransientAnswers {
     }
 
     /// The ids of the messages that hold something withheld.
+    #[cfg(test)]
     pub(crate) fn mids(&self) -> impl Iterator<Item = &str> {
         self.blocks.keys().map(String::as_str)
     }

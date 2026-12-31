@@ -203,9 +203,24 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
         let known = projection.project(&tools).unwrap().identity_by_mid;
         assert_eq!(walk(&known, &tools), answers, "{case}, again");
+        let emptied = walk(&known, &listed(&[]));
+        let words = messages.iter().flat_map(|message| {
+            let blocks = known.get(&message.mid).into_iter().flatten();
+            let blocks = blocks.take(message.ck.content().len());
+            let words = blocks
+                .enumerate()
+                .filter(|(_, block)| block.byte_fingerprint == TRANSIENT_DIGEST);
+            words
+                .map(|(index, _)| format!("{}#{index}", message.mid))
+                .collect::<Vec<_>>()
+        });
         assert_eq!(
-            walk(&known, &listed(&[])),
-            TransientAnswers::default(),
+            withheld(&emptied, &messages),
+            words.collect::<Vec<_>>(),
+            "{case}, no list"
+        );
+        assert_eq!(
+            emptied.waits_behind, answers.waits_behind,
             "{case}, no list"
         );
         // A message that the harness or the daemon made in the model's place answers nothing.
@@ -900,6 +915,34 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
     }
 }
 
+/// The harness is started again while a listed result waits for its answer, and the list is empty by then. The answer is
+/// stored in no row all the same: offered ahead of the first pass of the new route it waits, and the pass that shows it
+/// drops it. A daemon whose door asks the new list alone queues its text at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_comes_behind_an_emptied_list_is_stored_in_no_row() {
+    for (harness, calls, answered) in [("pi", 3, 5), ("opencode", 2, 3)] {
+        let rows = turn(harness);
+        let (handler, _store, dir, project) = bound(Arc::default(), harness, &[VAULT]).await;
+        pass(&handler, request(harness, &rows[..calls], 0, 1_000)).await;
+        handler.unbind_route(test_route(7));
+        bind(&handler, 7, &project, harness, &[]);
+        let answer = json!([assistant("a2", &said())]);
+        assert_eq!(offer(&handler, answer.clone()).await, 0, "{harness}");
+        assert_eq!(held(&handler, 7), ["a2"], "{harness}");
+        for _ in 0..2 {
+            pass(&handler, request(harness, &rows[..answered], 0, 1_000)).await;
+            assert_eq!(offer(&handler, answer.clone()).await, 0, "{harness}");
+        }
+        assert_eq!(held(&handler, 7), [""; 0], "{harness}");
+        assert_eq!(queued(&dir), [""; 0], "{harness}");
+        assert_eq!(
+            found_below(dir.path(), &needles(harness)),
+            BTreeSet::new(),
+            "{harness}"
+        );
+    }
+}
+
 /// Behind a pass that rewrites what it serves, a fold and one more pass, nothing of the answer stands in any place, and
 /// no line that the summarizer is shown holds it: not its text, the hash of the commit in it, the task list of its
 /// `todowrite` call or the command of its failing shell call. The summarizer is shown its size and each call by the tool's
@@ -1208,11 +1251,8 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
                 "{case}"
             );
             let stored = store.all_block_identities_for_test(SESSION).into_keys();
-            let of_the_answer: &[&str] = if is_listed { &["a2", "r2"] } else { &[] };
-            assert!(
-                !is_native || stored.eq(of_the_answer.iter().copied()),
-                "{case}"
-            );
+            let withheld: &[&str] = if is_listed { &["a2", "r1", "r2"] } else { &[] };
+            assert!(!is_native || stored.eq(withheld.iter().copied()), "{case}");
             assert_eq!(
                 queued(&dir).contains(&"a2".to_owned()),
                 !is_withheld,
@@ -1252,7 +1292,7 @@ async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alon
     let window = |shown: &[(&str, &str)]| shown_as("pi", shown);
     pass(&handler, window(&shown)).await;
     let stored = store.all_block_identities_for_test(SESSION).into_keys();
-    assert!(stored.eq(["a2"]));
+    assert!(stored.eq(["a2", "r1"]));
     assert!(is_refused(&handler, 8, window(&shown[..2])).await);
     source_capture_tests::pass_on(&handler, test_route(8), window(&shown)).await;
     let ordinary = json!({ "outside": [{ "kind_tag": "text", "byte_fingerprint": "a digest" }] });
@@ -1343,7 +1383,8 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
 }
 
 /// A list of tasks that the harness hands over by itself can be an argument of a transient answer, and no pass has shown its
-/// call by then. So a route with a listed tool takes none, whatever its passes have shown, and one without takes it.
+/// call by then. So a route with a listed tool takes none, whatever its passes have shown, and neither does a session that has
+/// withheld something once its list is empty. A session that withheld nothing takes it on a route without a listed tool.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
@@ -1382,15 +1423,22 @@ async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     };
     assert_eq!(sync(TODO, 0).await, (None, None));
     bind(&handler, 7, &project, "opencode", &[]);
-    let kept = sync("plain words", 1).await;
+    assert_eq!(sync(TODO, 1).await, (None, None));
+    assert_eq!(set("c2").await, None);
+    // The same session as one that has withheld nothing.
+    let forget =
+        "UPDATE cache_state SET meta=json_remove(meta,'$.has_withheld'), row_version=row_version+1";
+    let forgotten = store.with_fenced_conn_for_test(|conn| conn.execute(forget, []));
+    assert_eq!(forgotten.unwrap(), 1);
+    let kept = sync("plain words", 2).await;
     assert!(kept.0.is_some() && kept.1.is_some());
     // A list that cannot be read lists each tool. An anchor that does not rebuild is refused there too.
     let mut unread = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
     unread.config = keeping(transient::TransientTools::every());
     handler.bind_route(test_route(7), unread);
-    assert_eq!(sync(TODO, 2).await, kept);
+    assert_eq!(sync(TODO, 3).await, kept);
     let anchor = async |anchor: Value| {
-        let request = json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 3,
+        let request = json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 4,
             "todo_synthetic_anchor": anchor });
         handler.dispatch_value(test_route(7), request).await
     };
@@ -1663,7 +1711,8 @@ async fn the_window_door_takes_no_transient_answer_and_waits_for_the_pass() {
 
 /// The door of capture on a route with a transient tool: an assistant's fragment waits until a committed pass has shown
 /// its message, then it is queued, or passed over where the message is a transient answer. One that comes a second time is
-/// taken the same way and queued once. The hold ends with the route. With an empty list each is queued as it comes. A
+/// taken the same way and queued once. The hold ends with the route. With an empty list each is queued as it comes, but for
+/// a session that has withheld something: its message can be an answer that no pass of the new list has shown. A
 /// door that queues ahead of the class puts the answer into the queue, and one that waits for no pass never empties.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() {
@@ -1767,6 +1816,13 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     );
 
     bind(&handler, 7, &project, "opencode", &[]);
+    assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 0);
+    assert_eq!(
+        held(&handler, 7),
+        ["m9"],
+        "the session has withheld something"
+    );
+    let (handler, ..) = bound(Arc::default(), "opencode", &[]).await;
     assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 1);
 }
 
@@ -2509,6 +2565,18 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
     let taken = note(json!({ "action": "write", "content": "plain words" })).await;
     assert_eq!(taken["isError"], false, "{taken}");
+
+    // A result that waits is told behind an emptied list too. The answer to it is taken by no door.
+    pass(&handler, window(&shown[..3])).await;
+    bind(&handler, 7, &project, "pi", &[]);
+    let later = async |key: &str| commit(key, "assistant", create(key, "plain words")).await;
+    let write = async || note(json!({ "action": "write", "content": "plain words" })).await;
+    assert_eq!(later("eleven").await, refusal);
+    assert_eq!(write().await["content"][0]["text"], said);
+    pass(&handler, window(&shown)).await;
+    assert_eq!(later("eleven").await["state"]["kind"], "available");
+    assert_eq!(write().await["isError"], false);
+    bind(&handler, 7, &project, "pi", &[VAULT]);
 
     // A state that cannot be read may hide a result that waits, where a tool is listed.
     rusqlite::Connection::open(dir.path().join("data/eidnara/context/store.db"))

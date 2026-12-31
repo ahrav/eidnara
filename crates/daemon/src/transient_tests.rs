@@ -1706,8 +1706,7 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
 }
 
 /// The failed command of a listed tool is no fact, by the name that the result has and not the one of its call, and the
-/// count says so. It stays none under another list, since what was withheld when it came stays so while a tool is listed.
-/// Without a list it is read as any other's.
+/// count says so. It stays none under another list and under an empty one, since what was withheld when it came stays so.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listed_tools_failed_command_is_no_fact() {
     let (handler, store, _dir, project) =
@@ -1751,7 +1750,14 @@ async fn a_listed_tools_failed_command_is_no_fact() {
             0,
             false,
         ),
-        ("it passes", listed(&[]), &then_passed, 4, 1, true),
+        (
+            "it passes, behind no list",
+            listed(&[]),
+            &then_passed,
+            5,
+            0,
+            false,
+        ),
     ] {
         let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
         bound.config = keeping(tools);
@@ -2928,13 +2934,12 @@ async fn a_failed_command_that_names_the_saved_copy_is_no_fact() {
 }
 
 /// A run that passes while its tool is listed marks no earlier fact resolved, though a run that failed ahead of the list left
-/// one. Without a list it does.
+/// one, and none does once the list is empty behind that. A run whose tool was never listed does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     let command = json!({ "command": "make coins" });
     let mut turn = copy_turn_by("a command that ended", "bash", command, true);
-    let (handler, _store, _dir, project) = handler_for(&turn, &["other"], false).await;
-    pass_over(&handler, &turn, &turn.rows).await;
+    let failed = turn.rows.clone();
     let [mut calls, mut result] = [turn.rows[5].clone(), turn.rows[6].clone()];
     (calls["id"], result["id"]) = (json!("a5"), json!("r5"));
     calls["message"]["content"][0]["id"] = json!("c5");
@@ -2942,18 +2947,24 @@ async fn a_run_that_passes_while_its_tool_is_listed_resolves_no_fact() {
     result["message"]["isError"] = json!(false);
     result["message"]["timestamp"] = json!(AT_MS + 9);
     turn.rows.extend([calls, result]);
-    for (tools, resolved) in [(&["other", "bash"][..], false), (&[], true)] {
-        bind_list(&handler, &turn, &project, tools, false);
-        pass_over(&handler, &turn, &turn.rows).await;
-        let served =
-            memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project).await;
-        assert_eq!(served.len(), 1, "{served:?}");
-        assert_eq!(json!(served).to_string().contains("Resolved"), resolved);
+    let once_listed: &[&[&str]] = &[&["other", "bash"], &[]];
+    for (lists, resolved) in [(once_listed, false), (&[&[]], true)] {
+        let (handler, _store, _dir, project) = handler_for(&turn, &["other"], false).await;
+        pass_over(&handler, &turn, &failed).await;
+        for tools in lists {
+            bind_list(&handler, &turn, &project, tools, false);
+            pass_over(&handler, &turn, &turn.rows).await;
+            let served =
+                memory_auto_delivery_tests::served_memory_rows(&handler, (7, SESSION), &project)
+                    .await;
+            assert_eq!(served.len(), 1, "{served:?}");
+            assert_eq!(json!(served).to_string().contains("Resolved"), resolved);
+        }
     }
 }
 
 /// What a person typed into OpenCode's `question` goes by the list alone: once the list names another tool alone, it is a
-/// source as it is with no list, while the tool's own output stays withheld.
+/// source as it is with no list, while the tool's own output stays withheld, also once no tool is listed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld() {
     let typed = "a pale silver one";
@@ -2982,7 +2993,7 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
     for (tools, expected) in [
         (&["question", VAULT][..], [false, false]),
         (&[VAULT], [true, false]),
-        (&[], [true, true]),
+        (&[], [true, false]),
     ] {
         bind_list(&handler, &turn, &project, tools, false);
         pass_over(&handler, &turn, &turn.rows).await;
@@ -2992,11 +3003,11 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
 
 /// OpenCode holds a call and its result in one message, which is the turn's newest while the model answers. A listed result
 /// that only that pass has shown stays withheld under another list too, so the pass stores its word though it stores no
-/// other row of a message that the turn can still be writing. With no tool listed it is kept.
+/// other row of a message that the turn can still be writing. So it does with no tool listed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_last_listed_result_of_a_turn_stays_withheld_under_another_list() {
     let turn = copy_turn("opencode");
-    for (tools, is_kept) in [(&["other"][..], false), (&[], true)] {
+    for tools in [&["other"][..], &[]] {
         let (handler, _store, dir, project) = handler_for(&turn, &[VAULT], false).await;
         let mut request = turn.request(0, 1_000);
         request[turn.member] = json!(turn.rows[..2]);
@@ -3006,7 +3017,7 @@ async fn the_last_listed_result_of_a_turn_stays_withheld_under_another_list() {
         bind_list(&handler, &turn, &project, tools, false);
         pass_over(&handler, &turn, &turn.rows[..4]).await;
         let found = found_below(dir.path(), &turn.needles());
-        assert_eq!(!found.is_empty(), is_kept, "{tools:?}: {found:#?}");
+        assert_eq!(found, BTreeSet::new(), "{tools:?}");
     }
 }
 
@@ -3135,14 +3146,14 @@ async fn a_fold_under_another_list_keeps_no_withheld_result_of_a_system_message(
 
 /// What a pass has withheld stays withheld, in a session that Eidnara folds and in one that its harness folds: behind the
 /// same pass again and a reset, whose rows are the same, once the harness's compaction has taken the shortened result, and
-/// where the list names other tools alone, here the old name with one letter changed. A daemon that asks anew at
-/// each pass keeps the read at the first window without the file's name. With no tool listed all is kept.
+/// where the list names other tools alone, here the old name with one letter changed, or none. A daemon that asks anew at
+/// each pass keeps the read at the first window without the file's name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed() {
+async fn what_a_pass_has_withheld_stays_withheld_whatever_the_list_names() {
     let turn = copy_turn("a command that ended");
     let compacted = &turn.rows[4..];
     for is_native in [false, true] {
-        for (tools, is_kept) in [(&["vaulr"][..], false), (&[], true)] {
+        for tools in [&["vaulr"][..], &[]] {
             let case = format!("native: {is_native}, {tools:?}");
             let (handler, store, dir, project) = handler_for(&turn, &[VAULT], is_native).await;
             let rows = || {
@@ -3163,23 +3174,119 @@ async fn what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed() {
             pass_over(&handler, &turn, &turn.rows).await;
             assert_eq!(rows(), first, "{case}, behind a reset");
 
-            // Where the harness folds, no row is of the listed result itself, and another list takes that as any other.
-            let mut needles = turn.needles();
-            needles
-                .retain(|(of, _)| !is_native || !(of.contains("hollow") || of.contains("block 0")));
+            let needles = turn.needles();
             pass_over(&handler, &turn, compacted).await;
             assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{case}");
             bind_list(&handler, &turn, &project, tools, is_native);
             for window in [&turn.rows[..], compacted] {
                 pass_over(&handler, &turn, window).await;
             }
-            let found = found_below(dir.path(), &needles);
-            assert_eq!(found.is_empty(), !is_kept, "{case}: {found:#?}");
-            for text in [turn.results[1], turn.beside[0]] {
-                let place = format!(": {text:?}");
-                let is_found = found.iter().any(|found| found.ends_with(&place));
-                assert_eq!(is_found, is_kept, "{case}: {text}: {found:#?}");
+            assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{case}");
+        }
+    }
+}
+
+/// What a pass withheld of a listed tool stays out of every row, file, source and summary once the list is empty, and once it
+/// names the tool again behind that: of one result that nobody has answered yet and of several, in a session that Eidnara
+/// folds and in one that its harness folds, and behind a reset of the folds. A pass run again leaves the same rows. It rejects a daemon that holds a stored
+/// word only while the list names some tool, one that knows a withheld result by the rows of its own folds alone, and one
+/// whose reset forgets that the session has withheld something.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
+    let first: &[&str] = &[VAULT, LEDGER];
+    for (harness, whole, first_result) in [
+        ("pi", pi_turn as fn() -> Turn, 3),
+        ("opencode", opencode_turn, 2),
+    ] {
+        let one = || {
+            let mut turn = whole();
+            turn.rows.truncate(first_result);
+            if harness == "opencode" {
+                turn.rows[1]["parts"].as_array_mut().unwrap().truncate(2);
             }
+            turn.results.truncate(1);
+            turn.beside.truncate(usize::from(harness == "opencode"));
+            turn
+        };
+        for (window, turn) in [("one", one()), ("several", whole())] {
+            for is_native in [false, true] {
+                for later in [&[&[][..]][..], &[&[], first]] {
+                    let case = format!("{harness}, {window}, native: {is_native}, {later:?}");
+                    let producer = Arc::new(ProducerState::default());
+                    let unlisted = keeping(listed(&[]));
+                    let (handler, store, dir, project) =
+                        handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+                    bind_list(&handler, &turn, &project, first, is_native);
+                    pass_over(&handler, &turn, &turn.rows).await;
+                    let rows = || {
+                        let tags = store.load_tags_for_session(SESSION).unwrap().into_iter();
+                        let tags: Vec<_> =
+                            tags.map(|tag| (tag.block_id, tag.source_bytes)).collect();
+                        (store.all_block_identities_for_test(SESSION), tags)
+                    };
+                    let withheld = rows();
+                    if window == "several" {
+                        let version = store.load(SESSION).unwrap().row_version;
+                        store.reset_session_for_recomp(SESSION, version).unwrap();
+                    }
+                    for tools in later {
+                        bind_list(&handler, &turn, &project, tools, is_native);
+                        for _ in 0..2 {
+                            pass_over(&handler, &turn, &turn.rows).await;
+                            assert_eq!(rows(), withheld, "{case}");
+                        }
+                    }
+                    let folding =
+                        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+                    assert_eq!(folding["history_summarizer"]["fired"], !is_native, "{case}");
+                    if !is_native {
+                        wait_for_count(&producer.starts, 1).await;
+                        wait_for_idle(&store).await;
+                        assert!(
+                            !store.load_history_segments(SESSION).unwrap().is_empty(),
+                            "{case}"
+                        );
+                    }
+                    source_capture_tests::pass(&handler, turn.request(41, 48_000)).await;
+                    settled(&handler).await;
+                    let found = found_below(dir.path(), &turn.needles());
+                    assert_eq!(found, BTreeSet::new(), "{case}");
+                    let prompts = producer.prompts.lock().unwrap().concat();
+                    assert_eq!(prompts.contains("output withheld"), !is_native, "{case}");
+                    for text in turn.results.iter().chain(&turn.beside) {
+                        assert!(!prompts.contains(text), "{case}: {prompts}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// An empty list costs a session that withheld nothing no statement and no byte: a pass asks for the stored identities twice
+/// where Eidnara folds and never where the harness does, as it did before a session had the mark, and no row holds the mark.
+/// The same passes of a session that withheld something ask more often, which shows that the count sees the walk. It rejects
+/// a walk on every pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
+    let turn = pi_turn();
+    for (is_native, asked, behind_a_withheld_one) in [(false, 2, 3), (true, 0, 3)] {
+        for (tools, expected) in [(&[][..], asked), (&[VAULT], behind_a_withheld_one)] {
+            let case = format!("native: {is_native}, {tools:?}");
+            let (handler, store, dir, project) = handler_for(&turn, tools, is_native).await;
+            pass_over(&handler, &turn, &turn.rows).await;
+            bind_list(&handler, &turn, &project, &[], is_native);
+            pass_over(&handler, &turn, &turn.rows).await;
+            store.start_statement_work_ledger();
+            source_capture_tests::pass(&handler, turn.request(1, 1_000)).await;
+            let work = store.take_statement_work();
+            let reads = work
+                .iter()
+                .filter(|work| work.sql.contains("SELECT mid, identities"));
+            assert_eq!(reads.count(), expected, "{case}");
+            settled(&handler).await;
+            let mark = [("the mark".to_owned(), b"has_withheld".to_vec())];
+            let found = found_below(&dir.path().join("data"), &mark);
+            assert_eq!(found.is_empty(), tools.is_empty(), "{case}: {found:#?}");
         }
     }
 }

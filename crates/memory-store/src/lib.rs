@@ -2665,6 +2665,10 @@ pub struct ModuleMeta {
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
+    /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list
+    /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_withheld: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -10421,6 +10425,13 @@ impl MemoryStore {
         })
     }
 
+    /// `meta.has_withheld` without deserializing the row.
+    pub fn load_has_withheld(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        self.load_meta_scalar(session_id, "$.has_withheld", |field| {
+            Ok(field.is_some_and(|(kind, _)| kind == "true"))
+        })
+    }
+
     /// `meta.revert_epoch` without deserializing the row: absent is `0`, the serde default;
     /// a JSON `null`, a boolean, a float, a string, or a negative integer is refused as serde
     /// refuses it. SQLite hands an integer above `i64::MAX` back as a float, so such an
@@ -12141,6 +12152,10 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
+            // The list can be an argument of a transient answer. A later pass reads it in its window.
+            if loaded.meta.has_withheld {
+                return Ok(TodoStateSetOutcome::Noop);
+            }
             // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
             // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
             let is_placed = loaded.meta.last_todo_state_place.is_some()
@@ -13291,7 +13306,8 @@ impl MemoryStore {
         self.apply_state_sync_by_route(request, None)
     }
 
-    /// Apply an authority state update atomically after validating its sequence. Authority
+    /// Apply an authority state update atomically after validating its sequence. A session that has withheld something keeps
+    /// its to-do list and its anchor, since those of the request can be what a transient answer said. Authority
     /// rows use the regular memory and profile tables read by real-session transforms, while
     /// history_segment and cache-state tables are shared by both lanes. `made_by` is as for
     /// [`Self::set_todo_state_by_route`].
@@ -13524,7 +13540,12 @@ impl MemoryStore {
                     anchors.len()
                 })
                 .unwrap_or(0);
-            let todo_synthetic_anchor_seeded = if request.todo_synthetic_anchor_present {
+            let last_todo_state = match meta.has_withheld {
+                true => meta.last_todo_state.clone(),
+                false => last_todo_state.clone(),
+            };
+            let takes_anchor = request.todo_synthetic_anchor_present && !meta.has_withheld;
+            let todo_synthetic_anchor_seeded = if takes_anchor {
                 meta.synthetic_todo = request.todo_synthetic_anchor.cloned();
                 true
             } else {
@@ -15460,6 +15481,7 @@ impl MemoryStore {
                 )),
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
+                has_withheld: prior_meta.has_withheld,
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();
