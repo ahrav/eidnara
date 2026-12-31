@@ -356,6 +356,13 @@ function starts(world: World, pinned: string | undefined): Start[] {
                   },
               ]
             : []),
+        // The question.
+        {
+            name: "g1 another query than the first start's",
+            what: "a unit whose query was changed while its state file stands",
+            args: [state, place, "release checklist owner", ...gateway],
+            env: store,
+        },
         // No daemon, as behind a restart of the machine that started none.
         {
             name: "f1 the daemon ended by SIGTERM",
