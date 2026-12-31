@@ -299,9 +299,54 @@ impl Host {
     }
 }
 
+/// A second principal of the binding's workspace, and a second workspace: what they keep is hidden from the binding.
+const OTHER_PRINCIPAL: &str = "p-2";
+const OTHER_WORKSPACE: &str = "ws-union-other";
+
+/// Seeds one memory of `summary` in `workspace`: shared, or with `own_of` the own memory of that principal.
+fn put(provider: &mut BuildProvider, workspace: &str, summary: &str, own_of: Option<&str>) {
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: summary.to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "test".to_owned(),
+        author: own_of.map(str::to_owned),
+        own: own_of.is_some(),
+    };
+    let put = Statement::Put {
+        workspace: workspace.to_owned(),
+        memory,
+    };
+    provider.seed(&put).expect("the memory is seeded");
+}
+
+/// A gateway of the build bound to `workspace` for `principal` under `version`, over both sources.
+fn bound(build: &Build, workspace: &str, principal: &str, version: u32) -> Host {
+    let mut gateway = GatewayProcess::start(&build.data_root(), &[]);
+    let mut request = bind("b-1", workspace);
+    request["bind"]["sources"] = json!(["memory", HOSTED]);
+    request["bind"]["principal"] = json!(principal);
+    request["bind"]["versions"] = json!([version]);
+    let handle = handle_of(&gateway.exchange(&request), "b-1");
+    Host {
+        gateway,
+        handle,
+        cost: Cost::default(),
+    }
+}
+
 /// A real build's daemon, a gateway bound to `workspace` over both sources, and the memories seeded there: `memories`
 /// summaries, each a made-up word of its own beside words of the vocabulary, with the key and the revision that a Find
 /// of that word answers.
+///
+/// Behind them, and so newer, stand as many records that the binding may not see, of each of two kinds: the own
+/// memories of a second principal of the workspace, and the memories of a second workspace. Each holds six to nine
+/// words of the vocabulary, more than a visible one, so it would stand ahead of the visible memories and of most
+/// candidates if it were ranked. The controls: the binding finds none of them by its own word, a binding of version 2
+/// for the second principal finds the first kind, and a binding of the second workspace the second.
 fn hosted(
     build: &Build,
     workspace: &str,
@@ -311,44 +356,32 @@ fn hosted(
 ) -> (BuildProvider, Host, Vec<Kept>) {
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
-    let mut summaries = Vec::new();
-    if memories > 0 {
-        provider
-            .seed(&Statement::workspace(workspace))
-            .expect("the workspace is stated");
-    }
-    for written in 0..memories {
-        let text: Vec<&str> = (0..3 + draw.below(4))
+    let mut text = |least: usize| -> String {
+        let text: Vec<&str> = (0..least + draw.below(4))
             .map(|_| skewed(draw, words).as_str())
             .collect();
-        let summary = format!("zq{written:03}mark {}", text.join(" "));
-        let memory = Memory {
-            content: MemoryContent {
-                category: "FACT".to_owned(),
-                summary: summary.clone(),
-                rationale: String::new(),
-            },
-            writer: "assistant".to_owned(),
-            lineage: "test".to_owned(),
-            author: None,
-            own: false,
-        };
-        let put = Statement::Put {
-            workspace: workspace.to_owned(),
-            memory,
-        };
-        provider.seed(&put).expect("the memory is seeded");
+        text.join(" ")
+    };
+    let mut summaries = Vec::new();
+    if memories > 0 {
+        for stated in [workspace, OTHER_WORKSPACE] {
+            provider
+                .seed(&Statement::workspace(stated))
+                .expect("the workspace is stated");
+        }
+    }
+    for written in 0..memories {
+        let summary = format!("zq{written:03}mark {}", text(3));
+        put(&mut provider, workspace, &summary, None);
         summaries.push(summary);
     }
-    let mut gateway = GatewayProcess::start(&build.data_root(), &[]);
-    let mut request = bind("b-1", workspace);
-    request["bind"]["sources"] = json!(["memory", HOSTED]);
-    let handle = handle_of(&gateway.exchange(&request), "b-1");
-    let mut host = Host {
-        gateway,
-        handle,
-        cost: Cost::default(),
-    };
+    for written in 0..memories {
+        let own = format!("zh{written:03}mark {}", text(6));
+        put(&mut provider, workspace, &own, Some(OTHER_PRINCIPAL));
+        let other = format!("zo{written:03}mark {}", text(6));
+        put(&mut provider, OTHER_WORKSPACE, &other, None);
+    }
+    let mut host = bound(build, workspace, "p-1", 1);
     let mut kept = Vec::new();
     for (written, summary) in summaries.into_iter().enumerate() {
         let found = host.find(&[format!("zq{written:03}mark")], 2, &["memory"], &[]);
@@ -360,6 +393,23 @@ fn hosted(
             summary,
             written,
         });
+    }
+    if memories > 0 {
+        let mut second = bound(build, workspace, OTHER_PRINCIPAL, 2);
+        let mut other = bound(build, OTHER_WORKSPACE, "p-1", 1);
+        for written in 0..memories {
+            let (own, outside) = (format!("zh{written:03}mark"), format!("zo{written:03}mark"));
+            for hidden in [&own, &outside] {
+                let found = host.find(std::slice::from_ref(hidden), 2, &["memory"], &[]);
+                assert_eq!(
+                    found,
+                    Vec::<Hit>::new(),
+                    "the binding finds a hidden record"
+                );
+            }
+            assert_eq!(second.find(&[own], 2, &["memory"], &[]).len(), 1);
+            assert_eq!(other.find(&[outside], 2, &["memory"], &[]).len(), 1);
+        }
     }
     host.spent();
     (provider, host, kept)
@@ -494,10 +544,13 @@ const FIRST: &str = "tournament, first run";
 const SECOND: &str = "tournament, second run";
 const BESIDE_ONE: &str = "one Find of the whole set beside memory";
 const BESIDE: &str = "tournament beside memory";
+const HELD: &str = "tournament of the records that hold a word of the query";
 
 /// The law at sizes above one request, alone and beside the binding's memory. Each case is one generated query over one
 /// generated set. The tournament's answer is the oracle's in every case, twice, and so is the answer of one Find where
-/// the set fits one; the host that cuts its set to 1,024 records first is the comparison, and its row may differ.
+/// the set fits one; the host that cuts its set to 1,024 records first is the comparison, and its row may differ. The
+/// oracle knows the binding's 48 memories and none of the 96 newer records that [`hosted`] hides from it, so a hidden
+/// record that took a place, or changed the count of an answer, shows as a case that differs.
 #[test]
 fn a_permitted_set_above_one_request_ranks_as_one_ranking_of_it_does() {
     let words = vocabulary();
@@ -545,13 +598,22 @@ fn a_permitted_set_above_one_request_ranks_as_one_ranking_of_it_does() {
             timed(&mut host, BESIDE, &beside, &|host| {
                 host.ranked(&terms, LIMIT, &set, &["memory", HOSTED], MAX_CANDIDATES)
             });
+            // The host restricts by its own search first: a record that holds no word of the query is no result.
+            timed(&mut host, HELD, &wanted, &|host| {
+                let holding: Vec<&Record> = (set.iter().copied())
+                    .filter(|record| held(record, &terms) > 0)
+                    .collect();
+                host.ranked(&terms, LIMIT, &holding, &[HOSTED], MAX_CANDIDATES)
+            });
         }
     }
-    table.print("A permitted set above one request (limit 32; 48 memories in the binding)");
+    table.print(
+        "A permitted set above one request (limit 32; 48 memories in the binding, 96 hidden from it)",
+    );
     drop(host);
     provider.stop().expect("the daemon stops");
     assert_eq!(
-        table.differing(&[ONE, BESIDE_ONE, FIRST, SECOND, BESIDE]),
+        table.differing(&[ONE, BESIDE_ONE, FIRST, SECOND, BESIDE, HELD]),
         0,
         "a road parts from the oracle"
     );
@@ -704,17 +766,22 @@ fn a_find_at_the_bounds_of_one_request_is_timed() {
 /// The law with no oracle, so that any provider can be held to it: over a set that fits one request, one Find and a
 /// tournament of batches of 100 answer the same sources, keys and revisions in the same order, alone and beside the
 /// binding's memory. The rows against the document's order say which order the build keeps; a provider with another
-/// order of its own fails them and may still keep the law.
+/// order of its own fails them and may still keep the law. The control row asks the same Find for the second principal,
+/// who sees the 48 records that are hidden from the first: where its answer is another, a hidden record holds the query.
 #[test]
 fn one_find_and_a_tournament_of_small_batches_answer_alike() {
     const ALONE: &str = "tournament of batches of 100 against one Find";
     const JOINT: &str = "tournament of batches of 100 against one Find, beside memory";
     const ORDER: &str = "one Find against the document's order";
     const JOINT_ORDER: &str = "one Find against the document's order, beside memory";
+    const SEEN: &str =
+        "control: the same Find for the second principal against the first one, beside memory";
     let words = vocabulary();
     let build = Build::new();
     let mut draw = Draw(47_500_000);
     let (mut provider, mut host, memories) = hosted(&build, "ws-law", 48, &mut draw, &words);
+    // The control of the hidden records: the second principal, under version 2, sees its own 48 beside the shared ones.
+    let mut second = bound(&build, "ws-law", OTHER_PRINCIPAL, 2);
     let mut table = Table::default();
     for count in [300, 1000] {
         let owned = records(&mut draw, count, &words, false);
@@ -738,14 +805,24 @@ fn one_find_and_a_tournament_of_small_batches_answer_alike() {
                 table
                     .row(&size, law)
                     .add(&played, &one, host.spent(), began.elapsed());
+                if sources.len() == 2 {
+                    let seen = second.find(&terms, LIMIT, sources, &set);
+                    table
+                        .row(&size, SEEN)
+                        .add(&seen, &one, second.spent(), Duration::ZERO);
+                }
             }
         }
     }
     table.print(
-        "One Find against a tournament of small batches (limit 32; 48 memories in the binding)",
+        "One Find against a tournament of small batches (limit 32; 48 memories in the binding, 96 hidden from it)",
     );
-    drop(host);
+    drop((host, second));
     provider.stop().expect("the daemon stops");
+    assert!(
+        table.differing(&[SEEN]) > 0,
+        "the records hidden from the binding would move no answer if it saw them"
+    );
     assert_eq!(
         table.differing(&[ALONE, JOINT]),
         0,
