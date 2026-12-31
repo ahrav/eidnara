@@ -2,7 +2,7 @@ OUTSIDE explore: the target of a transfer is served while it is written (part 2:
 
 ## What I need
 
-Nothing. This is the second part of an outside seat's finding for the lead; the first part is `OUTSIDE-explore-transfer-target-served-while-written`.
+Nothing. This is an outside seat's finding for the lead. It is the second part of `OUTSIDE-explore-transfer-target-served-while-written`.
 
 ## What I have
 
