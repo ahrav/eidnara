@@ -122,6 +122,7 @@ which resolve in the current tree.
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`;
   `crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`;
   `crates/memory-store/src/memory_capture.rs#a_deletion_counts_a_persons_own_rows_and_those_of_nobody_and_no_other_persons`;
+  `crates/memory-store/src/memory_capture.rs#a_deletion_takes_the_records_of_refusals_from_another_persons_queue_and_no_message_of_his`;
   `crates/daemon/src/principal_capture_tests.rs#a_delete_of_hers_leaves_what_he_typed_in_the_session_that_is_hers`;
   `crates/daemon/src/lib.rs#a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`;
