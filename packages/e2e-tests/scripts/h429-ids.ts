@@ -6,16 +6,21 @@
  * in one harness, the daemon is restarted, the other harness corrects it, the daemon is restarted, the host's task is
  * started again, and the first harness corrects it a second time. At each step every id that one reader showed is
  * handed to the doors of the others that take an id: `list <id>`, `show <id>` and `mark_stale <id>` (never with
- * `--yes`) in the harnesses, and `memory_read` in the tool mode.
+ * `--yes`, but for the two marks that a step is about) in the harnesses, the agent's `eidnara_memory` `get` and
+ * `eidnara_search`, and `memory_read` in the tool mode. Behind the story the walk hands in the ids as a person copies
+ * them, asks from a session two levels below the place, marks the newest version stale, states the decision again,
+ * rejects it, takes the rejection back, and runs the README's erase.
  *
  * The world is the typed walk's (`typed-walk.ts` exports no world, so its acts are repeated here), and the commands are
  * sent as seat h386's instrument sent them: to Pi over its RPC mode, where a dialog is recorded and declined, and to
- * OpenCode's server, whose answer to a command ends the request. Run it as the typed walk, from `packages/e2e-tests`:
+ * OpenCode's server, whose answer to a command ends the request. For the agent's doors the scripted model asks for one
+ * tool call, which the peer has no answer for, so its answer is changed here. Run it as the typed walk, from
+ * `packages/e2e-tests`:
  *
  *     TMPDIR=<a directory of the run> H429_OUT=<a directory for the records> bun scripts/h429-ids.ts [Pi:root ...]
  *
- * It writes one JSON record a cell and prints one line a door. The model is scripted; its extractor names the stored
- * rule that a message changes.
+ * With `H429_UNTIL=agent` a cell ends behind the agent's doors of step 6. It writes one JSON record a cell and prints
+ * one line a door. The model is scripted; its extractor names the stored rule that a message changes.
  */
 
 import { spawn } from "node:child_process";
@@ -32,6 +37,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { requireTrustedAncestors } from "../src/atomic-publish";
 import { captureAnswer } from "../src/bedrock-peer/answers";
+import { encodeEvent } from "../src/bedrock-peer/eventstream";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
@@ -243,6 +249,69 @@ async function openWorld(cell: Cell, fixtureBin: string, record: Record<string, 
                 return "";
             }
         };
+        /**
+         * One call of an agent's tool: the scripted model asks for it where the harness sends the typed line that holds
+         * `marker` with that tool among its tools, and what the harness then sends back as the tool's result is kept.
+         * The peer has no such answer of its own, so the answer of its `handle` is changed here.
+         */
+        let asksTool:
+            | {
+                  marker: string;
+                  name: string;
+                  input: object;
+                  id: string;
+                  result?: string;
+                  tools?: string[];
+              }
+            | undefined;
+        const peer = live as unknown as {
+            handle(
+                transport: string,
+                received: { body: Buffer },
+            ): { reply: { body: Buffer }; capture: { toolNames: string[] } };
+        };
+        const handle = peer.handle.bind(live);
+        peer.handle = (transport, received) => {
+            const answered = handle(transport, received);
+            const asks = asksTool;
+            if (!asks || !answered.capture.toolNames.includes(asks.name)) return answered;
+            try {
+                const messages: {
+                    role?: string;
+                    content?: Record<string, { toolUseId?: string; content?: unknown }>[];
+                }[] = JSON.parse(received.body.toString("utf8")).messages ?? [];
+                const blocks = messages.flatMap(({ content }) => content ?? []);
+                const result = blocks.find(({ toolResult }) => toolResult?.toolUseId === asks.id);
+                if (result) {
+                    asks.result = JSON.stringify(result.toolResult?.content);
+                    return answered;
+                }
+                const typed = JSON.stringify(
+                    messages.filter(({ role }) => role === "user").at(-1) ?? "",
+                );
+                if (!typed.includes(asks.marker)) return answered;
+                asks.tools = answered.capture.toolNames;
+                const usage = { inputTokens: 10, outputTokens: 10, totalTokens: 20 };
+                answered.reply.body = Buffer.concat([
+                    encodeEvent("messageStart", { role: "assistant" }),
+                    encodeEvent("contentBlockStart", {
+                        contentBlockIndex: 0,
+                        start: { toolUse: { toolUseId: asks.id, name: asks.name } },
+                    }),
+                    encodeEvent("contentBlockDelta", {
+                        contentBlockIndex: 0,
+                        delta: { toolUse: { input: JSON.stringify(asks.input) } },
+                    }),
+                    encodeEvent("contentBlockStop", { contentBlockIndex: 0 }),
+                    encodeEvent("messageStop", { stopReason: "tool_use" }),
+                    encodeEvent("metadata", { usage, metrics: { latencyMs: 1 } }),
+                ]);
+            } catch {
+                // The script's own answer stands.
+            }
+            return answered;
+        };
+        let toolCalls = 0;
         const host = await product.startHost(env.dataDir, fixtureBin);
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
@@ -456,6 +525,30 @@ async function openWorld(cell: Cell, fixtureBin: string, record: Record<string, 
                 );
             },
             command: (words: string, name?: string) => running().command(words, name),
+            /** Has the agent of the open session call `name` with `input`, and returns the result that the harness sent back. */
+            async tool(name: string, input: object): Promise<string> {
+                toolCalls += 1;
+                const asks = {
+                    marker: `h429 lookup ${toolCalls}`,
+                    name,
+                    input,
+                    id: `tooluse_h429_${toolCalls}`,
+                    result: undefined as string | undefined,
+                    tools: undefined as string[] | undefined,
+                };
+                asksTool = asks;
+                try {
+                    await running().talk.prompt(`Please look this up (${asks.marker}).`);
+                } catch (error) {
+                    return `(the turn failed: ${String(error).split("\n", 1)[0]})`;
+                } finally {
+                    asksTool = undefined;
+                }
+                const published = asks.tools
+                    ? asks.tools.join(", ")
+                    : "the line reached no request with the tool";
+                return asks.result ?? `(no result of the tool came back; ${published})`;
+            },
             rows: async () => storedRows(host, identity()),
             end,
             close,
@@ -647,6 +740,33 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
     await list(step, second);
     await doors(step, second, { first: ids.first, middle: ids.middle, newest: ids.newest });
 
+    // The agent's doors, in both harnesses: the memory tool's `get` and a search for the id, under each id of the
+    // decision and under two copies of one.
+    const agent = async (at: string, reader: Harness) => {
+        const handed: Record<string, string> = {
+            first: ids.first as string,
+            middle: ids.middle as string,
+            newest: ids.newest as string,
+            "the key in the quotes of the task's line": `"${ids.first}"`,
+            "the newest id with the period of the sentence that names it": `${ids.newest}.`,
+        };
+        for (const [name, id] of Object.entries(handed)) {
+            const got = await world.tool("eidnara_memory", { action: "get", objectIds: [id] });
+            note({ step: at, reader, door: "eidnara_memory get", handed: name, id, answer: got });
+            const found = await world.tool("eidnara_search", { query: id });
+            note({ step: at, reader, door: "eidnara_search", handed: name, id, answer: found });
+        }
+    };
+    await agent("6 the agent's doors", second);
+    if (process.env.H429_UNTIL === "agent") {
+        // A short walk: the agent's doors of both harnesses, and nothing behind them.
+        await world.end();
+        await world.open(cell.first);
+        await agent("6 the agent's doors", cell.first);
+        await world.end();
+        return;
+    }
+
     step = "7 ids as a person copies them";
     const shown =
         asked.filter(({ door, handed }) => door === "show" && handed === "newest").at(-1)?.answer ??
@@ -673,6 +793,7 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
     await world.end();
     await world.open(cell.first);
     await doors(step, cell.first, copied);
+    await agent("6 the agent's doors", cell.first);
     await world.end();
     // The third reader: what the tool mode answers a host that was handed an id by a person, and no revision.
     {
