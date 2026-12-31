@@ -1228,20 +1228,13 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
         .handler()
         .set_query_route_limits(Some(QueryRouteLimits::production()))
         .unwrap();
-    let created = daemon
-        .commit(
-            "create",
-            vec![json!({"op": "insert_decision", "spec": {
-                "decision_id": "rule-decision",
-                "object_id": "rule",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                "source_id": "rule-lineage",
-                "source_revision": 1,
-            }})],
-        )
-        .await;
+    let rule = "Keep the public contract explicit.";
+    let expired = "Trigger: a rewrite\nRejected strategy: by hand\nRejection reason: it drifts\nExpires at: 1";
+    let memories = vec![
+        insert("expired", "REJECTED_APPROACH", expired, ""),
+        insert("rule", "PROJECT_RULES", rule, "because rule"),
+    ];
+    let created = daemon.commit("create", memories).await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
     let project = daemon.project().to_owned();
@@ -1269,6 +1262,14 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
     assert_eq!(direct["lanes"]["exact"]["status"], "complete");
     assert_eq!(direct["lanes"]["lexical"]["status"], "undeclared");
     assert_eq!(direct["lanes"]["dense"]["status"], "undeclared");
+
+    // An expired rejected approach is resolved and proven, and claim validation leaves it out of the direct answer too.
+    let expired = body(daemon.outcome(request(&project, "id:expired")).await);
+    assert_eq!(
+        daemon.handler().last_exact_route_for_test(),
+        Some(ExactRoute::Direct)
+    );
+    assert_eq!(expired["entries"], json!([]), "{expired}");
 
     let mixed = body(
         daemon
