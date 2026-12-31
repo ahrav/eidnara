@@ -1325,6 +1325,74 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         answerGate.catch(() => {});
         expect(await reported({ answerGate })).toBe("provider_unavailable");
     });
+
+    const plainUnknown = (message: string) => ({ name: "UnknownError", data: { message } });
+    const endOf = (error: object, parts: unknown, info: object = {}) => {
+        const { data } = answerOf({ error, ...info });
+        return reported({ answered: { data: { ...data, parts } } });
+    };
+
+    // As OpenCode 1.19.6 recorded each, all three with an empty list of parts. Rejects a rule that asks for the JSON of an
+    // error event alone.
+    it.each([
+        [
+            "a page in the place of Amazon Bedrock",
+            "Incomplete Amazon Bedrock event-stream frame: 121 buffered bytes remain at end of stream.",
+        ],
+        ["a host with no route", "ENETUNREACH: Was there a typo in the url or port?"],
+        ["a name that does not resolve", "getaddrinfo ENOTFOUND no-such-host.invalid"],
+    ])("reports %s as provider_unavailable", async (_name, message) => {
+        expect(await endOf(plainUnknown(message), [])).toBe("provider_unavailable");
+    });
+
+    // Rejects a test for an empty list of parts, one for `step-start` alone and a judge that goes by the window's text.
+    it.each([
+        [undefined],
+        [[{ type: "step-start" }, { type: "step-finish" }]],
+        [[{ type: "text", text: "" }]],
+        [[{ type: "reasoning", text: "" }]],
+    ])("reports an error with no name of its own on an answer that holds nothing, %j, as provider_unavailable", async (parts) => {
+        expect(await endOf(plainUnknown(OVERFLOW), parts)).toBe("provider_unavailable");
+    });
+
+    // Rejects a rule on the error's name alone, and one that looks at the first or the last part or at one type of part.
+    it.each([
+        [[{ type: "text", text: "a" }, { type: "step-finish" }]],
+        [[{ type: "step-start" }, { type: "reasoning", text: "a" }]],
+        [[{ type: "tool" }]],
+    ])("reports an error with no name of its own on an answer with content, %j, as model_failed", async (parts) => {
+        expect(await endOf(plainUnknown("boom"), parts)).toBe("model_failed");
+    });
+
+    // Rejects "no content" as the whole rule.
+    it.each([
+        ["a refused prompt's code", streamError("invalid_prompt"), {}],
+        [
+            "a refusal with no code",
+            { name: "APIError", data: { message: "refused", isRetryable: false } },
+            {},
+        ],
+        ["a window", { name: "ContextOverflowError", data: { message: OVERFLOW } }, {}],
+        ["a name that is not known", { name: "NewError", data: { message: "boom" } }, {}],
+        ["another model's answer", plainUnknown("boom"), { modelID: "other" }],
+        ["another provider's answer", plainUnknown("boom"), { providerID: "other" }],
+    ])("reports %s as model_failed without content too", async (_name, error, info) => {
+        for (const parts of [[{ type: "text", text: "a" }], []])
+            expect([parts, await endOf(error, parts, info)]).toEqual([parts, "model_failed"]);
+    });
+
+    // The daemon settles a reading behind `model_failed`, and hands it out once more behind the other word. Rejects a rule
+    // for extractions alone, as by the cap of their output.
+    it("reports a reading that met no provider as provider_unavailable", async () => {
+        const { data } = answerOf({ error: plainUnknown("boom") });
+        const h = harness({ answered: { data: { ...data, parts: [] } } });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const reading = { ...work, maxOutputTokens: 2048 };
+        await expect(executor(reading, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+        });
+    });
 });
 
 describe("the sessions that an earlier process left in OpenCode's store", () => {

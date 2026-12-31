@@ -242,18 +242,20 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * one request that is larger than a quota.
  *
  * An `UnknownError` is the provider's where its text is an error event that the provider sent inside a stream, whatever
- * that says. A fault of OpenCode's own has the name as well, and a plain sentence for its text.
+ * that says, and where the answer has no content, whatever the text says. OpenCode gives the name where it has none:
+ * for a page in the place of Amazon Bedrock, a host with no route, a name that does not resolve and a fault of its own.
  *
  * An error of any other name is the model's.
  */
-function isProviderUnavailable(error: unknown): boolean {
+function isProviderUnavailable(error: unknown, parts: AnswerPart[] | undefined): boolean {
     const failure = error as {
         name?: unknown;
         data?: Record<string, unknown>;
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
-    if (failure.name === "UnknownError") return isStreamEvent(failure.data?.message);
+    if (failure.name === "UnknownError")
+        return isStreamEvent(failure.data?.message) || !hasContent(parts);
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
     const isWindow = namesWindow(text) || namesWindow(body);
@@ -262,6 +264,20 @@ function isProviderUnavailable(error: unknown): boolean {
     const status = failure.data?.statusCode;
     if (isWindow && (status === 400 || status === 413)) return false;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+interface AnswerPart {
+    type?: string;
+    text?: string;
+}
+
+/** Whether the answer holds a text, a reasoning or a call of a tool. An empty one is none, nor is a mark of OpenCode's own. */
+function hasContent(parts: AnswerPart[] | undefined): boolean {
+    if (!Array.isArray(parts)) return false;
+    return parts.some(
+        ({ type, text }) =>
+            type === "tool" || ((type === "text" || type === "reasoning") && !!text),
+    );
 }
 
 /** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */
@@ -760,7 +776,7 @@ export function openCodeMemoryCaptureExecutor(
                         finish?: string;
                         tokens?: AnswerTokens;
                     };
-                    parts?: Array<{ type?: string; text?: string }>;
+                    parts?: AnswerPart[];
                 } | null,
                 { preferResponseOnMissingData: true },
             );
@@ -770,7 +786,7 @@ export function openCodeMemoryCaptureExecutor(
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
-            if (!isOther && isProviderUnavailable(error))
+            if (!isOther && isProviderUnavailable(error, result?.parts))
                 throw new NativeCaptureError(
                     "provider_unavailable",
                     undefined,
