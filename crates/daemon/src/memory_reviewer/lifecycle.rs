@@ -401,6 +401,15 @@ fn end_uncited_captures(
     Ok(!receipt?.replayed)
 }
 
+/// Seat h418's prototype switch (research alone): the milliseconds for which one pass goes on with a bounded step of [`kernel_slice`] while that step keeps coming up with work. `0`, which stands where `H418_DRAIN_MS` is unset, is the default branch's behaviour: one call of each step a pass.
+fn h418_drain_for() -> Duration {
+    let millis = std::env::var("H418_DRAIN_MS")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(0);
+    Duration::from_millis(millis)
+}
+
 /// Returns whether capture expiry, the end of uncited captures, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps and the end of uncited captures run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after them. Last, behind the collection, the collector is asked again for what the commits of [`ENDED_BY`] left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
@@ -411,29 +420,65 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
-    let expiry = kernel.expire_local_file_captures(now_ms)?;
+    // h418: each bounded step is repeated while it comes up full, until the pass has drained for this long.
+    let drain_until = Instant::now() + h418_drain_for();
+    let again = |full: bool| full && !cancelled() && Instant::now() < drain_until;
+    let full_page = kernel::MAX_EXPIRED_CAPTURES_PER_CALL;
+    let mut expiry = kernel.expire_local_file_captures(now_ms)?;
+    let mut last = expiry;
+    while again(last.retired + last.retained >= full_page) {
+        last = kernel.expire_local_file_captures(now_ms)?;
+        expiry.retired += last.retired;
+        expiry.retained += last.retained;
+    }
     let mut advanced = expiry.retired + expiry.retained > 0;
     if cancelled() {
         return Ok(None);
     }
-    let harness = kernel.expire_harness_captures(now_ms)?;
+    let mut harness = kernel.expire_harness_captures(now_ms)?;
     harness_expiry.set(harness);
+    let mut last = harness;
+    while again(last.retired + last.retained >= full_page) {
+        last = kernel.expire_harness_captures(now_ms)?;
+        harness.retired += last.retired;
+        harness.retained += last.retained;
+        harness_expiry.set(harness);
+    }
     advanced |= harness.retired + harness.retained > 0;
     if cancelled() {
         return Ok(None);
     }
     // A failure here is the slice's answer behind the steps below, which need nothing of it.
-    let ended = end_uncited_captures(kernel, now_ms);
+    let mut ended = end_uncited_captures(kernel, now_ms);
+    while again(matches!(ended, Ok(true))) {
+        match end_uncited_captures(kernel, now_ms) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(error) => {
+                ended = Err(error);
+                break;
+            }
+        }
+    }
     if cancelled() {
         return Ok(None);
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
-    advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
+    let mut retired = kernel.expire_use_outcomes(now_ms)?.retired;
+    advanced |= retired > 0;
+    while again(retired >= kernel::MAX_EXPIRED_USE_OUTCOMES_PER_CALL) {
+        retired = kernel.expire_use_outcomes(now_ms)?.retired;
+    }
     let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
     else {
         return Ok(None);
     };
-    let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
+    let (_, mut reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
+    let mut went = reclaimed;
+    while again(went > 0) {
+        went = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?.1;
+        reclaimed += went;
+    }
     let ended = ended?;
     advanced |= ended || maintained || reclaimed > 0;
     Ok(Some(advanced))

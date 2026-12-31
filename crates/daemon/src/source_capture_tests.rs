@@ -7493,3 +7493,5 @@ async fn a_pass_of_a_store_that_lost_its_fence_takes_no_file() {
     assert_eq!(ask_again(&store), (1, 0));
     assert_eq!(stand(dir.path(), &captured), [false, true]);
 }
+
+include!("h418_reach_probe.rs");
