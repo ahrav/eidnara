@@ -16,9 +16,10 @@ use portable_contract::{
     decode_request_or_fault,
 };
 use serde::Serialize;
+use serde_json::json;
 
 use crate::identity::maps;
-use crate::{Cause, Daemon, Gateway, Received, word};
+use crate::{Cause, Daemon, Expecting, Gateway, Received, word};
 
 /// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -468,6 +469,23 @@ fn least(sources: &[SourceReport]) -> Coverage {
         .unwrap_or(Coverage::Denied)
 }
 
+/// The member `expected_state` of a Find's line and the line without it, where the line is one object whose one
+/// member `find` is an object that holds the member as a string of at most 128 bytes: a prototype of outside seat h478.
+/// Every other line is `None` and goes to the decoder as it is, which refuses the member as it refuses any it does not
+/// define. The line that goes on is written anew, so a member that stood twice in it stands once.
+fn expected_state(line: &[u8]) -> Option<(Vec<u8>, String)> {
+    const MEMBER: &[u8] = b"\"expected_state\"";
+    if !line.windows(MEMBER.len()).any(|bytes| bytes == MEMBER) {
+        return None;
+    }
+    let mut whole: serde_json::Value = serde_json::from_slice(line).ok()?;
+    let members = whole.as_object_mut().filter(|members| members.len() == 1)?;
+    let find = members.get_mut("find")?.as_object_mut()?;
+    let state = find.remove("expected_state")?;
+    let state = state.as_str().filter(|state| state.len() <= 128)?.to_owned();
+    Some((serde_json::to_vec(&whole).ok()?, state))
+}
+
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
 pub(crate) async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
@@ -491,6 +509,11 @@ pub(crate) async fn answer<D: Daemon>(
         } else {
             received
         }
+    };
+    let taken = expected_state(line);
+    let (line, expected) = match &taken {
+        Some((rest, state)) => (rest.as_slice(), Some(state.as_str())),
+        None => (line, None),
     };
     match decode_request_or_fault(line) {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
@@ -558,7 +581,22 @@ pub(crate) async fn answer<D: Daemon>(
             })
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, start(request.deadline_ms)).await;
+            let received = start(request.deadline_ms);
+            let found = match expected {
+                Some(expected) => gateway.find_expecting(&request, received, expected).await,
+                None => Expecting::Found(gateway.find(&request, received).await, None),
+            };
+            let (answer, state) = match found {
+                Expecting::Found(answer, state) => (answer, state),
+                Expecting::Unchanged(state) => {
+                    let unchanged = |source| json!({"source": source, "outcome": "unchanged"});
+                    let sources: Vec<_> = request.sources.iter().map(unchanged).collect();
+                    let (request_id, results) = (&request.request_id, [(); 0]);
+                    let answer = json!({"request_id": request_id, "results": results, "sources": sources, "state": state});
+                    let request_id = Some(request.request_id.clone());
+                    return Answered::of(&answer, request_id, "unchanged".to_owned());
+                }
+            };
             let (outcome, fault) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {
@@ -566,7 +604,15 @@ pub(crate) async fn answer<D: Daemon>(
                 }
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
-            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            let mut answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            // The word of the state searched, as the last member of a found answer to a Find that named one.
+            if let Some(state) = state
+                && answered.line.pop_if(|last| *last == b'}').is_some()
+            {
+                answered.line.extend_from_slice(b",\"state\":");
+                serde_json::to_writer(&mut answered.line, &state)?;
+                answered.line.push(b'}');
+            }
             Ok(Answered { fault, ..answered })
         }
         Ok(Request::Read(request)) => {

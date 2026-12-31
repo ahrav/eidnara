@@ -432,6 +432,15 @@ struct Reached<R> {
     shared_scope: Option<String>,
 }
 
+/// What a Find that names the state it expects is answered ([`Gateway::find_expecting`]): a prototype of outside seat
+/// h478.
+pub(crate) enum Expecting {
+    /// Nothing was committed to the store behind the state the Find named, whose word this is. No record was read.
+    Unchanged(String),
+    /// The Find's answer, beside the word of the state it searched where its sources of memory answered one.
+    Found(FindAnswer, Option<String>),
+}
+
 impl<R> Reached<R> {
     /// The memory at `root` that `route`, opened for `identity`, reaches.
     fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
@@ -470,6 +479,29 @@ impl<D: Daemon> Binding<D> {
     /// window names where the two can differ.
     pub fn project_root(&self) -> &Path {
         &self.project_root
+    }
+
+    /// The word an answer gives for the store's state `state` under this binding, a prototype of outside seat h478:
+    /// 32 hexadecimal digits that tell a host equal from unequal and nothing else, and behind a full stop the instant
+    /// `until`, in milliseconds since the epoch, at which the first of the answer's results expires, where one does. It
+    /// names the workspace's root and the principal beside the state, so the word of one binding says nothing on
+    /// another; it names no store.
+    fn state_word(&self, state: u64, until: Option<u64>) -> String {
+        use std::os::unix::ffi::OsStrExt as _;
+
+        use sha2::{Digest as _, Sha256};
+        let mut digest = Sha256::new();
+        digest.update(b"eidnara.find.state/prototype\0");
+        digest.update(self.project_root.as_os_str().as_bytes());
+        digest.update([0]);
+        digest.update(self.scope.principal.as_bytes());
+        digest.update([0]);
+        digest.update(state.to_be_bytes());
+        let word = format!("{:x}", digest.finalize());
+        match until {
+            Some(until) => format!("{}.{until}", &word[..32]),
+            None => word[..32].to_owned(),
+        }
     }
 
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
@@ -1107,16 +1139,61 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        self.find_at(request, received).await.0
+    }
+
+    /// A Find that names the state it expects, `expected`, the word an earlier answer of this binding gave, or the empty
+    /// word of a host that holds none yet: a prototype of outside seat h478. On a version 2 binding whose every requested
+    /// source is a source of memory that it serves Find on, a non-empty word that equals the word of the state the store
+    /// stands at now, as one read of no object tells it, is answered [`Expecting::Unchanged`] with no scan, unless the
+    /// word names an instant of expiry that has come. Every other
+    /// Find is answered as [`Gateway::find`] answers it, beside the word of the state it searched where there is one.
+    pub(crate) async fn find_expecting(
+        &self,
+        request: &FindRequest,
+        received: Received,
+        expected: &str,
+    ) -> Expecting {
+        let binding = self.binding(&request.handle).ok();
+        let binding = binding.filter(|held| held.version == CONTRACT_VERSION_2);
+        let memories = binding.and_then(|held| {
+            (request.sources.iter())
+                .map(|source| held.source(source, Operation::Find))
+                .collect::<Option<Vec<_>>>()
+        });
+        let Some((binding, memories)) = binding.zip(memories) else {
+            return Expecting::Found(self.find(request, received).await, None);
+        };
+        // The instant behind the word's full stop: a result of the answer that gave the word expires then.
+        let until = expected.split_once('.').map(|(_, until)| until.parse::<u64>().ok());
+        let is_timely = until.is_none_or(|until| until.is_some_and(|until| received.unix_ms < until));
+        if let (false, true, Some(first)) = (expected.is_empty(), is_timely, memories.first()) {
+            let (clock, met, deadline_ms) = (&self.clock, &self.met, request.deadline_ms);
+            let now = find::state_now(&self.daemon, first, clock, met, received.at, deadline_ms);
+            let names = |now| binding.state_word(now, until.flatten()) == expected;
+            if (now.await).is_some_and(|now| now > 0 && names(now)) {
+                return Expecting::Unchanged(expected.to_owned());
+            }
+        }
+        let (answer, snapshot, until) = self.find_at(request, received).await;
+        let state = (snapshot > 0).then(|| binding.state_word(snapshot, until));
+        Expecting::Found(answer, state)
+    }
+
+    /// [`Gateway::find`]'s answer beside the state that its sources of memory were searched at, 0 where none was, and
+    /// the instant at which the first of its results expires.
+    async fn find_at(
+        &self,
+        request: &FindRequest,
+        received: Received,
+    ) -> (FindAnswer, u64, Option<u64>) {
         let request_id = Some(request.request_id.clone());
         // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
         let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
         if !takes_candidates(version, request) {
-            return FindAnswer {
-                request_id,
-                body: FindBody::Refused {
-                    refusal: Refusal::MalformedRequest,
-                },
-            };
+            let refusal = Refusal::MalformedRequest;
+            let body = FindBody::Refused { refusal };
+            return (FindAnswer { request_id, body }, 0, None);
         }
         let binding = self.binding(&request.handle).ok();
         let memories: Vec<_> = (request.sources.iter())
@@ -1151,10 +1228,9 @@ impl<D: Daemon> Gateway<D> {
             SourceReport { source, coverage }
         });
         let (results, sources) = (searched.results, reports.collect());
-        FindAnswer {
-            request_id,
-            body: FindBody::Found { results, sources },
-        }
+        let body = FindBody::Found { results, sources };
+        let (snapshot, until) = (searched.snapshot, searched.until);
+        (FindAnswer { request_id, body }, snapshot, until)
     }
 
     /// Answers a Read received at `received`, an instant of the gateway's clock. An unknown handle, a Read before

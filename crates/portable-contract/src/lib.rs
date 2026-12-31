@@ -55,7 +55,7 @@ pub use answer::{
     decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
-pub use expiry::{REJECTED_APPROACH, expired};
+pub use expiry::{REJECTED_APPROACH, expired, expires_at};
 pub use held::HeldContent;
 pub use rank::{
     AUTOMATON_TERMS, Counted, RankEntry, ScannedRow, TermMatcher, ascii_lowering_suffices,

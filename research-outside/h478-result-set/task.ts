@@ -6,12 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bound, endDaemon, envOf, HOST, SCRATCH, startDaemon } from "./rig";
+import { bound, endDaemon, envOf, HOST, SCRATCH, startedDaemon } from "./rig";
 
 const EXAMPLE = process.env.H478_TASK ?? "/data/tsw/checkout/target/release/examples/resumed_task";
 const QUERY = "harbor opens";
 
-const root = startDaemon("c-task");
+const root = await startedDaemon("c-task");
 const directory = join(SCRATCH, "proj");
 const stateFile = join(SCRATCH, "task-state.json");
 rmSync(stateFile, { force: true });

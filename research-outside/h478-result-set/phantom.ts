@@ -3,11 +3,12 @@
 //
 //   H478_SCRATCH=<scratch> bun phantom.ts <out.json>
 import { writeFileSync } from "node:fs";
-import { bound, endDaemon, startDaemon, type Gateway } from "./rig";
+import { bound, endDaemon, startedDaemon, type Gateway } from "./rig";
 import { pairsOf, refresh, same, sameSet, type Pair } from "./held";
 
 const QUERY = "harbor";
 const LIMIT = 2;
+const EXPECTS = process.env.H478_EXPECTS === "1";
 
 interface World {
     writer: Gateway;
@@ -86,7 +87,7 @@ const rows: Row[] = [
     },
 ];
 
-const root = startDaemon("c-phantom");
+const root = await startedDaemon("c-phantom");
 const table: unknown[] = [];
 try {
     for (const row of rows) {
@@ -127,13 +128,25 @@ try {
         await world.put("N2", "the pier lamp is green");
         if (row.extra) await row.extra(world);
 
-        const found = await host.find(QUERY, LIMIT);
+        // With `H478_EXPECTS=1` the build is the prototype's: the first Find asks for the state's word by the empty one.
+        const found = await host.find(QUERY, LIMIT, EXPECTS ? { expected_state: "" } : {});
+        const state: string | undefined = found.answer.state;
         const held = pairsOf(found);
         const heldNames = names(held);
         await row.change(world);
         if (row.waitMs) await new Promise((done) => setTimeout(done, row.waitMs));
         const refreshed = await refresh(host, held);
         const fresh = await host.find(QUERY, LIMIT);
+        // The prototype's refresh: the same Find with the state it expects, in the place of the Reads.
+        const expected = state === undefined ? undefined : await host.find(QUERY, LIMIT, { expected_state: state });
+        const expectedSays =
+            expected === undefined
+                ? undefined
+                : expected.answer.sources.every((report: any) => report.outcome === "unchanged")
+                  ? "unchanged"
+                  : same(pairsOf(expected), pairsOf(fresh))
+                    ? "the new result"
+                    : "another result than the new Find";
         const freshPairs = pairsOf(fresh);
         // What the host goes on with where it keeps the rule to the letter: the new Find's results behind a `missing`
         // or an `outdated`, and else the pairs its Reads confirmed.
@@ -155,11 +168,14 @@ try {
             new_find: names(freshPairs),
             new_find_report: fresh.answer.sources,
             verdict,
+            expected_state: expectedSays,
+            expected_answer: expected?.answer,
             read_answers: refreshed.answers,
         };
         table.push(line);
         console.log(
-            `${row.id.padEnd(8)} held ${heldNames.join(",")} | reads ${refreshed.words.join(",")} | goes on with ${line.goes_on_with.join(",")} | a new Find ${line.new_find.join(",")} | ${verdict}`,
+            `${row.id.padEnd(8)} held ${heldNames.join(",")} | reads ${refreshed.words.join(",")} | goes on with ${line.goes_on_with.join(",")} | a new Find ${line.new_find.join(",")} | ${verdict}` +
+                (expectedSays === undefined ? "" : ` | expected state: ${expectedSays}`),
         );
         for (const gateway of [writer, other, host]) await gateway.close();
     }

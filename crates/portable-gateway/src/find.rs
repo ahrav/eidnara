@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms,
+    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expires_at, query_terms,
     rank_counted,
 };
 use serde::Deserialize;
@@ -478,6 +478,9 @@ struct Memory {
     /// The scan ended with `read_interrupted` and the memory stood on a page that it did not use, or such a page can have
     /// left out an equal of it or of one ranked ahead of it: the memory holds a place in the ranking and is no result.
     is_undecided: bool,
+    /// The instant from which the memory is expired, in milliseconds since the epoch, where it has one: the prototype
+    /// of outside seat h478 names the earliest of a Find's results beside the state it searched.
+    expires: Option<u64>,
 }
 
 impl Memory {
@@ -496,7 +499,8 @@ impl Memory {
     fn of<R>(row: Row, source: &Source<'_, R>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let mut decision = row.decision?;
-        if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
+        let expires = expires_at(&decision.decision_kind, &decision.payload.summary);
+        if expires.is_some_and(|at| at <= unix_ms) {
             return None;
         }
         let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
@@ -512,6 +516,7 @@ impl Memory {
             revision,
             attribution,
             is_undecided: false,
+            expires,
         })
     }
 }
@@ -772,6 +777,12 @@ pub(crate) struct Searched {
     pub(crate) results: Vec<FindResult>,
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
+    /// The state of the store that the sources of memory were searched at, 0 where none answered one: a prototype of
+    /// outside seat h478, which [`state_now`] reads again for a Find that names the state it expects.
+    pub(crate) snapshot: u64,
+    /// The earliest instant at which one of `results` expires, where one does: until then the passing of time alone
+    /// changes no result of the same Find over the same state.
+    pub(crate) until: Option<u64>,
 }
 
 /// Searches `sources`, each a source of memory the binding reaches, for `query`, and the candidates that the request
@@ -820,6 +831,8 @@ pub(crate) async fn search<D: Daemon>(
         results: Vec::new(),
         coverages: vec![Coverage::Unavailable; sources.len()],
         of_candidates: Coverage::Unavailable,
+        snapshot: 0,
+        until: None,
     };
     let deadline_ms = query.request.deadline_ms;
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
@@ -899,6 +912,7 @@ pub(crate) async fn search<D: Daemon>(
         };
     }
     let newest = confirmed.iter().map(|(.., read_at)| *read_at).max();
+    let mut until = None;
     for (position, source, mut keyed, read_at) in confirmed {
         if !keyed.is_empty() && Some(read_at) < newest {
             let again = served(daemon, source, &budget, keyed, read_at, newest).await;
@@ -916,6 +930,7 @@ pub(crate) async fn search<D: Daemon>(
             }
         }
         for keyed in keyed {
+            until = until.into_iter().chain(keyed.memory.expires).min();
             places[keyed.rank] = Some(FindResult {
                 source: source.name.to_owned(),
                 key: keyed.first_id,
@@ -933,7 +948,26 @@ pub(crate) async fn search<D: Daemon>(
         coverages: coverages.collect(),
         results: places.into_iter().flatten().collect(),
         of_candidates,
+        snapshot,
+        until,
     }
+}
+
+/// The state that `source`'s route reads now, as one read of no object at the tip tells it ([`Rows::Objects`]), on a
+/// budget of its own from `received`; `None` where that read gives no page. A prototype of outside seat h478.
+pub(crate) async fn state_now<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    clock: &Clock,
+    met: &Met,
+    received: Instant,
+    deadline_ms: u32,
+) -> Option<u64> {
+    let budget = Budget::starting(received, deadline_ms, clock, met)?;
+    let (ids, as_of) = (&[][..], None);
+    let nothing = Rows::Objects { ids, as_of };
+    let page = page(daemon, source, &budget, nothing).await.ok()??;
+    Some(page.known_as_of)
 }
 
 /// The one ranked list of a Find, which [`search`] cuts: more distinct terms first, and of records that hold equally many

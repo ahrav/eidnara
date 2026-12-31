@@ -186,3 +186,18 @@ export function median(values: number[]): number {
     const mid = sorted.length >> 1;
     return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
+
+/** Starts a daemon as [`startDaemon`] does and waits until its store takes a write, in a workspace of the wait's own. */
+export async function startedDaemon(name: string): Promise<string> {
+    const root = startDaemon(name);
+    const gateway = await bound(root, "ws-ready", "p-ready");
+    for (let tries = 0; tries < 150; tries++) {
+        const put = await gateway.put("the store takes a write");
+        if (put.answer.outcome === "written") {
+            await gateway.close();
+            return root;
+        }
+        await new Promise((done) => setTimeout(done, 200));
+    }
+    throw new Error("the store took no write within 30 s");
+}

@@ -1,7 +1,7 @@
 // Outside seat h478: the first run of the rig. Prints each answer whole, so the shapes are on record.
-import { bound, endDaemon, startDaemon } from "./rig";
+import { bound, endDaemon, startedDaemon } from "./rig";
 
-const root = startDaemon("c-smoke");
+const root = await startedDaemon("c-smoke");
 try {
     const g = await bound(root, "ws-smoke", "p-1");
     const show = (what: string, called: { answer: unknown; ms: number; sent: number; received: number }) =>

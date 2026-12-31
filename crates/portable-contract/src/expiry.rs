@@ -45,7 +45,14 @@ const MAX_EXPIRY_MS: u64 = (1 << 53) - 1;
 /// [`str::trim`].
 #[must_use]
 pub fn expired(category: &str, summary: &str, now_ms: u64) -> bool {
-    category == REJECTED_APPROACH && expiry(summary).is_some_and(|at| at <= now_ms)
+    expires_at(category, summary).is_some_and(|at| at <= now_ms)
+}
+
+/// The instant from which [`expired`] holds of a memory, in milliseconds since 1970-01-01T00:00:00Z: `None` for a
+/// memory that never expires. A prototype of outside seat h478 reads it for the state that a Find's answer names.
+#[must_use]
+pub fn expires_at(category: &str, summary: &str) -> Option<u64> {
+    (category == REJECTED_APPROACH).then(|| expiry(summary))?
 }
 
 /// The expiry a summary names: `None` when it names none or does not parse.
