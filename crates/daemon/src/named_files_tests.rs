@@ -2667,3 +2667,55 @@ async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_n
         "{rows:?}"
     );
 }
+
+/// The element's lines as a route of `project` reads them for `session`.
+fn delivered_lines_of(
+    handler: &Handler,
+    project: &kernel_routes::ProjectBinding,
+    session: &str,
+) -> Vec<String> {
+    let budget = default_test_config().memory_budget_tokens;
+    canonical_memory::read_project_memory(&handler.kernel, project, session, budget)
+        .rows()
+        .iter()
+        .filter(|row| row.category == memory_render::NAMED_FILES_SECTION)
+        .map(|row| row.content.clone())
+        .collect()
+}
+
+/// Two people of one project who each set a `principal`. A use that a route of one name showed
+/// is that reader's, as a statement captured there is: a later session of that name is given
+/// the path, and a session of another name is not. A use that a route of no name showed is the
+/// project's and reaches every reader. Rejects a record under the workspace's scope whatever
+/// the route names, which hands one person the paths that another person's messages named.
+#[tokio::test]
+async fn a_file_that_a_route_of_one_name_used_is_delivered_to_that_name_alone() {
+    let files = [
+        ("docs/hers.md", "A.\n"),
+        ("docs/his.md", "B.\n"),
+        ("docs/shared.md", "C.\n"),
+    ];
+    let (handler, _dir, project) = project_with(&files).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let route = |name: Option<&str>| {
+        session_binding(&project, "reader")
+            .kernel_project
+            .read_by(name)
+    };
+    let record = |name: Option<&str>, session: &str, path: &str| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        named_files::record(&store, &route(name), session, path, 1, deadline).unwrap();
+    };
+    record(Some("mira"), "s-mira", "docs/hers.md");
+    record(Some("otto"), "s-otto", "docs/his.md");
+    record(None, "s-none", "docs/shared.md");
+
+    let listed = |name: Option<&str>| {
+        let mut paths = paths_of(&delivered_lines_of(&handler, &route(name), "next"));
+        paths.sort();
+        paths
+    };
+    assert_eq!(listed(Some("mira")), ["docs/hers.md", "docs/shared.md"]);
+    assert_eq!(listed(Some("otto")), ["docs/his.md", "docs/shared.md"]);
+    assert_eq!(listed(None), ["docs/shared.md"]);
+}

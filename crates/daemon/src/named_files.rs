@@ -675,22 +675,28 @@ fn record_as(
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
-        let mut ready = false;
+        let mut ready = [false; 2];
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
-        kernel_routes::commit::ensure_scope(
+        // A use is the reader's that showed it. On a route that names a principal the record stands under the
+        // scope that this principal alone reads, as a statement captured there does, so no session of another
+        // name is given the path. A route that names nobody writes the workspace's row, which every route reads.
+        let (scope_id, mut said) = kernel_routes::commit::decision_scope(
             envelope,
             project,
+            project.principal().is_some(),
             &mut ready,
             &mut domains,
             &mut refusal,
         )?;
-        envelope.insert_decision(kernel::DecisionSpec {
+        // The record says whom it applies to as its scope does, and names no author: the daemon recorded the use.
+        said.author = None;
+        let spec = kernel::DecisionSpec {
             decision_id: format!("{}{}", ID_PREFIXES[1], &identity[..32]),
             object_id: object_id.clone(),
             domain_id: DOMAIN_ID.into(),
             proposition_id: None,
-            scope_id: Some(project.scope_id()),
+            scope_id: Some(scope_id),
             anchor_id: None,
             evidence_id: None,
             decision_kind: decision_kind.into(),
@@ -702,7 +708,8 @@ fn record_as(
             source_id: SOURCE_ID.into(),
             source_revision: 1,
             sensitivity: kernel::Sensitivity::Normal,
-        })?;
+        };
+        envelope.insert_attributed_decision(spec, said)?;
         kernel_routes::commit::admit(
             envelope,
             &object_id,
