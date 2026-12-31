@@ -67,6 +67,15 @@ pub fn without_root(root: &Path, stderr: &str) -> String {
     format!("{said}\n")
 }
 
+/// A line of `workspace show` less its last member, the digest of what was read, which
+/// `show_names_what_it_read_by_the_digest_of_its_root` holds to the root. The other tests read the counts and the state.
+pub fn less_project(line: &str) -> String {
+    let Some(at) = line.rfind(",\"project\":\"") else {
+        return line.to_owned();
+    };
+    format!("{}}}\n", &line[..at])
+}
+
 /// Runs `command`, a `workspace` command under `root`: its status, its standard output, and its line [`without_root`].
 pub fn ended_under(root: &Path, command: Command) -> (i32, String, String) {
     let (status, stdout, stderr) = ended(command);

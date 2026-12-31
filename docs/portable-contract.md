@@ -2122,7 +2122,8 @@ says so.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
   that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
-  principal, but with `--directory` it counts the resolved project and prints its `root`.
+  principal, but with `--directory` it counts the resolved project and prints its `root`. It prints as `project` the 64
+  hexadecimal digits by which the daemon names what it counted, which are the digest of that place in `eidnara projects`.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
   workspace mapped to an existing project has that project's memory. On builds that support it, `eidnara-host workspace

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::archive::{archive, restore};
 use super::command::printed;
 use super::files::{send, start};
-use super::scene::{OPERATOR, done};
+use super::scene::{OPERATOR, done, less_project};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, private_dir,
@@ -510,7 +510,12 @@ const SHOW: Act = Act {
             &["--workspace", SUBJECT],
         ));
         let line = "{\"memories\":15,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
-        assert_eq!((shown.0, shown.1.as_str()), (0, line), "{}", shown.2);
+        assert_eq!(
+            (shown.0, less_project(&shown.1).as_str()),
+            (0, line),
+            "{}",
+            shown.2
+        );
         None
     },
     subject: Behind::TheFirstLook,

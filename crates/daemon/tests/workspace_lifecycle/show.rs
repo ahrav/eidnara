@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_route_fixtures::{read_request, route_request};
+use daemon::kernel_route_fixtures::{read_request, route_request, sha256_hex};
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -46,7 +46,8 @@ fn name_a_second_project(root: &Path) {
 
 /// Runs the command: its status, its standard output and its standard error, less the root.
 fn show_in(root: &Path, args: &[&str]) -> (i32, String, String) {
-    ended_under(root, show_command(root, args))
+    let (status, stdout, stderr) = ended_under(root, show_command(root, args));
+    (status, less_project(&stdout), stderr)
 }
 
 fn shown(line: &str) -> (i32, String, String) {
@@ -232,6 +233,40 @@ async fn show_with_a_directory_prints_the_resolved_root() {
     assert_eq!(named(&checkout), shown(&line));
     let absent = named(&checkout.join("absent"));
     assert_eq!(absent, refused("directory_unresolved"));
+    daemon.shutdown();
+}
+
+/// The line's last member names what was read by the digest of the root that its memories were written under, which is
+/// the digest of that place's line in `eidnara projects` (`host.projects`, Section 7.24): for a host's workspace the
+/// digest of its unmapped root, and with `--directory` that of the checkout's root, also for a directory below it.
+///
+/// Rejects a digest of the workspace's id, of the directory as it was given, and one digest for every place, under each
+/// of which the list holds no line for what `show` counted.
+#[tokio::test]
+async fn show_names_what_it_read_by_the_digest_of_its_root() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let [checkout, below] = checkout_in(scratch.path());
+    let daemon = start(&root);
+    let unmapped = unmapped_root("workspace-a");
+    put(&daemon, &checkout, "notes", vec![insert("one", "one")]).await;
+    put(&daemon, &unmapped, "note", vec![insert("note", "note")]).await;
+    let project_of = |args: &[&str]| {
+        let (status, stdout, stderr) = ended(show_command(&root, args));
+        assert_eq!(status, 0, "{stderr}");
+        let line: Value = serde_json::from_str(&stdout).expect("one JSON line");
+        (line["memories"].clone(), line["project"].clone())
+    };
+    let digest = |root: &Path| json!(sha256_hex(root.to_str().unwrap().as_bytes()));
+    let by_id = project_of(&["--workspace", "workspace-a"]);
+    assert_eq!(by_id, (json!(1), digest(&unmapped)));
+    for directory in [&checkout, &below] {
+        let named = ["--workspace", "workspace-a", "--directory"];
+        let by_directory = project_of(&[&named[..], &[directory.to_str().unwrap()]].concat());
+        assert_eq!(by_directory, (json!(1), digest(&checkout)));
+    }
+    assert_ne!(digest(&unmapped), digest(&checkout));
     daemon.shutdown();
 }
 

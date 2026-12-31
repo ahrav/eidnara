@@ -420,7 +420,11 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
     let texts = needles(&root, &["ours-other"]);
-    let show = || ended_under(&root, show_command(&root, &["--workspace", SUBJECT]));
+    let show = || {
+        let (status, stdout, stderr) =
+            ended_under(&root, show_command(&root, &["--workspace", SUBJECT]));
+        (status, less_project(&stdout), stderr)
+    };
     let read = "eidnara-host workspace: read; nothing was written\n";
     let shown = |memories: usize, state: &str| {
         let line = format!("{{\"memories\":{memories},\"kept_for_one_person\":0,{state}}}\n");
