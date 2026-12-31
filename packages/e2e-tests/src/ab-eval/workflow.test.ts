@@ -192,6 +192,26 @@ describe("readWorkflow", () => {
         [[...FRESH, "sessions", 1], [], "$.projects.fresh.sessions does not ask every task once"],
         [[...AGED, "sessions", 1, 0, "task"], "task-001", "$.projects.aged.sessions does not ask"],
         [[...AGED, "sessions", 1, 0, "task"], "task-003", "$.projects.aged.sessions does not ask"],
+        // What a refusal names of the form, for an author who has the refusals alone. Each is worked by hand from the
+        // invented file: its second fresh session asks task-002 alone.
+        [["outcome", "rule"], "judge", "is not a rule of the form, which is `whole_word`"],
+        [
+            [...AGED, "sessions", 0, 0, "steps", 0, "tool"],
+            "write",
+            "is not a tool of the form: `read` with a `path`, or `bash` with a `command` and a `description`",
+        ],
+        [
+            [...FRESH, "sessions", 1],
+            [],
+            '$.projects.fresh.sessions does not ask every task once: "task-002" is asked 0 times; a turn {"task": <id>} asks a task',
+        ],
+        [[...FRESH, "sessions", 1, 1], { task: "task-001" }, '"task-001" is asked 2 times'],
+        [
+            [...AGED, "sessions", 1, 0, "task"],
+            "task-003",
+            'it asks "task-003", which $.tasks lacks',
+        ],
+        [["tasks"], [], "$.tasks holds no task"],
     ] as [(string | number)[], unknown, string][]) {
         it(`refuses a file with ${JSON.stringify(value)} at ${path.join(".")}: ${message}`, () => {
             expect(() => readWorkflow(planted(path, value))).toThrow(message);
