@@ -28,10 +28,11 @@ it at the default branch's tip `4a6ff1b9eb`, walked from the chair of a host's d
 - `lines/`: the request lines of those runs.
 - `out/`: what each run printed. `out/day/` holds the three tables, transcripts, notes and counts; `out/day-run2/` the
   second run's tables; `out/readers/` the answers of three fresh readers and their commands.
-- `readers-brief.md`, `readers-brief-rounds-2-3.md`, `readers-brief-hurried.md`: the briefs of the twelve fresh readers
-  (three rounds of three on the twelve questions, and three who went by the headings alone).
-- `candidate-sentences.diff`, `candidate-sentences-2.diff`: the sentences that the findings would add to the contract
-  and to the README, as read by rounds two and three; each applies with `git apply -p0` and neither is applied here.
+- `readers-brief.md`, `readers-brief-rounds-2-3.md`, `readers-brief-hurried.md`: the briefs of the fifteen fresh readers
+  (three rounds of three on the twelve questions, and two rounds of three who went by the headings alone).
+- `candidate-sentences.diff`, `candidate-sentences-2.diff`, `candidate-sentences-3.diff`: the sentences that the findings would add to the contract
+  and to the README, as read by rounds two and three and by the second round of readers in a hurry; each applies with
+  `git apply -p0` and none is applied here.
 - `requests/`: the seat's requests to the lead as filed, with the answers that had arrived.
 
 ## How to run

@@ -1,0 +1,7 @@
+grep -n -E '^#{1,4} ' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
+sed -n '1083,1092p' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
+sed -n '633,710p' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
+sed -n '1007,1039p' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
+sed -n '1620,1657p' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
+sed -n '1230,1285p' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
+sed -n '1093,1105p' /data/tsw/tmp/h423-kDWoUP/patched3/docs/portable-contract.md
