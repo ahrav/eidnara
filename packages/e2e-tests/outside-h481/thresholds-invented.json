@@ -1,0 +1,30 @@
+{
+  "invented": true,
+  "quality": {
+    "answers_beside_keyed": {
+      "score": "stale_answers",
+      "means": "eidnara",
+      "age": "aged",
+      "against": "keyed",
+      "direction": "at_most",
+      "value": { "numerator": -1, "denominator": 3 }
+    },
+    "inputs_beside_keyed": {
+      "score": "stale_evidence",
+      "means": "eidnara",
+      "age": "aged",
+      "against": "keyed",
+      "direction": "at_most",
+      "value": { "numerator": -1, "denominator": 3 }
+    }
+  },
+  "cost": {
+    "calls": {
+      "score": "calls",
+      "means": "eidnara",
+      "age": "aged",
+      "direction": "at_most",
+      "value": { "numerator": 1009, "denominator": 1 }
+    }
+  }
+}

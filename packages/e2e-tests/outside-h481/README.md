@@ -34,3 +34,7 @@ OpenCode 1.19.6 and the pinned Pi 1.10.0, no provider, no run of record. `result
 prototype's from then on, which adds two members and changes none), `scores-proto.json` (every run scored again by
 the branch's head), labels, workflow, `work.json`, log and records; the records of the two `gen3s` runs, 130 MB
 each, stayed on the seat's host.
+
+`thresholds-invented.json` is an invented thresholds file that holds one bound twice, on `stale_answers` and on
+`stale_evidence`, to check that `eval_runner compare-score --thresholds` gives the new score a verdict on the seat's
+records. It proposes no bound.
