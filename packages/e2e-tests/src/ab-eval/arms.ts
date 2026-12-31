@@ -155,8 +155,27 @@ export interface ArmContext {
     upstream?: Upstream;
 }
 
+/**
+ * The hook of the outside seat h419, which no run of the tree sets and which is not meant to land: `H419_OVERLAY` holds
+ * a JSON object that is laid over the file of an arm with Eidnara and over the file of its daemon, member by member,
+ * so that one arm lives with one capability turned off. The memory of an arm `eidnara_off` stays as the arm has it.
+ */
+function h419Laid(base: Record<string, unknown>): Record<string, unknown> {
+    const isObject = (value: unknown): value is Record<string, unknown> =>
+        value !== null && typeof value === "object" && !Array.isArray(value);
+    const lay = (under: Record<string, unknown>, over: Record<string, unknown>) => {
+        const out: Record<string, unknown> = { ...under };
+        for (const [name, value] of Object.entries(over)) {
+            const below = out[name];
+            out[name] = isObject(value) && isObject(below) ? lay(below, value) : value;
+        }
+        return out;
+    };
+    return lay(base, JSON.parse(process.env.H419_OVERLAY || "{}"));
+}
+
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
-    return {
+    const laid = h419Laid({
         enabled: true,
         host: { connection_file: connectionFile },
         execute_threshold_percentage: 65,
@@ -165,13 +184,17 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
         history_summarizer: { model: modelRef },
         context_researcher: { model: modelRef },
         memory: {
-            enabled: spec.memory !== "eidnara_off",
+            enabled: true,
             auto_promote: true,
             auto_capture: true,
             auto_search: { enabled: true },
             git_commit_indexing: { enabled: false },
         },
-    };
+    });
+    const memory = laid.memory as Record<string, unknown>;
+    return spec.memory === "eidnara_off"
+        ? { ...laid, memory: { ...memory, enabled: false } }
+        : laid;
 }
 
 function treeBytes(dir: string): number {
@@ -273,7 +296,7 @@ export abstract class Arm {
             harnessRuntime,
             credentialSource: DUMMY_AWS,
             daemonConfig: {
-                history_summarizer: { module_model: this.modelRef },
+                ...h419Laid({ history_summarizer: { module_model: this.modelRef } }),
                 ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
             },
         });
