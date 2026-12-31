@@ -1130,7 +1130,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, `ended`, `denied` or the refusal word for an
-  `end`, and the refusal word or the outcome word for a `write`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  `end`, and the refusal word or the outcome word for a `write`. The line of a `refer` or a `retire` of `host_references`
+  also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
@@ -1347,6 +1348,11 @@ the mode that serves a `write` (`ScriptedProvider::optional_operations().with_wr
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and which leaves the
 cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
 of release 1, which binds version 1 alone.
+
+`cargo test --locked -p portable-conformance --test version_2` runs them on the scripted provider, and
+`cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it` on a
+build of the checkout. Each holds the report in its own checks and prints none. The cases of `host_references` have a
+further test, `--test references` of the first crate, which runs each on a provider with one planted fault.
 
 A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
@@ -1784,7 +1790,8 @@ the request may have been applied, and for a create, a revision or a merge names
 
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
-in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
+in the store and retires the memory. It does the same for the list of files that your messages named. It takes the
+references that a host handed in for the workspace too, and keeps of each its order and a digest of its key. It also deletes
 the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
@@ -1814,9 +1821,9 @@ A memory that is put back so is found by a search as it was before. It stands in
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
 
-A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
-workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
-the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
+A delete does not reach what an erase does not reach, but for five things that it takes: every statement of the
+workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in; the
+text of each message that waited; and the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
 histories and summaries, the project's notes, the source messages of its sessions, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
