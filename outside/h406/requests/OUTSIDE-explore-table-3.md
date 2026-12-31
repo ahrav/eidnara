@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead. It holds only what
 
 ## What I have
 
-Seat h406 (explore, system; O5.3). Branch `eid-outside/eid-1/outside-h406-system` at `246b39c7db` and behind; host, builds and commands as in `OUTSIDE-explore-table-1`.
+Seat h406 (explore, system; O5.3). Branch `eid-outside/eid-1/outside-h406-system` at `246b39c7db` and behind; host, builds and commands as in `OUTSIDE-explore-table-1`. At `41c79b5172` the plugin's look at Pi's request compares the whole first message in place of one string in it; the runs of blocks F and G that touch Pi were made again there, with the same counts (the figures below are of that commit where the two differ in a run's chance, as in the number of answers that moved the boundary).
 
 **F. The word from Pi's last hook ahead of the request** (`OUTSIDE-explore-word-from-the-last-hook`). `review.use_outcome` for the seeded memory behind each of the eight Pi sessions of part 1, block B; two runs of the fourth column with the same counts.
 
@@ -30,6 +30,7 @@ OpenCode at `246b39c7db`, the acknowledgement behind the publication as before: 
 | a probe extension in Pi's test session, two prompts | `bun <scratch>/probe-hook.ts` (the file stands on the branch as `outside/h406/out/probe-hook.ts.txt`) | `{"context":2,"context_with_system":2,"before_provider_headers":2,"after_provider_response":2}`; `before_provider_request` did not fire with the faux provider |
 | a real Pi process, 32 prompts, the acknowledgement from the hook | `H406_SERVE_AT_CONFIRMATION=ack ... real-pi.ts` | 32 answers, 29 moved the boundary, 29 acknowledged, 31 of 31 named by the next request, 32 of 32 passes applied |
 | the same with three restarts | `H406_RESTART_AT=8,16,24 H406_SERVE_AT_CONFIRMATION=ack ... real-pi.ts` | 28 moved, 28 acknowledged, 28 of 31 named |
+| the same with 48 tool calls (`41c79b5172`) | `H406_TOOLS=3 H406_TURNS=16 H406_SERVE_AT_CONFIRMATION=ack ... real-pi.ts` | 66 answers, 32 moved, 32 acknowledged, 65 of 65 named |
 | the scripted cases, no switch | `bun outside-h406/scripted.ts plain lost-answer refused-publication edit-during-pass grown-in-place begun-anew nothing-retained never-applied many-sessions-70` | the counts of part 1, block A, unchanged |
 | the scripted cases with `ack` | `H406_SERVE_AT_CONFIRMATION=ack ... scripted.ts plain lost-answer begun-anew` | 11, 7 and 11 acknowledged, as in part 1, block C |
 | the seat's test of the serve count, now with the undone session as its fourth | `bun test outside-h406/serve-count.test.ts` | 1 pass (the daemon under `ack`), 1 fail (the daemon as it stands: "Expected: 2, Received: 4") |
