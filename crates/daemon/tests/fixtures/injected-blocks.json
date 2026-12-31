@@ -1,5 +1,6 @@
 {
   "about": "The blocks plugins put into a user's message. `kept` is what the OpenCode plugin's `removeInjectedBlocks` leaves of `text`; the daemon's `holds_injected_block` finds a block exactly where the two differ. The plugin and the daemon hold one copy each, and each one's test compares the two.",
+  "generated": { "about": "Every text of up to `bound` of `signs`, the shortest first and each length in the order of a counter whose first sign is the highest place. `sha256` is the digest of one character a text, `1` where it holds a block and `0` where it holds none: the plugin's test digests where `removeInjectedBlocks` takes something out, and the daemon's where `holds_injected_block` finds a block.", "signs": ["<system-reminder>", "</system-reminder>", "[SYSTEM DIRECTIVE: X]", "[task CALL FAILED]", "\n", " ", "w"], "bound": 6, "sha256": "6f95c2717bfe9d44603a4bc051cf1d5760410e9118c502d204c6518ee96f00ea" },
   "cases": [
     { "name": "a rule", "text": "From now on always run clippy.", "kept": "From now on always run clippy." },
     { "name": "no block, white space kept", "text": "  Use port 4321.\n\n\n\n- keep `-v`\n", "kept": "  Use port 4321.\n\n\n\n- keep `-v`\n" },

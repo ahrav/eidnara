@@ -918,6 +918,38 @@ mod tests {
         }
     }
 
+    /// The fixture's generated texts, which no hand picked: the plugin's test digests where it takes a block out of
+    /// each, and this one where a block is held, so the two tests agree on every one of them or one of them fails.
+    #[test]
+    fn a_block_is_held_in_each_generated_text_out_of_which_the_plugin_takes_one() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/injected-blocks.json")).unwrap();
+        let generated = &fixture["generated"];
+        let signs: Vec<&str> = (generated["signs"].as_array().unwrap().iter())
+            .map(|sign| sign.as_str().unwrap())
+            .collect();
+        let bound = u32::try_from(generated["bound"].as_u64().unwrap()).unwrap();
+        let mut held = String::new();
+        for length in 0..=bound {
+            for index in 0..signs.len().pow(length) {
+                let text: String = (0..length)
+                    .rev()
+                    .map(|place| signs[index / signs.len().pow(place) % signs.len()])
+                    .collect();
+                held.push(if holds_injected_block(&text) {
+                    '1'
+                } else {
+                    '0'
+                });
+            }
+        }
+        assert!(held.len() > 100_000);
+        assert_eq!(
+            crate::project_docs::sha256_hex(held.as_bytes()),
+            generated["sha256"]
+        );
+    }
+
     /// Reminders and white space aside, the ranges are what the plugin takes out, but of a text with the initiator's
     /// comment.
     #[test]

@@ -270,3 +270,43 @@ fn the_guard_of_capture_on_what_the_tip_offers() {
         println!("{row}");
     }
 }
+
+/// The digest that the fixture holds under `generated`, as `holds_injected_block` of this tree and of the default
+/// branch's tip give it, beside the count of texts with a block. A measurement: it prints and asserts nothing.
+#[test]
+#[ignore = "a measurement of an outside seat; it prints two digests of the fixture's generated texts"]
+fn the_digest_of_the_generated_texts_in_the_tree_and_at_the_tip() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../tests/fixtures/injected-blocks.json")).unwrap();
+    let generated = &fixture["generated"];
+    let signs: Vec<&str> = (generated["signs"].as_array().unwrap().iter())
+        .map(|sign| sign.as_str().unwrap())
+        .collect();
+    let bound = u32::try_from(generated["bound"].as_u64().unwrap()).unwrap();
+    type Holds = fn(&str) -> bool;
+    let readers: [(&str, Holds); 2] = [
+        ("tree", holds_injected_block),
+        ("tip", tip_holds_injected_block),
+    ];
+    for (daemon, holds) in readers {
+        let started = std::time::Instant::now();
+        let mut held = String::new();
+        for length in 0..=bound {
+            for index in 0..signs.len().pow(length) {
+                let text: String = (0..length)
+                    .rev()
+                    .map(|place| signs[index / signs.len().pow(place) % signs.len()])
+                    .collect();
+                held.push(if holds(&text) { '1' } else { '0' });
+            }
+        }
+        let row = json!({
+            "daemon": daemon,
+            "texts": held.len(),
+            "blocks": held.matches('1').count(),
+            "sha256": crate::project_docs::sha256_hex(held.as_bytes()),
+            "ms": started.elapsed().as_millis(),
+        });
+        println!("{row}");
+    }
+}

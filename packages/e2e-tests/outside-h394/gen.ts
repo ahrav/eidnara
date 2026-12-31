@@ -57,6 +57,21 @@ export const ALPHABETS: Record<string, readonly string[]> = {
         "]",
         "Unstable background agent appears idle",
     ],
+    // All six notices and the directive among each other.
+    notices6: [
+        NOTICE,
+        "[Category+Skill Reminder]",
+        "[EDIT ERROR - IMMEDIATE ACTION REQUIRED]",
+        "[EMERGENCY CONTEXT WINDOW WARNING]",
+        "Unstable background agent appears idle",
+        "**THE SUBAGENT JUST CLAIMED THIS TASK IS DONE.",
+        DIRECTIVE,
+        OPEN,
+        CLOSE,
+        "\n",
+        " ",
+        "w",
+    ],
     // A reminder inside of a directive and its list, and around them.
     lists: [OPEN, CLOSE, DIRECTIVE, NOTICE, "\n", "\n\n", " ", "-", "w", "\r\n"],
     // The tag's case and a letter that only Unicode case takes for an `s`.

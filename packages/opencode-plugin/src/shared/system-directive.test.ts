@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import daemonFixture from "../../../../crates/daemon/tests/fixtures/injected-blocks.json";
 import fixture from "./__fixtures__/injected-blocks.json";
 import {
@@ -163,6 +164,20 @@ describe("removeInjectedBlocks", () => {
 
     it.each(fixture.cases)("takes the plugins' blocks alone out of $name", ({ text, kept }) => {
         expect(removeInjectedBlocks(text)).toBe(kept);
+    });
+
+    it("takes a block out of each generated text in which the daemon holds one", () => {
+        const { signs, bound, sha256 } = fixture.generated;
+        let taken = "";
+        for (let length = 0; length <= bound; length += 1) {
+            for (let index = 0; index < signs.length ** length; index += 1) {
+                let text = "";
+                for (let place = length - 1; place >= 0; place -= 1)
+                    text += signs[Math.floor(index / signs.length ** place) % signs.length];
+                taken += removeInjectedBlocks(text) === text ? "0" : "1";
+            }
+        }
+        expect(createHash("sha256").update(taken).digest("hex")).toBe(sha256);
     });
 
     it("reads many markers that open no line and many unclosed reminders in linear time", () => {
