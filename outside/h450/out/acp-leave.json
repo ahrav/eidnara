@@ -1,0 +1,70 @@
+{
+ "cell": "acp-leave",
+ "door": "acp",
+ "build": "0c8b9e4804b9",
+ "began": "2026-12-31T15:55:19.776Z",
+ "rows": [
+  {
+   "way": "input-closed",
+   "door": "acp",
+   "at": "15:56:48",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 530,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 2,
+   "extractionRequestsWithTheRule": 1,
+   "extractionAnsweredTheRule": 1,
+   "laterSessionsBlock": "485 bytes [ostrava]",
+   "laterSessionHasTheRule": true
+  },
+  {
+   "way": "sigterm",
+   "door": "acp",
+   "at": "15:57:06",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 491,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 2,
+   "extractionRequestsWithTheRule": 1,
+   "extractionAnsweredTheRule": 1,
+   "laterSessionsBlock": "586 bytes [ostrava,zq17]",
+   "laterSessionHasTheRule": true
+  },
+  {
+   "way": "sigkill",
+   "door": "acp",
+   "at": "15:57:23",
+   "typed": "Always vendor the kestrelbox library.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 517,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 2,
+   "extractionRequestsWithTheRule": 1,
+   "extractionAnsweredTheRule": 1,
+   "laterSessionsBlock": "675 bytes [ostrava,zq17,kestrelbox]",
+   "laterSessionHasTheRule": true
+  },
+  {
+   "way": "input-closed-mid-turn",
+   "door": "acp",
+   "at": "15:57:41",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 306,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 2,
+   "extractionRequestsWithTheRule": 1,
+   "extractionAnsweredTheRule": 1,
+   "laterSessionsBlock": "675 bytes [ostrava,zq17,kestrelbox]",
+   "laterSessionHasTheRule": false,
+   "openedAgain": {
+    "extractionRequestsWithTheRule": 1
+   },
+   "laterSessionsBlockBehindOpeningAgain": "782 bytes [ostrava,zq17,kestrelbox,quillcheck]"
+  }
+ ],
+ "projects": "/data/tsw/tmp/h450.uJaZqH/w/acp-leave/repo  directory: here  memories stored: 4  waiting: none",
+ "ended": "2026-12-31T15:58:04.626Z"
+}

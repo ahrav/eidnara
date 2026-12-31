@@ -1,0 +1,126 @@
+{
+ "cell": "stay1",
+ "build": "0c8b9e4804b9",
+ "began": "2026-12-31T16:39:09.788Z",
+ "rows": [
+  {
+   "walk": "typed",
+   "what": "T1 typed: an absolute path alone in brackets on the first line (README: left out)",
+   "at": "16:40:31",
+   "typed": "[/data/tsw/tmp/h450.uJaZqH/w/stay1/repo/notes.md]\nAlways indent with the width orlaith.",
+   "expect": "not asked about orlaith",
+   "handed": "Noted.",
+   "requests": 1,
+   "about": [
+    ""
+   ],
+   "answered": [
+    ""
+   ]
+  },
+  {
+   "walk": "typed",
+   "what": "T2 typed: a URI alone in brackets on the first line (README: left out)",
+   "at": "16:40:37",
+   "typed": "[https://example.invalid/guide]\nAlways keep the licence named wolfsbane.",
+   "expect": "not asked about wolfsbane",
+   "handed": "Noted.",
+   "requests": 1,
+   "about": [
+    ""
+   ],
+   "answered": [
+    ""
+   ]
+  },
+  {
+   "walk": "typed",
+   "what": "T3 typed: the same rule with a word ahead of the bracket (the control)",
+   "at": "16:40:44",
+   "typed": "See [/data/tsw/tmp/h450.uJaZqH/w/stay1/repo/notes.md]\nAlways run the linter named quillcheck before a commit.",
+   "expect": "asked about quillcheck",
+   "handed": "Noted.",
+   "requests": 1,
+   "about": [
+    "quillcheck"
+   ],
+   "answered": [
+    "quillcheck"
+   ]
+  },
+  {
+   "walk": "typed",
+   "what": "a later session's block",
+   "block": "0 bytes []"
+  },
+  {
+   "walk": "attached",
+   "way": "input-closed-mid-turn",
+   "at": "16:41:22",
+   "typed": "We always deploy from the branch named ostrava.",
+   "attached": "notes.md (its sentence: kestrelbox)",
+   "session": "ses_d33063bceffeMIhj6eT18ciN9n",
+   "beforeTheOpeningAgain": {
+    "requests": 0,
+    "about": [],
+    "answered": []
+   },
+   "laterBlockBefore": "0 bytes []",
+   "ruleInBlockBefore": false,
+   "openedAgainThroughServe": {
+    "answered": [
+     ""
+    ],
+    "conversationRequestHas": [
+     "ostrava,kestrelbox"
+    ],
+    "requests": 1,
+    "about": [
+     ""
+    ]
+   },
+   "laterBlockAfter": "485 bytes [ostrava]",
+   "ruleInBlockAfter": true,
+   "attachedSentenceAskedOfExtraction": false,
+   "attachedSentenceInBlock": false
+  },
+  {
+   "walk": "attached",
+   "way": "sigkill-mid-turn",
+   "at": "16:41:56",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "attached": "more.md (its sentence: moonrake)",
+   "session": "ses_d3305b62effeVG10BxOhhBpq7W",
+   "beforeTheOpeningAgain": {
+    "requests": 1,
+    "about": [
+     "zq17"
+    ],
+    "answered": [
+     "zq17"
+    ]
+   },
+   "laterBlockBefore": "485 bytes [ostrava]",
+   "ruleInBlockBefore": false,
+   "openedAgainThroughServe": {
+    "answered": [
+     ""
+    ],
+    "conversationRequestHas": [
+     "ostrava,zq17,moonrake"
+    ],
+    "requests": 1,
+    "about": [
+     ""
+    ]
+   },
+   "laterBlockAfter": "586 bytes [ostrava,zq17]",
+   "ruleInBlockAfter": true,
+   "attachedSentenceAskedOfExtraction": false,
+   "attachedSentenceInBlock": false
+  }
+ ],
+ "listAtEnd": "Eidnara Memory\n\n3 memories of /data/tsw/tmp/h450.uJaZqH/w/stay1/repo.\n\n- mem_48f8766980868616c16b36036ad10e64\n  block: User stated: Always name temporary files with the prefix zq17.\n- mem_e77d998a61f35c9b0ea9b3d80fe67e6c\n  block: User stated: We always deploy from the branch named ostrava.\n- mem_dc7c7e095eaef683b669fd658ce1ac4d\n  not in block: User stated: Always run the linter named quillcheck before a commit.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+ "listAtEndHas": "ostrava,zq17,quillcheck",
+ "ended": "2026-12-31T16:42:01.067Z"
+}

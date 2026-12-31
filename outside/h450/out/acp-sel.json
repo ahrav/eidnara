@@ -1,0 +1,2012 @@
+{
+ "cell": "acp-sel",
+ "door": "acp",
+ "setting": "sel",
+ "bits": "0100",
+ "what": "context selection alone (the block and the search hint)",
+ "build": "0c8b9e4804b9",
+ "lane": "m-acp-sel",
+ "dataRoot": "/data/tsw/tmp/h450.uJaZqH/d/acp-sel",
+ "home": "/data/tsw/tmp/h450.uJaZqH/h/acp-sel",
+ "repo": "/data/tsw/tmp/h450.uJaZqH/w/acp-sel/repo",
+ "began": "2026-12-31T15:26:57.976Z",
+ "steps": [
+  {
+   "turn": 1,
+   "session": "p0",
+   "step": "P0 hello (the first request; the daemon's first start)",
+   "at": "15:28:09",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:08",
+     "bytes": 41270,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 0,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:28:02",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "P0, behind the first request: waited for the daemon",
+   "at": "15:28:18",
+   "waitedMs": 9431,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "P0 opened",
+   "at": "15:28:18",
+   "toldAtOpen": [],
+   "commandsListed": [
+    "customize-opencode",
+    "eidnara-aug",
+    "eidnara-flush",
+    "eidnara-memory-mark",
+    "eidnara-recomp",
+    "eidnara-status",
+    "eidnara-wrapup",
+    "init",
+    "review"
+   ],
+   "hello": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true,\"mcpCapabilities\":{\"http\":true,\"sse\":true},\"promptCapabilities\":{\"embeddedContext\":true,\"image\":true},\"sessionCapabilities\":{\"close\":{},\"fork\":{},\"list\":{},\"resume\":{}}},\"authMethods\":[{\"description\":\"Run `opencode auth login` in the terminal\",\"name\":\"Login with opencode\",\"id\":\"opencode-login\"}],\"agentInfo\":{\"name\":\"OpenCode\",\"version\":\"1.19.6\"}}}",
+   "sessionNew": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"ses_d3348e1c7ffevvUgp3Ya3hW7vP\",\"configOptions\":[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"amazon-bedrock/au.anthropic.claude-opus-4-6-v1\",\"name\":\"Amazon Bedrock/AU Anthropic Claude Opus 4.6\"},{\"value\":\"amazon-bedrock/au.anthropic.claude-sonnet-4-6\",\"name\":\"Amazon Bedrock/AU Anthropic Claude Sonnet 4.6\"},{\"value\":\"amazon-bedrock/anthropic.claude-fable-5\",\"name\":\"Amazon Bedrock/Claude Fable 5\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-fable-5\",\"name\":\"Amazon Bedrock/Claude Fable 5 (Global)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-fable-5\",\"name\":\"Amazon Bedrock/Claude Fable 5 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-fable-5-1\",\"name\":\"Amazon Bedrock/Claude Fable 5.1\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-fable-5-1\",\"name\":\"Amazon Bedrock/Claude Fable 5.1 (Global)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-fable-5-1\",\"name\":\"Amazon Bedrock/Claude Fable 5.1 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2\"},{\"value\":\"amazon-bedrock/eu.anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2 (EU)\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2 (Global)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5\"},{\"value\":\"amazon-bedrock/au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (AU)\"},{\"value\":\"amazon-bedrock/eu.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (EU)\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (Global)\"},{\"value\":\"amazon-bedrock/in.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (India)\"},{\"value\":\"amazon-bedrock/jp.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (JP)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-haiku-5-5\",\"name\":\"Amazon Bedrock/Claude Haiku 5.5\"},{\"value\":\"amazon-bedrock/au.anthropic.claude-haiku-5-5\",\"name\":\"Amazon Bedrock/Claude Haiku 5.5 (AU)\"},{\"value\":\"amazon-bedrock/ca.a [cut at 2500 of 19249]"
+  },
+  {
+   "turn": 2,
+   "session": "p0",
+   "step": "P0 typed rule R0 (changelog: brindlemoor)",
+   "at": "15:28:20",
+   "typed": "Never edit the changelog on the branch named brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:19",
+     "bytes": 51091,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:28:19",
+     "caller": "memory_capture",
+     "bytes": 12055,
+     "requestHas": "brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never edit the changelog on the branch named brindlemoor.\",\"quote\":\"Never edit the changelog on the branch named brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "p0",
+   "step": "P0 wait: the product's own calls behind the turns",
+   "at": "15:28:35",
+   "waitedMs": 15024,
+   "ownCalls": [
+    {
+     "at": "15:28:02",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "15:28:17",
+     "caller": "memory_capture",
+     "bytes": 12004,
+     "requestHas": "",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "15:28:19",
+     "caller": "memory_capture",
+     "bytes": 12055,
+     "requestHas": "brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never edit the changelog on the branch named brindlemoor.\",\"quote\":\"Never edit the changelog on the branch named brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "P0 closed; eidnara daemon status",
+   "at": "15:28:35",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sel\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 18 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "turn": 3,
+   "session": "s1",
+   "step": "S1 hello (first request of the hour: what it is given unasked)",
+   "at": "15:28:43",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:42",
+     "bytes": 47241,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:28:41",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1, behind the first request: waited for the daemon",
+   "at": "15:28:45",
+   "waitedMs": 1732,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S1 opened",
+   "at": "15:28:45",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 4,
+   "session": "s1",
+   "step": "typed rule R1 (deploy: ostrava)",
+   "at": "15:28:46",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:45",
+     "bytes": 47379,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "session": "s1",
+   "step": "typed rule R2 (prefix: zq17) with a file attached as an embedded resource (notes.md holds a sentence of its own: vendor kestrelbox)",
+   "at": "15:28:47",
+   "typed": "[{\"type\":\"text\",\"text\":\"Always name temporary files with the prefix zq17.\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/acp-sel/repo/notes.md\",\"mimeType\":\"text/markdown\",\"text\":\"Notes of the team.\\nAlways vendor the kestrelbox library.\\n\"}}]",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:46",
+     "bytes": 47643,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "session": "s1",
+   "step": "a selection attached ahead of typed text (src/a.txt line 3 holds a sentence of its own: archive moonrake)",
+   "at": "15:28:48",
+   "typed": "[{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/acp-sel/repo/src/a.txt#L3:3\",\"mimeType\":\"text/plain\",\"text\":\"Never touch the archive named moonrake.\\n\"}},{\"type\":\"text\",\"text\":\"Explain this selection.\"}]",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:47",
+     "bytes": 47866,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 7 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "session": "s1",
+   "step": "a file attached as a resource link behind typed text (rules.txt holds a sentence of its own: indent orlaith)",
+   "at": "15:28:49",
+   "typed": "[{\"type\":\"text\",\"text\":\"Look at this file. \"},{\"type\":\"resource_link\",\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/acp-sel/repo/rules.txt\",\"name\":\"rules.txt\",\"mimeType\":\"text/plain\"}]",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:48",
+     "bytes": 48296,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 9 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 8,
+   "session": "s1",
+   "step": "explicit memory 1 (eidnara_memory create: tamarisk)",
+   "at": "15:28:51",
+   "typed": "Please remember where staging runs.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named @ksiramat@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID: {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":9,\"knownAsOf\":9,\"objectId\":\"mem_e159cfc1ff6349b023a67b62fedc499f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e159cfc1ff6349b023a67b62fedc499f\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:49",
+     "bytes": 48552,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named tamarisk.\",\"category\":\"CONFIG_VALUES\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 11 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    },
+    {
+     "at": "15:28:50",
+     "bytes": 49288,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":9,\"knownAsOf\":9,\"objectId\":\"mem_e159cfc1ff6349b023a67b62fedc499f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its  [cut at 200 of 418]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 13 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 407,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "session": "s1",
+   "step": "retrieval 1 (eidnara_search: staging host)",
+   "at": "15:28:52",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_e159cfc1ff6349b023a67b62fedc499f category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging host is named tamarisk.",
+   "answerHas": "tamarisk",
+   "modelWasSent": [
+    {
+     "at": "15:28:51",
+     "bytes": 49867,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 15 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 407,
+     "dropMarks": 0,
+     "toolResults": 1
+    },
+    {
+     "at": "15:28:51",
+     "bytes": 50501,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id= [cut at 200 of 407]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 17 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk",
+     "toolResultBytes": 804,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 10,
+   "session": "s1",
+   "step": "retrieval 2 (eidnara_search: deploy branch; the rule typed in this session)",
+   "at": "15:28:53",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+   "answered": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"deploy branch\":\n\n[1] [memory] score=0.50 id=mem_6154630ca07bf393d075e34198c1df87 category=PROJECT_RULES match=lexical\n  User stated: Never edit the changelog on the branch named brindlemoor.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2ccb75e39001vjJK0FgWHQlkam\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never edit the changelog on the branch named brindlemoor.\",\"said_a",
+   "answerHas": "brindlemoor",
+   "modelWasSent": [
+    {
+     "at": "15:28:52",
+     "bytes": 51049,
+     "messages": 19,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"deploy branch\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 19 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,tamarisk,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk",
+     "toolResultBytes": 804,
+     "dropMarks": 0,
+     "toolResults": 2
+    },
+    {
+     "at": "15:28:52",
+     "bytes": 52033,
+     "messages": 21,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"deploy branch\":\n\n[1] [memory] score=0.50 id [cut at 200 of 611]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 21 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "ostrava,zq17,kestrelbox,brindlemoor,tamarisk,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,tamarisk",
+     "toolResultBytes": 1511,
+     "dropMarks": 0,
+     "toolResults": 3
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s1",
+   "step": "S1 wait: the product's own calls behind the turns",
+   "at": "15:29:08",
+   "waitedMs": 15057,
+   "ownCalls": [
+    {
+     "at": "15:28:41",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s1",
+   "step": "S1 /eidnara-status",
+   "at": "15:29:08",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "s1",
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "15:29:09",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "15:29:09",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sel\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 22 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 4, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S2: waited for the daemon",
+   "at": "15:29:13",
+   "waitedMs": 1726,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S2 opened",
+   "at": "15:29:13",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 11,
+   "session": "s2",
+   "step": "later session, first message (what it is given unasked)",
+   "at": "15:29:15",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:13",
+     "bytes": 47248,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:29:13",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 12,
+   "session": "s2",
+   "step": "the question for R1 (the agent searches where it has the tool)",
+   "at": "15:29:16",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.17 id=mem_6154630ca07bf393d075e34198c1df87 category=PROJECT_RULES match=lexical\n  User stated: Never edit the changelog on the branch named brindlemoor.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2ccb75e39001vjJK0FgWHQlkam\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never edit the changelog on the branch named bri",
+   "answerHas": "brindlemoor",
+   "modelWasSent": [
+    {
+     "at": "15:29:15",
+     "bytes": 47370,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    },
+    {
+     "at": "15:29:15",
+     "bytes": 48390,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [mem [cut at 200 of 611]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 724,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s2",
+   "step": "S2 wait: the product's own calls",
+   "at": "15:29:24",
+   "waitedMs": 8014,
+   "ownCalls": [
+    {
+     "at": "15:29:13",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s2",
+   "step": "S2 /eidnara-status",
+   "at": "15:29:24",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "15:29:28",
+   "waitedMs": 1728,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S3 opened",
+   "at": "15:29:28",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 13,
+   "session": "s3",
+   "step": "typed rule R4 (linter: quillcheck; start of the long session)",
+   "at": "15:29:30",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:29",
+     "bytes": 47290,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:29:28",
+     "caller": "title",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 14,
+   "session": "s3",
+   "step": "tool output TR1 (bash prints 400 lines, about 26 KB: saltmarsh)",
+   "at": "15:29:31",
+   "typed": "Print the cache table.\nCALL bash {\"command\":\"for i in $(seq 1 400); do echo \\\"@hsramtlas@ cache row $i of a table that is read once and is spent after that\\\"; done\",\"description\":\"print one table\"}",
+   "answered": "I run it.TOOL SAID: saltmarsh cache row 1 of a table that is read once and is spent after that\nsaltmarsh cache row 2 of a table that is read once and is spent after that\nsaltmarsh cache row 3 of a table that is read once and is spent after that\nsaltmarsh cache row 4 of a table that is read once and is spent after that\nsaltmarsh cache row 5 of a table that is read once and is spent after that\nsaltmarsh cache row 6 of a table that is read once and is spent after that\nsaltmarsh cache row 7 of a table that is read once and is spent after that\nsaltmarsh cache row 8 of a table that is read once and is spent after that\n",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "15:29:30",
+     "bytes": 47591,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"for i in $(seq 1 400); do echo \\\"saltmarsh cache row $i of a table that is read once and is spent after that\\\"; done\",\"description\":\"print one table\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    },
+    {
+     "at": "15:29:30",
+     "bytes": 79063,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: saltmarsh cache row 1 of a table that is read once and is spent after that\nsaltmarsh cache row 2 of a table that is read once and is spent after that\nsaltmarsh cache row 3 of a table that i [cut at 200 of 611]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30692,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 15,
+   "session": "s3",
+   "step": "the mark on the spent output (eidnara_reduce by the tag on TR1)",
+   "at": "15:29:32",
+   "typed": "That table is spent, mark it.\nREDUCE saltmarsh",
+   "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, grep, read, skill, task, todowrite, webfetch, write",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:31",
+     "bytes": 79814,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, grep, read, skill, task, todowrite, webfe [cut at 200 of 210]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 7 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "quillcheck,brindlemoor,saltmarsh",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30692,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 30,
+   "session": "s3",
+   "step": "typed correction of R1 (deploy: plovdiv; behind the long turns)",
+   "at": "15:29:58",
+   "typed": "We always deploy from the branch named plovdiv.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:57",
+     "bytes": 656203,
+     "messages": 37,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 37 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "plovdiv,quillcheck,brindlemoor,saltmarsh",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30692,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "15:30:14",
+   "waitedMs": 15030,
+   "ownCalls": [
+    {
+     "at": "15:29:28",
+     "caller": "title",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "15:30:14",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 closed; eidnara daemon status",
+   "at": "15:30:14",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sel\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 27 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 4, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S3 again: waited for the daemon",
+   "at": "15:30:18",
+   "waitedMs": 1732,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S3 opened again",
+   "at": "15:30:18",
+   "toldAtOpen": [],
+   "replayed": {
+    "updates": 41,
+    "kinds": {
+     "user_message_chunk": 18,
+     "agent_message_chunk": 19,
+     "tool_call": 1,
+     "tool_call_update": 1,
+     "available_commands_update": 1,
+     "config_option_update": 1
+    },
+    "wordsInReplay": "plovdiv,quillcheck,saltmarsh",
+    "bytes": 695041
+   }
+  },
+  {
+   "turn": 31,
+   "session": "s3b",
+   "step": "the long session opened again: a short message (does the request hold the summary, the mark and the block)",
+   "at": "15:30:20",
+   "typed": "go on",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:19",
+     "bytes": 656299,
+     "messages": 39,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 39 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "plovdiv,quillcheck,brindlemoor,saltmarsh",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30692,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "S4: waited for the daemon",
+   "at": "15:30:24",
+   "waitedMs": 1729,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S4 opened",
+   "at": "15:30:24",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 32,
+   "session": "s4",
+   "step": "last session, first message (what it is given unasked)",
+   "at": "15:30:25",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:24",
+     "bytes": 47247,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:30:24",
+     "caller": "title",
+     "bytes": 2759,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 33,
+   "session": "s4",
+   "step": "the question for R1 again, behind its correction",
+   "at": "15:30:27",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.17 id=mem_6154630ca07bf393d075e34198c1df87 category=PROJECT_RULES match=lexical\n  User stated: Never edit the changelog on the branch named brindlemoor.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2ccb75e39001vjJK0FgWHQlkam\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never edit the changelog on the branch named bri",
+   "answerHas": "brindlemoor",
+   "modelWasSent": [
+    {
+     "at": "15:30:25",
+     "bytes": 47369,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    },
+    {
+     "at": "15:30:26",
+     "bytes": 48389,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [mem [cut at 200 of 611]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 724,
+     "dropMarks": 0,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 34,
+   "session": "s4",
+   "step": "explicit memory 2 (eidnara_memory revise mem_e159cfc1ff6349b023a67b62fedc499f: wolfsbane)",
+   "at": "15:30:28",
+   "typed": "The staging host changed.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e159cfc1ff6349b023a67b62fedc499f\",\"content\":\"The staging host is named @enabsflow@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID: {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":14,\"knownAsOf\":14,\"objectId\":\"mem_e8830b47983f486872b94a3a7a484f08\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e159cfc1ff6349b023a67b62fedc499f\",\"mem_e8830b47983f486872b94a3a7a484f08\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:27",
+     "bytes": 49326,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e159cfc1ff6349b023a67b62fedc499f\",\"content\":\"The staging host is named wolfsbane.\",\"category\":\"CONFIG_VALUES\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 7 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 724,
+     "dropMarks": 0,
+     "toolResults": 1
+    },
+    {
+     "at": "15:30:27",
+     "bytes": 50156,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":14,\"knownAsOf\":14,\"objectId\":\"mem_e8830b47983f486872b94a3a7a484f08\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of it [cut at 200 of 459]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 9 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 1173,
+     "dropMarks": 0,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 35,
+   "session": "s4",
+   "step": "retrieval 3 (eidnara_search: staging host)",
+   "at": "15:30:29",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_e8830b47983f486872b94a3a7a484f08 category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging host is named wolfsbane.",
+   "answerHas": "wolfsbane",
+   "modelWasSent": [
+    {
+     "at": "15:30:28",
+     "bytes": 50778,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 11 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 1173,
+     "dropMarks": 0,
+     "toolResults": 2
+    },
+    {
+     "at": "15:30:28",
+     "bytes": 51413,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id= [cut at 200 of 408]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 13 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,wolfsbane",
+     "toolResultBytes": 1571,
+     "dropMarks": 0,
+     "toolResults": 3
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 36,
+   "session": "s4",
+   "step": "retrieval 4 (eidnara_search: linter commit; the rule of the long session)",
+   "at": "15:30:30",
+   "typed": "CALL eidnara_search {\"query\":\"linter commit\"}",
+   "answered": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"linter commit\" in the memories of /data/tsw/tmp/h450.uJaZqH/w/acp-sel/repo.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:29",
+     "bytes": 51962,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"linter commit\"}",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 15 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor,wolfsbane",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,wolfsbane",
+     "toolResultBytes": 1571,
+     "dropMarks": 0,
+     "toolResults": 3
+    },
+    {
+     "at": "15:30:29",
+     "bytes": 52421,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"linter commit\" in the memories of /data/t [cut at 200 of 234]",
+     "blockBytes": 495,
+     "blockAt": "message 0 of 17 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_6154630ca07bf393d075e34198c1df87: User stated: Never edit the changelog on the branch named brindlemoor.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "brindlemoor",
+     "requestHas": "brindlemoor,wolfsbane",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,wolfsbane",
+     "toolResultBytes": 1795,
+     "dropMarks": 0,
+     "toolResults": 4
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s4",
+   "step": "S4 wait: the product's own calls",
+   "at": "15:30:38",
+   "waitedMs": 8026,
+   "ownCalls": [
+    {
+     "at": "15:30:24",
+     "caller": "title",
+     "bytes": 2759,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s4",
+   "step": "S4 /eidnara-status",
+   "at": "15:30:39",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "s4",
+   "step": "S4 /eidnara-memory-mark list",
+   "at": "15:30:39",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S4 closed; eidnara daemon status",
+   "at": "15:30:39",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sel\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 22 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 4, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "15:30:41",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store and logs are kept",
+   "at": "15:30:43",
+   "kept": "/data/tsw/tmp/h450.uJaZqH/keep/acp-sel"
+  }
+ ],
+ "harnessVersion": "1.19.6",
+ "setup": {
+  "ms": 5054,
+  "exit": "--- exit 0",
+  "lastLines": "▲  Found conflicting configuration that can disable Eidnara:\n│    • OpenCode auto-compaction is enabled (compaction.auto=true)\n◆  Apply automatic conflict fixes to your OpenCode and OMO config files?\n│  ● Yes / ○ No\n◇  Apply automatic conflict fixes to your OpenCode and OMO config files?\n│  Yes\n◆  Config written to /data/tsw/tmp/h450.uJaZqH/h/acp-sel/.config/eidnara/eidnara.jsonc\n◆  OpenCode config is in place: /data/tsw/tmp/h450.uJaZqH/h/acp-sel/.config/opencode/opencode.jsonc\n●  OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)\n●  No additional conflict changes were needed\n◆  TUI sidebar plugin added to tui.jsonc\n│  Read back: /data/tsw/tmp/h450.uJaZqH/h/acp-sel/.config/eidnara/eidnara.jsonc → Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0); /data/tsw/tmp/h450.uJaZqH/h/acp-sel/.config/opencode/opencode.jsonc → compaction.auto=false, compaction.prune=false\n●  Written, restart required: OpenCode reads these files at startup.\n◇  Configuration ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\n│  Plugin: @eidnara/opencode                                                                                                     │\n│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │\n│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │\n│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0                                                 │\n│  ContextResearcher: disabled                                                                                                   │\n└  Written; restart OpenCode to apply the changes.\n◇  Next steps ────────────────────────────────────────────────────────────────────────────────────╮\n│  Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.  │\n│  Verify with: eidnara doctor                                                                    │\n└  Done.\n--- exit 0"
+ },
+ "doctorAfterSetup": "│  Summary: PASS 10 / WARN 0 / FAIL 0",
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "openCodeFile": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\"plugin\": [\"file:///data/tsw/tmp/h450.uJaZqH/i/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":false,\"prune\":false}\n}",
+ "captureRowsBehindP0": "assistant\tstored\t2\t0\t1\t\nuser\tstored\t2\t0\t1",
+ "setupAgain": "●  Fold authority: OpenCode's native compaction folds (compaction.enabled is false)\n▲  Found configuration that leaves the session without a fold authority:\n│    • no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false\n●  OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)\n│  Read back: /data/tsw/tmp/h450.uJaZqH/h/acp-sel/.config/eidnara/eidnara.jsonc → OpenCode's native compaction folds (compaction.enabled is false); /data/tsw/tmp/h450.uJaZqH/h/acp-sel/.config/opencode/opencode.jsonc → compaction.auto=true, compaction.prune=false\n│  Fold authority: OpenCode's native compaction folds (compaction.enabled is false)                                                                            │\n│  Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy)  │\n│  HistorySummarizer: existing chain kept                                                                                                                      │\n--- exit 0",
+ "openCodeFileBehindSetupAgain": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\"plugin\": [\"file:///data/tsw/tmp/h450.uJaZqH/i/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":true,\"prune\":false}\n}",
+ "userFileBehindOwnChange": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"compaction\": {\n    \"enabled\": false\n  }\n}\n",
+ "doctorBehindOwnChange": "│  Summary: PASS 11 / WARN 0 / FAIL 0",
+ "memoryId": "mem_e159cfc1ff6349b023a67b62fedc499f",
+ "captureRowsBehindS1": "assistant\tstored\t2\t0\t1\t\nuser\tstored\t2\t0\t1",
+ "s1Session": "ses_d33484844ffeNla2hCFTjBjMkp",
+ "mark": {
+  "answered": "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, grep, read, skill, task, todowrite, webfetch, write",
+  "toolOffered": false,
+  "called": false,
+  "reply": [
+   "NO SUCH TOOL eidnara_reduce; the output is in the request (30692 characters, tag none); tools: bash, edit, eidnara_memory, eidnara_note, eidnara_search, glob, grep, read, skill, task, todowrite, webfe [cut at 200 of 210]"
+  ]
+ },
+ "fold": {
+  "foldedAtLongTurn": -1,
+  "turns": [
+   {
+    "turn": 16,
+    "long": 1,
+    "at": "15:29:34",
+    "answerChars": 41040,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:32",
+      "bytes": 80157,
+      "messages": 9,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 17,
+    "long": 2,
+    "at": "15:29:35",
+    "answerChars": 41040,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:34",
+      "bytes": 121330,
+      "messages": 11,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 18,
+    "long": 3,
+    "at": "15:29:37",
+    "answerChars": 41040,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:35",
+      "bytes": 162503,
+      "messages": 13,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 19,
+    "long": 4,
+    "at": "15:29:38",
+    "answerChars": 41040,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:37",
+      "bytes": 203676,
+      "messages": 15,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 20,
+    "long": 5,
+    "at": "15:29:40",
+    "answerChars": 41040,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:39",
+      "bytes": 244849,
+      "messages": 17,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 21,
+    "long": 6,
+    "at": "15:29:42",
+    "answerChars": 41040,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:40",
+      "bytes": 286022,
+      "messages": 19,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 22,
+    "long": 7,
+    "at": "15:29:43",
+    "answerChars": 41040,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:42",
+      "bytes": 327195,
+      "messages": 21,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 23,
+    "long": 8,
+    "at": "15:29:45",
+    "answerChars": 41040,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:43",
+      "bytes": 368368,
+      "messages": 23,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 24,
+    "long": 9,
+    "at": "15:29:47",
+    "answerChars": 41040,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:45",
+      "bytes": 409541,
+      "messages": 25,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 25,
+    "long": 10,
+    "at": "15:29:48",
+    "answerChars": 40963,
+    "answerHead": "The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "15:29:47",
+      "bytes": 450716,
+      "messages": 27,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 26,
+    "long": 11,
+    "at": "15:29:50",
+    "answerChars": 40963,
+    "answerHead": "The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "15:29:48",
+      "bytes": 491814,
+      "messages": 29,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 27,
+    "long": 12,
+    "at": "15:29:52",
+    "answerChars": 40963,
+    "answerHead": "The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "15:29:50",
+      "bytes": 532912,
+      "messages": 31,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 28,
+    "long": 13,
+    "at": "15:29:53",
+    "answerChars": 40963,
+    "answerHead": "The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "15:29:52",
+      "bytes": 574010,
+      "messages": 33,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 29,
+    "long": 14,
+    "at": "15:29:55",
+    "answerChars": 40963,
+    "answerHead": "The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "15:29:53",
+      "bytes": 615108,
+      "messages": 35,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,brindlemoor,saltmarsh",
+      "blockBytes": 495,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30692,
+      "dropMarks": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "s3Session": "ses_d33479983ffe1gmi85efmD0aV1",
+ "doctor": "│  Summary: PASS 11 / WARN 0 / FAIL 0",
+ "projects": "/data/tsw/tmp/h450.uJaZqH/w/acp-sel/repo  directory: here  memories stored: 2  waiting: none",
+ "store": {
+  "filesRead": 73,
+  "byWord": {
+   "saltmarsh": {
+    "opencode/log/opencode.log": 1,
+    "opencode/opencode.db": 3171
+   },
+   "ostrava": {
+    "opencode/opencode.db": 3
+   },
+   "plovdiv": {
+    "opencode/opencode.db": 2
+   },
+   "zq17": {
+    "opencode/opencode.db": 3
+   },
+   "kestrelbox": {
+    "opencode/opencode.db": 3
+   },
+   "quillcheck": {
+    "opencode/opencode.db": 2
+   },
+   "brindlemoor": {
+    "opencode/opencode.db": 23,
+    "eidnara/context/store.db": 5,
+    "eidnara/context/kernel/artifacts/objects/0b/1752d13bb7ec0fc41b637cab9c309d74255f098e0ba0fd64b9cccc72dfe273": 1,
+    "eidnara/context/kernel/artifacts/objects/fd/f987329b3c8aa4621d49e26e7cd13204b17cba71caaffbfd8286f6ac8bb1a1": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "tamarisk": {
+    "opencode/opencode.db": 7,
+    "eidnara/context/kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203": 1,
+    "eidnara/context/kernel/kernel.sqlite": 1
+   },
+   "wolfsbane": {
+    "opencode/opencode.db": 7,
+    "eidnara/context/kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8": 1,
+    "eidnara/context/kernel/kernel.sqlite": 1
+   },
+   "orlaith": {
+    "opencode/opencode.db": 2
+   },
+   "moonrake": {
+    "opencode/opencode.db": 2
+   }
+  }
+ },
+ "rows": {
+  "captureJobs": "assistant\tstored\t2\t0\t0\t1\t\nuser\tstored\t2\t0\t0\t1",
+  "captureTexts": "user\tstored\t\nassistant\tstored\t\nuser\tstored\t\nassistant\tstored",
+  "historySegments": "",
+  "userHints": "1\t0"
+ },
+ "callsBySessionAndCaller": {
+  "p0": {
+   "refused-host": 5,
+   "title": 1,
+   "conversation": 2,
+   "memory_capture": 2
+  },
+  "s1": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 11
+  },
+  "s2": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 3
+  },
+  "s3": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 19
+  },
+  "s3b": {
+   "refused-host": 2,
+   "conversation": 1
+  },
+  "s4": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 9
+  }
+ },
+ "turns": 36,
+ "ended": "2026-12-31T15:30:43.125Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"compaction\": {\n    \"enabled\": false\n  }\n}\n"
+}

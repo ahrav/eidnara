@@ -1,0 +1,419 @@
+{
+ "cell": "cmd1",
+ "build": "0c8b9e4804b9",
+ "began": "2026-12-31T15:25:44.765Z",
+ "rows": [
+  {
+   "door": "acp",
+   "line": "/eidnara-status",
+   "what": "the status",
+   "at": "15:27:11",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [
+    "memory_capture"
+   ],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 5,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-memory-mark list",
+   "what": "the list of memories",
+   "at": "15:27:12",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 6,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-memory-mark provenance mem_26c5bd9e45d5ca403f305c23ae753205",
+   "what": "where one memory came from",
+   "at": "15:27:13",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 7,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-memory-mark mark_stale mem_26c5bd9e45d5ca403f305c23ae753205",
+   "what": "a mark without --yes (the answer asks for the confirmation)",
+   "at": "15:27:14",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 8,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-memory-mark mark_stale mem_26c5bd9e45d5ca403f305c23ae753205 --yes",
+   "what": "a mark with --yes (the README's line for a client without a dialog)",
+   "at": "15:27:15",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 9,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-flush",
+   "what": "the flush",
+   "at": "15:27:16",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 10,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-wrapup",
+   "what": "the wrap-up",
+   "at": "15:27:18",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 11,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-recomp",
+   "what": "the command that is off for now and says so",
+   "at": "15:27:19",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 12,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-memory-mark nosuchact",
+   "what": "a wrong act (the answer names the acts)",
+   "at": "15:27:20",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 13,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/eidnara-aug Which branch do we deploy from?",
+   "what": "the augmented prompt (context_researcher is disabled by setup's default)",
+   "at": "15:27:21",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "error": {
+    "code": -32603,
+    "message": "Internal error: OpenCode service failure",
+    "data": {
+     "service": "session"
+    }
+   },
+   "updateKinds": {},
+   "toldUnasked": [],
+   "modelCalls": [],
+   "stderr": "Error handling request {\n  jsonrpc: \"2.0\",\n  id: 14,\n  method: \"session/prompt\",\n  params: {\n    sessionId: \"ses_d3349b2b7ffea3w3N5XBLq5woO\",\n    prompt: [\n      [Object ...]\n    ],\n  },\n} {\n  code: -32603,\n  message: \"Internal error: OpenCode service failure\",\n  data: {\n    service: \"session\",\n  },\n}\n"
+  },
+  {
+   "door": "acp",
+   "line": "/tmp files are never committed, always remove them behind a run.",
+   "what": "a typed rule that opens with a path",
+   "at": "15:27:22",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "result": {
+    "stopReason": "end_turn",
+    "_meta": {}
+   },
+   "updateKinds": {
+    "usage_update": 1
+   },
+   "modelCalls": []
+  },
+  {
+   "door": "acp",
+   "line": "/nosuchcommand hello",
+   "what": "a name that no command has",
+   "at": "15:27:23",
+   "handedText": "",
+   "handedTextBytes": 0,
+   "result": {
+    "stopReason": "end_turn",
+    "_meta": {}
+   },
+   "updateKinds": {
+    "usage_update": 1
+   },
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-status",
+   "what": "the status",
+   "at": "15:27:36",
+   "handedText": "Eidnara Status\n\n### Module Cache\n- Usage: 0 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h450.uJaZqH/h/cmd1/.config/eidnara/eidnara.jsonc; session ses_d33494dd (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h450.uJaZqH/h/cmd1/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h450.uJaZqH/h/cmd1/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h450.uJaZqH/w/cmd1/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 31, 2026, 3:27 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 3:26 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 4 calls, 12,191 tokens read, 201 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "handedTextBytes": 2462,
+   "modelCalls": [
+    "refused-host"
+   ]
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-memory-mark list",
+   "what": "the list of memories",
+   "at": "15:27:37",
+   "handedText": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h450.uJaZqH/w/cmd1/repo, page 1 of 1.\n\n- mem_6397a468450a6d5a36ff7442cd2292b8\n  block: User stated: We always deploy from the branch named ostrava.\n- mem_26c5bd9e45d5ca403f305c23ae753205\n  stale, not in block: User stated: Always name temporary files with the prefix zq17.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "handedTextBytes": 1307,
+   "modelCalls": [
+    "memory_capture"
+   ]
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-memory-mark provenance mem_6397a468450a6d5a36ff7442cd2292b8",
+   "what": "where one memory came from",
+   "at": "15:27:38",
+   "handedText": "Eidnara Memory: Invalid Arguments\n\nUnknown event \"provenance\". Usage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nmark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\ncontradict: evidence shows that it is wrong. No list and no search shows it.\nquarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.\nmark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.\n--evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.\nRefusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also for a mark other than mark_stale, explicit_reject and quarantine where the daemon alone has memory off for this project, and for every mark while the workspace is archived), class_over_declared, operation_key_reused.\nThe preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.\nFrom a shell in the project's directory: opencode run --command eidnara-memory-mark -- <mark> <object_id> --yes",
+   "handedTextBytes": 2756,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-memory-mark mark_stale mem_6397a468450a6d5a36ff7442cd2292b8",
+   "what": "a mark without --yes (the answer asks for the confirmation)",
+   "at": "15:27:38",
+   "handedText": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_6397a468450a6d5a36ff7442cd2292b8 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_6397a468450a6d5a36ff7442cd2292b8 --yes\n\nThe memory, as the list shows it:\n- mem_6397a468450a6d5a36ff7442cd2292b8\n  block: User stated: We always deploy from the branch named ostrava.\n\nmark_stale on mem_6397a468450a6d5a36ff7442cd2292b8 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "handedTextBytes": 638,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-memory-mark mark_stale mem_6397a468450a6d5a36ff7442cd2292b8 --yes",
+   "what": "a mark with --yes (the README's line for a client without a dialog)",
+   "at": "15:27:39",
+   "handedText": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_6397a468450a6d5a36ff7442cd2292b8\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #17.",
+   "handedTextBytes": 591,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-flush",
+   "what": "the flush",
+   "at": "15:27:39",
+   "handedText": "Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.",
+   "handedTextBytes": 63,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-wrapup",
+   "what": "the wrap-up",
+   "at": "15:27:40",
+   "handedText": "Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 1 raw messages already fit within the keep watermark of 20",
+   "handedTextBytes": 114,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-recomp",
+   "what": "the command that is off for now and says so",
+   "at": "15:27:40",
+   "handedText": "Eidnara Recomp: Off\n\n/eidnara-recomp is off for now. It could take the early part of a long session away from the model. Your summaries are as they were.",
+   "handedTextBytes": 153,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-memory-mark nosuchact",
+   "what": "a wrong act (the answer names the acts)",
+   "at": "15:27:41",
+   "handedText": "Eidnara Memory: Invalid Arguments\n\nUsage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nmark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\ncontradict: evidence shows that it is wrong. No list and no search shows it.\nquarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.\nmark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.\n--evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.\nRefusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also for a mark other than mark_stale, explicit_reject and quarantine where the daemon alone has memory off for this project, and for every mark while the workspace is archived), class_over_declared, operation_key_reused.\nThe preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.\nFrom a shell in the project's directory: opencode run --command eidnara-memory-mark -- <mark> <object_id> --yes",
+   "handedTextBytes": 2728,
+   "modelCalls": []
+  },
+  {
+   "door": "serve",
+   "line": "/eidnara-aug Which branch do we deploy from?",
+   "what": "the augmented prompt (context_researcher is disabled by setup's default)",
+   "at": "15:27:41",
+   "handedText": "/eidnara-aug: Off\n\nContextResearcher is off, since `context_researcher.disable` is true in the settings it was started with. To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
+   "handedTextBytes": 200,
+   "modelCalls": []
+  }
+ ],
+ "listBefore": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h450.uJaZqH/w/cmd1/repo, page 1 of 1.\n\n- mem_26c5bd9e45d5ca403f305c23ae753205\n  block: User stated: Always name temporary files with the prefix zq17.\n- mem_6397a468450a6d5a36ff7442cd2292b8\n  block: User stated: We always deploy from the branch named ostrava.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+ "idsBefore": [
+  "mem_26c5bd9e45d5ca403f305c23ae753205",
+  "mem_6397a468450a6d5a36ff7442cd2292b8"
+ ],
+ "commandsListedToTheEditor": [
+  {
+   "name": "customize-opencode",
+   "description": "Use ONLY when the user is editing or creating opencode's own configuration: opencode.json, opencode.jsonc, files under .opencode/, or files under ~/.config/opencode/. Also use when creating or fixing opencode agents, subagents, skills, plugins, MCP servers, or permission rules. Do not use for the user's own application code, or for any project that is not configuring opencode itself."
+  },
+  {
+   "name": "eidnara-aug",
+   "description": "Augment your prompt with project memory context via context_researcher agent"
+  },
+  {
+   "name": "eidnara-flush",
+   "description": "Force-process all pending Eidnara operations immediately"
+  },
+  {
+   "name": "eidnara-memory-mark",
+   "description": "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to be read for memory; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>"
+  },
+  {
+   "name": "eidnara-recomp",
+   "description": "Off for now: it could take the early part of a long session away from the model"
+  },
+  {
+   "name": "eidnara-status",
+   "description": "Show Eidnara status, pending queue, cache TTL, and debug info"
+  },
+  {
+   "name": "eidnara-wrapup",
+   "description": "Compact older live history while keeping the newest messages raw"
+  },
+  {
+   "name": "init",
+   "description": "guided AGENTS.md setup"
+  },
+  {
+   "name": "review",
+   "description": "review changes [commit|branch|pr], defaults to uncommitted"
+  }
+ ],
+ "acpSession": "ses_d3349b2b7ffea3w3N5XBLq5woO",
+ "listAfterTheEditorsMark": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h450.uJaZqH/w/cmd1/repo, page 1 of 1.\n\n- mem_6397a468450a6d5a36ff7442cd2292b8\n  block: User stated: We always deploy from the branch named ostrava.\n- mem_26c5bd9e45d5ca403f305c23ae753205\n  stale, not in block: User stated: Always name temporary files with the prefix zq17.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+ "logs": [
+  {
+   "file": "/t/cmd1/eidnara-1001/opencode/eidnara.log",
+   "bytes": 25739,
+   "statusLines": [
+    "[2026-12-31T15:27:10.274Z] [eidnara][ses_d3349b2b7ffea3w3N5XBLq5woO] command eidnara-status handled via command.execute.before",
+    "[2026-12-31T15:27:15.858Z] [eidnara][ses_d3349b2b7ffea3w3N5XBLq5woO] command eidnara-flush handled via command.execute.before",
+    "[2026-12-31T15:27:16.971Z] [eidnara][ses_d3349b2b7ffea3w3N5XBLq5woO] command eidnara-wrapup handled via command.execute.before",
+    "[2026-12-31T15:27:36.247Z] [eidnara][ses_d33494dd2ffeMfbpG1SQ3M14Bt] command eidnara-status handled via command.execute.before",
+    "[2026-12-31T15:27:39.097Z] [eidnara][ses_d33494dd2ffeMfbpG1SQ3M14Bt] command eidnara-flush handled via command.execute.before",
+    "[2026-12-31T15:27:39.633Z] [eidnara][ses_d33494dd2ffeMfbpG1SQ3M14Bt] command eidnara-wrapup handled via command.execute.before"
+   ]
+  },
+  {
+   "file": "/d/cmd1/opencode/log/opencode.log",
+   "bytes": 46796,
+   "statusLines": [
+    "timestamp=2026-12-31T15:27:06.026Z level=INFO run=e3e56a51 message=command session.id=ses_d3349beebffeWEsCgKLu03NGSr command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:10.260Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-status agent=build",
+    "timestamp=2026-12-31T15:27:11.383Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-memory-mark agent=build",
+    "timestamp=2026-12-31T15:27:12.501Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-memory-mark agent=build",
+    "timestamp=2026-12-31T15:27:13.610Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-memory-mark agent=build",
+    "timestamp=2026-12-31T15:27:14.729Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-memory-mark agent=build",
+    "timestamp=2026-12-31T15:27:15.850Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-flush agent=build",
+    "timestamp=2026-12-31T15:27:16.965Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-wrapup agent=build",
+    "timestamp=2026-12-31T15:27:18.079Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-recomp agent=build",
+    "timestamp=2026-12-31T15:27:19.187Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-memory-mark agent=build",
+    "timestamp=2026-12-31T15:27:20.296Z level=INFO run=014e190d message=command session.id=ses_d3349b2b7ffea3w3N5XBLq5woO command=eidnara-aug agent=build",
+    "timestamp=2026-12-31T15:27:32.819Z level=INFO run=b5a87be2 message=command session.id=ses_d33495640ffej0YT0SQcZ31EQo command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:36.230Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-status agent=undefined",
+    "timestamp=2026-12-31T15:27:36.869Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:37.551Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:38.057Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:38.577Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:39.090Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-flush agent=undefined",
+    "timestamp=2026-12-31T15:27:39.602Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-wrapup agent=undefined",
+    "timestamp=2026-12-31T15:27:40.142Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-recomp agent=undefined",
+    "timestamp=2026-12-31T15:27:40.648Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-memory-mark agent=undefined",
+    "timestamp=2026-12-31T15:27:41.160Z level=INFO run=dd9f7846 message=command session.id=ses_d33494dd2ffeMfbpG1SQ3M14Bt command=eidnara-aug agent=undefined"
+   ]
+  },
+  {
+   "file": "/d/cmd1/.eidnara-coordination/eidnara.log",
+   "bytes": 8541,
+   "statusLines": []
+  }
+ ],
+ "stopped": "Daemon stop: stopped (stopped) / Check lifecycle.fences: pass (healthy) / Check lifecycle.publication: skip (healthy)",
+ "ended": "2026-12-31T15:27:45.203Z"
+}

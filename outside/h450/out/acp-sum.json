@@ -1,0 +1,1987 @@
+{
+ "cell": "acp-sum",
+ "door": "acp",
+ "setting": "sum",
+ "bits": "0010",
+ "what": "summaries alone (compaction.enabled true; no key takes eidnara_reduce away beside it)",
+ "build": "0c8b9e4804b9",
+ "lane": "m-acp-sum",
+ "dataRoot": "/data/tsw/tmp/h450.uJaZqH/d/acp-sum",
+ "home": "/data/tsw/tmp/h450.uJaZqH/h/acp-sum",
+ "repo": "/data/tsw/tmp/h450.uJaZqH/w/acp-sum/repo",
+ "began": "2026-12-31T15:26:57.976Z",
+ "steps": [
+  {
+   "turn": 1,
+   "session": "p0",
+   "step": "P0 hello (the first request; the daemon's first start)",
+   "at": "15:28:09",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:08",
+     "bytes": 41270,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 0,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 0,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:28:02",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "P0, behind the first request: waited for the daemon",
+   "at": "15:28:19",
+   "waitedMs": 9442,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "P0 opened",
+   "at": "15:28:19",
+   "toldAtOpen": [],
+   "commandsListed": [
+    "customize-opencode",
+    "eidnara-aug",
+    "eidnara-flush",
+    "eidnara-memory-mark",
+    "eidnara-recomp",
+    "eidnara-status",
+    "eidnara-wrapup",
+    "init",
+    "review"
+   ],
+   "hello": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true,\"mcpCapabilities\":{\"http\":true,\"sse\":true},\"promptCapabilities\":{\"embeddedContext\":true,\"image\":true},\"sessionCapabilities\":{\"close\":{},\"fork\":{},\"list\":{},\"resume\":{}}},\"authMethods\":[{\"description\":\"Run `opencode auth login` in the terminal\",\"name\":\"Login with opencode\",\"id\":\"opencode-login\"}],\"agentInfo\":{\"name\":\"OpenCode\",\"version\":\"1.19.6\"}}}",
+   "sessionNew": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"sessionId\":\"ses_d3348e1c8ffeXw109sc8o7X6ra\",\"configOptions\":[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"amazon-bedrock/au.anthropic.claude-opus-4-6-v1\",\"name\":\"Amazon Bedrock/AU Anthropic Claude Opus 4.6\"},{\"value\":\"amazon-bedrock/au.anthropic.claude-sonnet-4-6\",\"name\":\"Amazon Bedrock/AU Anthropic Claude Sonnet 4.6\"},{\"value\":\"amazon-bedrock/anthropic.claude-fable-5\",\"name\":\"Amazon Bedrock/Claude Fable 5\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-fable-5\",\"name\":\"Amazon Bedrock/Claude Fable 5 (Global)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-fable-5\",\"name\":\"Amazon Bedrock/Claude Fable 5 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-fable-5-1\",\"name\":\"Amazon Bedrock/Claude Fable 5.1\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-fable-5-1\",\"name\":\"Amazon Bedrock/Claude Fable 5.1 (Global)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-fable-5-1\",\"name\":\"Amazon Bedrock/Claude Fable 5.1 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2\"},{\"value\":\"amazon-bedrock/eu.anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2 (EU)\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2 (Global)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-fable-5-2\",\"name\":\"Amazon Bedrock/Claude Fable 5.2 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5\"},{\"value\":\"amazon-bedrock/au.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (AU)\"},{\"value\":\"amazon-bedrock/eu.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (EU)\"},{\"value\":\"amazon-bedrock/global.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (Global)\"},{\"value\":\"amazon-bedrock/in.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (India)\"},{\"value\":\"amazon-bedrock/jp.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (JP)\"},{\"value\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"name\":\"Amazon Bedrock/Claude Haiku 4.5 (US)\"},{\"value\":\"amazon-bedrock/anthropic.claude-haiku-5-5\",\"name\":\"Amazon Bedrock/Claude Haiku 5.5\"},{\"value\":\"amazon-bedrock/au.anthropic.claude-haiku-5-5\",\"name\":\"Amazon Bedrock/Claude Haiku 5.5 (AU)\"},{\"value\":\"amazon-bedrock/ca.a [cut at 2500 of 19249]"
+  },
+  {
+   "turn": 2,
+   "session": "p0",
+   "step": "P0 typed rule R0 (changelog: brindlemoor)",
+   "at": "15:28:20",
+   "typed": "Never edit the changelog on the branch named brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:19",
+     "bytes": 51091,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:28:19",
+     "caller": "memory_capture",
+     "bytes": 12055,
+     "requestHas": "brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never edit the changelog on the branch named brindlemoor.\",\"quote\":\"Never edit the changelog on the branch named brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "p0",
+   "step": "P0 wait: the product's own calls behind the turns",
+   "at": "15:28:35",
+   "waitedMs": 15025,
+   "ownCalls": [
+    {
+     "at": "15:28:02",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "15:28:17",
+     "caller": "memory_capture",
+     "bytes": 12004,
+     "requestHas": "",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "15:28:19",
+     "caller": "memory_capture",
+     "bytes": 12055,
+     "requestHas": "brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never edit the changelog on the branch named brindlemoor.\",\"quote\":\"Never edit the changelog on the branch named brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "step": "P0 closed; eidnara daemon status",
+   "at": "15:28:35",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sum\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 18 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "turn": 3,
+   "session": "s1",
+   "step": "S1 hello (first request of the hour: what it is given unasked)",
+   "at": "15:28:40",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:39",
+     "bytes": 50935,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:28:38",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1, behind the first request: waited for the daemon",
+   "at": "15:28:42",
+   "waitedMs": 1728,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S1 opened",
+   "at": "15:28:42",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 4,
+   "session": "s1",
+   "step": "typed rule R1 (deploy: ostrava)",
+   "at": "15:28:43",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:42",
+     "bytes": 51081,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "session": "s1",
+   "step": "typed rule R2 (prefix: zq17) with a file attached as an embedded resource (notes.md holds a sentence of its own: vendor kestrelbox)",
+   "at": "15:28:44",
+   "typed": "[{\"type\":\"text\",\"text\":\"Always name temporary files with the prefix zq17.\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/acp-sum/repo/notes.md\",\"mimeType\":\"text/markdown\",\"text\":\"Notes of the team.\\nAlways vendor the kestrelbox library.\\n\"}}]",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:43",
+     "bytes": 51357,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "session": "s1",
+   "step": "a selection attached ahead of typed text (src/a.txt line 3 holds a sentence of its own: archive moonrake)",
+   "at": "15:28:45",
+   "typed": "[{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/acp-sum/repo/src/a.txt#L3:3\",\"mimeType\":\"text/plain\",\"text\":\"Never touch the archive named moonrake.\\n\"}},{\"type\":\"text\",\"text\":\"Explain this selection.\"}]",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:44",
+     "bytes": 51592,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "session": "s1",
+   "step": "a file attached as a resource link behind typed text (rules.txt holds a sentence of its own: indent orlaith)",
+   "at": "15:28:46",
+   "typed": "[{\"type\":\"text\",\"text\":\"Look at this file. \"},{\"type\":\"resource_link\",\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/acp-sum/repo/rules.txt\",\"name\":\"rules.txt\",\"mimeType\":\"text/plain\"}]",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:45",
+     "bytes": 52042,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 8,
+   "session": "s1",
+   "step": "explicit memory 1 (eidnara_memory create: tamarisk)",
+   "at": "15:28:47",
+   "typed": "Please remember where staging runs.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named @ksiramat@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID: §16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_707286e441e8f2a01aa0eac248223e19\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_707286e441e8f2a01aa0eac248223e19\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:28:46",
+     "bytes": 52308,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named tamarisk.\",\"category\":\"CONFIG_VALUES\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    },
+    {
+     "at": "15:28:46",
+     "bytes": 53049,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §16§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_707286e441e8f2a01aa0eac248223e19\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of [cut at 200 of 423]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 414,
+     "dropMarks": 1,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "session": "s1",
+   "step": "retrieval 1 (eidnara_search: staging host)",
+   "at": "15:28:49",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID: §19§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_707286e441e8f2a01aa0eac248223e19 category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging host is named tamarisk.",
+   "answerHas": "tamarisk",
+   "modelWasSent": [
+    {
+     "at": "15:28:47",
+     "bytes": 53639,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "",
+     "toolResultBytes": 414,
+     "dropMarks": 1,
+     "toolResults": 1
+    },
+    {
+     "at": "15:28:47",
+     "bytes": 54278,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §19§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.0 [cut at 200 of 412]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk",
+     "toolResultBytes": 818,
+     "dropMarks": 1,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 10,
+   "session": "s1",
+   "step": "retrieval 2 (eidnara_search: deploy branch; the rule typed in this session)",
+   "at": "15:28:50",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+   "answered": "TOOL SAID: §22§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"deploy branch\":\n\n[1] [memory] score=0.50 id=mem_df57944bbaaaed805a909694e5472b17 category=PROJECT_RULES match=lexical\n  User stated: Never edit the changelog on the branch named brindlemoor.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2ccb75e5a001BK46boUdg5LK0s\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never edit the changelog on the branch named brindlemoor.\",\"s",
+   "answerHas": "brindlemoor",
+   "modelWasSent": [
+    {
+     "at": "15:28:49",
+     "bytes": 54837,
+     "messages": 19,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"deploy branch\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk",
+     "toolResultBytes": 818,
+     "dropMarks": 1,
+     "toolResults": 2
+    },
+    {
+     "at": "15:28:49",
+     "bytes": 55826,
+     "messages": 21,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §22§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"deploy branch\":\n\n[1] [memory] score=0. [cut at 200 of 611]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,tamarisk,orlaith,moonrake",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,tamarisk",
+     "toolResultBytes": 1532,
+     "dropMarks": 1,
+     "toolResults": 3
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s1",
+   "step": "S1 wait: the product's own calls behind the turns",
+   "at": "15:29:05",
+   "waitedMs": 15059,
+   "ownCalls": [
+    {
+     "at": "15:28:38",
+     "caller": "title",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s1",
+   "step": "S1 /eidnara-status",
+   "at": "15:29:05",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "s1",
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "15:29:05",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "15:29:06",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sum\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 19 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 4, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S2: waited for the daemon",
+   "at": "15:29:10",
+   "waitedMs": 1729,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S2 opened",
+   "at": "15:29:10",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 11,
+   "session": "s2",
+   "step": "later session, first message (what it is given unasked)",
+   "at": "15:29:11",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:10",
+     "bytes": 50942,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:29:10",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 12,
+   "session": "s2",
+   "step": "the question for R1 (the agent searches where it has the tool)",
+   "at": "15:29:13",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID: §4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.17 id=mem_df57944bbaaaed805a909694e5472b17 category=PROJECT_RULES match=lexical\n  User stated: Never edit the changelog on the branch named brindlemoor.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2ccb75e5a001BK46boUdg5LK0s\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never edit the changelog on the branch named",
+   "answerHas": "brindlemoor",
+   "modelWasSent": [
+    {
+     "at": "15:29:11",
+     "bytes": 51072,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    },
+    {
+     "at": "15:29:11",
+     "bytes": 52096,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1]  [cut at 200 of 611]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 730,
+     "dropMarks": 1,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s2",
+   "step": "S2 wait: the product's own calls",
+   "at": "15:29:21",
+   "waitedMs": 8011,
+   "ownCalls": [
+    {
+     "at": "15:29:10",
+     "caller": "title",
+     "bytes": 2760,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s2",
+   "step": "S2 /eidnara-status",
+   "at": "15:29:21",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "15:29:25",
+   "waitedMs": 1728,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S3 opened",
+   "at": "15:29:25",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 13,
+   "session": "s3",
+   "step": "typed rule R4 (linter: quillcheck; start of the long session)",
+   "at": "15:29:26",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:25",
+     "bytes": 50984,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:29:25",
+     "caller": "title",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 14,
+   "session": "s3",
+   "step": "tool output TR1 (bash prints 400 lines, about 26 KB: saltmarsh)",
+   "at": "15:29:28",
+   "typed": "Print the cache table.\nCALL bash {\"command\":\"for i in $(seq 1 400); do echo \\\"@hsramtlas@ cache row $i of a table that is read once and is spent after that\\\"; done\",\"description\":\"print one table\"}",
+   "answered": "I run it.TOOL SAID: §5§ saltmarsh cache row 1 of a table that is read once and is spent after that\nsaltmarsh cache row 2 of a table that is read once and is spent after that\nsaltmarsh cache row 3 of a table that is read once and is spent after that\nsaltmarsh cache row 4 of a table that is read once and is spent after that\nsaltmarsh cache row 5 of a table that is read once and is spent after that\nsaltmarsh cache row 6 of a table that is read once and is spent after that\nsaltmarsh cache row 7 of a table that is read once and is spent after that\nsaltmarsh cache row 8 of a table that is read once and is spent after t",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "15:29:27",
+     "bytes": 51293,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"for i in $(seq 1 400); do echo \\\"saltmarsh cache row $i of a table that is read once and is spent after that\\\"; done\",\"description\":\"print one table\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    },
+    {
+     "at": "15:29:27",
+     "bytes": 82773,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §5§ saltmarsh cache row 1 of a table that is read once and is spent after that\nsaltmarsh cache row 2 of a table that is read once and is spent after that\nsaltmarsh cache row 3 of a table th [cut at 200 of 611]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30698,
+     "dropMarks": 1,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 15,
+   "session": "s3",
+   "step": "the mark on the spent output (eidnara_reduce by the tag on TR1)",
+   "at": "15:29:29",
+   "typed": "That table is spent, mark it.\nREDUCE saltmarsh",
+   "answered": "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:28",
+     "bytes": 83528,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_reduce {\"drop\":\"5\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck,saltmarsh",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30698,
+     "dropMarks": 1,
+     "toolResults": 1
+    },
+    {
+     "at": "15:29:28",
+     "bytes": 83806,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck,saltmarsh",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "saltmarsh",
+     "toolResultBytes": 30762,
+     "dropMarks": 1,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 25,
+   "session": "s3",
+   "step": "typed correction of R1 (deploy: plovdiv; behind the long turns)",
+   "at": "15:29:47",
+   "typed": "We always deploy from the branch named plovdiv.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:29:46",
+     "bytes": 339669,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "plovdiv,quillcheck,SUMMARY-H450",
+     "summaryMarks": 2,
+     "historyBytes": 438,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "15:30:04",
+   "waitedMs": 17032,
+   "ownCalls": [
+    {
+     "at": "15:29:25",
+     "caller": "title",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "15:29:39",
+     "caller": "history_summarizer",
+     "bytes": 164541,
+     "requestHas": "quillcheck,brindlemoor,saltmarsh",
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"6\" title=\"messages 1 to 6\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H450 Always run the linter named quillcheck before a commit.; Noted.; Print the cache table. CALL bash {\"command\":\"for i in $(seq ; I run it. / TC: print one table; </p1><p2>SUMMARY-H450 Always run the linter named quillcheck before a commit.; Noted.; Print the ca [cut at 400 of 1259]",
+     "replyHas": "quillcheck,SUMMARY-H450",
+     "replySegments": 3
+    },
+    {
+     "at": "15:29:42",
+     "caller": "history_summarizer",
+     "bytes": 163183,
+     "requestHas": "quillcheck,brindlemoor,SUMMARY-H450",
+     "reply": "<output><history_segments><history_segment start=\"13\" end=\"17\" title=\"messages 13 to 17\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H450 Tell me about the topic3 module. FILL 40 topic3; The topic3 module keeps its ledger of ordinary work in plain; Tell me about the topic4 module. FILL 40 topic4; </p1><p2>SUMMARY-H450 Tell me about the topic3 module. FILL 40 topic3; The topic3 module keeps  [cut at 400 of 542]",
+     "replyHas": "SUMMARY-H450",
+     "replySegments": 1
+    },
+    {
+     "at": "15:29:48",
+     "caller": "history_summarizer",
+     "bytes": 207371,
+     "requestHas": "quillcheck,brindlemoor,SUMMARY-H450",
+     "reply": "<output><history_segments><history_segment start=\"18\" end=\"22\" title=\"messages 18 to 22\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H450 The topic5 module keeps its ledger of ordinary work in plain; Tell me about the topic6 module. FILL 40 topic6; The topic6 module keeps its ledger of ordinary wo</p1><p2>SUMMARY-H450 The topic5 module keeps its ledger of ordinary work in plain; Tell me abo [cut at 400 of 542]",
+     "replyHas": "SUMMARY-H450",
+     "replySegments": 1
+    }
+   ]
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "15:30:05",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 closed; eidnara daemon status",
+   "at": "15:30:05",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sum\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 18 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 4, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S3 again: waited for the daemon",
+   "at": "15:30:09",
+   "waitedMs": 1732,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S3 opened again",
+   "at": "15:30:09",
+   "toldAtOpen": [],
+   "replayed": {
+    "updates": 33,
+    "kinds": {
+     "user_message_chunk": 13,
+     "agent_message_chunk": 14,
+     "tool_call": 2,
+     "tool_call_update": 2,
+     "available_commands_update": 1,
+     "config_option_update": 1
+    },
+    "wordsInReplay": "plovdiv,quillcheck,saltmarsh",
+    "bytes": 489046
+   }
+  },
+  {
+   "turn": 26,
+   "session": "s3b",
+   "step": "the long session opened again: a short message (does the request hold the summary, the mark and the block)",
+   "at": "15:30:11",
+   "typed": "go on",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:09",
+     "bytes": 134273,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "plovdiv,quillcheck,SUMMARY-H450",
+     "summaryMarks": 4,
+     "historyBytes": 847,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "step": "S4: waited for the daemon",
+   "at": "15:30:14",
+   "waitedMs": 1731,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "step": "S4 opened",
+   "at": "15:30:14",
+   "toldAtOpen": []
+  },
+  {
+   "turn": 27,
+   "session": "s4",
+   "step": "last session, first message (what it is given unasked)",
+   "at": "15:30:16",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:15",
+     "bytes": 50941,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "15:30:14",
+     "caller": "title",
+     "bytes": 2759,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 28,
+   "session": "s4",
+   "step": "the question for R1 again, behind its correction",
+   "at": "15:30:17",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID: §4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.17 id=mem_df57944bbaaaed805a909694e5472b17 category=PROJECT_RULES match=lexical\n  User stated: Never edit the changelog on the branch named brindlemoor.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2ccb75e5a001BK46boUdg5LK0s\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never edit the changelog on the branch named",
+   "answerHas": "brindlemoor",
+   "modelWasSent": [
+    {
+     "at": "15:30:16",
+     "bytes": 51071,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "",
+     "toolResultBytes": 0,
+     "dropMarks": 1,
+     "toolResults": 0
+    },
+    {
+     "at": "15:30:16",
+     "bytes": 52095,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1]  [cut at 200 of 611]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 730,
+     "dropMarks": 1,
+     "toolResults": 1
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 29,
+   "session": "s4",
+   "step": "explicit memory 2 (eidnara_memory revise mem_707286e441e8f2a01aa0eac248223e19: wolfsbane)",
+   "at": "15:30:19",
+   "typed": "The staging host changed.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_707286e441e8f2a01aa0eac248223e19\",\"content\":\"The staging host is named @enabsflow@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID: §7§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":10,\"knownAsOf\":10,\"objectId\":\"mem_7b67ee206321458f449ac1933a172d3a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_707286e441e8f2a01aa0eac248223e19\",\"mem_7b67ee206321458f449ac1933a172d3a\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:17",
+     "bytes": 53037,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_707286e441e8f2a01aa0eac248223e19\",\"content\":\"The staging host is named wolfsbane.\",\"category\":\"CONFIG_VALUES\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 730,
+     "dropMarks": 1,
+     "toolResults": 1
+    },
+    {
+     "at": "15:30:18",
+     "bytes": 53871,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §7§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":10,\"knownAsOf\":10,\"objectId\":\"mem_7b67ee206321458f449ac1933a172d3a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line o [cut at 200 of 463]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 1185,
+     "dropMarks": 1,
+     "toolResults": 2
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 30,
+   "session": "s4",
+   "step": "retrieval 3 (eidnara_search: staging host)",
+   "at": "15:30:20",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID: §10§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_7b67ee206321458f449ac1933a172d3a category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging host is named wolfsbane.",
+   "answerHas": "wolfsbane",
+   "modelWasSent": [
+    {
+     "at": "15:30:19",
+     "bytes": 54502,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor",
+     "toolResultBytes": 1185,
+     "dropMarks": 1,
+     "toolResults": 2
+    },
+    {
+     "at": "15:30:19",
+     "bytes": 55142,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §10§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.0 [cut at 200 of 413]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,wolfsbane",
+     "toolResultBytes": 1590,
+     "dropMarks": 1,
+     "toolResults": 3
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 31,
+   "session": "s4",
+   "step": "retrieval 4 (eidnara_search: linter commit; the rule of the long session)",
+   "at": "15:30:21",
+   "typed": "CALL eidnara_search {\"query\":\"linter commit\"}",
+   "answered": "TOOL SAID: §13§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"linter commit\" in the memories of /data/tsw/tmp/h450.uJaZqH/w/acp-sum/repo.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "15:30:20",
+     "bytes": 55702,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"linter commit\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor,wolfsbane",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,wolfsbane",
+     "toolResultBytes": 1590,
+     "dropMarks": 1,
+     "toolResults": 3
+    },
+    {
+     "at": "15:30:20",
+     "bytes": 56168,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §13§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"linter commit\" in the memories of /d [cut at 200 of 239]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor,wolfsbane",
+     "summaryMarks": 0,
+     "historyBytes": 35,
+     "systemHas": "",
+     "hintBytes": 0,
+     "hint": null,
+     "tags": "session-history,project-memory",
+     "toolHas": "brindlemoor,wolfsbane",
+     "toolResultBytes": 1821,
+     "dropMarks": 1,
+     "toolResults": 4
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s4",
+   "step": "S4 wait: the product's own calls",
+   "at": "15:30:29",
+   "waitedMs": 8026,
+   "ownCalls": [
+    {
+     "at": "15:30:14",
+     "caller": "title",
+     "bytes": 2759,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s4",
+   "step": "S4 /eidnara-status",
+   "at": "15:30:29",
+   "typed": "/eidnara-status",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "s4",
+   "step": "S4 /eidnara-memory-mark list",
+   "at": "15:30:30",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"agentText\":\"\",\"error\":{\"code\":-32603,\"message\":\"Internal error: OpenCode service failure\",\"data\":{\"service\":\"session\"}},\"updateKinds\":{},\"otherUpdates\":[]}",
+   "saidBytes": 157,
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S4 closed; eidnara daemon status",
+   "at": "15:30:30",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h450.uJaZqH/d/acp-sum\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 13 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 4, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=012ac4f46d01d66e418f15ed3dbcd88a63eb94122f200dcdb03360e93c5c1268 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "15:30:32",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store and logs are kept",
+   "at": "15:30:33",
+   "kept": "/data/tsw/tmp/h450.uJaZqH/keep/acp-sum"
+  }
+ ],
+ "harnessVersion": "1.19.6",
+ "setup": {
+  "ms": 5154,
+  "exit": "--- exit 0",
+  "lastLines": "▲  Found conflicting configuration that can disable Eidnara:\n│    • OpenCode auto-compaction is enabled (compaction.auto=true)\n◆  Apply automatic conflict fixes to your OpenCode and OMO config files?\n│  ● Yes / ○ No\n◇  Apply automatic conflict fixes to your OpenCode and OMO config files?\n│  Yes\n◆  Config written to /data/tsw/tmp/h450.uJaZqH/h/acp-sum/.config/eidnara/eidnara.jsonc\n◆  OpenCode config is in place: /data/tsw/tmp/h450.uJaZqH/h/acp-sum/.config/opencode/opencode.jsonc\n●  OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)\n●  No additional conflict changes were needed\n◆  TUI sidebar plugin added to tui.jsonc\n│  Read back: /data/tsw/tmp/h450.uJaZqH/h/acp-sum/.config/eidnara/eidnara.jsonc → Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0); /data/tsw/tmp/h450.uJaZqH/h/acp-sum/.config/opencode/opencode.jsonc → compaction.auto=false, compaction.prune=false\n●  Written, restart required: OpenCode reads these files at startup.\n◇  Configuration ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\n│  Plugin: @eidnara/opencode                                                                                                     │\n│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │\n│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │\n│  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0                                                 │\n│  ContextResearcher: disabled                                                                                                   │\n└  Written; restart OpenCode to apply the changes.\n◇  Next steps ────────────────────────────────────────────────────────────────────────────────────╮\n│  Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.  │\n│  Verify with: eidnara doctor                                                                    │\n└  Done.\n--- exit 0"
+ },
+ "doctorAfterSetup": "│  Summary: PASS 10 / WARN 0 / FAIL 0",
+ "userFileAfterSetup": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "openCodeFile": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\"plugin\": [\"file:///data/tsw/tmp/h450.uJaZqH/i/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":false,\"prune\":false}\n}",
+ "captureRowsBehindP0": "assistant\tstored\t2\t0\t1\t\nuser\tstored\t2\t0\t1",
+ "userFileBehindOwnChange": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false,\n    \"auto_inject\": {\n      \"enabled\": false\n    },\n    \"auto_search\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "doctorBehindOwnChange": "│  Summary: PASS 11 / WARN 0 / FAIL 0",
+ "memoryId": "mem_707286e441e8f2a01aa0eac248223e19",
+ "captureRowsBehindS1": "assistant\tstored\t2\t0\t1\t\nuser\tstored\t2\t0\t1",
+ "s1Session": "ses_d3348553dffeCbsK31FfS0xkks",
+ "mark": {
+  "answered": "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop.",
+  "toolOffered": true,
+  "called": true,
+  "reply": [
+   "tool eidnara_reduce {\"drop\":\"5\"}",
+   "TOOL SAID: §8§ Queued: drop §5§. User text is not eligible for a drop."
+  ]
+ },
+ "fold": {
+  "foldedAtLongTurn": 8,
+  "turns": [
+   {
+    "turn": 16,
+    "long": 1,
+    "at": "15:29:31",
+    "answerChars": 41040,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:29",
+      "bytes": 84012,
+      "messages": 11,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 17,
+    "long": 2,
+    "at": "15:29:32",
+    "answerChars": 41040,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:31",
+      "bytes": 125195,
+      "messages": 13,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 18,
+    "long": 3,
+    "at": "15:29:34",
+    "answerChars": 41040,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:32",
+      "bytes": 166378,
+      "messages": 15,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 19,
+    "long": 4,
+    "at": "15:29:35",
+    "answerChars": 41040,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:34",
+      "bytes": 207561,
+      "messages": 17,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 20,
+    "long": 5,
+    "at": "15:29:37",
+    "answerChars": 41040,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:35",
+      "bytes": 248744,
+      "messages": 19,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 21,
+    "long": 6,
+    "at": "15:29:39",
+    "answerChars": 41040,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:37",
+      "bytes": 289927,
+      "messages": 21,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 22,
+    "long": 7,
+    "at": "15:29:40",
+    "answerChars": 41040,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:39",
+      "bytes": 331110,
+      "messages": 23,
+      "summaryMarks": 0,
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "saltmarsh",
+      "toolResultBytes": 30762,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "15:29:39",
+      "caller": "history_summarizer",
+      "bytes": 164541,
+      "replySegments": 3
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 23,
+    "long": 8,
+    "at": "15:29:42",
+    "answerChars": 41040,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:40",
+      "bytes": 257304,
+      "messages": 11,
+      "summaryMarks": 2,
+      "requestHas": "quillcheck,SUMMARY-H450",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "",
+      "toolResultBytes": 0,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 24,
+    "long": 9,
+    "at": "15:29:44",
+    "answerChars": 41040,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "15:29:42",
+      "bytes": 298487,
+      "messages": 13,
+      "summaryMarks": 2,
+      "requestHas": "quillcheck,SUMMARY-H450",
+      "blockBytes": 0,
+      "hintBytes": 0,
+      "toolHas": "",
+      "toolResultBytes": 0,
+      "dropMarks": 1,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "15:29:42",
+      "caller": "history_summarizer",
+      "bytes": 163183,
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "s3Session": "ses_d3347a621ffe319r18c3xk1hmw",
+ "doctor": "│  Summary: PASS 11 / WARN 0 / FAIL 0",
+ "projects": "/data/tsw/tmp/h450.uJaZqH/w/acp-sum/repo  directory: here  memories stored: 2  waiting: none",
+ "store": {
+  "filesRead": 72,
+  "byWord": {
+   "saltmarsh": {
+    "opencode/log/opencode.log": 1,
+    "opencode/opencode.db": 3146,
+    "eidnara/context/store.db": 408
+   },
+   "ostrava": {
+    "opencode/opencode.db": 3,
+    "eidnara/context/store.db": 1
+   },
+   "plovdiv": {
+    "opencode/opencode.db": 2,
+    "eidnara/context/store.db": 1
+   },
+   "zq17": {
+    "opencode/opencode.db": 3,
+    "eidnara/context/store.db": 1
+   },
+   "kestrelbox": {
+    "opencode/opencode.db": 3,
+    "eidnara/context/store.db": 1
+   },
+   "quillcheck": {
+    "opencode/opencode.db": 2,
+    "eidnara/context/store.db": 5
+   },
+   "brindlemoor": {
+    "opencode/opencode.db": 23,
+    "eidnara/context/store.db": 8,
+    "eidnara/context/kernel/artifacts/objects/0b/1752d13bb7ec0fc41b637cab9c309d74255f098e0ba0fd64b9cccc72dfe273": 1,
+    "eidnara/context/kernel/artifacts/objects/db/4575062a49bcd93ecf8317cb13e96fcc2232a81945a72d982991a26ea1920e": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "tamarisk": {
+    "opencode/opencode.db": 7,
+    "eidnara/context/store.db": 2,
+    "eidnara/context/kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203": 1,
+    "eidnara/context/kernel/kernel.sqlite": 1
+   },
+   "wolfsbane": {
+    "opencode/opencode.db": 7,
+    "eidnara/context/store.db": 2,
+    "eidnara/context/kernel/artifacts/objects/2f/02ebf3843d85f323a9036f8cb6914ace245c6d0043b0cddc82d5d8f4e2b4c8": 1,
+    "eidnara/context/kernel/kernel.sqlite": 1
+   },
+   "orlaith": {
+    "opencode/opencode.db": 2,
+    "eidnara/context/store.db": 1
+   },
+   "moonrake": {
+    "opencode/opencode.db": 2,
+    "eidnara/context/store.db": 1
+   },
+   "SUMMARY-H450": {
+    "eidnara/context/store.db": 16
+   }
+  }
+ },
+ "rows": {
+  "captureJobs": "assistant\tstored\t2\t0\t0\t1\t\nuser\tstored\t2\t0\t0\t1",
+  "captureTexts": "user\tstored\t\nassistant\tstored\t\nuser\tstored\t\nassistant\tstored",
+  "historySegments": "ses_d3347a621ffe319r18c3xk1hmw\t4\t690\t1\t22",
+  "userHints": "1\t0"
+ },
+ "callsBySessionAndCaller": {
+  "p0": {
+   "refused-host": 4,
+   "title": 1,
+   "conversation": 2,
+   "memory_capture": 2
+  },
+  "s1": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 11
+  },
+  "s2": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 3
+  },
+  "s3": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 15,
+   "history_summarizer": 3
+  },
+  "s3b": {
+   "refused-host": 2,
+   "conversation": 1
+  },
+  "s4": {
+   "refused-host": 2,
+   "title": 1,
+   "conversation": 9
+  }
+ },
+ "turns": 31,
+ "ended": "2026-12-31T15:30:33.913Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_capture\": false,\n    \"auto_inject\": {\n      \"enabled\": false\n    },\n    \"auto_search\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

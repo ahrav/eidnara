@@ -1,0 +1,23 @@
+// Seat h450: moves CONNECTIONS_FULL_NOTICE from start-notice.ts to unconfirmed-daemon.ts, whose module graph the TUI may reach.
+import { readFileSync, writeFileSync } from "node:fs";
+const dir = "/data/tsw/tmp/h450.uJaZqH/tip/packages/opencode-plugin/src/shared";
+const noticeFile = `${dir}/host-lifecycle/start-notice.ts`;
+const daemonFile = `${dir}/host-lifecycle/unconfirmed-daemon.ts`;
+const stateFile = `${dir}/kernel-client/state.ts`;
+let notice = readFileSync(noticeFile, "utf8");
+const block = /\/\*\*\n \* The notice of a terminal for which the running daemon has no connection\.[\s\S]*?send your next message here\.";\n\n/.exec(notice);
+if (!block) throw new Error("the notice's block was not found");
+notice = notice.replace(block[0], "");
+notice = notice.replace("import {\n    OTHER_INSTALL_REMEDY,", "import {\n    CONNECTIONS_FULL_NOTICE,\n    OTHER_INSTALL_REMEDY,");
+notice = notice.replace("export { OTHER_INSTALL_REMEDY, SESSION_OUTDATED, STOP_THE_DAEMON, unconfirmedDaemon };", "export { CONNECTIONS_FULL_NOTICE, OTHER_INSTALL_REMEDY, SESSION_OUTDATED, STOP_THE_DAEMON, unconfirmedDaemon };");
+writeFileSync(noticeFile, notice);
+let daemon = readFileSync(daemonFile, "utf8");
+const anchor = "/**\n * What the memory client says of a call that ended with the check of the daemon ahead of its send";
+if (!daemon.includes(anchor)) throw new Error("the anchor in unconfirmed-daemon.ts was not found");
+daemon = daemon.replace(anchor, `${block[0].replace(" * that the transport makes behind failed connects, thirty seconds at most.\n */", " * that the transport makes behind failed connects, thirty seconds at most. It stands here, beside {@link startRefusalOf},\n * since a memory tool says it too, and the terminal's code may reach this module and not the notices'.\n */")}${anchor}`);
+writeFileSync(daemonFile, daemon);
+let state = readFileSync(stateFile, "utf8");
+state = state.replace('import { CONNECTIONS_FULL_NOTICE } from "../host-lifecycle/start-notice";\n', "");
+state = state.replace('import { buildRefusalAdvice, UNCONFIRMED_CAUSE } from "../host-lifecycle/unconfirmed-daemon";', 'import {\n    buildRefusalAdvice,\n    CONNECTIONS_FULL_NOTICE,\n    UNCONFIRMED_CAUSE,\n} from "../host-lifecycle/unconfirmed-daemon";');
+writeFileSync(stateFile, state);
+console.log("moved");

@@ -1,0 +1,1321 @@
+Thu Dec 31 16:16:06 UTC 2026
+tool-literals exit 0
+$ scripts/forbid-comment-markers.sh && bun run typecheck && bun run lint && bun run test && bun run build && git diff --exit-code -- packages/opencode-plugin/src/tui-compiled && ! git ls-files --others -- packages/opencode-plugin/src/tui-compiled | grep .
+$ tsc -p tsconfig.json && bun run --cwd packages/shm-native typecheck && bun run --cwd packages/fs-observer typecheck && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin typecheck && bun run --cwd packages/pi-plugin typecheck && bun run --cwd packages/cli typecheck && bun run --cwd packages/e2e-tests typecheck
+$ tsc --noEmit
+$ tsc --noEmit
+$ tsc -p tsconfig.build.json
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+$ tsc -p ../fs-observer/tsconfig.build.json && tsc --noEmit
+$ tsc --noEmit
+$ tsc --noEmit -p tsconfig.json
+$ bun run --cwd packages/fs-observer lint && bun run --cwd packages/opencode-plugin lint && bun run --cwd packages/pi-plugin lint && bun run --cwd packages/cli lint && bun run --cwd packages/e2e-tests lint
+$ biome check .
+Checked 8 files in 17ms. No fixes applied.
+$ biome check .
+src/hooks/context/edit-recipe.ts:240:12 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    238 │ function ownDataProperty(record: Record<string, unknown>, key: string): DataProperty | undefined {
+    239 │     const property = Object.getOwnPropertyDescriptor(record, key);
+  > 240 │     return property && property.enumerable && "value" in property
+        │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    241 │         ? { value: property.value as unknown }
+    242 │         : undefined;
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    238 238 │   function ownDataProperty(record: Record<string, unknown>, key: string): DataProperty | undefined {
+    239 239 │       const property = Object.getOwnPropertyDescriptor(record, key);
+    240     │ - ····return·property·&&·property.enumerable·&&·"value"·in·property
+        240 │ + ····return·property?.enumerable·&&·"value"·in·property
+    241 241 │           ? { value: property.value as unknown }
+    242 242 │           : undefined;
+  
+
+src/hooks/context/transform-capture.ts:188:22 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    186 │     // Indexed loops: `for...of` would read `Array.prototype[Symbol.iterator]` before it is inspected.
+    187 │     for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+  > 188 │         const name = BUILTIN_PROTOTYPES[p]![0];
+        │                      ^^^^^^^^^^^^^^^^^^^^^^
+    189 │         const prototype = BUILTIN_PROTOTYPES[p]![1];
+    190 │         const keys = Reflect.ownKeys(prototype);
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     186  186 │       // Indexed loops: `for...of` would read `Array.prototype[Symbol.iterator]` before it is inspected.
+     187  187 │       for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+     188      │ - ········const·name·=·BUILTIN_PROTOTYPES[p]![0];
+          188 │ + ········const·name·=·BUILTIN_PROTOTYPES[p]?.[0];
+     189  189 │           const prototype = BUILTIN_PROTOTYPES[p]![1];
+     190  190 │           const keys = Reflect.ownKeys(prototype);
+  
+
+src/hooks/context/transform-capture.ts:189:27 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    187 │     for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+    188 │         const name = BUILTIN_PROTOTYPES[p]![0];
+  > 189 │         const prototype = BUILTIN_PROTOTYPES[p]![1];
+        │                           ^^^^^^^^^^^^^^^^^^^^^^
+    190 │         const keys = Reflect.ownKeys(prototype);
+    191 │         for (let k = 0; k < keys.length; k += 1) {
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     187  187 │       for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+     188  188 │           const name = BUILTIN_PROTOTYPES[p]![0];
+     189      │ - ········const·prototype·=·BUILTIN_PROTOTYPES[p]![1];
+          189 │ + ········const·prototype·=·BUILTIN_PROTOTYPES[p]?.[1];
+     190  190 │           const keys = Reflect.ownKeys(prototype);
+     191  191 │           for (let k = 0; k < keys.length; k += 1) {
+  
+
+src/hooks/context/transform-capture.ts:192:25 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    190 │         const keys = Reflect.ownKeys(prototype);
+    191 │         for (let k = 0; k < keys.length; k += 1) {
+  > 192 │             const key = keys[k]!;
+        │                         ^^^^^^^^
+    193 │             const slot = Object.getOwnPropertyDescriptor(prototype, key);
+    194 │             if (key !== "__proto__" && slot && !Object.hasOwn(slot, "value"))
+  
+
+src/shared/conflict-fixer.ts:171:17 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    169 │         for (const candidate of omoConfigCandidatePaths(directory)) {
+    170 │             const document = readConfig(candidate.path);
+  > 171 │             if (!document || !document.editable) {
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    172 │                 continue;
+    173 │             }
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    169 169 │           for (const candidate of omoConfigCandidatePaths(directory)) {
+    170 170 │               const document = readConfig(candidate.path);
+    171     │ - ············if·(!document·||·!document.editable)·{
+        171 │ + ············if·(!document?.editable)·{
+    172 172 │                   continue;
+    173 173 │               }
+  
+
+src/tui/slots/sidebar-content.tsx:31:45 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    29 │ } from "../sidebar-values";
+    30 │ 
+  > 31 │ const SINGLE_BORDER = { type: "single" } as any;
+       │                                             ^^^
+    32 │ const REFRESH_DEBOUNCE_MS = 150;
+    33 │ const RUNNING_REFRESH_MS = 5_000;
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/tui/slots/sidebar-content.tsx:463:53 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    461 │             {s()?.lastTransformError && (
+    462 │                 <box marginTop={1} width="100%">
+  > 463 │                     <text fg={props.theme.error}>! {s()!.lastTransformError}</text>
+        │                                                     ^^^^
+    464 │                 </box>
+    465 │             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    461 461 │               {s()?.lastTransformError && (
+    462 462 │                   <box marginTop={1} width="100%">
+    463     │ - ····················<text·fg={props.theme.error}>!·{s()!.lastTransformError}</text>
+        463 │ + ····················<text·fg={props.theme.error}>!·{s()?.lastTransformError}</text>
+    464 464 │                   </box>
+    465 465 │               )}
+  
+
+src/tui/slots/sidebar-content.tsx:469:55 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    467 │             {s()?.fold_authority?.label && (
+    468 │                 <box marginTop={1} width="100%">
+  > 469 │                     <text fg={props.theme.warning}>! {s()!.fold_authority!.label}</text>
+        │                                                       ^^^^
+    470 │                 </box>
+    471 │             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    467 467 │               {s()?.fold_authority?.label && (
+    468 468 │                   <box marginTop={1} width="100%">
+    469     │ - ····················<text·fg={props.theme.warning}>!·{s()!.fold_authority!.label}</text>
+        469 │ + ····················<text·fg={props.theme.warning}>!·{s()?.fold_authority!.label}</text>
+    470 470 │                   </box>
+    471 471 │               )}
+  
+
+src/tui/slots/sidebar-content.tsx:469:55 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    467 │             {s()?.fold_authority?.label && (
+    468 │                 <box marginTop={1} width="100%">
+  > 469 │                     <text fg={props.theme.warning}>! {s()!.fold_authority!.label}</text>
+        │                                                       ^^^^^^^^^^^^^^^^^^^^
+    470 │                 </box>
+    471 │             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    467 467 │               {s()?.fold_authority?.label && (
+    468 468 │                   <box marginTop={1} width="100%">
+    469     │ - ····················<text·fg={props.theme.warning}>!·{s()!.fold_authority!.label}</text>
+        469 │ + ····················<text·fg={props.theme.warning}>!·{s()!.fold_authority?.label}</text>
+    470 470 │                   </box>
+    471 471 │               )}
+  
+
+src/tui/slots/sidebar-content.tsx:476:28 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    474 │                 <box marginTop={1} width="100%">
+    475 │                     <text fg={props.theme.warning}>
+  > 476 │                         ! {s()!.summarizerNotice!.short}. /eidnara-status says what to do.
+        │                            ^^^^
+    477 │                     </text>
+    478 │                 </box>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    474 474 │                   <box marginTop={1} width="100%">
+    475 475 │                       <text fg={props.theme.warning}>
+    476     │ - ························!·{s()!.summarizerNotice!.short}.·/eidnara-status·says·what·to·do.
+        476 │ + ························!·{s()?.summarizerNotice!.short}.·/eidnara-status·says·what·to·do.
+    477 477 │                       </text>
+    478 478 │                   </box>
+  
+
+src/tui/slots/sidebar-content.tsx:476:28 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    474 │                 <box marginTop={1} width="100%">
+    475 │                     <text fg={props.theme.warning}>
+  > 476 │                         ! {s()!.summarizerNotice!.short}. /eidnara-status says what to do.
+        │                            ^^^^^^^^^^^^^^^^^^^^^^
+    477 │                     </text>
+    478 │                 </box>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    474 474 │                   <box marginTop={1} width="100%">
+    475 475 │                       <text fg={props.theme.warning}>
+    476     │ - ························!·{s()!.summarizerNotice!.short}.·/eidnara-status·says·what·to·do.
+        476 │ + ························!·{s()!.summarizerNotice?.short}.·/eidnara-status·says·what·to·do.
+    477 477 │                       </text>
+    478 478 │                   </box>
+  
+
+src/tui/slots/sidebar-content.tsx:484:21 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    482 │                 3 summary rows stack with no vertical padding for a compact look;
+    483 │                 expanded mode keeps the 1-row gap above the bar. */}
+  > 484 │             {s() && s()!.inputTokens > 0 && (
+        │                     ^^^^
+    485 │                 <box marginTop={collapsed() ? 0 : 1} flexDirection="column">
+    486 │                     {(s()?.contextLimit ?? 0) > 0 && (
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    482 482 │                   3 summary rows stack with no vertical padding for a compact look;
+    483 483 │                   expanded mode keeps the 1-row gap above the bar. */}
+    484     │ - ············{s()·&&·s()!.inputTokens·>·0·&&·(
+        484 │ + ············{s()·&&·s()?.inputTokens·>·0·&&·(
+    485 485 │                   <box marginTop={collapsed() ? 0 : 1} flexDirection="column">
+    486 486 │                       {(s()?.contextLimit ?? 0) > 0 && (
+  
+
+src/tui/slots/sidebar-content.tsx:490:70 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    488 │                             {compactionOff() ? (
+    489 │                                 <text fg={contextSummaryColor()}>
+  > 490 │                                     <b>{nativeCompactionContextLabel(s()!)}</b>
+        │                                                                      ^^^^
+    491 │                                 </text>
+    492 │                             ) : (
+  
+
+src/tui/slots/sidebar-content.tsx:494:41 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    492 │                             ) : (
+    493 │                                 <text fg={contextSummaryColor()}>
+  > 494 │                                     <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+        │                                         ^^^^
+    495 │                                     {formatThresholdPercent(s()!.executeThreshold)}%
+    496 │                                     {s()!.executeThresholdClamped ? "*" : ""}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    492 492 │                               ) : (
+    493 493 │                                   <text fg={contextSummaryColor()}>
+    494     │ - ····································<b>{s()!.usagePercentage.toFixed(1)}%</b>·/{"·"}
+        494 │ + ····································<b>{s()?.usagePercentage.toFixed(1)}%</b>·/{"·"}
+    495 495 │                                       {formatThresholdPercent(s()!.executeThreshold)}%
+    496 496 │                                       {s()!.executeThresholdClamped ? "*" : ""}
+  
+
+src/tui/slots/sidebar-content.tsx:495:61 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    493 │                                 <text fg={contextSummaryColor()}>
+    494 │                                     <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+  > 495 │                                     {formatThresholdPercent(s()!.executeThreshold)}%
+        │                                                             ^^^^
+    496 │                                     {s()!.executeThresholdClamped ? "*" : ""}
+    497 │                                 </text>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    493 493 │                                   <text fg={contextSummaryColor()}>
+    494 494 │                                       <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+    495     │ - ····································{formatThresholdPercent(s()!.executeThreshold)}%
+        495 │ + ····································{formatThresholdPercent(s()?.executeThreshold)}%
+    496 496 │                                       {s()!.executeThresholdClamped ? "*" : ""}
+    497 497 │                                   </text>
+  
+
+src/tui/slots/sidebar-content.tsx:496:38 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    494 │                                     <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+    495 │                                     {formatThresholdPercent(s()!.executeThreshold)}%
+  > 496 │                                     {s()!.executeThresholdClamped ? "*" : ""}
+        │                                      ^^^^
+    497 │                                 </text>
+    498 │                             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    494 494 │                                       <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+    495 495 │                                       {formatThresholdPercent(s()!.executeThreshold)}%
+    496     │ - ····································{s()!.executeThresholdClamped·?·"*"·:·""}
+        496 │ + ····································{s()?.executeThresholdClamped·?·"*"·:·""}
+    497 497 │                                   </text>
+    498 498 │                               )}
+  
+
+src/tui/slots/sidebar-content.tsx:503:48 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    501 │                                 compaction-off mode, the usable scheduler window otherwise. */}
+    502 │                             <text fg={contextSummaryColor()}>
+  > 503 │                                 {compactTokens(s()!.inputTokens)} /{" "}
+        │                                                ^^^^
+    504 │                                 {compactTokens(
+    505 │                                     compactionOff() ? nativeContextLimit(s()!) : s()!.contextLimit,
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    501 501 │                                   compaction-off mode, the usable scheduler window otherwise. */}
+    502 502 │                               <text fg={contextSummaryColor()}>
+    503     │ - ································{compactTokens(s()!.inputTokens)}·/{"·"}
+        503 │ + ································{compactTokens(s()?.inputTokens)}·/{"·"}
+    504 504 │                                   {compactTokens(
+    505 505 │                                       compactionOff() ? nativeContextLimit(s()!) : s()!.contextLimit,
+  
+
+src/tui/slots/sidebar-content.tsx:505:74 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    503 │                                 {compactTokens(s()!.inputTokens)} /{" "}
+    504 │                                 {compactTokens(
+  > 505 │                                     compactionOff() ? nativeContextLimit(s()!) : s()!.contextLimit,
+        │                                                                          ^^^^
+    506 │                                 )}
+    507 │                             </text>
+  
+
+src/tui/slots/sidebar-content.tsx:505:82 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    503 │                                 {compactTokens(s()!.inputTokens)} /{" "}
+    504 │                                 {compactTokens(
+  > 505 │                                     compactionOff() ? nativeContextLimit(s()!) : s()!.contextLimit,
+        │                                                                                  ^^^^
+    506 │                                 )}
+    507 │                             </text>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    503 503 │                                   {compactTokens(s()!.inputTokens)} /{" "}
+    504 504 │                                   {compactTokens(
+    505     │ - ····································compactionOff()·?·nativeContextLimit(s()!)·:·s()!.contextLimit,
+        505 │ + ····································compactionOff()·?·nativeContextLimit(s()!)·:·s()?.contextLimit,
+    506 506 │                                   )}
+    507 507 │                               </text>
+  
+
+src/tui/slots/sidebar-content.tsx:515:54 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    513 │                             theme={props.theme}
+    514 │                             label="Hygiene"
+  > 515 │                             value={formatTailHygiene(s()!.tailHygiene!)}
+        │                                                      ^^^^^^^^^^^^^^^^^
+    516 │                             warning={s()?.tailHygiene?.evaluable === false}
+    517 │                         />
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 16.
+Checked 560 files in 393ms. No fixes applied.
+Found 35 warnings.
+Found 1 info.
+$ biome check .
+Checked 108 files in 190ms. No fixes applied.
+$ biome check .
+src/lib/prompts.ts:356:26 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    355 │ // `Option<T>` resolves differently for primitive and object values, so the wrapper casts the structurally correct option at the Clack boundary.
+  > 356 │ type ClackOptionsArray = any;
+        │                          ^^^
+    357 │ 
+    358 │ function toClackOption(opt: SelectOption): { label: string; value: string; hint?: string } {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+Checked 110 files in 159ms. No fixes applied.
+Found 1 warning.
+$ biome check .
+scripts/run-incident-pool.ts:228:24 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    226 │             return scheduledIncidentExitCode(scheduled);
+    227 │         }
+  > 228 │         const report = reports[0]!;
+        │                        ^^^^^^^^^^^
+    229 │         publishIncidentReport(report, args.reportPath);
+    230 │         console.log(
+  
+
+scripts/validate-incident-history.ts:263:24 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    261 │     return {
+    262 │         baseLabel: commit,
+  > 263 │         inventoryText: text.get("source-inventory.json")!,
+        │                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    264 │         catalogText: text.get("catalog.json")!,
+    265 │         adjudicationLines: splitLedgerLines(text.get("adjudications.jsonl")!),
+  
+
+scripts/validate-incident-history.ts:264:22 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    262 │         baseLabel: commit,
+    263 │         inventoryText: text.get("source-inventory.json")!,
+  > 264 │         catalogText: text.get("catalog.json")!,
+        │                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+    265 │         adjudicationLines: splitLedgerLines(text.get("adjudications.jsonl")!),
+    266 │         redactionLines: splitLedgerLines(text.get("emergency-redactions.jsonl")!),
+  
+
+scripts/validate-mode-manifest.ts:228:13 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    226 │             throw new Error(`manifest path is not under ${TEST_GLOB}: ${entry.path}`);
+    227 │         }
+  > 228 │         if (seen.get(entry.path)! > 1) {
+        │             ^^^^^^^^^^^^^^^^^^^^^
+    229 │             throw new Error(`duplicate manifest entry: ${entry.path}`);
+    230 │         }
+  
+
+src/ab-eval/gateway.ts:150:82 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    148 │ }
+    149 │ 
+  > 150 │ function shownBy({ text, toolUse, toolResult, reasoningContent }: Record<string, any>): string[] {
+        │                                                                                  ^^^
+    151 │     if (reasoningContent) return [reasoningContent.reasoningText?.text ?? ""];
+    152 │     if (toolUse) return [toolUse.name, textOf(toolUse.input)];
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/ab-eval/gateway.ts:811:82 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    809 │         let reported: ReportedUsage | undefined;
+    810 │         let localRetries = 0;
+  > 811 │         const send = (command: ConverseStreamCommand | ConverseCommand): Promise<any> =>
+        │                                                                                  ^^^
+    812 │             sendWithRetry(() => this.upstream(command, { abortSignal: signal }), {
+    813 │                 deadlineAt,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/incident-pool/contract.ts:512:26 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    510 │         state.set(start, 1);
+    511 │         while (path.length > 0) {
+  > 512 │             const next = iterators[iterators.length - 1]!.next();
+        │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    513 │             if (next.done) {
+    514 │                 state.set(path.pop()!, 2);
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    510 510 │           state.set(start, 1);
+    511 511 │           while (path.length > 0) {
+    512     │ - ············const·next·=·iterators[iterators.length·-·1]!.next();
+        512 │ + ············const·next·=·iterators[iterators.length·-·1]?.next();
+    513 513 │               if (next.done) {
+    514 514 │                   state.set(path.pop()!, 2);
+  
+
+src/incident-pool/contract.ts:514:27 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    512 │             const next = iterators[iterators.length - 1]!.next();
+    513 │             if (next.done) {
+  > 514 │                 state.set(path.pop()!, 2);
+        │                           ^^^^^^^^^^^
+    515 │                 iterators.pop();
+    516 │                 continue;
+  
+
+src/incident-pool/evidence.ts:220:53 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    218 │     const fixtures = new Set<string>();
+    219 │     for (const match of source.matchAll(RUST_INCLUDE_RE)) {
+  > 220 │         const included = resolve(dirname(absolute), match[1]!);
+        │                                                     ^^^^^^^^^
+    221 │         // A fixture outside the checkout would freeze runner state instead of accepted bytes.
+    222 │         if (included !== root && !included.startsWith(root + sep)) {
+  
+
+src/incident-pool/evidence.ts:483:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    481 │         );
+    482 │     }
+  > 483 │     return { path: match[1]!, symbol: match[2]! };
+        │                    ^^^^^^^^^
+    484 │ }
+    485 │ 
+  
+
+src/incident-pool/evidence.ts:483:39 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    481 │         );
+    482 │     }
+  > 483 │     return { path: match[1]!, symbol: match[2]! };
+        │                                       ^^^^^^^^^
+    484 │ }
+    485 │ 
+  
+
+src/incident-pool/runner.ts:656:49 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    654 │     let envelope: CaseEnvelope;
+    655 │     try {
+  > 656 │         envelope = parseCaseEnvelope(JSON.parse(lines[0]!) as unknown);
+        │                                                 ^^^^^^^^^
+    657 │     } catch {
+    658 │         return unhealthyResult(selected, "malformed", "invalid_envelope");
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:577:15 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    575 │     await h.sendPrompt(sessionId, "inspect the reduced history");
+    576 │     return {
+  > 577 │         body: mainRequests(h).at(-1)!.body,
+        │               ^^^^^^^^^^^^^^^^^^^^^^^
+    578 │         dropEmitted: wasDropEmitted(),
+    579 │     };
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     575  575 │       await h.sendPrompt(sessionId, "inspect the reduced history");
+     576  576 │       return {
+     577      │ - ········body:·mainRequests(h).at(-1)!.body,
+          577 │ + ········body:·mainRequests(h).at(-1)?.body,
+     578  578 │           dropEmitted: wasDropEmitted(),
+     579  579 │       };
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:759:9 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    758 │     const pasteTag = tagForText(
+  > 759 │         mainRequests(h).at(-1)!.body,
+        │         ^^^^^^^^^^^^^^^^^^^^^^^
+    760 │         "Here is a log of the failing session:",
+    761 │     );
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     757  757 │   
+     758  758 │       const pasteTag = tagForText(
+     759      │ - ········mainRequests(h).at(-1)!.body,
+          759 │ + ········mainRequests(h).at(-1)?.body,
+     760  760 │           "Here is a log of the failing session:",
+     761  761 │       );
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:777:13 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    775 │     let turnBoundaryPreserved = true;
+    776 │     for (let i = 1; i < messages.length; i++) {
+  > 777 │         if (messages[i - 1]!.role === "assistant" && messages[i]!.role === "assistant") {
+        │             ^^^^^^^^^^^^^^^^
+    778 │             turnBoundaryPreserved = false;
+    779 │         }
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     775  775 │       let turnBoundaryPreserved = true;
+     776  776 │       for (let i = 1; i < messages.length; i++) {
+     777      │ - ········if·(messages[i·-·1]!.role·===·"assistant"·&&·messages[i]!.role·===·"assistant")·{
+          777 │ + ········if·(messages[i·-·1]?.role·===·"assistant"·&&·messages[i]!.role·===·"assistant")·{
+     778  778 │               turnBoundaryPreserved = false;
+     779  779 │           }
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:777:54 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    775 │     let turnBoundaryPreserved = true;
+    776 │     for (let i = 1; i < messages.length; i++) {
+  > 777 │         if (messages[i - 1]!.role === "assistant" && messages[i]!.role === "assistant") {
+        │                                                      ^^^^^^^^^^^^
+    778 │             turnBoundaryPreserved = false;
+    779 │         }
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     775  775 │       let turnBoundaryPreserved = true;
+     776  776 │       for (let i = 1; i < messages.length; i++) {
+     777      │ - ········if·(messages[i·-·1]!.role·===·"assistant"·&&·messages[i]!.role·===·"assistant")·{
+          777 │ + ········if·(messages[i·-·1]!.role·===·"assistant"·&&·messages[i]?.role·===·"assistant")·{
+     778  778 │               turnBoundaryPreserved = false;
+     779  779 │           }
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:889:36 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    888 │     // The drop targets only the text block through its public §N§ handle because the image is a sibling content block.
+  > 889 │     const userTextTag = tagForText(mainRequests(h).at(-1)!.body, "see this screenshot for the bug");
+        │                                    ^^^^^^^^^^^^^^^^^^^^^^^
+    890 │     await ageTagBeyondProtectedWindow(h, sessionId);
+    891 │     const reduced = await dropAndMaterialize(h, sessionId, userTextTag);
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     887  887 │   
+     888  888 │       // The drop targets only the text block through its public §N§ handle because the image is a sibling content block.
+     889      │ - ····const·userTextTag·=·tagForText(mainRequests(h).at(-1)!.body,·"see·this·screenshot·for·the·bug");
+          889 │ + ····const·userTextTag·=·tagForText(mainRequests(h).at(-1)?.body,·"see·this·screenshot·for·the·bug");
+     890  890 │       await ageTagBeyondProtectedWindow(h, sessionId);
+     891  891 │       const reduced = await dropAndMaterialize(h, sessionId, userTextTag);
+  
+
+src/pi-harness.ts:34:13 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    32 │     for (let i = messages.length - 1; i >= 0; i--) {
+    33 │         const message = messages[i] as { role?: unknown; content?: unknown } | null;
+  > 34 │         if (!message || message.role !== "assistant") continue;
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    35 │         if (!Array.isArray(message.content)) return "";
+    36 │         return message.content
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     32  32 │       for (let i = messages.length - 1; i >= 0; i--) {
+     33  33 │           const message = messages[i] as { role?: unknown; content?: unknown } | null;
+     34     │ - ········if·(!message·||·message.role·!==·"assistant")·continue;
+         34 │ + ········if·(message?.role·!==·"assistant")·continue;
+     35  35 │           if (!Array.isArray(message.content)) return "";
+     36  36 │           return message.content
+  
+
+src/rust-harness.ts:814:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    812 │ function field(body: string, key: string): string {
+    813 │     const match = body.match(new RegExp(`(?:^|\\s)${key}=([^\\s]+)`));
+  > 814 │     return match ? match[1]! : "";
+        │                    ^^^^^^^^^
+    815 │ }
+    816 │ 
+  
+
+src/rust-harness.ts:819:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    817 │ function stageField(body: string, key: string): string {
+    818 │     const match = body.match(new RegExp(`(?:^|\\s|=)${key}:([^\\s]+)`));
+  > 819 │     return match ? match[1]! : "";
+        │                    ^^^^^^^^^
+    820 │ }
+    821 │ 
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 8.
+Checked 326 files in 136ms. No fixes applied.
+Found 28 warnings.
+$ bun run --cwd packages/shm-native test && bun run --cwd packages/fs-observer test && bun run --cwd packages/opencode-plugin test && bun run --cwd packages/pi-plugin test && bun run --cwd packages/cli test && bun run --cwd packages/e2e-tests test && bun test ./scripts
+$ bun test tests
+bun test v1.3.14 (0d9b296a)
+
+tests/suite.test.ts:
+{"capabilityOutcome":"ACTIVATED","runtime":{"name":"node","version":"v24.3.0","bun":"1.3.14"},"artifact":{"buildProfile":"release","buildTarget":"linux-x86_64","napiVersion":9,"qualifiedTestProfile":"host-payload-pool","sourceDigest":"46b1d806"}}
+{"runtime":"node","tokenizerAvailable":true,"available":true,"napiVersion":9,"externalArrayBuffer":true,"exactBounds":true,"detachment":true,"transferPrevention":false,"transferPreventionMechanism":"none","cleanupHooks":true}
+
+ 30 pass
+ 0 fail
+ 677 expect() calls
+Ran 30 tests across 1 file. [1276.00ms]
+$ bun test
+bun test v1.3.14 (0d9b296a)
+
+src/path-fence.test.ts:
+
+src/provider.test.ts:
+
+ 47 pass
+ 0 fail
+ 150 expect() calls
+Ran 47 tests across 2 files. [2.92s]
+$ bun test
+bun test v1.3.14 (0d9b296a)
+
+scripts/build-schema.test.ts:
+
+scripts/tui-smoke.test.ts:
+
+src/index-config-refusal.test.ts:
+
+src/index-instance-dispose.test.ts:
+
+src/index-model_execution-child-guard.test.ts:
+[eidnara] model_execution child detected (EIDNARA_MODEL_EXECUTION_CHILD=1); skipping plugin startup
+
+src/index-refresh.test.ts:
+
+src/index-rpc-project-gate.test.ts:
+
+src/index-startup-notices.test.ts:
+
+src/index-two-directories.test.ts:
+
+src/index-withheld-results.test.ts:
+
+src/index.entry.test.ts:
+
+src/test-preload.test.ts:
+
+scripts/context-dump/run-context-concat.test.ts:
+
+src/agents/hidden-agent-registrations.test.ts:
+
+src/agents/language-directive.test.ts:
+
+src/agents/permissions.test.ts:
+
+src/config/compaction-accessor-guard.test.ts:
+
+src/config/compaction-backcompat.test.ts:
+
+src/config/config-paths.test.ts:
+
+src/config/configuration-home.test.ts:
+
+src/config/index.test.ts:
+
+src/config/keys-without-effect.test.ts:
+
+src/config/latch-permanence-guard.test.ts:
+
+src/config/memory-switch-cases.test.ts:
+
+src/config/project-security.test.ts:
+
+src/config/prune-config-leaf.test.ts:
+
+src/config/removed-config-keys.test.ts:
+
+src/config/tier-reads.test.ts:
+
+src/config/variable.test.ts:
+
+src/plugin/conflict-warning-hook.test.ts:
+
+src/plugin/event.test.ts:
+
+src/plugin/messages-transform.test.ts:
+
+src/plugin/rpc-handlers.test.ts:
+
+src/plugin/sidebar-snapshot-cache.test.ts:
+
+src/plugin/tool-registry.test.ts:
+
+src/shared/asked-models.test.ts:
+
+src/shared/assistant-message-extractor.test.ts:
+
+src/shared/atomic-file.test.ts:
+
+src/shared/bedrock.test.ts:
+
+src/shared/bounded-session-map.test.ts:
+
+src/shared/capture-queue.test.ts:
+
+src/shared/commit-detection.test.ts:
+
+src/shared/compaction-timing.test.ts:
+
+src/shared/conflict-detector.test.ts:
+
+src/shared/conflict-fixer.test.ts:
+
+src/shared/credential-notice.test.ts:
+
+src/shared/data-path.test.ts:
+[eidnara] TEST BACKSTOP: NODE_ENV=test with no EIDNARA_TEST_DATA_DIR — redirecting storage to a throwaway temp dir (/data/tsw/tmp/h450.uJaZqH/t/eidnara-test-db-backstop-zBRn2H) so no test can touch the user's real shared database or daemon state. Wire `[test] preload` in this package's bunfig.toml.
+
+src/shared/drop-waiting.test.ts:
+
+src/shared/error-message.test.ts:
+
+src/shared/escalation-bands.test.ts:
+
+src/shared/exit-abort-registry.test.ts:
+
+src/shared/fold-authority-status.test.ts:
+
+src/shared/format-age.test.ts:
+
+src/shared/format-threshold.test.ts:
+
+src/shared/harness-closure-fit.test.ts:
+
+src/shared/harness-provider-map.test.ts:
+
+src/shared/host-release-layout.test.ts:
+
+src/shared/jsonc-edit.test.ts:
+
+src/shared/jsonc-parser.test.ts:
+
+src/shared/keep-subagents.test.ts:
+
+src/shared/log-facts.test.ts:
+
+src/shared/logger.test.ts:
+788 |         ]);
+789 |     });
+790 | 
+791 |     test("masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line", async () => {
+792 |         const { content } = await runLoggerScenario("secrets");
+793 |         expect(content).not.toContain("Zq");
+                                  ^
+error: expect(received).not.toContain(expected)
+
+Expected to not contain: "Zq"
+Received: "[2026-12-31T16:16:58.969Z] first\n[2026-12-31T16:16:58.971Z] 1: a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a password=\"<REDACTED:password>\" end\n[2026-12-31T16:16:58.973Z] 2: password: <REDACTED:password> user: bob\n[2026-12-31T16:16:58.973Z] 3: {\"text\":\"password=<REDACTED:password>\",\"list\":[{\"password\":\"<REDACTED:password>\"}]}\n[2026-12-31T16:16:58.974Z] 3a: {\"password\":\"<REDACTED:password>\",\"n\":1,\"max_tokens\":5,\"token\":\"<REDACTED:token>\",\"b\":true}\n[2026-12-31T16:16:58.974Z] 3b: {\"text\":\"password=\\\"<REDACTED:password>\\\" it ends\",\"see password=<REDACTED:password>\":\"<REDACTED:password_password>\",\"next\":\"it stays\"}\n[2026-12-31T16:16:58.974Z] 3c: \"password=\\\"<REDACTED:password>\\\" it ends\"\n[2026-12-31T16:16:58.974Z] 3d: {\"text\":\"{\\\"password\\\":\\\"<REDACTED:password>\\\"}\",\"at\":\"1970-01-01T00:00:00.000Z\"}\n[2026-12-31T16:16:58.975Z] 4: it says password=<REDACTED:password> <- password=<REDACTED:password> | Error: it says password=<REDACTED:password>     at /data/tsw/tmp/h450.uJaZqH/tip/packages/opencode-plugin/src/shared/[eval]:45:26\n[2026-12-31T16:16:58.975Z] fact error {\"class\":\"Error\"}\n[2026-12-31T16:16:58.975Z] [eidnara][ses_1] 5: <PRIVATE_KEY_REDACTED>\n[2026-12-31T16:16:58.975Z] fact pass {\"decision\":\"HARD\",\"messages\":3}\n"
+
+      at <anonymous> (/data/tsw/tmp/h450.uJaZqH/tip/packages/opencode-plugin/src/shared/logger.test.ts:793:29)
+(fail) logger hardening (minimum=%s) > masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line [45.27ms]
+788 |         ]);
+789 |     });
+790 | 
+791 |     test("masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line", async () => {
+792 |         const { content } = await runLoggerScenario("secrets");
+793 |         expect(content).not.toContain("Zq");
+                                  ^
+error: expect(received).not.toContain(expected)
+
+Expected to not contain: "Zq"
+Received: "[2026-12-31T16:17:00.727Z] first\n[2026-12-31T16:17:00.729Z] 1: a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a password=\"<REDACTED:password>\" end\n[2026-12-31T16:17:00.731Z] 2: password: <REDACTED:password> user: bob\n[2026-12-31T16:17:00.731Z] 3: {\"text\":\"password=<REDACTED:password>\",\"list\":[{\"password\":\"<REDACTED:password>\"}]}\n[2026-12-31T16:17:00.732Z] 3a: {\"password\":\"<REDACTED:password>\",\"n\":1,\"max_tokens\":5,\"token\":\"<REDACTED:token>\",\"b\":true}\n[2026-12-31T16:17:00.732Z] 3b: {\"text\":\"password=\\\"<REDACTED:password>\\\" it ends\",\"see password=<REDACTED:password>\":\"<REDACTED:password_password>\",\"next\":\"it stays\"}\n[2026-12-31T16:17:00.733Z] 3c: \"password=\\\"<REDACTED:password>\\\" it ends\"\n[2026-12-31T16:17:00.733Z] 3d: {\"text\":\"{\\\"password\\\":\\\"<REDACTED:password>\\\"}\",\"at\":\"1970-01-01T00:00:00.000Z\"}\n[2026-12-31T16:17:00.733Z] 4: it says password=<REDACTED:password> <- password=<REDACTED:password> | Error: it says password=<REDACTED:password>     at /data/tsw/tmp/h450.uJaZqH/tip/packages/opencode-plugin/src/shared/[eval]:45:26\n[2026-12-31T16:17:00.733Z] fact error {\"class\":\"Error\"}\n[2026-12-31T16:17:00.733Z] [eidnara][ses_1] 5: <PRIVATE_KEY_REDACTED>\n[2026-12-31T16:17:00.734Z] fact pass {\"decision\":\"HARD\",\"messages\":3}\n"
+
+      at <anonymous> (/data/tsw/tmp/h450.uJaZqH/tip/packages/opencode-plugin/src/shared/logger.test.ts:793:29)
+(fail) logger hardening (minimum=info) > masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line [44.57ms]
+
+src/shared/loopback-fetch.test.ts:
+
+src/shared/memory-capture-native.test.ts:
+
+src/shared/memory-capture.test.ts:
+
+src/shared/memory-list.test.ts:
+
+src/shared/memory-mark-command.test.ts:
+
+src/shared/memory-project.test.ts:
+
+src/shared/memory-review-classifier.test.ts:
+
+src/shared/memory-show.test.ts:
+
+src/shared/model-suggestion-retry.test.ts:
+
+src/shared/model-usage.test.ts:
+
+src/shared/models-dev-cache.test.ts:
+
+src/shared/network-report.test.ts:
+
+src/shared/normalize-sdk-response.test.ts:
+
+src/shared/notice-limit.test.ts:
+
+src/shared/notice-turn.test.ts:
+
+src/shared/opencode-command-word.test.ts:
+
+src/shared/opencode-config-dir.test.ts:
+
+src/shared/opencode-database-path.test.ts:
+
+src/shared/prompt-context.test.ts:
+
+src/shared/prompt-surface-runtime.test.ts:
+
+src/shared/provider-address.test.ts:
+
+src/shared/public-text.test.ts:
+
+src/shared/redaction.test.ts:
+
+src/shared/regular-file.test.ts:
+
+src/shared/resolve-fallbacks.test.ts:
+
+src/shared/resolve-write-target.test.ts:
+
+src/shared/rpc-client-discovery.test.ts:
+
+src/shared/rpc-client.test.ts:
+
+src/shared/rpc-notifications.test.ts:
+
+src/shared/rpc-server.test.ts:
+
+src/shared/rpc-utils.test.ts:
+
+src/shared/safe-ancestor.test.ts:
+
+src/shared/safe-notification-target.test.ts:
+
+src/shared/session-deletions.test.ts:
+
+src/shared/source-health.test.ts:
+
+src/shared/sqlite-bind-style.test.ts:
+
+src/shared/sqlite.test.ts:
+
+src/shared/stable-json.test.ts:
+
+src/shared/summarizer-failure.test.ts:
+
+src/shared/summarizer-off-notice.test.ts:
+
+src/shared/system-directive.test.ts:
+
+src/shared/token-estimator.test.ts:
+
+src/shared/tui-preferences.test.ts:
+
+src/shared/window-geometry.test.ts:
+
+src/shared/with-timeout.test.ts:
+
+src/testing/every-log-call.test.ts:
+
+src/testing/failed-setup-cleanup.test.ts:
+
+src/testing/module-graph.test.ts:
+
+src/tools/unwrap-imitated-reduced-args.test.ts:
+
+src/tui/badge-contrast.test.ts:
+
+src/tui/compaction-off.test.ts:
+
+src/tui/entry.test.ts:
+
+src/tui/index-answers.test.ts:
+
+src/tui/index-config-refusal.test.ts:
+
+src/tui/sidebar-values.test.ts:
+
+src/tui/tui-compiled-runtime-imports.test.ts:
+
+src/tui/tui-packed-import-graph.test.ts:
+180 |                 outsidePackage.push(rel);
+181 |             } else if (!isShipped(rel, packageJson.files)) {
+182 |                 unshipped.push(rel);
+183 |             }
+184 |         }
+185 |         expect(outsidePackage, "reachable from the TUI but outside the package").toEqual([]);
+                                                                                       ^
+error: reachable from the TUI but outside the package
+
+- []
++ [
++   "../../release/host-release.json",
++ ]
+
+- Expected  - 1
++ Received  + 3
+
+      at <anonymous> (/data/tsw/tmp/h450.uJaZqH/tip/packages/opencode-plugin/src/tui/tui-packed-import-graph.test.ts:185:82)
+(fail) packed TUI import graph > every reachable module is inside the package and covered by `files` [1.30ms]
+
+scripts/calibrate-tokenizer/providers/anthropic.test.ts:
+
+scripts/calibrate-tokenizer/providers/openai-compatible.test.ts:
+
+src/config/schema/agent-overrides.test.ts:
+
+src/config/schema/eidnara.test.ts:
+
+src/config/schema/issue-path.test.ts:
+
+src/config/schema/shown-settings.test.ts:
+
+src/features/builtin-commands/commands.test.ts:
+
+src/features/context/compaction-marker.test.ts:
+
+src/features/context/fail-closed-block.test.ts:
+
+src/features/context/overflow-detection.test.ts:
+
+src/features/context/project-identity.resolution.test.ts:
+
+src/features/context/project-identity.test.ts:
+
+src/features/context/project-root-parity.test.ts:
+
+src/features/context/work-metrics.test.ts:
+
+src/hooks/context/added-parts.test.ts:
+
+src/hooks/context/child-session-spawn.test.ts:
+
+src/hooks/context/compaction-marker-manager.test.ts:
+
+src/hooks/context/earlier-id.test.ts:
+
+src/hooks/context/edit-recipe.test.ts:
+
+src/hooks/context/eidnara-reduce-availability.test.ts:
+
+src/hooks/context/event-handler.test.ts:
+
+src/hooks/context/event-payloads.test.ts:
+
+src/hooks/context/event-resolvers.test.ts:
+
+src/hooks/context/guidance-fetch.test.ts:
+
+src/hooks/context/history-blocks.test.ts:
+
+src/hooks/context/history_segment-parser.test.ts:
+
+src/hooks/context/hook-handlers.test.ts:
+
+src/hooks/context/hook.test.ts:
+
+src/hooks/context/invocation-budget.test.ts:
+
+src/hooks/context/kernel-transport.test.ts:
+
+src/hooks/context/memory-capture-native.test.ts:
+
+src/hooks/context/module-transport.test.ts:
+
+src/hooks/context/module-wire-frame.test.ts:
+
+src/hooks/context/module-wire.test.ts:
+
+src/hooks/context/openai-compat-adjacency.test.ts:
+
+src/hooks/context/opencode-codec-parity.test.ts:
+
+src/hooks/context/read-session-chunk.test.ts:
+
+src/hooks/context/read-session-db-cache.test.ts:
+
+src/hooks/context/read-session-db.test.ts:
+
+src/hooks/context/read-session-formatting.test.ts:
+
+src/hooks/context/read-session-raw.test.ts:
+
+src/hooks/context/read-session-true-raw-tokens.test.ts:
+
+src/hooks/context/request-ahead.test.ts:
+
+src/hooks/context/rust-mode-transform.test.ts:
+
+src/hooks/context/rust-mode-window.test.ts:
+
+src/hooks/context/send-session-notification.test.ts:
+
+src/hooks/context/session-directory.test.ts:
+
+src/hooks/context/shared-connection-turnover.test.ts:
+
+src/hooks/context/system-prompt-hash.test.ts:
+
+src/hooks/context/tag-content-primitives.test.ts:
+
+src/hooks/context/tag-part-guards.test.ts:
+
+src/hooks/context/text-complete.test.ts:
+message: "§4Red §lbold"
+``` [0.03ms]
+> /§433$/
+> ~~~ [0.02ms]
+  const tag = "§12§";
+  ``` [0.01ms]
+	cc -o $@
+ [0.01ms]
+
+src/hooks/context/todo-view.test.ts:
+
+src/hooks/context/tokenizer-calibration.test.ts:
+
+src/hooks/context/tool-drop-target.test.ts:
+
+src/hooks/context/transform-capture.test.ts:
+
+src/hooks/context/transform-session-client.test.ts:
+
+src/hooks/context/window-cap.test.ts:
+
+src/hooks/context/command-handler.test.ts:
+
+src/plugin/hooks/create-session-hooks.test.ts:
+
+src/shared/host-client/aws-source.test.ts:
+
+src/shared/host-client/client.test.ts:
+
+src/shared/host-client/connection-file.test.ts:
+
+src/shared/host-client/connection.test.ts:
+
+src/shared/host-client/credential-fingerprint.test.ts:
+
+src/shared/host-client/deadline.test.ts:
+
+src/shared/host-client/exact-json.test.ts:
+
+src/shared/host-client/frame-channel.test.ts:
+
+src/shared/host-client/owner.test.ts:
+
+src/shared/host-client/protocol.test.ts:
+
+src/shared/host-client/provider-address-form.test.ts:
+
+src/shared/host-client/real-host.test.ts:
+real-host witness skipped: EIDNARA_REAL_HOST_BIN is unset
+(skip) TypeScript client against a real host process > activates the sole profile, echoes the maximum body both ways, refuses one byte over before publication, and recovers across close and restart
+(skip) TypeScript client against a real host process > a host that stops after a request was published reports outcome_unknown, and a fresh client recovers on a restarted host
+
+src/shared/host-client/route-answer.test.ts:
+
+src/shared/host-client/route-handle.test.ts:
+
+src/shared/host-client/shm-frame-channel.test.ts:
+
+src/shared/host-client/source-claim.test.ts:
+
+src/shared/host-lifecycle/bootstrap.test.ts:
+
+src/shared/host-lifecycle/compatibility.test.ts:
+
+src/shared/host-lifecycle/contract-vocabulary.test.ts:
+
+src/shared/host-lifecycle/contract.test.ts:
+
+src/shared/host-lifecycle/managed-policy.test.ts:
+
+src/shared/host-lifecycle/native-launcher.stream-error.test.ts:
+
+src/shared/host-lifecycle/native-launcher.test.ts:
+
+src/shared/host-lifecycle/network-settings.test.ts:
+
+src/shared/host-lifecycle/owner.test.ts:
+
+src/shared/host-lifecycle/ownership.test.ts:
+
+src/shared/host-lifecycle/paths.test.ts:
+
+src/shared/host-lifecycle/policy.test.ts:
+
+src/shared/host-lifecycle/start-notice.test.ts:
+
+src/shared/host-lifecycle/starting-environment.test.ts:
+
+src/shared/kernel-client-testing/fake-kernel.contract.test.ts:
+
+src/shared/kernel-client-testing/fake-kernel.test.ts:
+
+src/shared/kernel-client/anti-memory.test.ts:
+
+src/shared/kernel-client/client.test.ts:
+
+src/shared/kernel-client/render.test.ts:
+
+src/shared/kernel-client/state.test.ts:
+
+src/shared/kernel-client/token.test.ts:
+
+src/shared/kernel-client/wire.test.ts:
+
+src/tools/eidnara-memory/constants.test.ts:
+
+src/tools/eidnara-memory/execute.test.ts:
+User stated: Ferry data is imported by hand on Sundays. is stored whole [0.25ms]
+From a user message: Ferry data is imported by hand on Sundays. is stored whole [0.13ms]
+
+src/tools/eidnara-memory/tools.test.ts:
+
+src/tools/eidnara-note/tools.test.ts:
+
+src/tools/eidnara-reduce/constants.test.ts:
+
+src/tools/eidnara-reduce/tools.test.ts:
+
+src/tools/eidnara-search/bounds.test.ts:
+
+src/tools/eidnara-search/execute-native-unavailable.test.ts:
+
+src/tools/eidnara-search/kernel-memory-search.test.ts:
+
+src/tools/eidnara-search/portable-parity.test.ts:
+
+src/tools/eidnara-search/query-input.test.ts:
+
+src/tools/eidnara-search/render-token-count.test.ts:
+
+src/tools/eidnara-search/render.test.ts:
+
+src/tools/eidnara-search/route-search.test.ts:
+
+src/tools/eidnara-search/session-summaries.test.ts:
+
+src/tools/eidnara-search/tools.test.ts:
+
+src/tui/data/notification-socket.test.ts:
+
+src/tui/data/session-rpc.test.ts:
+
+src/features/context/conditional-notes/wake-plane.test.ts:
+
+src/features/context/context-researcher/agent.test.ts:
+
+src/shared/host-client/test-support/frame-channel-contract.test.ts:
+
+2 tests skipped:
+(skip) TypeScript client against a real host process > activates the sole profile, echoes the maximum body both ways, refuses one byte over before publication, and recovers across close and restart
+(skip) TypeScript client against a real host process > a host that stops after a request was published reports outcome_unknown, and a fresh client recovers on a restarted host
+
+
+3 tests failed:
+(fail) logger hardening (minimum=%s) > masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line [45.27ms]
+(fail) logger hardening (minimum=info) > masks the secrets of a message, of its data and of a stack ahead of the cut and of the one line [44.57ms]
+(fail) packed TUI import graph > every reachable module is inside the package and covered by `files` [1.30ms]
+
+ 7813 pass
+ 2 skip
+ 3 fail
+ 311551 expect() calls
+Ran 7818 tests across 238 files. [219.81s]
+error: script "test" exited with code 1
+error: script "test" exited with code 1
+error: script "check:repo" exited with code 1
+check:repo exit 1
+$ bun run smoke:tui-import && bun run smoke:result-dialog && bun run smoke:sidebar
+$ bun scripts/smoke-tui-import.ts
+
+smoke-tui-import: all checks passed
+$ bun scripts/smoke-result-dialog.ts
+
+smoke-result-dialog: all checks passed
+$ bun scripts/smoke-sidebar.ts
+
+smoke-sidebar: all checks passed
+plugin smoke exit 0
+Thu Dec 31 16:21:49 UTC 2026
+CHECK-DONE

@@ -1,0 +1,64 @@
+{
+ "cell": "serve-leave",
+ "door": "serve",
+ "build": "0c8b9e4804b9",
+ "began": "2026-12-31T15:55:19.776Z",
+ "rows": [
+  {
+   "way": "input-closed",
+   "door": "serve",
+   "at": "15:56:46",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 643,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 1,
+   "extractionRequestsWithTheRule": 0,
+   "extractionAnsweredTheRule": 0,
+   "laterSessionsBlock": "0 bytes []",
+   "laterSessionHasTheRule": false,
+   "openedAgain": {
+    "extractionRequestsWithTheRule": 1
+   },
+   "laterSessionsBlockBehindOpeningAgain": "485 bytes [ostrava]"
+  },
+  {
+   "way": "sigterm",
+   "door": "serve",
+   "at": "15:57:19",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 154,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 1,
+   "extractionRequestsWithTheRule": 0,
+   "extractionAnsweredTheRule": 0,
+   "laterSessionsBlock": "485 bytes [ostrava]",
+   "laterSessionHasTheRule": false,
+   "openedAgain": {
+    "extractionRequestsWithTheRule": 1
+   },
+   "laterSessionsBlockBehindOpeningAgain": "586 bytes [ostrava,zq17]"
+  },
+  {
+   "way": "sigkill",
+   "door": "serve",
+   "at": "15:57:51",
+   "typed": "Always vendor the kestrelbox library.",
+   "answered": "Noted.",
+   "msFromTheTypedRuleToTheEnd": 216,
+   "conversationRequestsWithTheRule": 1,
+   "extractionRequests": 1,
+   "extractionRequestsWithTheRule": 0,
+   "extractionAnsweredTheRule": 0,
+   "laterSessionsBlock": "586 bytes [ostrava,zq17]",
+   "laterSessionHasTheRule": false,
+   "openedAgain": {
+    "extractionRequestsWithTheRule": 1
+   },
+   "laterSessionsBlockBehindOpeningAgain": "675 bytes [ostrava,zq17,kestrelbox]"
+  }
+ ],
+ "projects": "/data/tsw/tmp/h450.uJaZqH/w/serve-leave/repo  directory: here  memories stored: 3  waiting: none",
+ "ended": "2026-12-31T15:58:14.016Z"
+}

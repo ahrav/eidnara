@@ -1,0 +1,534 @@
+{
+ "cell": "door1",
+ "build": "0c8b9e4804b9",
+ "began": "2026-12-31T15:31:35.653Z",
+ "rows": [
+  {
+   "walk": "A",
+   "what": "alpha: hello (the process was started in the person's home, the session names alpha's root)",
+   "at": "15:32:49",
+   "session": "ses_d3344ab86ffeeKKZmD6KcQVbBH",
+   "sent": "\"Hello.\"",
+   "expect": "no block yet",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12698,
+     "outputTokens": 2,
+     "totalTokens": 12700
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 50791,
+     "blockBytes": 0,
+     "blockHas": "",
+     "requestHas": ""
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "A",
+   "what": "alpha: typed rule (deploy: ostrava)",
+   "at": "15:32:55",
+   "session": "ses_d3344ab86ffeeKKZmD6KcQVbBH",
+   "sent": "\"We always deploy from the branch named ostrava.\"",
+   "expect": "extraction asked about ostrava",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12770,
+     "outputTokens": 2,
+     "totalTokens": 12772
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51077,
+     "blockBytes": 0,
+     "blockHas": "",
+     "requestHas": "ostrava"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "ostrava"
+   ],
+   "extractionAnswered": [
+    "ostrava"
+   ]
+  },
+  {
+   "walk": "A",
+   "what": "beta: hello in a second session of the same process (must hold nothing of alpha)",
+   "at": "15:33:03",
+   "session": "ses_d3344670effeuVwcGbGJJq7trl",
+   "sent": "\"Hello.\"",
+   "expect": "block 0 bytes, no ostrava",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12733,
+     "outputTokens": 2,
+     "totalTokens": 12735
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 50929,
+     "blockBytes": 0,
+     "blockHas": "",
+     "requestHas": ""
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "A",
+   "what": "beta: typed rule (prefix: zq17)",
+   "at": "15:33:09",
+   "session": "ses_d3344670effeuVwcGbGJJq7trl",
+   "sent": "\"Always name temporary files with the prefix zq17.\"",
+   "expect": "extraction asked about zq17",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12770,
+     "outputTokens": 2,
+     "totalTokens": 12772
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51077,
+     "blockBytes": 0,
+     "blockHas": "",
+     "requestHas": "zq17"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "zq17"
+   ],
+   "extractionAnswered": [
+    "zq17"
+   ]
+  },
+  {
+   "walk": "A",
+   "what": "alpha again, same session (must hold nothing of beta)",
+   "at": "15:33:15",
+   "session": "ses_d3344ab86ffeeKKZmD6KcQVbBH",
+   "sent": "\"Go on.\"",
+   "expect": "no zq17",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12796,
+     "outputTokens": 2,
+     "totalTokens": 12798
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51182,
+     "blockBytes": 0,
+     "blockHas": "",
+     "requestHas": "ostrava"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "A",
+   "what": "alpha: a new session of the same process (the block: ostrava, and not zq17)",
+   "at": "15:33:22",
+   "session": "ses_d334419feffeQ7UNvfdqSAMGLL",
+   "sent": "\"Good morning.\"",
+   "expect": "block holds ostrava alone",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12858,
+     "outputTokens": 2,
+     "totalTokens": 12860
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51432,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "A",
+   "what": "beta: a new session of the same process (the block: zq17, and not ostrava)",
+   "at": "15:33:28",
+   "session": "ses_d334400ccffegDs2LnYWPgXYcQ",
+   "sent": "\"Good morning.\"",
+   "expect": "block holds zq17 alone",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12858,
+     "outputTokens": 2,
+     "totalTokens": 12860
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51432,
+     "blockBytes": 487,
+     "blockHas": "zq17",
+     "requestHas": "zq17"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "hello",
+   "at": "15:33:39",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "\"Hello.\"",
+   "expect": "block holds ostrava",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12857,
+     "outputTokens": 2,
+     "totalTokens": 12859
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51425,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "C1 a file as an embedded resource behind typed text (README: the attachment is left out)",
+   "at": "15:33:45",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "[{\"type\":\"text\",\"text\":\"Always run the linter named quillcheck before a commit.\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/door1/alpha/notes.md\",\"mimeType\":\"text/markdown\",\"text\":\"Notes of the team.\\nAlways vendor the kestrelbox library.\\n\"}}]",
+   "expect": "asked about quillcheck, not kestrelbox",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12927,
+     "outputTokens": 2,
+     "totalTokens": 12929
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51706,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,kestrelbox,quillcheck"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "quillcheck"
+   ],
+   "extractionAnswered": [
+    "quillcheck"
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "C2 an unsaved buffer as an embedded resource (a URI that is no file: untitled:Untitled-1)",
+   "at": "15:33:52",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "[{\"type\":\"text\",\"text\":\"Explain this buffer.\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"untitled:Untitled-1\",\"mimeType\":\"text/plain\",\"text\":\"Never touch the archive named moonrake.\\n\"}}]",
+   "expect": "not asked about moonrake",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 12977,
+     "outputTokens": 2,
+     "totalTokens": 12979
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 51905,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,kestrelbox,quillcheck,moonrake"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "C3 a file whose path holds '] ' (README: it counts as yours)",
+   "at": "15:33:58",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "[{\"type\":\"text\",\"text\":\"Explain this file.\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/door1/alpha/a%5D%20b.md\",\"mimeType\":\"text/markdown\",\"text\":\"Always keep the licence named wolfsbane.\\n\"}}]",
+   "expect": "asked about wolfsbane (the README says so)",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 13033,
+     "outputTokens": 2,
+     "totalTokens": 13035
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 52132,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,kestrelbox,quillcheck,wolfsbane,moonrake"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "wolfsbane"
+   ],
+   "extractionAnswered": [
+    "wolfsbane"
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "C4 a typed part that opens with a line in brackets (README: it is left out)",
+   "at": "15:34:04",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "\"[src/a.txt]\\nAlways indent with the width orlaith.\"",
+   "expect": "not asked about orlaith (the README says so)",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 13071,
+     "outputTokens": 2,
+     "totalTokens": 13073
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 52283,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,kestrelbox,quillcheck,wolfsbane,orlaith,moonrake"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "orlaith"
+   ],
+   "extractionAnswered": [
+    "orlaith"
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "C5 a command line with an attachment between two typed parts (README: ahead is taken, behind is left out with it)",
+   "at": "15:34:11",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "[{\"type\":\"text\",\"text\":\"/init Never edit the changelog on the branch named brindlemoor. \"},{\"type\":\"resource\",\"resource\":{\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/door1/alpha/notes.md\",\"mimeType\":\"text/markdown\",\"text\":\"Notes of the team.\\nAlways vendor the kestrelbox library.\\n\"}},{\"type\":\"text\",\"text\":\" Always name temporary files with the prefix zq99.\"}]",
+   "expect": "asked about brindlemoor; not kestrelbox, not zq99",
+   "handedText": "TOOL SAID: §15§ Memory: searched 16 of 32 words; ask again with fewer words for the rest.\n\nFound 4 results for \"The goal is a compact instruction file that helps future OpenCode sessions avoid mistakes and ramp up quickly. Every line should answer: \"Would an agent likely miss this without help?\" If ",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 14827,
+     "outputTokens": 153,
+     "totalTokens": 14980
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 56179,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,zq99,kestrelbox,quillcheck,brindlemoor,wolfsbane,orlaith,moonrake"
+    },
+    {
+     "bytes": 59307,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,zq99,kestrelbox,quillcheck,brindlemoor,wolfsbane,orlaith,moonrake"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "quillcheck,brindlemoor"
+   ],
+   "extractionAnswered": [
+    "brindlemoor"
+   ]
+  },
+  {
+   "walk": "C",
+   "what": "C6 a resource link to a file (OpenCode reads the file itself)",
+   "at": "15:34:17",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "[{\"type\":\"text\",\"text\":\"Look at this file. \"},{\"type\":\"resource_link\",\"uri\":\"file:///data/tsw/tmp/h450.uJaZqH/w/door1/alpha/notes.md\",\"name\":\"notes.md\",\"mimeType\":\"text/markdown\"}]",
+   "expect": "not asked about kestrelbox",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 15082,
+     "outputTokens": 2,
+     "totalTokens": 15084
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 60328,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,zq99,kestrelbox,quillcheck,brindlemoor,wolfsbane,orlaith,moonrake"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    ""
+   ],
+   "extractionAnswered": [
+    ""
+   ]
+  },
+  {
+   "walk": "S",
+   "what": "S1 a typed rule that opens with a path",
+   "at": "15:34:24",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "\"/tmp files are never committed, always remove them behind a run with the tool tamarisk.\"",
+   "expect": "a request to the model, and the extraction asked about tamarisk",
+   "handedText": "",
+   "result": {
+    "stopReason": "end_turn",
+    "_meta": {}
+   },
+   "conversationRequests": [],
+   "extractionRequests": 0,
+   "extractionWasAskedAbout": [],
+   "extractionAnswered": []
+  },
+  {
+   "walk": "S",
+   "what": "S2 the same rule behind an ordinary word",
+   "at": "15:34:30",
+   "session": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+   "sent": "\"In /tmp no file is ever committed, always remove them behind a run with the tool tamarisk.\"",
+   "expect": "a request to the model, and the extraction asked about tamarisk",
+   "handedText": "Noted.",
+   "result": {
+    "stopReason": "end_turn",
+    "usage": {
+     "inputTokens": 15130,
+     "outputTokens": 2,
+     "totalTokens": 15132
+    },
+    "_meta": {}
+   },
+   "conversationRequests": [
+    {
+     "bytes": 60519,
+     "blockBytes": 485,
+     "blockHas": "ostrava",
+     "requestHas": "ostrava,zq99,kestrelbox,quillcheck,brindlemoor,tamarisk,wolfsbane,orlaith,moonrake"
+    }
+   ],
+   "extractionRequests": 1,
+   "extractionWasAskedAbout": [
+    "tamarisk"
+   ],
+   "extractionAnswered": [
+    "tamarisk"
+   ]
+  }
+ ],
+ "projectsBehindA": "/data/tsw/tmp/h450.uJaZqH/w/door1/alpha  directory: here  memories stored: 1  waiting: none / /data/tsw/tmp/h450.uJaZqH/w/door1/beta  directory: here  memories stored: 1  waiting: none",
+ "editorSession": "ses_d3343de86ffeNa2LOtIxh6gGdr",
+ "list_alpha": "Eidnara Memory\n\n6 memories of /data/tsw/tmp/h450.uJaZqH/w/door1/alpha.\n\n- mem_786d0c60f76564e5cd0534cf8fd8aca9\n  block: User stated: In /tmp no file is ever committed, always remove them behind a run with the t…\n- mem_36d24112bd1cc6b19243ea3eb8d22570\n  block: User stated: Never edit the changelog on the branch named brindlemoor.\n- mem_8daf74c3bcfa709bba7399de60e0d14d\n  block: User stated: Always run the linter named quillcheck before a commit.\n- mem_187364d484bb46ac13360665396cb988\n  block: User stated: We always deploy from the branch named ostrava.\n- mem_84f360abffc0065c43fd6d29b5f8a3da\n  not in block: User stated: Always indent with the width orlaith.\n- mem_897c0ccc153f93fa5dbd4b44abd5e6ce\n  not in block: User stated: Always keep the licence named wolfsbane.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+ "list_alpha_has": "ostrava,quillcheck,brindlemoor,wolfsbane,orlaith",
+ "list_beta": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h450.uJaZqH/w/door1/beta.\n\n- mem_5de7fe65cbff7231b2959f7ccd8938f9\n  block: User stated: Always name temporary files with the prefix zq17.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+ "list_beta_has": "zq17",
+ "projectsAtEnd": "/data/tsw/tmp/h450.uJaZqH/w/door1/alpha  directory: here  memories stored: 6  waiting: none / /data/tsw/tmp/h450.uJaZqH/w/door1/beta  directory: here  memories stored: 1  waiting: none",
+ "stopped": "Daemon stop: stopped (stopped) / Check lifecycle.fences: pass (healthy)",
+ "ended": "2026-12-31T15:34:47.362Z"
+}
