@@ -3218,6 +3218,29 @@ mod tests {
         }
     }
 
+    /// Without a stored summary the trigger does not wait for queued drops at the forced level, and a first group
+    /// larger than the cap still goes whole.
+    #[test]
+    fn queued_drops_do_not_put_off_the_first_summary_of_a_first_call_larger_than_the_cap() {
+        for (case, mut window) in first_groups_larger_than_the_cap() {
+            let last_result = window.last().unwrap().message_ordinal;
+            window.push(text_msg(last_result + 1, Role::Assistant, "done"));
+            window.push(sized(text_msg(last_result + 2, Role::User, "go on"), 5_000));
+            for usage in [95.0, 88.0] {
+                let mut context = behind_a_stored_end(usage);
+                context.boundary.last_history_segment_end_ordinal = None;
+                // The drops promise 10 percent of the window, under the target of 48.75.
+                context.projected_post_drop_percentage = Some(10.0);
+                let decision = check_history_segment_trigger(&window, &context);
+                assert_eq!(
+                    (decision.reason, decision.consume_through_ordinal),
+                    (Some(TriggerReason::ForceBand), Some(last_result)),
+                    "{case} at {usage}"
+                );
+            }
+        }
+    }
+
     /// Only the first message, or the group that it begins, takes a head past the cap of 16,250 tokens.
     #[test]
     fn the_cap_ends_every_head_but_that_of_a_first_message_or_group_larger_than_it() {
