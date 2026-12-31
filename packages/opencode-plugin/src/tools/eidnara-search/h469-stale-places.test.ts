@@ -119,6 +119,9 @@ test("h469: generated stores against a ranking that knows every mark", async () 
     };
     let equal = 0;
     let liveLost = 0;
+    // The most questions for marks that one store's search sent, and the stores whose answer says that the asking was cut.
+    let mostQuestions = 0;
+    let cut = 0;
     const stores = 300;
     for (let store = 0; store < stores; store += 1) {
         const kernel = new FakeKernel();
@@ -178,9 +181,12 @@ test("h469: generated stores against a ranking that knows every mark", async () 
         const staleOf = new Set(specs.filter((spec) => spec.stale).map((spec) => spec.object));
         const live = (ids: string[]) => ids.filter((object) => !staleOf.has(object)).length;
         if (live(answered) < live(expected)) liveLost += 1;
+        const questions = transport.calls.filter(({ method }) => method === "kernel.chain").length;
+        mostQuestions = Math.max(mostQuestions, questions);
+        if (execution.text.includes("than the search asked about for a stale mark")) cut += 1;
     }
     console.log(
-        `h469-generated stores=${stores} answered_as_the_full_ranking=${equal} stores_that_lost_a_live_memory=${liveLost}`,
+        `h469-generated stores=${stores} answered_as_the_full_ranking=${equal} stores_that_lost_a_live_memory=${liveLost} most_questions=${mostQuestions} stores_cut=${cut}`,
     );
     expect(equal + liveLost).toBeGreaterThanOrEqual(0);
 });
