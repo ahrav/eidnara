@@ -716,6 +716,39 @@ fn a_stored_length_below_zero_is_no_size() {
     assert_eq!(stored(0).unwrap(), Some(0));
 }
 
+/// `has_live_evidence` ends at the first live capture of a digest, behind an ended one that sorts ahead of it. It
+/// rejects a read of the id of each live capture, and one that looks at the first row alone.
+#[test]
+fn a_look_under_live_evidence_costs_the_same_however_many_captures_hold_the_bytes() {
+    let steps = |captures: usize| {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let mut digest = ingest(&store, "ended", b"one text").digest;
+        let retired = store.commit(intent("retire"), |envelope| {
+            envelope.retire_evidence("object-ended")?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        for index in 0..captures {
+            digest = ingest(&store, &format!("held-{index}"), b"one text").digest;
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            assert_eq!(preview.live_evidence_of(&digest)?.len(), captures);
+            preview.sqlite_steps_for_test(|envelope| envelope.has_live_evidence(&digest))
+        });
+        let (_, (steps, live)) = read.unwrap();
+        assert!(live);
+        steps
+    };
+    let (one, many) = (steps(1), steps(200));
+    assert!(
+        many <= one + one / 4,
+        "a look over 200 live captures took {many} SQLite steps; over 1, {one}"
+    );
+}
+
 #[test]
 fn purge_removes_actual_digest_temp_from_concurrent_dedup_ingest() {
     let root = tempfile::tempdir().unwrap();

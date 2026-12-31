@@ -625,10 +625,9 @@ impl KernelStore {
                 continue;
             }
             let start = Instant::now();
-            let live = self.preview(start + ASK_WAIT, |store| store.live_evidence_of(&digest));
+            let live = self.preview(start + ASK_WAIT, |store| store.has_live_evidence(&digest));
             // An unlink that cannot read its shard would refuse every later ingest.
-            let free =
-                presence == ObjectPresence::Present && live.is_ok_and(|(_, live)| live.is_empty());
+            let free = presence == ObjectPresence::Present && live.is_ok_and(|(_, live)| !live);
             asked += usize::from(free);
             if free && self.reclaim_artifact(&digest, now, Instant::now() + ASK_WAIT) == Ok(true) {
                 reclaimed += 1;
