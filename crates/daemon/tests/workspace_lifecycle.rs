@@ -39,6 +39,8 @@ mod export;
 mod files;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
+#[path = "workspace_lifecycle/outside_h424.rs"]
+mod outside_h424;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/roots.rs"]

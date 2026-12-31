@@ -2325,3 +2325,76 @@ async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
         assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
     }
 }
+
+/// Seat h424's measurement (outside seat, explore, statement O2.5), kept on its own branch and in no tree that a ticket
+/// lands: the README's road from a named person's typed rule to a rule of the project's, "state it in a new session
+/// with the name taken out". The store then holds the rule twice, the project's copy names nobody as its author, and
+/// the person's own block holds two lines of one sentence. Each line that begins `H424` is a cell of the seat's table;
+/// run it as `cargo test --locked -p daemon --lib outside_h424 -- --nocapture`.
+#[tokio::test]
+async fn outside_h424_the_readmes_road_from_a_persons_typed_rule_to_the_projects() {
+    let rig = Rig::new().await;
+    let rows = |rig: &Rig, step: &str| {
+        let mut rows = rig.rows_of(RULE);
+        rows.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        let own = rig.reader(ALICE).reader_id();
+        for (domain, scope, said) in &rows {
+            let scope = if *scope == own {
+                "alice's"
+            } else {
+                "the project's"
+            };
+            println!(
+                "H424 typed | {step} | stored | {domain} under {scope} scope, author={:?} applies_to={:?}",
+                said.author, said.applies_to
+            );
+        }
+        rows
+    };
+    let lines = async |rig: &Rig, step: &str, route: Route| {
+        let block = rig.block(route).await.unwrap_or_default();
+        let held: Vec<&str> = block.lines().filter(|line| line.contains(RULE)).collect();
+        let shown: Vec<String> = held
+            .iter()
+            .map(|line| {
+                line.split_once(": ")
+                    .map_or(*line, |(_, text)| text)
+                    .to_owned()
+            })
+            .collect();
+        println!(
+            "H424 typed | {step} | block of {} ({}) | {} line(s): {shown:?}",
+            route.1,
+            route.2.unwrap_or("no name"),
+            shown.len()
+        );
+        shown
+    };
+
+    rig.state(ALICE, ("m1", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    let stored = rows(&rig, "1 alice types the rule under her name");
+    assert_eq!(stored.len(), 2, "{stored:?}");
+    assert!(stored.iter().all(|row| row.2 == by("alice")));
+    let own = format!("(for this user alone) {}", stated(RULE));
+    assert_eq!(lines(&rig, "1", ALICE_LATER).await, [own]);
+    assert!(lines(&rig, "1", BOB).await.is_empty());
+    assert!(lines(&rig, "1", NOBODY).await.is_empty());
+
+    rig.state(NOBODY, ("m2", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    let stored = rows(&rig, "2 the same sentence typed with the name taken out");
+    assert_eq!(stored.len(), 4, "the rule stands twice: {stored:?}");
+    let unnamed = stored
+        .iter()
+        .filter(|row| row.2 == DecisionAttribution::default());
+    assert_eq!(unnamed.count(), 2, "the project's copy names no author");
+    let hers = lines(&rig, "2", ALICE_LAST).await;
+    assert_eq!(
+        hers.len(),
+        2,
+        "her block holds the sentence twice: {hers:?}"
+    );
+    assert_eq!(lines(&rig, "2", BOB_LATER).await, [stated(RULE)]);
+    assert_eq!(lines(&rig, "2", NOBODY_LATER).await, [stated(RULE)]);
+}
