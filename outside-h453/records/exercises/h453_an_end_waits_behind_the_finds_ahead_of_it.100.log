@@ -1,0 +1,13 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test h453::h453_an_end_waits_behind_the_finds_ahead_of_it ... h453 end-behind-finds: finds_ahead=100 answered_with_the_note=49 unavailable=51 other=0 the_end_answered_ms=5342
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 11.90s
+
+
+real	0m12.179s
+user	0m11.322s
+sys	0m0.625s

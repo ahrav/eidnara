@@ -1,0 +1,14 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.34s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test h453::h453_an_end_waits_behind_the_finds_ahead_of_it ... h453 end-behind-finds: finds_ahead=12 answered_with_the_note=12 unavailable=0 other=0 the_end_answered_ms=1411
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 7.95s
+
+
+real	0m13.371s
+user	0m15.379s
+sys	0m4.027s

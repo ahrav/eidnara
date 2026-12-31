@@ -271,6 +271,16 @@ async fn h453_a_daemon_is_killed_while_a_writer_commits() {
         };
         let ((acknowledged, unanswered), ()) = tokio::join!(writer, killer);
         next += acknowledged.len() as u64;
+        // Each statement that this round answered ahead of the kill answers the same memory behind it.
+        for (number, memory) in &acknowledged {
+            let again = put(&site, *number)
+                .await
+                .expect("an answered statement, sent again");
+            assert_eq!(
+                &again, memory,
+                "n-{number} answers another memory behind the kill"
+            );
+        }
         written.extend(acknowledged);
         if let Some(number) = unanswered {
             unanswered_rounds += 1;
@@ -288,16 +298,16 @@ async fn h453_a_daemon_is_killed_while_a_writer_commits() {
             written.push((number, first));
             next += 1;
         }
-        // Each statement that was answered ahead of the kill answers the same memory behind it.
-        for (number, memory) in &written {
-            let again = put(&site, *number)
-                .await
-                .expect("an answered statement, sent again");
-            assert_eq!(
-                &again, memory,
-                "n-{number} answers another memory behind the kill"
-            );
-        }
+    }
+    // Behind the last kill every statement of the run answers its memory once more.
+    for (number, memory) in &written {
+        let again = put(&site, *number)
+            .await
+            .expect("a statement of the run, sent again at its end");
+        assert_eq!(
+            &again, memory,
+            "n-{number} answers another memory at the end"
+        );
     }
     let held = site
         .plugin_read(&portable_gateway::unmapped_root("team-x"))
@@ -367,7 +377,8 @@ async fn h453_a_daemon_is_killed_while_typed_messages_are_offered() {
         let writer = async {
             let mut taken = Vec::new();
             let mut number = next;
-            while !stop.get() {
+            // Capture's queue takes 1,024 waiting messages of a project, and nothing here takes work from it.
+            while !stop.get() && number < 1_000 {
                 op_history::mark("test", "offer", &format!("typed-{number}"));
                 match try_request_json(&client, open, offer(&project, number)).await {
                     Ok(answer) => {
@@ -400,12 +411,20 @@ async fn h453_a_daemon_is_killed_while_typed_messages_are_offered() {
         };
         let ((taken, unanswered), ()) = tokio::join!(writer, killer);
         next += taken.len() as u64;
-        answered.extend(taken);
         let (client, open) = route(&connection_file, &project).await;
         let again = async |number: u64| {
             let answer = try_request_json(&client, open, offer(&project, number)).await;
             answer.unwrap_or_else(|error| panic!("typed-{number}, offered again: {error}"))
         };
+        // Each offer that this round answered ahead of the kill answers the same job behind it.
+        for (number, answer) in &taken {
+            assert_eq!(
+                &again(*number).await,
+                answer,
+                "typed-{number} answers another job behind the kill"
+            );
+        }
+        answered.extend(taken);
         if let Some(number) = unanswered {
             unanswered_rounds += 1;
             op_history::mark("test", "again", &format!("typed-{number}"));
@@ -418,11 +437,16 @@ async fn h453_a_daemon_is_killed_while_typed_messages_are_offered() {
             answered.push((number, first));
             next += 1;
         }
+    }
+    // Behind the last kill every offer of the run answers its job once more.
+    {
+        let (client, open) = route(&connection_file, &project).await;
         for (number, answer) in &answered {
+            let again = try_request_json(&client, open, offer(&project, *number)).await;
+            let again = again.unwrap_or_else(|error| panic!("typed-{number}, at the end: {error}"));
             assert_eq!(
-                &again(*number).await,
-                answer,
-                "typed-{number} answers another job behind the kill"
+                &again, answer,
+                "typed-{number} answers another job at the end"
             );
         }
     }
@@ -448,5 +472,47 @@ async fn h453_a_daemon_is_killed_while_typed_messages_are_offered() {
     println!(
         "h453 killed-while-offering: rounds={rounds} messages={next} rounds_with_an_offer_unanswered={unanswered_rounds} queued={}",
         queued.len()
+    );
+}
+
+/// `H453_FINDS_AHEAD` Finds that each return the one note of their word, then an `end` of the binding, in one write:
+/// how many of the Finds the gateway answers with that note behind the `end`'s arrival, how many it sheds, and how
+/// long the `end` waits. The contract has the gateway work the lines in their order.
+#[tokio::test]
+async fn h453_an_end_waits_behind_the_finds_ahead_of_it() {
+    let ahead = std::env::var("H453_FINDS_AHEAD").ok();
+    let ahead: usize = ahead.and_then(|ahead| ahead.parse().ok()).unwrap_or(12);
+    let site = Site::start().await;
+    let bob = Who::new("team-x", "bob");
+    let stripe = site
+        .write(&bob, "stripe", "the zebra crossing stands at the east gate")
+        .await;
+    let (mut his, handle) = filled(&site).await;
+    let mut lines: Vec<String> = (1..=ahead)
+        .map(|sent| find(&format!("f-{sent}"), &handle, "zebra", 5000))
+        .collect();
+    lines.push(json!({"end": {"request_id": "u-1", "handle": handle}}).to_string());
+    op_history::mark("test", "sent", &format!("finds={ahead} end"));
+    let written = std::time::Instant::now();
+    his.send(lines.join("\n").as_bytes());
+    let (mut with_the_note, mut shed, mut other) = (0, 0, 0);
+    for sent in 1..=ahead {
+        let answer = his.answer();
+        assert_eq!(answer["request_id"], format!("f-{sent}"), "{answer}");
+        let results = answer["results"].as_array().map_or(0, Vec::len);
+        match (results, answer["sources"][0]["outcome"].as_str()) {
+            (1, Some("complete")) => {
+                assert_eq!(answer["results"][0]["key"], stripe.object_id, "{answer}");
+                with_the_note += 1;
+            }
+            (0, Some("unavailable")) => shed += 1,
+            _ => other += 1,
+        }
+    }
+    let ended = his.answer();
+    let waited_ms = written.elapsed().as_millis();
+    assert_eq!(ended, json!({"request_id": "u-1", "outcome": "ended"}));
+    println!(
+        "h453 end-behind-finds: finds_ahead={ahead} answered_with_the_note={with_the_note} unavailable={shed} other={other} the_end_answered_ms={waited_ms}"
     );
 }
