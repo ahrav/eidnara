@@ -10,7 +10,7 @@ held that count against runs with one capability off. The findings went to the l
 copy of each as it stood when this was pushed.
 
 Host x86_64 (`uname -m`), 96 cores; default branch at `4a6ff1b9eb`; debug `direct_host_fixture` and `eval_runner`;
-OpenCode 1.19.6, Pi 1.10.0, Bun 1.3.14, Node 24.24.0; 08:21 to 12:21 UTC on 31 December 2026. Every model call was
+OpenCode 1.19.6, Pi 1.10.0, Bun 1.3.14, Node 24.24.0; 08:21 to 10:55 UTC on 31 December 2026. Every model call was
 answered by the repository's scripted model (`packages/e2e-tests/src/ab-eval/scripted-model.ts`); none left the host.
 
 ## What the branch changes outside this directory
