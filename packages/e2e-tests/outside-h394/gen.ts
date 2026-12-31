@@ -57,6 +57,8 @@ export const ALPHABETS: Record<string, readonly string[]> = {
         "]",
         "Unstable background agent appears idle",
     ],
+    // A reminder inside of a directive and its list, and around them.
+    lists: [OPEN, CLOSE, DIRECTIVE, NOTICE, "\n", "\n\n", " ", "-", "w", "\r\n"],
     // The tag's case and a letter that only Unicode case takes for an `s`.
     cases: [OPEN, CLOSE, "<SYSTEM-REMINDER>", "</System-Reminder>", "<\u017Fystem-reminder>", DIRECTIVE, "\n", " ", "w"],
     // What a user pastes whole: a code fence and a pair of tag lines, around a marker.
