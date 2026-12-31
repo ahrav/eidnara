@@ -390,6 +390,30 @@ describe("OpenCode native memory capture executor", () => {
         expect(h.calls).toContain("prompt native-child-1");
     });
 
+    // Outside seat h403. The two errors are the bytes that OpenCode 1.19.6 published on `/global/event` for the
+    // extraction's session in the seat's runs: after a client of the server sent `POST /session/<id>/abort` to it, and
+    // after the person's own `provider.<id>.options.timeout` ended its request. Neither says anything of what the
+    // model wrote. The first is an end by a caller, for which the wire has `cancelled`; the second is a time limit, which
+    // this executor books as `provider_unavailable` where the limit is its own. As `model_failed` each spends one of
+    // the nine tries that end a message, and the third pauses it for six hours.
+    it.each([
+        [{ name: "MessageAbortedError", data: { message: "Aborted" } }, "cancelled"],
+        [
+            { name: "UnknownError", data: { message: "The operation timed out." } },
+            "provider_unavailable",
+        ],
+    ] as const)("books the harness's own end %j as %s", async (error, outcome) => {
+        const h = harness({ error });
+        lastClient = h.client;
+        await expect(
+            openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            ),
+        ).rejects.toThrow(`Native memory capture: ${outcome}`);
+        expect(h.calls).toContain("prompt native-child-1");
+    });
+
     // OpenCode gives a refused prompt this name for its words, for a 413 or for the code of the window, and keeps no
     // status. A text that names the window or the size is the model's. One that counts tokens or speaks of a throttle
     // is the provider's, whatever code stands in the body.
