@@ -1,0 +1,23 @@
+    Finished `release` profile [optimized] target(s) in 0.08s
+     Running tests/outside_h409.rs (target/release/deps/outside_h409-df00aee7ba007d12)
+
+running 1 test
+H409 sampled: Bounds { events: 8, faults: 3, restarts: 2, resends: 1, decides: 2, count: 1000 }, 1000000 schedules a kind
+test h409_sampled has been running for over 60 seconds
+H409 sampled: landed, keeps count and lines | Agrees/open 16567, Agrees/settled 978825, Dead/open 1343, Stale/open 1082, Lost/open 1187, Lost/settled 996
+H409 sampled: landed, keeps count, loses lines | Agrees/open 16700, Agrees/settled 977790, Dead/open 1234, Dead/settled 970, Stale/open 1102, Lost/open 1205, Lost/settled 999
+H409 sampled: landed, loses count and lines | Agrees/open 4882, Agrees/settled 428390, Dead/open 499, Dead/settled 514, Stale/open 44770, Stale/settled 8691, Lost/open 512113, Lost/settled 141
+H409 sampled: landed, loses count and lines, careful | Agrees/open 15506, Agrees/settled 417575, Dead/open 386, Dead/settled 489, Stale/open 54458, Stale/settled 165, Lost/open 511394, Lost/settled 27
+H409 sampled: order named, keeps count and lines | Agrees/open 16573, Agrees/settled 979824, Dead/open 1345, Stale/open 1083, Lost/open 1175
+H409 sampled: order named, keeps count, loses lines | Agrees/open 16711, Agrees/settled 979773, Dead/open 1220, Stale/open 1098, Lost/open 1198
+H409 sampled: order named, loses count and lines | Agrees/open 14843, Agrees/settled 978824, Dead/open 1076, Dead/settled 522, Stale/open 1238, Stale/settled 168, Lost/open 3329
+H409 sampled: fence, keeps count and lines | Agrees/open 16570, Agrees/settled 979823, Dead/open 1349, Stale/open 1083, Lost/open 1175
+H409 sampled: fence, keeps count, loses lines | Agrees/open 16715, Agrees/settled 979770, Dead/open 1219, Stale/open 1098, Lost/open 1198
+H409 sampled: fence, loses count and lines | Agrees/open 4990, Agrees/settled 442228, Dead/open 485, Stale/open 43814, Stale/settled 8473, Lost/open 500010
+H409 sampled: fence and count anew, keeps count and lines | Agrees/open 16570, Agrees/settled 979823, Dead/open 1349, Stale/open 1083, Lost/open 1175
+H409 sampled: fence and count anew, keeps count, loses lines | Agrees/open 16715, Agrees/settled 979770, Dead/open 1219, Stale/open 1098, Lost/open 1198
+H409 sampled: fence and count anew, loses count and lines | Agrees/open 16715, Agrees/settled 979770, Dead/open 1219, Stale/open 1098, Lost/open 1198
+test h409_sampled ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 122.81s
+

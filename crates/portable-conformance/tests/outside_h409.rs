@@ -218,8 +218,13 @@ impl World {
 
     /// Binds one more gateway for the workspace and the principal, and gives its place.
     fn bind(&mut self) -> usize {
+        self.bind_as("w", "p")
+    }
+
+    /// Binds one more gateway for this workspace and this principal, and gives its place.
+    fn bind_as(&mut self, workspace: &str, principal: &str) -> usize {
         let gateway = self.handles.len();
-        let request = json!({"request_id": "b", "versions": [2], "workspace": "w", "principal": "p",
+        let request = json!({"request_id": "b", "versions": [2], "workspace": workspace, "principal": principal,
             "host_session": "s", "sources": [SOURCE], "operations": ["find", "write"]});
         let request: BindRequest = serde_json::from_value(request).expect("a Bind");
         let extra = Map::new();
@@ -523,13 +528,46 @@ struct Tape {
     /// The choice taken at each point so far, and how many there were.
     taken: Vec<(u32, u32)>,
     at: usize,
+    /// The state of a sampled schedule's generator, where the schedule is drawn and not replayed.
+    drawn: Option<u64>,
 }
 
 /// The choices of one schedule, replayed from its start. A point past the tape takes its first choice.
 impl Tape {
+    /// A tape whose choices are drawn from the seed.
+    fn sampled(seed: u64) -> Self {
+        Self {
+            drawn: Some(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+            ..Self::default()
+        }
+    }
+
+    /// A number below `of` from the generator (xorshift64).
+    fn draws(state: &mut u64, of: u32) -> u32 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        u32::try_from((*state >> 33) % u64::from(of)).expect("below a u32")
+    }
+
+    /// The way a line fares: as [`choose`](Self::choose), but a drawn schedule answers three lines of four.
+    fn fares(&mut self, of: u32) -> u32 {
+        let Some(state) = self.drawn.as_mut().filter(|_| of > 1) else {
+            return self.choose(of);
+        };
+        if Self::draws(state, 4) == 0 {
+            1 + Self::draws(state, of - 1)
+        } else {
+            0
+        }
+    }
+
     fn choose(&mut self, of: u32) -> u32 {
         if of <= 1 {
             return 0;
+        }
+        if let Some(state) = self.drawn.as_mut() {
+            return Self::draws(state, of);
         }
         if self.at == self.taken.len() {
             self.taken.push((0, of));
@@ -620,7 +658,7 @@ impl Sim<'_> {
             (_, 0) => 4,
             _ => 6,
         };
-        let way = self.tape.choose(ways);
+        let way = self.tape.fares(ways);
         let (answer, note) = match way {
             0 => match self.world.deliver(*gateway, form) {
                 // The action for `denied`: the host binds a new gateway and sends the line there.
@@ -934,7 +972,7 @@ fn one(world: &mut World, tape: &mut Tape, kind: Kind, bounds: Bounds) -> (End, 
             }
         }
     }
-    if sim.down {
+    while sim.down {
         host.restarts(&mut sim);
     }
     sim.arrivals();
@@ -989,10 +1027,7 @@ fn setting(name: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-/// Every schedule of a small host over one key, by its end, at the landed rule and at the prototype's.
-#[test]
-#[ignore = "a measurement of an outside seat"]
-fn h409_schedules() {
+fn kinds() -> Vec<Kind> {
     let kind = |name, keeps_count, keeps_lines, careful, rule| Kind {
         name,
         keeps_count,
@@ -1000,39 +1035,24 @@ fn h409_schedules() {
         careful,
         rule,
     };
-    let (named, fence, anew) = (
-        Rule::Named,
-        Rule::Fence { anew: false },
-        Rule::Fence { anew: true },
-    );
-    let kinds = [
-        kind(
-            "landed, keeps count and lines",
-            true,
-            true,
-            false,
-            Rule::Landed,
-        ),
+    let (landed, named) = (Rule::Landed, Rule::Named);
+    let (fence, anew) = (Rule::Fence { anew: false }, Rule::Fence { anew: true });
+    vec![
+        kind("landed, keeps count and lines", true, true, false, landed),
         kind(
             "landed, keeps count, loses lines",
             true,
             false,
             false,
-            Rule::Landed,
+            landed,
         ),
-        kind(
-            "landed, loses count and lines",
-            false,
-            false,
-            false,
-            Rule::Landed,
-        ),
+        kind("landed, loses count and lines", false, false, false, landed),
         kind(
             "landed, loses count and lines, careful",
             false,
             false,
             true,
-            Rule::Landed,
+            landed,
         ),
         kind(
             "order named, keeps count and lines",
@@ -1079,31 +1099,59 @@ fn h409_schedules() {
             false,
             anew,
         ),
-    ];
-    let most = usize::try_from(setting("H409_EVENTS", 4)).expect("few");
-    let bounds = Bounds {
-        events: 0,
-        faults: u32::try_from(setting("H409_FAULTS", 2)).expect("few"),
-        restarts: u32::try_from(setting("H409_RESTARTS", 1)).expect("few"),
+    ]
+}
+
+fn bounds(events: u64, faults: u64, restarts: u64) -> Bounds {
+    Bounds {
+        events: usize::try_from(setting("H409_EVENTS", events)).expect("few"),
+        faults: u32::try_from(setting("H409_FAULTS", faults)).expect("few"),
+        restarts: u32::try_from(setting("H409_RESTARTS", restarts)).expect("few"),
         resends: 1,
         decides: 2,
         count: 1000,
+    }
+}
+
+fn cells(ends: &BTreeMap<(End, bool), (u64, Vec<String>)>) -> String {
+    let cell = |((end, settled), (count, _)): (&(End, bool), &(u64, Vec<String>))| {
+        let holds = if *settled { "settled" } else { "open" };
+        format!("{end:?}/{holds} {count}")
     };
-    println!("H409 schedules: bounds {bounds:?}, events 1 to {most}");
-    let of = |kind: Kind| {
+    ends.iter().map(cell).collect::<Vec<_>>().join(", ")
+}
+
+/// Runs `of` for each kind on a thread of its own, and prints what each gave in the kinds' order.
+fn each_kind(of: impl Fn(Kind) -> Vec<String> + Sync) {
+    let lines: Vec<Vec<String>> = std::thread::scope(|scope| {
+        let of = &of;
+        let running: Vec<_> = (kinds().into_iter())
+            .map(|kind| scope.spawn(move || of(kind)))
+            .collect();
+        (running.into_iter())
+            .map(|kind| kind.join().expect("it ends"))
+            .collect()
+    });
+    for line in lines.iter().flatten() {
+        println!("{line}");
+    }
+}
+
+/// Every schedule of a small host over one key, by its end, at the landed rule and at the prototypes'.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_schedules() {
+    let bounds = bounds(4, 2, 1);
+    println!("H409 schedules: {bounds:?}, events 1 to {}", bounds.events);
+    each_kind(|kind| {
+        let name = kind.name;
         let mut lines = Vec::new();
         let mut shown = Vec::new();
-        for events in 1..=most {
+        for events in 1..=bounds.events {
             let started = std::time::Instant::now();
             let ends = explore(kind, Bounds { events, ..bounds });
             let total: u64 = ends.values().map(|(count, _)| count).sum();
-            let cells: Vec<String> = (ends.iter())
-                .map(|((end, settled), (count, _))| {
-                    let holds = if *settled { "settled" } else { "open" };
-                    format!("{end:?}/{holds} {count}")
-                })
-                .collect();
-            let (name, cells, took) = (kind.name, cells.join(", "), started.elapsed().as_secs());
+            let (cells, took) = (cells(&ends), started.elapsed().as_secs());
             lines.push(format!(
                 "H409 schedules: {name} | events {events} | {total} schedules | {cells} | {took} s"
             ));
@@ -1112,21 +1160,117 @@ fn h409_schedules() {
                     continue;
                 }
                 shown.push(*end);
-                lines.push(format!("H409 shortest {end:?} that the host holds as settled ({name}, events {events}):"));
+                lines.push(format!(
+                    "H409 shortest {end:?} that the host holds as settled ({name}, events {events}):"
+                ));
                 lines.extend(trace.iter().map(|line| format!("H409   {line}")));
             }
         }
         lines
-    };
-    let lines: Vec<Vec<String>> = std::thread::scope(|scope| {
-        let running: Vec<_> = kinds.map(|kind| scope.spawn(move || of(kind))).into();
-        (running.into_iter())
-            .map(|kind| kind.join().expect("it ends"))
-            .collect()
     });
-    for line in lines.iter().flatten() {
-        println!("{line}");
+}
+
+/// Schedules drawn at random inside wider bounds than every schedule can be run in, by their end.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_sampled() {
+    let bounds = bounds(8, 3, 2);
+    let samples = setting("H409_SAMPLES", 1_000_000);
+    println!("H409 sampled: {bounds:?}, {samples} schedules a kind");
+    each_kind(|kind| {
+        let mut world = World::new(kind.rule);
+        let mut ends: BTreeMap<(End, bool), (u64, Vec<String>)> = BTreeMap::new();
+        for seed in 1..=samples {
+            world.reset(kind.rule);
+            let mut tape = Tape::sampled(seed);
+            let (end, settled, trace) = one(&mut world, &mut tape, kind, bounds);
+            let entry = ends.entry((end, settled)).or_insert((0, trace.clone()));
+            entry.0 += 1;
+            if trace.len() < entry.1.len() {
+                entry.1 = trace;
+            }
+        }
+        vec![format!("H409 sampled: {} | {}", kind.name, cells(&ends))]
+    });
+}
+
+/// What the fence costs a host that writes one principal's references on two gateways in turn.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_two_writers() {
+    for rule in [Rule::Landed, Rule::Fence { anew: false }] {
+        let mut world = World::new(rule);
+        let second = world.bind();
+        let mut lines = Vec::new();
+        for (order, gateway) in [(1, 0), (2, second), (3, 0), (4, second), (5, 0)] {
+            let form = refer(1, order, 1);
+            let answer = world.deliver(gateway, &form).line();
+            lines.push(format!("gateway {gateway}: {} -> {answer}", form.line()));
+        }
+        let third = world.bind();
+        let form = refer(1, 6, 1);
+        let answer = world.deliver(third, &form).line();
+        lines.push(format!(
+            "gateway {third}, bound behind both: {} -> {answer}",
+            form.line()
+        ));
+        let form = refer(1, 7, 1);
+        let answer = world.deliver(second, &form).line();
+        lines.push(format!("gateway {second}: {} -> {answer}", form.line()));
+        println!(
+            "H409 two writers ({rule:?}): {} | Find {:?}",
+            lines.join("; "),
+            world.finds(COMMON)
+        );
     }
+}
+
+/// What the scripted provider's delete of a workspace leaves of a reference that was handed in for it.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_delete() {
+    use portable_conformance::Statement;
+    let mut world = World::new(Rule::Landed);
+    world.provider.open(None).expect("a store opens");
+    world.handles.clear();
+    let stated = world.provider.seed(&Statement::workspace("w"));
+    world.bind();
+    let handed = walk(&mut world, &[refer(1, 5, 1)]);
+    let workspace = "w".to_owned();
+    let deleted = world.provider.seed(&Statement::Delete { workspace });
+    let found = world.finds(COMMON);
+    let again = walk(&mut world, &[refer(2, 1, 2), refer(2, 6, 2)]);
+    println!(
+        "H409 delete: the workspace stated {stated:?}; {handed}; the delete {deleted:?}; Find {found:?}; {again}"
+    );
+}
+
+/// Whether a gateway of another principal, or of another workspace, that is bound behind a writer and writes fences it.
+#[test]
+#[ignore = "a measurement of an outside seat"]
+fn h409_fence_is_one_principals() {
+    let mut world = World::new(Rule::Fence { anew: false });
+    let mut lines = Vec::new();
+    let mut sends = |world: &mut World, gateway: usize, of: &str, order: u64| {
+        let form = refer(1, order, 1);
+        let answer = world.deliver(gateway, &form).line();
+        lines.push(format!(
+            "gateway {gateway} ({of}): {} -> {answer}",
+            form.line()
+        ));
+    };
+    sends(&mut world, 0, "workspace w, principal p", 1);
+    let other_principal = world.bind_as("w", "q");
+    sends(&mut world, other_principal, "workspace w, principal q", 1);
+    sends(&mut world, 0, "workspace w, principal p", 2);
+    let other_workspace = world.bind_as("v", "p");
+    sends(&mut world, other_workspace, "workspace v, principal p", 1);
+    sends(&mut world, 0, "workspace w, principal p", 3);
+    let same = world.bind_as("w", "p");
+    sends(&mut world, same, "workspace w, principal p", 4);
+    sends(&mut world, 0, "workspace w, principal p", 5);
+    sends(&mut world, other_principal, "workspace w, principal q", 2);
+    println!("H409 fence by principal: {}", lines.join("; "));
 }
 
 /// The landed case files of both directories on the scripted provider, as it landed and behind the fence: how many pass
@@ -1155,10 +1299,8 @@ fn h409_cases() {
     };
     let landed = results(&mut ScriptedProvider::both_versions().with_write());
     let passes = |results: &[CaseResult]| {
-        results
-            .iter()
-            .filter(|result| **result == CaseResult::Pass)
-            .count()
+        let pass = |result: &&CaseResult| **result == CaseResult::Pass;
+        results.iter().filter(pass).count()
     };
     println!(
         "H409 cases: {} files; landed: {} pass",
@@ -1166,11 +1308,10 @@ fn h409_cases() {
         passes(&landed)
     );
     for anew in [false, true] {
-        let fenced = results(
-            &mut ScriptedProvider::both_versions()
-                .with_write()
-                .with_fence(anew),
-        );
+        let mut provider = ScriptedProvider::both_versions()
+            .with_write()
+            .with_fence(anew);
+        let fenced = results(&mut provider);
         println!(
             "H409 cases: fence (count anew {anew}): {} pass",
             passes(&fenced)
