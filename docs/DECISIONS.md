@@ -2917,3 +2917,28 @@ exception and no precedent.
   `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
+
+### D135. What the portable memory interface campaign decided behind its first release, as of its cycle 83
+
+- State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
+  48b334984. The campaign runs on; the next entry of this kind comes with a later cycle's close or its own.
+- Choice, beyond D24:
+  - **Version 2 grows beside version 1 by capabilities.** A build serves both, each new operation is named in Bind's
+    answer, and what release 1 published keeps its bytes. What only a build of `main` serves stands in a section of its
+    own in the contract.
+  - **What a person said as theirs is served under their name alone,** and a session belongs to the project and the
+    person that its first pass named. A second one is refused, not merged.
+  - **A host's own records stay the host's.** Eidnara ranks what the host sends with a question and keeps none of it.
+    For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
+    the host fetches the record itself ahead of showing it.
+  - **What a user lists as not to be kept is taken out ahead of every store and every request to a summarizer,** and is
+    not cleaned up behind.
+  - **Whether a feature is on by default is decided by a comparison** with the harness alone and with a plain lookup,
+    whose thresholds are set ahead of the first run that counts.
+- Reason: each is a choice between two forms that the code would both allow; the one that is taken shows a hidden record
+  to nobody, also where it costs a memory that somebody could have used.
+- What was tried and dropped: a run of the comparison that was started on 2026-12-31 was ended and is no run of record,
+  since its arm for Pi could take a failed attempt for a turn's answer. The cure is a change of that program, and the
+  run is made anew behind it.
+- Evidence: `docs/portable-contract.md`; the parent specifications #1324 and #2032; the isolation target
+  `crates/daemon/tests/portable_isolation/`; `docs/evaluator.md`; #2568 for the arm's first cure.
