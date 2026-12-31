@@ -21,6 +21,10 @@ bytes although they offer nearly the same rows. The prototype keeps the rows in 
 - `crates/daemon/src/memory_capture.rs`: `select_existing_memories_holding`, which keeps up to 32 rows of the last
   work selected in the place of the rows that the ranking put last (`Held` alone).
 - `packages/opencode-plugin/src/shared/memory-capture.ts`: the two members of a work, read where they are well formed.
+- `packages/opencode-plugin/src/hooks/context/memory-capture-native.ts`: OpenCode's executor hands the rows ahead of
+  a work's first mark in as a message that asks for no reply and the rest as the message that is answered, so that
+  OpenCode's own rule (a cache point behind each of the last two messages) sets a point behind those rows. A work
+  that marks nothing is one message, as on the default branch.
 - `packages/pi-plugin/src/memory-capture-native.ts`: `promptPieces` and `withCacheMarkersBehind`; Pi's executor sends
   a work that names cuts as one text block a piece and sets the marker of Pi's provider behind the marked pieces.
 - `crates/daemon/src/outside_h432_prefix_tests.rs`: the measurements (ignored, run by hand). Its route, hand-ins and
@@ -86,7 +90,8 @@ system's blocks (a text's characters, `P` for a cache point), the messages, the 
 `P` a cache point), the tools, and the body's bytes. For that one run the peer wrote each request down as it
 arrived; the line that did so is not in the tree. `opencode-extractions-rows-earlier.txt`: the extractions of a
 second run of that scenario with `opencode-rows-as-an-earlier-message.patch` applied to OpenCode's executor for
-the run alone (the stored rows handed in as an earlier message of the extraction's session): OpenCode's own rule
+the run alone (the stored rows handed in as an earlier message of the extraction's session, cut by a search for
+their end; the executor on this branch cuts at the work's first mark instead): OpenCode's own rule
 then sets a cache point behind the rows. Table F (`table-f-replay-opencode-shape.txt`): the 60 works of a session
 sent to the listener in the shapes of those two records: a mark behind the whole prompt, and a mark behind the
 earlier message and one behind the rest, for the tip's order and for `Held`.
@@ -107,5 +112,8 @@ and the scripted extractor stores what the script says. No model read a prompt i
 here says what the order or a held row does to an extraction's answer. No provider was called: the listener's cache
 follows the rule that Anthropic publishes, with bytes over four for tokens, and it is a model of this seat's. The
 listener's clock is stepped by the replay; the daemon's own five minutes (it holds rows and names marks only that
-long behind a queue's last work) are in the code and not exercised, since no run of the daemon plays time.
-OpenCode's executor is not changed; its wire was read in one run of the repository's own scenario.
+long behind a queue's last work) are held by one test that steps a test clock; no run of a real daemon plays time.
+OpenCode's wire was read in runs of the repository's own scenario: at the default branch's executor, with the
+experiment's patch, and with this branch's executor and no variable set (12 pass, 1 skip, 0 fail each time). No run
+sent a marked work through a real OpenCode: the scenario's daemon is started by the test with an environment of
+its own.

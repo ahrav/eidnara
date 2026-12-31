@@ -82,6 +82,8 @@ function harness(overrides: {
     answered?: unknown;
     /** Settles before the private session's answer is returned. */
     answerGate?: Promise<void>;
+    /** Takes the body of each prompt in the place of the check that it holds the whole prompt of `work`. */
+    bodies?: unknown[];
     /** Runs once the prompt has passed the client's checks. */
     onPrompt?: () => void;
     /** The prompt resolves with OpenCode's aborted-message error once the capture signal aborts. */
@@ -136,7 +138,8 @@ function harness(overrides: {
                 expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 expect(input.body.model).toEqual({ providerID: "custom", modelID: "m" });
                 expect(input.body.system).toBeUndefined();
-                expect(input.body.parts).toEqual([{ type: "text", text: work.prompt }]);
+                if (overrides.bodies) overrides.bodies.push(input.body);
+                else expect(input.body.parts).toEqual([{ type: "text", text: work.prompt }]);
                 // A check that fails above rejects the prompt, which the executor reports as an endpoint's fault.
                 calls.push(`prompt ${input.path.id}`);
                 overrides.onPrompt?.();
@@ -598,6 +601,39 @@ describe("OpenCode native memory capture executor", () => {
     // The private session is deleted behind the answer, so the executor is the last to see what the call took. Rejects a
     // report without the reasoning or with a cache count in the input, one where OpenCode names no whole counts or
     // reasoning alone, one of another model's answer, and none for an answer that was cut.
+    // Outside seat h432, prototype. OpenCode sets a cache point behind each of the last two messages of a request, so
+    // the rows that a work marks go in as a message of their own. A wrong implementation that this rejects: one that
+    // sends the whole prompt in both messages, one that asks a reply of the first, and one that cuts a work that marks
+    // nothing.
+    it("hands the rows ahead of a work's first mark in as a message that asks for no reply, and the rest as the one that is answered", async () => {
+        const bodies: { noReply?: boolean; parts?: unknown }[] = [];
+        const h = harness({ bodies });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const rows =
+            '{"existing_memories":[{"id":"m1","content":"ä rule"},{"id":"m2","content":"another"}';
+        const rest = '],"messages":[{"id":"source_1","text":"new"}]}';
+        const at = Buffer.byteLength(rows);
+        const marked = { ...work, prompt: rows + rest, promptCuts: [at], promptMarks: [at] };
+        const result = await executor(marked, new AbortController().signal);
+        expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        expect(bodies).toMatchObject([
+            { noReply: true, parts: [{ type: "text", text: rows }] },
+            { parts: [{ type: "text", text: rest }] },
+        ]);
+        expect(bodies[1]?.noReply).toBeUndefined();
+        // Both went to the one private session of the extraction.
+        expect(h.calls.filter((call) => call.startsWith("prompt "))).toEqual([
+            "prompt native-child-1",
+            "prompt native-child-1",
+        ]);
+        // A work that names cuts and marks none is one message with its whole prompt, as the default branch sends it.
+        bodies.length = 0;
+        await executor({ ...marked, promptMarks: [] }, new AbortController().signal);
+        expect(bodies).toMatchObject([{ parts: [{ type: "text", text: rows + rest }] }]);
+        expect(bodies).toHaveLength(1);
+    });
+
     it("reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none", async () => {
         const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
         for (const [info, end, isReported] of [

@@ -731,6 +731,33 @@ export function openCodeMemoryCaptureExecutor(
             session = created.id;
             // A project that has ended meanwhile goes by a sign-in that its user can have left. The next try takes another.
             if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
+            // Outside seat h432, prototype: OpenCode sets a cache point of its own behind each of the last two
+            // messages of a request. So a work that marks a place in its stored rows (`promptMarks`) is handed
+            // in as two messages: the rows up to that place first, as a message that asks for no reply, and the
+            // rest as the message that is answered. The point behind the first then stands behind rows that the
+            // queue's next work repeats. A work that marks nothing is one message, as before.
+            const rows = rowsAheadOfTheFirstMark(work);
+            if (rows !== undefined) {
+                const taken = await withTimeout(
+                    Promise.resolve(
+                        client.session.prompt({
+                            path: { id: session },
+                            query: { directory },
+                            signal,
+                            body: {
+                                agent: AGENT,
+                                model: { providerID, modelID },
+                                noReply: true,
+                                parts: [{ type: "text", text: rows.ahead }],
+                            },
+                        } as never),
+                    ),
+                    work.maxDurationMs,
+                    "native capture timed out",
+                );
+                if (resolvedSdkError(taken)) throw new NativeCaptureError("provider_unavailable");
+                if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
+            }
             const response = await withTimeout(
                 Promise.resolve(
                     client.session.prompt({
@@ -742,7 +769,7 @@ export function openCodeMemoryCaptureExecutor(
                             // `system` would append the same instructions a second time.
                             agent: AGENT,
                             model: { providerID, modelID },
-                            parts: [{ type: "text", text: work.prompt }],
+                            parts: [{ type: "text", text: rows?.behind ?? work.prompt }],
                         },
                     } as never),
                 ),
@@ -834,4 +861,19 @@ export function openCodeMemoryCaptureExecutor(
         if (!answer) throw new NativeCaptureError("model_failed");
         return answer;
     };
+}
+
+/**
+ * Outside seat h432, prototype. The prompt of `work` cut at the first place that the work marks for a prompt cache
+ * (`promptMarks`, in bytes): what stands ahead of it and what stands behind. A work that marks no place inside its
+ * prompt is not cut. The place stands behind a row's closing brace, so neither part is cut inside a character.
+ */
+function rowsAheadOfTheFirstMark(work: {
+    prompt: string;
+    promptMarks?: number[];
+}): { ahead: string; behind: string } | undefined {
+    const at = work.promptMarks?.[0];
+    const bytes = Buffer.from(work.prompt);
+    if (at === undefined || at <= 0 || at >= bytes.length) return undefined;
+    return { ahead: bytes.subarray(0, at).toString(), behind: bytes.subarray(at).toString() };
 }
