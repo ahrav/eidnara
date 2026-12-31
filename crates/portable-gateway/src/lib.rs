@@ -33,7 +33,8 @@
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
-//! each `write`, which tells whether its memory is on. No path calls the daemon's batch eligibility
+//! each `write` that the binding allows and that was not shed, which tells whether its memory is on. No path calls the
+//! daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
 //! # What a binding reaches
@@ -942,6 +943,21 @@ impl<D: Daemon> Gateway<D> {
     /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
     /// commit too. The gateway keeps
     /// nothing of the request.
+    ///
+    /// Three states of the store that this build's own writes do not make are not told apart from a call that failed.
+    /// The ids of a new record and of a correction's successor are taken from the `write_id`'s operation key, so they
+    /// name the same record at every send. Where a row of the store already holds the id of a `put`'s record, or a
+    /// retired or foreign row that of a correction's successor, the answer is `unavailable` at every send and nothing is
+    /// written; another `write_id` writes. Where a live record of the same lineage already stands at the id that a
+    /// `correct` derives, the daemon folds the corrected record into it: the answer is `unavailable`, the first
+    /// record's text leaves the workspace's reads, the correction's text is not kept, and sending the same `correct`
+    /// again changes nothing. And a `retire` whose record a person's mark hid between the Read of its pair and its
+    /// commit takes effect and answers `written`. The first two take a holder of the daemon's key who places a row at a
+    /// digest of 128 bits on purpose.
+    ///
+    /// A caller that drops the future this returns gets no answer, and the write may stand all the same: a commit
+    /// that was sent is taken back by nothing. It is to be read as `unavailable`, and the same write sent again under
+    /// the same `write_id` settles it.
     ///
     /// # Panics
     ///

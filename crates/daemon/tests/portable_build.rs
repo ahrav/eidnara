@@ -3999,7 +3999,7 @@ fn every_reach_case_passes_on_a_real_build() {
 }
 
 /// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
-/// `summarize` and `edit`, so the cases that need one are not served.
+/// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();

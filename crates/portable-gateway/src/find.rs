@@ -1259,7 +1259,7 @@ async fn scan<D: Daemon>(
     })
 }
 
-/// A Find or Read call detected a closed connection, or an answer read while the budget
+/// A Find, a Read or a `write` call detected a closed connection, or an answer read while the budget
 /// lasted says the daemon refused the route's root. A closed
 /// connection, and the end of the Bind's own route, also mark the gateway lost through [`Budget::lose`]; every other
 /// loss leaves the gateway serving.

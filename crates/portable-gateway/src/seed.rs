@@ -21,8 +21,8 @@ use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMO
 /// The producer of every seeded commit and of a `write`'s, as the plugins' kernel client writes.
 pub(crate) const PRODUCER: &str = "plugin";
 
-/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, and
-/// of an erase.
+/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, of a
+/// `write`'s `put` and `retire`, of an erase and of an operator's order.
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
