@@ -2829,6 +2829,11 @@ exception and no precedent.
   in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
   `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.
+- Changed by the pull request that adds this line: the ids of statements that had a line and have since been replaced,
+  marked stale, disputed or taken out stay beside m0 too, up to the bound of the block's section that tells of them, and
+  a pass asks what became of those. Two sentences of this entry change with it: a later pass reads the kept ids and asks
+  for the head of each changed one, and a pass of a session with none in its block asks nothing only where it keeps no
+  changed id either.
 
 ### D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone
 

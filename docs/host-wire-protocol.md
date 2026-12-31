@@ -853,7 +853,9 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+`waiting_messages` is absent where none waits.
+On a route that names a principal (Section 7.2), `waiting_under_no_name` gives only `count` and `oldest_at_ms` as defined for `waiting_messages`, but for the queue of the same project and harness whose routes name none; only those routes can lease its sources (Section 7.9), and any memories capture stores from them are kept for the project. The member is reported even with capture off on this route, but is absent on a route that names no principal, when no such source waits, or when the daemon cannot read the count.
+`given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, counts of settled model runs that the daemon observed or that a harness reported to it under a capture lease. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting`, `review` and `extraction` rows for its bound project, one per kind. The project rows combine counts for the bound Kernel project across sessions, harnesses and principals, and deleting a session does not clear those rows. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No counted call means no row, not a zero measurement.
@@ -2878,7 +2880,30 @@ hold are fitted, whatever else the session recorded for the search alone, and th
 these facts. Where the fold changes which of the session's own facts the block holds, it composes m0 anew for that,
 with the `materialize_reason` `coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
-and one that has no line waits. Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
+and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, outside
+the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
+replaced, marked stale, disputed or taken out; a pass tells of them in the order of their ids kept beside m0, not in the
+order the store changed them. When capture writes the same statement again under a new id and the block serves that row
+as the same statement, the rewrite gives no change line, and a fact that the lookup finds stale or disputed gives none
+while the store serves its text for quotation and the block holds that text, byte for byte, as another fact. A line
+gives the fact's id and what became of it: for a replaced fact it also names the replacement's id and can quote its text
+unless the block serves it as the session's own statement, it is work in progress or of a category that is not positive,
+such as `REJECTED_APPROACH`, or the store holds it with the caution `inferred`, `outdated` or `disputed`; for a stale or
+a disputed fact it can quote that fact's own text. A fresh quote is made only where the store serves the text for
+quotation to the session's reader; a fact found to have been taken out gives only `taken out: <id>`, a fact absent to
+that reader gives no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id
+but adds none for it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>:
+marked stale` or `<id>: disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms
+of a contest and is escaped as block text. Where a session review found a replacement, the line names the later sentence
+recorded by the review, not the copy the review left; if that sentence was itself superseded with a live successor it is
+still named by its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or
+made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
+other ids kept for the session's own statements. At the head of a pass and each time the pass asks which statements can
+join m0 behind a summary, if there are ids to check for changes, it asks what became of the first 8 together by one
+lookup of their chains. The element's `note` says that these are rules stated in this session that changed since, and
+that a summary above may still state them. Its lines enter the block's revision in their order, and the served set that
+a use-outcome record names leaves them out.
+Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
 no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
 a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
@@ -2931,9 +2956,10 @@ the pass's own read still shows every line m0's block rendered for a stored obje
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
 it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
-alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
-enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or not the budget
-keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact or of
+alone. A synthetic line such as `ALSO_IN_MEMORY`, `CHANGED_SINCE_STATED` or
+`CHANGED_DOCS` enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or
+not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal
+of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
 read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
 stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
@@ -3011,10 +3037,12 @@ A line of a fact or of work in progress opens with its
 handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
-charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
+charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
+A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
-in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY` or `CHANGED_DOCS` line takes none. The
+in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY`, `CHANGED_DOCS` or
+`CHANGED_SINCE_STATED` line takes none. The
 last line then adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
 returns the entries that match with their ids, and an id written inside a line, such as the one a contest names, names
 another memory. The budget charges each numbered line its mark and its text without the number, its line break apart, and
@@ -3229,8 +3257,9 @@ however little else the block holds: a half would let it reach 2,000 tokens of e
 selection that leaves out one of the other facts or live work in progress is made again against the budget less the
 charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
 charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
-rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
-the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
+rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block
+but for `CHANGED_SINCE_STATED`, so the element is paid for inside `memory.injection_budget_tokens`. Its `note` states
+that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
 `further statements of the user` when the second selection left out one of the other facts and the line
 `further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
@@ -3581,7 +3610,9 @@ session's observation of the newer value can leave its conversation at a
 fold while the statement stays in its block. The session whose message made
 the statement gets the statement and its visible contest together where its
 block admits the statement by the rule above, also where the answer serves that
-message beside a segment.
+message beside a segment. A line of `CHANGED_SINCE_STATED` can quote the statement
+before that, and never its contest, where the statement replaced a fact of the
+session's own.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form

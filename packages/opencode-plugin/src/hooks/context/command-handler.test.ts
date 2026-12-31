@@ -891,6 +891,29 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("tells a session with a name what waits under none, of the folder that OpenCode named alone", async () => {
+            const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+            const waiting_messages = { count: 3, oldest_at_ms: Date.now() - 60_000 };
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(
+                    () => ({ ...STATUS_RESPONSE, waiting_messages, waiting_under_no_name }),
+                    {
+                        resolveProjectRoot: () => "/launch",
+                        namedProjectRoot: async () => named,
+                    },
+                );
+                const text = await answerOf(run("eidnara-status", `ses-under-none-${named}`));
+                expect(text).toContain("3 messages wait to be read for memory");
+                expect(text.includes("2 messages from sessions here with no name set (")).toBe(
+                    isShown,
+                );
+            }
+        });
+
         it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
             const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
             const row = { kind: "summary", calls: 2, ...tokens };
