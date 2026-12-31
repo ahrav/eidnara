@@ -1787,22 +1787,32 @@ async fn a_fragment_is_on_its_way_until_its_write() {
         handler.unbind_route(test_route(7));
         bind(&handler, 7, &project, "opencode", &[VAULT]);
     }
-    let window = shown_as("opencode", &shown);
+    let mut window = shown_as("opencode", &shown);
     assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
     let repeated = pass(&handler, window.clone()).await;
     assert_eq!(repeated["committed"], false, "{repeated}");
     assert_eq!(held(&handler, 7), ["m0"]);
 
-    let (handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    // The hook stands under the session's name for the whole process, so a session of its own keeps it for this test's pass.
+    let session = "shown-behind-a-failed-read";
+    window["session_id"] = json!(session);
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    let mut own = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+    own.config = keeping(listed(&[VAULT]));
+    handler.bind_route(test_route(7), own);
     let path = store_file(&dir.path().join("data"));
-    transform::install_transform_attempt_hook(&format!("rendered_boundary:{SESSION}"), move || {
+    transform::install_transform_attempt_hook(&format!("rendered_boundary:{session}"), move || {
         let moved = "ALTER TABLE history_segments RENAME TO moved";
         rusqlite::Connection::open(&path)
             .unwrap()
             .execute(moved, [])
             .unwrap();
     });
-    assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
+    let said = json!({ "method": "memory.capture", "session_id": session, "messages": [assistant("m0", "say")] });
+    let answer = handler.handle_memory_capture(test_route(7), &said);
+    assert_eq!(tool_body(answer.await)["jobs"], json!([]));
+    settled(&handler).await;
     let failed = handler
         .handle_transform_for_test(test_route(7), window)
         .await;
@@ -1811,7 +1821,7 @@ async fn a_fragment_is_on_its_way_until_its_write() {
         "{failed:?}"
     );
     settled(&handler).await;
-    assert!(store.load(SESSION).unwrap().row_version.is_some());
+    assert!(store.load(session).unwrap().row_version.is_some());
     assert_eq!(queued(&dir), ["m0"]);
 }
 
