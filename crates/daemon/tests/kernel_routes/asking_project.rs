@@ -310,3 +310,97 @@ async fn a_record_cites_a_reference_of_its_own_holder_alone() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// A `finish` that would insert new evidence under an evidence id that the store holds is refused in the same words
+/// whichever project holds the id, live or retired, for the holder's bytes and for others. So is one under a free id whose
+/// object id is held. The tip, every evidence row with its class and the count of objects stand; the payload's file is not
+/// looked at. A repeat under the holder's own key is answered from its receipt. Purged bytes are refused ahead of the id,
+/// and other bytes under the purged row's id by the id. It rejects an insert that replaces a row, one that takes a retired
+/// id again, a refusal that names the holder, and a refused ingest whose stricter class stays on the project's row.
+#[tokio::test]
+async fn an_ingest_under_a_held_evidence_id_leaves_no_row() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let (their_route, their_root) = daemon.bind_project("project-b").await;
+    let ours = (daemon.route, daemon.project.as_path(), SESSION);
+    let theirs = (their_route, their_root.as_path(), "session-b");
+    let open = ("normal", "remote_allowed");
+    let strict = ("secret", "local_only");
+    let finish = async |project: (RouteHandle, &Path, &str),
+                        upload: &str,
+                        id: &str,
+                        text: &str,
+                        class: (&str, &str)| {
+        let (route, root, session) = project;
+        let bytes = text.as_bytes();
+        let mut begin = ingest_begin_request(root, session, upload, bytes, 1);
+        begin["request"]["evidence_id"] = json!(id);
+        begin["request"]["asserted_sensitivity"] = json!(class.0);
+        begin["request"]["provider_egress"] = json!(class.1);
+        let page = ingest_page_request(root, session, upload, 0, bytes);
+        for request in [begin, page] {
+            assert_state(&daemon.call(route, request).await, "available", None);
+        }
+        let finish = ingest_finish_request(root, session, upload);
+        daemon.call(route, finish).await
+    };
+    let stands = || {
+        let db = core_connection(&daemon);
+        let objects = "SELECT COUNT(*) FROM object_registry";
+        let objects: i64 = db.query_row(objects, [], |row| row.get(0)).unwrap();
+        let rows = "SELECT json_group_array(json_array(evidence_id,object_id,artifact_digest,sensitivity_class,
+                        provider_egress_class,created_commit_seq,invalidated_commit_seq))
+                    FROM (SELECT * FROM evidence_meta ORDER BY evidence_id)";
+        let rows: String = db.query_row(rows, [], |row| row.get(0)).unwrap();
+        (store.tip().unwrap(), objects, rows)
+    };
+    let held = [
+        ("own-live", ours, false),
+        ("own-ended", ours, true),
+        ("live", theirs, false),
+        ("ended", theirs, true),
+    ];
+    for (id, holder, retired) in held {
+        let bytes = format!("made-up bytes of {id}");
+        let taken = finish(holder, id, id, &bytes, open).await;
+        assert_state(&taken, "available", None);
+        if retired {
+            let retired = store.commit(intent(id), |envelope| {
+                envelope.retire_evidence(&format!("evidence-object-{id}"))?;
+                Ok(String::new())
+            });
+            retired.unwrap();
+        }
+        let before = stands();
+        let repeated = finish(holder, id, id, &bytes, open).await;
+        assert_eq!((repeated, stands()), (taken, before), "{id}: the repeat");
+    }
+    // Each is stricter than what stands, so a class that outlived its refusal shows on the own project's rows.
+    let refuses = async |upload: &str, id: &str, text: &str, reason: &str| {
+        let before = stands();
+        let answer = finish(ours, upload, id, text, strict).await;
+        let refusal = json!({"state": {"kind": "invalid", "reason": reason}});
+        assert_eq!(answer, refusal, "{upload}");
+        assert_eq!(stands(), before, "{upload}");
+    };
+    for (id, ..) in held {
+        let of_holder = format!("made-up bytes of {id}");
+        for (which, text) in [("same", &*of_holder), ("other", "made-up bytes of nobody")] {
+            refuses(&format!("{which}-{id}"), id, text, "already_exists").await;
+        }
+    }
+    // The upload's id names the object, which the other project's evidence has.
+    refuses("live", "free", "made-up bytes of nobody", "already_exists").await;
+    let purged = "made-up bytes of live";
+    purge(&daemon, &sha256_hex(purged.as_bytes()));
+    refuses("purged", "live", purged, "artifact_unusable").await;
+    refuses(
+        "beside",
+        "live",
+        "made-up bytes of nobody",
+        "already_exists",
+    )
+    .await;
+    daemon.handler.shutdown().await.unwrap();
+}

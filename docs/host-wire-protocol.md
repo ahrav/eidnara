@@ -4214,6 +4214,13 @@ an `insert_decision` or `insert_observation` attempts to insert a nonreserved
 retired, in the bound project or outside it. This reservation does not rewrite
 rows stored by earlier builds.
 
+If `kernel.artifact.ingest.finish` reaches the insertion of a new evidence row
+under an `evidence_id` that the store already holds, it answers
+`invalid:already_exists` and stores no new evidence row, whether the holder is
+live or retired, in the bound project or outside it, and whether the bytes are
+the holder's or others. `invalid:already_exists` alone does not establish that
+the `evidence_id` is held.
+
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the
 call's commit, the two newest decisions on the command's `source_id`, the
