@@ -70,3 +70,25 @@ and the status the same, in 37 of 37. Of the 37, the default branch's example sa
 bound, c15 and c15c) and the prototype's in 17. The 37 runs on the default branch's example are also a second run
 of those states: reports, the service's records shown, status and the count of its own lines equal the first run's
 in 37 of 37 (c32 first ran in a workspace with one memory more).
+
+**Added at 18:19 UTC: a correction of the prototype, and what ticket #2602 says of it.** I read the ticket only
+behind my runs (at 18:04 UTC). Three of its sentences bear on the prototype:
+
+- Its I2: "nothing of a record that the person may not read is printed, counted or hinted at beyond the word
+  `denied`". Commit `cfaa9198cc` said the count of records not sent right behind the fetch, so where her access
+  ended at a second reading, standard error already held that count beside `denied`. Commit `dfdc9b74de` on the
+  same branch corrects it: the count is said behind every second reading and only where the host's word for the
+  service is `partial`. A new row of the test holds it ("ended behind a fetch with a record that is not sent":
+  nothing said beside `denied`); the example of `cfaa9198cc` fails that row (1 of 6 tests,
+  `~/research/outside/mutants/m4-….log`) and the corrected one passes all 6. Behind it again: `cargo fmt --all
+  --check`, the same clippy command (exit 0), `scripts/forbid-comment-markers.sh`. The cause phrases and the usage
+  phrases say nothing of a record, and a person who is denied at `access` or `records` still gets no line.
+- "Each wait for the service ends at the Find's largest deadline, 5,000 ms; no test waits for that". The
+  prototype's one new row of the scripted gateway does wait it out, to tell a late service from one that ended its
+  answer. Without the row the phrase for a late service stands untested; that is the ruling.
+- "Ends. Status 0 behind a printed line, 2 for a usage error (one row holds it), else 1 with one phrase on standard
+  error". The prototype keeps the three statuses and adds lines beside a printed line, as the bound's line already
+  does; it makes four refused values usage errors, which the ticket's test held in one row.
+
+With all three commits the example holds 402 lines where the default branch's holds 342, and its test 483 where it
+held 421; the ticket set a stop at 260 and 340 for its own pull request.

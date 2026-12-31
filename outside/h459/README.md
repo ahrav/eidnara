@@ -5,12 +5,14 @@ The records of one bet of 31 December 2026 (16:52 UTC, 4 hours) on the default b
 one question over the memory and over a changing service. Nothing under this directory is part of the product, and
 this branch opens no pull request.
 
-The two changes to the product's tree on this branch are prototypes for the seat's findings:
+The three changes to the product's tree on this branch are prototypes for the seat's findings:
 
 - `cfaa9198cc`: the example says on standard error why its service gave nothing, how many records the host did not
   send, and which argument it does not take; its test holds each phrase (`requests/OUTSIDE-use-prototype-phrases.md`).
 - `db1b5c665b`: the README's sentence on the example names its build line and where its form stands
   (`requests/OUTSIDE-use-no-road-from-the-sentence.md`).
+- `dfdc9b74de`: a correction of the first: the count of records not sent is said only beside `partial`, as ticket
+  #2602's I2 asks.
 
 What stands here:
 

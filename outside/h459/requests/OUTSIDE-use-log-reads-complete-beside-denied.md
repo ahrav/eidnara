@@ -55,3 +55,7 @@ stream that the operator of the host reads, the live source has no report at all
 service gave a part`. Neither holds a text, a key, a query or a handle. The seat's prototype (`cfaa9198cc`) already
 says the dropped records (c13, c14) and every cause of `unavailable`; these two are not in it, since the ticket's
 test holds the silence beside `denied` and `partial` on purpose.
+
+**Added at 18:19 UTC.** Ticket #2602 holds that nothing of a record that the person may not read is "printed,
+counted or hinted at beyond the word `denied`" (its I2). The two lines proposed above say that word, and the word
+`partial`, on the other stream and nothing more; a line with a count would break it beside `denied`.

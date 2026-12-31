@@ -1,0 +1,34 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+
+running 6 tests
+test live_question::a_usage_error_names_its_argument_and_asks_nothing_and_no_gateway_ends_with_1 ... ok
+test live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text ... FAILED
+test live_question::an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories ... ok
+test live_question::behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_whose_access_ended ... ok
+test live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories ... ok
+test live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end ... ok
+
+failures:
+
+---- live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text stdout ----
+changed
+gone
+ended ahead of the fetch
+ended behind the fetch
+ended behind a fetch with a record that is not sent
+
+thread 'live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text' (134006) panicked at crates/daemon/tests/portable_gateway/live_question.rs:235:9:
+assertion `left == right` failed
+  left: Object {"results": Array [Object {"key": String("mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"), "revision": Number(1), "source": String("memory"), "text": String("harbor lantern quay at night"), "told": String("content")}, Object {"key": String("mem_1c676e792a08eeb518aec6c089b39127"), "label": String("inferred"), "revision": Number(1), "source": String("memory"), "text": String("harbor"), "told": String("content")}], "said": Array [String("live_question: the host did not send 1 of the service's records")], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("denied"), "source": String("host_records")}]}
+ right: Object {"results": Array [Object {"key": String("mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"), "revision": Number(1), "source": String("memory"), "text": String("harbor lantern quay at night"), "told": String("content")}, Object {"key": String("mem_1c676e792a08eeb518aec6c089b39127"), "label": String("inferred"), "revision": Number(1), "source": String("memory"), "text": String("harbor"), "told": String("content")}], "said": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("denied"), "source": String("host_records")}]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 377 filtered out; finished in 5.59s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+exit 101

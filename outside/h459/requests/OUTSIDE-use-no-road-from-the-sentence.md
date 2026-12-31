@@ -78,3 +78,6 @@ Rust tests that read it: `cargo test --locked -p daemon --test portable_gateway 
 portable_build the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop` (1 passed) and `-p
 portable-conformance --test release` (5 passed). The third change, a documented way to a daemon of this checkout's
 source, is not in it.
+
+**Added at 18:19 UTC.** Ticket #2602 says of the README's sentence that "its words and the example's
+documentation are the campaign's lead's". So `db1b5c665b` is a proposal of words for the lead and nothing more.

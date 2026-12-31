@@ -73,3 +73,8 @@ request, say that the client refused the value by the contract's bounds, and for
 example passes in; the bounds are constants of the contract crate, so the example can hold the three arguments to
 them ahead of any request and name the one. (3) Bind ahead of the first request to the service, or check the three
 values first, so that a run that can serve nothing asks the service nothing.
+
+**Added at 18:19 UTC.** The order in which the service is asked ahead of the gateway is ticket #2602's own (its
+steps 1 to 3: `access`, `records`, then "Start the gateway, bind"). The seat's prototype (`cfaa9198cc`) keeps that
+order and takes the first two changes: it holds the three values to the contract's bounds ahead of any request,
+names the one that is out, and ends with 2. The third change, the Bind ahead of the service, is not in it.

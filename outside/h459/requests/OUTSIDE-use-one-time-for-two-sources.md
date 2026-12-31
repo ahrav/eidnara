@@ -70,3 +70,8 @@ count of the records that the host did not send, as a member (`"not_sent":3`) or
 manner of the bound's line; a count holds no text and no key. (3) One sentence in the head comment that a memory
 which is switched off or a workspace that was never written reads `complete` and `current`, with the README's
 remedy.
+
+**Added at 18:19 UTC.** The count of the second change may be said only beside `partial`: ticket #2602 holds that
+nothing of a record that the person may not read is counted beyond the word `denied` (its I2), and her access can
+end between the fetch and a second reading. The prototype's commit `dfdc9b74de` says it so; its first commit did
+not, and the request `OUTSIDE-use-prototype-phrases` tells of the correction.

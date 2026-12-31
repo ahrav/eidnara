@@ -103,3 +103,8 @@ that `unavailable` beside `host_records` can be the gateway's word for a lost st
   gateway writes `{"event":"daemon_lost"}` and ends, and a Find of `host_records` alone sent next gets no line
   (`raw-lost.sh`). So an example that wants the live records in m02 ranks them itself, or asks `host_records`
   alone on a gateway that has not yet met the loss, which it cannot know.
+
+**Added at 18:19 UTC: what ticket #2602 says of it.** Both points are as the ticket wrote them, so this finding
+asks for a ruling on the ticket's own words and names no defect of its code: "The one of `host_records` is the
+gateway's where that is not `complete`" (m02's `unavailable`), and "Status 0 behind a printed line, 2 for a usage
+error, else 1 with one phrase on standard error" (m01, m03). The ticket names no state in which the memory is away.
