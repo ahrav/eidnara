@@ -38,6 +38,10 @@ exec "${program}" "$@"
 `,
 );
 chmodSync(breaking, 0o755);
+// The harness of the scenario `slow`: each prompt takes a second more, so that the seat can stop the run in its middle.
+const slow = join(root, "bin/slow-harness");
+writeFileSync(slow, `#!/bin/sh\nif [ "$1" = ask ]; then sleep 1; fi\nexec "${program}" "$@"\n`);
+chmodSync(slow, 0o755);
 // The build that the manifest states: no arm of these harnesses starts a daemon.
 const fixture = join(root, "bin/no-daemon");
 writeFileSync(fixture, "#!/bin/sh\n# outside seat h436: no daemon runs in this run\nexit 1\n");
@@ -135,7 +139,7 @@ const dieAt = { "last-arm-dies": 4, "first-arm-of-c-dies": 1, "last-arm-answers-
 const dieOn = scenario === "last-arm-answers-no-task" ? "tasks" : "all";
 const harnessFiles = NAMES.map((name, i) => {
     const breaks = i === 2 && dieAt !== undefined;
-    const file = inventedFile(breaks ? breaking : program, {
+    const file = inventedFile(breaks ? breaking : scenario === "slow" ? slow : program, {
         env: {
             PATH: "{path}",
             HOME: "{home}",
