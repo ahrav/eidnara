@@ -5059,6 +5059,49 @@ line holds `report` and, with an object, `gate`, each a `path` and a `sha256`; w
 none, `no_gate` lists every cause. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
 
+### A workflow as a file
+
+A workflow is a JSON file: the tasks, and a fresh and an aged project that ask them.
+Its reader, `readWorkflow` in `packages/e2e-tests/src/ab-eval/workflow.ts`, refuses
+a member that the form does not name and one that it lacks, by the member's path. The
+file holds prompts and history and no value's role: what was right stands in the
+labels file alone, which no run reads.
+
+| Member | Holds |
+| --- | --- |
+| `invented` | `true`, first in the file, in a fixture. Any other file leaves it out. |
+| `schema` | `eval-compare-workflow/v1`. |
+| `id` | The workflow's name in a manifest, a record and a report. Its labels name it. |
+| `outcome` | The `rule` that grades an answer, `whole_word`, and the `abstain` word, one word with no white space. |
+| `projects` | `fresh` and `aged`, each a project, below. |
+| `tasks` | For each task its `id`, which stands once, and its `prompt`. |
+
+A project holds a `commit_date`, an instant with `Z` or an offset, as
+`2026-01-02T03:04:05Z`, from 1970 to 2099; `files`, each path inside the project
+with its content, which a run writes ahead of the project's `git init`; and
+`sessions`, a list of sessions, each a list of turns. A turn of history is
+`{"user": ..., "steps": [...]}`: the user's text and the assistant's scripted steps.
+A step is `{"tool": "read", "path": ...}`,
+`{"tool": "bash", "command": ..., "description": ...}`, or `{"text": ...}`, which is
+the last step of its turn. A turn `{"task": <id>}` is the place where that task is
+asked: the run sends the task's prompt as the user's text there. Each project asks
+every task once.
+
+The two projects are a pair where they hold the same current facts and the aged one
+holds more history. `checkPair` (`src/ab-eval/pair.ts`) holds a generated pair to
+that and names the first ground on which it is none: `current_value_changed`, two
+members that list other facts, a fact
+whose last statement in a member is not its listed value, a repository file that the
+aged member changed, or a fact that the aged member does not state and ask as the
+fresh one does behind any earlier value; `aged_not_longer`, an aged member with no
+more sessions, no more turns or no more competing statements than the fresh one; and
+`fresh_is_slice`, a fresh member that is a run of the aged one's turns. `buildPair`
+(`src/ab-eval/world.ts`) generates a pair from a seed, a tier, a count of components
+and a `History`, and `splitPair` writes the workflow file and the labels file of a
+pair that `checkPair` accepts, with the digests of the two projects, which a run's
+manifest states under `evidence`. No command calls them, and the reader of a
+workflow file holds it to none of this: a run takes any file of the form.
+
 ### A harness as a file
 
 A harness is a JSON file, and the comparison's driver takes it as its reader
