@@ -4,14 +4,20 @@
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
-//! Both starts of one task have to name the same store, the same project behind the directory and the same principal. The
-//! task does not check that: under another binding the saved pair can read `missing` though its record stands.
+//! Both starts of one task have to name the same store, the same project behind the directory and the same principal.
+//! Under another binding the saved pair can read `missing` though its record stands, and a key that was saved under one
+//! data root read `content` under a second one with a text that the task never used.
 //!
 //! Where the state file does not stand, the task finds with the query, reads the first result with no label or, where each
 //! has one, the first, closes its gateway, and writes the record's source, key and revision and the query to the state file,
 //! and no text of the record. It says on standard error that it is half way and reads its standard input to the end, so a
 //! kill there leaves no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task
 //! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
+//!
+//! That start says first that it found no state, and names the file by its absolute path there and at the half-way line.
+//! The query stays in the file, and it can hold a record's words. The file also keeps what the start named: the real paths
+//! of the directory and of `XDG_DATA_HOME`, where that is set, and the name behind `--principal`. A state too long with
+//! these is saved without them.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
@@ -20,16 +26,45 @@
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
+//! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
+//! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
+//! stored as a record of its own beside that record is not found: the Read answers `content`.
+//!
+//! Where the state file keeps another directory or another `XDG_DATA_HOME` than this start's, the task ends with 1 ahead
+//! of its gateway. It compares their real paths and not the memory behind them. So a start that names another folder of
+//! the first start's checkout ends there though it reaches the same memory, and so does one that sets the variable to its
+//! default path where the first start left it unset, and one that names a link whose target does not stand yet. Where
+//! neither start sets the variable, another `HOME` is not noticed.
+//!
+//! Behind a `missing` the task takes no record and ends with 1 where the first start named a principal and this one names
+//! another or none. A pair that was saved under no name is the project's, which every name reads, so a name added is no
+//! other start, and another name that reads `content` or `changed` goes on.
+//!
+//! A Bind that is refused with `daemon_unreachable` or `daemon_busy`, and a Find or a Read that the gateway answers
+//! `unavailable`, is sent again up to eight times, 250 ms apart, each with a line on standard error. For a Bind that is
+//! about 2 s where no daemon runs, and 10 to 18 s beside one that is full or stopped as a process: too short for a daemon
+//! that stays full. While a store opens a Bind is bound and each Find and Read is answered at once, so there it is about
+//! 2 s as well: too short for a store that opens for minutes. Each Find and Read has the contract's longest deadline,
+//! 5,000 ms, so nine that end at it take 47 s. On a slow host the deadline decides and not the count: at a tenth of a CPU
+//! or less the first Read behind a daemon's restart took more than 1,000 ms in 8 of 8 runs, and 1.1 to 3.7 s under this
+//! deadline. An `unavailable` that the client answers by itself is not sent again: the line behind it can still occupy
+//! the gateway, or the gateway has ended with its daemon, and this task starts no second one.
+//!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
 //!
 //! - `the state file was not read`, `the state file holds no state of this task`, `the state file was not written`;
+//! - `this start names `, what differs, and ` than the first start's; no result`;
 //! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
 //! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
 //!   not whole and no result was named;
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
+//! - `no usable answer to the Find came; the gateway's log may show one`, and so for the Read, where the client answered
+//!   `unavailable` by itself;
 //! - `the record changed at every Read`, `the record that the Find named is gone`;
-//! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named;
+//! - ``the record reads `missing` under another principal than the first start's; no result``;
+//! - `only a record marked `, the label and ` is left; no result; a start with no state file takes it`, of the results that
+//!   the Find named;
 //! - `the result was not written`.
 //!
 //! None holds a text of a record, the query, a handle or a value of the state file. The gateway's log stands on standard
@@ -49,8 +84,8 @@ use std::time::Duration;
 
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Client, Coverage,
-    DEADLINE_MS, FindBody, FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS,
-    MemoryContent, ReadBody, ReadOutcome, ReadRequest, Reply,
+    DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS,
+    MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
 };
 use serde::{Deserialize, Serialize};
 
@@ -60,8 +95,14 @@ const NAME: &str = "resumed-task";
 /// How long the task waits for its gateway to exit behind the end of the gateway's input, past which it kills it.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
 
-/// More than the longest state that the task writes: a key and a query at the contract's bounds, each byte escaped.
+/// More than the longest state that the task writes. A key and a query at the contract's bounds, each byte escaped, stay
+/// below it, and what the first start named is left out where it would not.
 const MAX_STATE_BYTES: u64 = 32 * 1024;
+
+/// How often the task sends a request again that met no ready daemon or store, and its pause ahead of each. The contract
+/// leaves both to the caller.
+const RESENDS: u32 = 8;
+const RESEND_PAUSE: Duration = Duration::from_millis(250);
 
 /// What the first half leaves for the second.
 #[derive(Serialize, Deserialize)]
@@ -70,6 +111,32 @@ struct Saved {
     key: String,
     revision: u64,
     query: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first: Option<Start>,
+}
+
+/// What a start names of the memory that it reaches: its directory and its `XDG_DATA_HOME`, each by its real path where it
+/// has one and else as it was given, and its principal.
+#[derive(Serialize, Deserialize)]
+struct Start {
+    directory: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_home: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    principal: Option<String>,
+}
+
+impl Start {
+    /// What of the directory and the data root this start names otherwise than `first`, or none.
+    fn differs_from(&self, first: &Self) -> Option<&'static str> {
+        let directory = self.directory != first.directory;
+        match (directory, self.data_home != first.data_home) {
+            (true, true) => Some("another directory and another `XDG_DATA_HOME`"),
+            (true, false) => Some("another directory"),
+            (false, true) => Some("another `XDG_DATA_HOME`"),
+            (false, false) => None,
+        }
+    }
 }
 
 /// The task's result, as it is printed.
@@ -93,6 +160,20 @@ type Fault = String;
 /// Writes the line in one piece, since the gateway writes its log to the same place.
 fn say(line: &str) {
     let _ = std::io::stderr().write_all(format!("resumed_task: {line}\n").as_bytes());
+}
+
+/// Sends by `send` until a reply is not one of those that `is_unready` names, [`RESENDS`] times more at most, and says
+/// `line` ahead of each time.
+fn resending<T>(mut send: impl FnMut() -> T, is_unready: impl Fn(&T) -> bool, line: &str) -> T {
+    for _ in 0..RESENDS {
+        let reply = send();
+        if !is_unready(&reply) {
+            return reply;
+        }
+        say(line);
+        std::thread::sleep(RESEND_PAUSE);
+    }
+    send()
 }
 
 #[cfg(not(unix))]
@@ -154,6 +235,19 @@ impl<'a> Task<'a> {
         })
     }
 
+    /// What this start names. No first half ends with a path that is no UTF-8: no daemon serves one.
+    fn start(&self) -> Start {
+        let real = |given: &OsStr| {
+            let real = std::fs::canonicalize(given).unwrap_or_else(|_| given.into());
+            real.to_string_lossy().into_owned()
+        };
+        Start {
+            directory: real(self.directory.as_ref()),
+            data_home: std::env::var_os("XDG_DATA_HOME").map(|given| real(&given)),
+            principal: self.principal.map(str::to_owned),
+        }
+    }
+
     /// Runs the half that the state file calls for.
     fn run(&self) -> Result<(), Fault> {
         let mut text = Vec::new();
@@ -168,18 +262,29 @@ impl<'a> Task<'a> {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(_) => return Err("the state file was not read".into()),
         };
-        let mut gateway = self.bound()?;
         let Some(saved) = saved else {
-            let first = gateway.first(self.query);
+            // A start in another working directory finds the file by this path.
+            let path = std::path::absolute(self.state_file).unwrap_or(self.state_file.into());
+            let state_file = path.display();
+            say(&format!("no state at `{state_file}`; beginning the task"));
+            let mut gateway = self.bound()?;
+            // Named behind the binding, since a path of the daemon's can come to stand while the Bind is sent again.
+            let first = gateway.first(self.query, self.start());
             let _ = gateway.client.close(EXIT_WAIT);
-            self.save(&first?)
+            self.save(first?)
                 .map_err(|_| "the state file was not written")?;
-            let state_file = self.state_file.display();
             say(&format!("half way; the state is in `{state_file}`"));
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             return Ok(());
         };
-        let used = gateway.resumed(&saved);
+        let (first, now) = (saved.first.as_ref(), self.start());
+        if let Some(other) = first.and_then(|first| now.differs_from(first)) {
+            return Err(format!(
+                "this start names {other} than the first start's; no result"
+            ));
+        }
+        let mut gateway = self.bound()?;
+        let used = gateway.resumed(&saved, &now);
         let _ = gateway.client.close(EXIT_WAIT);
         writeln!(std::io::stdout(), "{}", serde_json::json!(used?))
             .map_err(|_| "the result was not written".into())
@@ -204,7 +309,13 @@ impl<'a> Task<'a> {
             directory: Some(self.directory.to_owned()),
             existing_project: true,
         };
-        let fault = match client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT) {
+        let wait = portable_conformance::REFERENCE_BIND_WAIT;
+        let is_unready = |reply: &BindReply| {
+            matches!(reply, BindReply::Answer(answer)
+                if matches!(answer.body, BindBody::Refused { refusal, .. } if refusal.retryable()))
+        };
+        let line = "the Bind found no daemon ready; sending it again";
+        let fault = match resending(|| client.bind(bind.clone(), wait), is_unready, line) {
             BindReply::Answer(answer) => match answer.body {
                 BindBody::Bound { handle, .. } => return Ok(Gateway { client, handle }),
                 BindBody::Refused { .. } => "the Bind was refused; see the gateway's log",
@@ -216,8 +327,13 @@ impl<'a> Task<'a> {
     }
 
     /// Writes the state whole under a name of this start's own beside its place, and gives it the state file's name where
-    /// that is still free.
-    fn save(&self, saved: &Saved) -> std::io::Result<()> {
+    /// that is still free. A state that would reach the bound of a read is written without what the start named.
+    fn save(&self, mut saved: Saved) -> std::io::Result<()> {
+        let mut state = serde_json::json!(saved).to_string();
+        if state.len() as u64 >= MAX_STATE_BYTES {
+            saved.first = None;
+            state = serde_json::json!(saved).to_string();
+        }
         let mut unfinished = self.state_file.as_os_str().to_owned();
         unfinished.push(format!(".{:x}.new", RandomState::new().hash_one(())));
         let mut options = std::fs::File::options();
@@ -225,7 +341,7 @@ impl<'a> Task<'a> {
         #[cfg(unix)]
         options.mode(0o600);
         let mut file = options.open(&unfinished)?;
-        let saved = write!(file, "{}", serde_json::json!(saved))
+        let saved = (file.write_all(state.as_bytes()))
             .and_then(|()| std::fs::hard_link(&unfinished, self.state_file));
         let _ = std::fs::remove_file(&unfinished);
         saved
@@ -241,7 +357,7 @@ struct Gateway {
 impl Gateway {
     /// The first half: the pair of the query's first result with no label or, where each has one, of the first, as a Read
     /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated.
-    fn first(&mut self, query: &str) -> Result<Saved, Fault> {
+    fn first(&mut self, query: &str, now: Start) -> Result<Saved, Fault> {
         let results = self.find(query)?;
         let unmarked = results.iter().find(|result| result.label.is_none());
         let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
@@ -252,17 +368,29 @@ impl Gateway {
             key: used.key,
             revision: used.revision,
             query: query.to_owned(),
+            first: Some(now),
         })
     }
 
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
-    /// no label.
-    fn resumed(&mut self, saved: &Saved) -> Result<Used, Fault> {
+    /// no label. Under another name than the first start's, a `missing` can hide a record that is kept for that person
+    /// alone, so the task takes no other in its place.
+    fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
-        if let Some(used) = used.filter(|used| used.label != Some(Label::Outdated)) {
-            return Ok(used);
-        }
-        say("the record is gone or marked outdated; finding again");
+        let first = saved.first.as_ref();
+        let name = first.and_then(|first| first.principal.as_ref());
+        let line = match used {
+            Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
+            Some(_) => "the record is marked outdated; finding again",
+            None if name.is_some() && name != now.principal.as_ref() => {
+                let line = "the record reads `missing` under another principal than the first start's; no result";
+                return Err(line.into());
+            }
+            None => {
+                "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again"
+            }
+        };
+        say(line);
         let results = self.find(&saved.query)?;
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
@@ -275,7 +403,9 @@ impl Gateway {
             }
         }
         Err(match serde_json::json!(label).as_str() {
-            Some(label) => format!("only a record marked `{label}` is left; no result"),
+            Some(label) => format!(
+                "only a record marked `{label}` is left; no result; a start with no state file takes it"
+            ),
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),
         })
@@ -291,8 +421,16 @@ impl Gateway {
             deadline_ms: DEADLINE_MS.1,
             candidates: None,
         };
-        if let Reply::Answer(answer) = self.client.find(find)
-            && let FindBody::Found { results, sources } = answer.body
+        let is_unready = |reply: &Reply<FindAnswer>| {
+            matches!(reply, Reply::Answer(FindAnswer { body: FindBody::Found { sources, .. }, .. })
+                if matches!(sources[0].coverage, Coverage::Unavailable))
+        };
+        let line = "the Find answered `unavailable`; sending it again";
+        let reply = resending(|| self.client.find(find.clone()), is_unready, line);
+        let Reply::Answer(answer) = reply else {
+            return Err("no usable answer to the Find came; the gateway's log may show one".into());
+        };
+        if let FindBody::Found { results, sources } = answer.body
             && match sources[0].coverage {
                 Coverage::Complete { .. } => true,
                 Coverage::Partial { .. } => !results.is_empty(),
@@ -319,16 +457,22 @@ impl Gateway {
                 say("the record changed; reading its current revision");
             }
             let told = |word| if follow > 0 { "changed" } else { word };
-            let body = match self.client.read(read.clone()) {
-                Reply::Answer(answer) => Some(answer.body),
-                Reply::Unavailable => None,
+            let is_unready = |reply: &Reply<ReadAnswer>| {
+                let unavailable = ReadBody::Answered(ReadOutcome::Unavailable);
+                matches!(reply, Reply::Answer(answer) if answer.body == unavailable)
             };
-            match body {
-                Some(ReadBody::Answered(ReadOutcome::Content {
+            let line = "the Read answered `unavailable`; sending it again";
+            let reply = resending(|| self.client.read(read.clone()), is_unready, line);
+            let Reply::Answer(answer) = reply else {
+                let line = "no usable answer to the Read came; the gateway's log may show one";
+                return Err(line.into());
+            };
+            match answer.body {
+                ReadBody::Answered(ReadOutcome::Content {
                     revision,
                     content,
                     provenance,
-                })) => {
+                }) => {
                     let told = told("content");
                     let used = Used {
                         told,
@@ -340,10 +484,10 @@ impl Gateway {
                     };
                     return Ok((told, Some(used)));
                 }
-                Some(ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
+                ReadBody::Answered(ReadOutcome::Changed { key, revision }) => {
                     (read.key, read.revision) = (key, revision);
                 }
-                Some(ReadBody::Answered(ReadOutcome::Missing)) => {
+                ReadBody::Answered(ReadOutcome::Missing) => {
                     return Ok((told("missing"), None));
                 }
                 _ => return Err("the Read was not served; see the gateway's log".into()),

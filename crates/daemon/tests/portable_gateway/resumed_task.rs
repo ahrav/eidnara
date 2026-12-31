@@ -8,8 +8,16 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
-/// What the example says where it finds again.
-pub const FINDING_AGAIN: &str = "the record is gone or marked outdated; finding again";
+/// What the example says where it finds again behind a `missing`.
+pub const FINDING_AGAIN: &str = "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again";
+
+/// What it says where it finds again behind content that is marked `outdated`.
+pub const OUTDATED_AGAIN: &str = "the record is marked outdated; finding again";
+
+/// What a start says that finds no state at `state_file`.
+pub fn beginning(state_file: &Path) -> String {
+    format!("no state at `{}`; beginning the task", state_file.display())
+}
 
 /// The lines on standard error that hold `phrases`, one each.
 pub fn said(phrases: &[&str]) -> Vec<String> {
@@ -63,6 +71,10 @@ impl Task<'_> {
             assert_ne!(read, 0, "the task ended with no half-way line: {said}");
         }
         let log = said.strip_suffix(&half_way).expect("the half-way line");
+        let begun = format!("resumed_task: {}\n", beginning(self.state_file));
+        let log = log
+            .strip_prefix(&*begun)
+            .expect("the line of a start with no state");
         assert!(log.ends_with("{\"event\":\"input_ended\"}\n"), "{said}");
         assert!(log.lines().all(is_of_the_log), "{said}");
         let input = child.stdin.as_mut().expect("standard input");

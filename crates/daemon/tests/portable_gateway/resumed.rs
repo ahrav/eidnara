@@ -8,7 +8,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use super::label::put;
-use super::resumed_task::{FINDING_AGAIN, Task, ended, is_of_the_log, said};
+use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, ended, is_of_the_log, said};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
 
@@ -59,10 +59,10 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
     let program = example("resumed_task");
     #[rustfmt::skip]
     let rows = [
-        ("mark_stale", "stale", "content", "only a record marked `outdated` is left; no result"),
-        ("explicit_reject", "rejected", "missing", "the Find named no result"),
+        ("mark_stale", "stale", "content", OUTDATED_AGAIN, "only a record marked `outdated` is left; no result; a start with no state file takes it"),
+        ("explicit_reject", "rejected", "missing", FINDING_AGAIN, "the Find named no result"),
     ];
-    for (at, (event, disposition, told, left)) in rows.into_iter().enumerate() {
+    for (at, (event, disposition, told, again, left)) in rows.into_iter().enumerate() {
         let directory = daemon.scratch.path().join(event);
         std::fs::create_dir_all(directory.join(".git")).expect("a checkout");
         let root = directory.canonicalize().expect("the checkout's real path");
@@ -83,7 +83,7 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         task.stopped_half_way();
         daemon.dispose(&root, &used, event, disposition).await;
         daemon.await_live_connections(1).await;
-        let none = (1, vec![], said(&[FINDING_AGAIN, left]));
+        let none = (1, vec![], said(&[again, left]));
         assert_eq!(task.ended(), none, "{event}");
 
         daemon.verified(&used, &unmarked, "release caution, verified");
@@ -91,7 +91,7 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         daemon.commit(&root, &newer, vec![marked]).await;
         daemon.await_live_connections(1).await;
         let (code, printed, lines) = task.ended();
-        assert_eq!((code, lines), (0, said(&[FINDING_AGAIN])), "{event}");
+        assert_eq!((code, lines), (0, said(&[again])), "{event}");
         let [printed] = printed.as_slice() else {
             panic!("one line: {printed:?}");
         };
@@ -100,5 +100,71 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         assert_eq!(printed["label"], Value::Null, "{printed}");
         let summary = &printed["content"]["summary"];
         assert_eq!(summary, "release caution, verified", "{printed}");
+    }
+}
+
+/// A second start in another checkout, where the saved pair reads `missing` though its record stands, and one under
+/// another data root, whose daemon holds another text under the saved key for the same checkout, end with 1, name what
+/// differs and print no record. With a state that keeps nothing of the first start the same two starts print those texts,
+/// so each memory is reached here. A task that finds again behind every `missing` prints the other checkout's record, and
+/// one that compares behind a `missing` alone the second root's. Started again in the first checkout through a link, the
+/// task prints its record.
+#[tokio::test]
+async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_record() {
+    let (daemon, second) = (Daemon::start().await, Daemon::start().await);
+    let program = example("resumed_task");
+    let scratch = daemon.scratch.path();
+    let [first, other] = ["first", "other"].map(|name| {
+        std::fs::create_dir_all(scratch.join(name).join(".git")).expect("a checkout");
+        let directory = scratch.join(name).canonicalize();
+        directory.expect("the checkout's real path")
+    });
+    let [own, others, roots] =
+        ["own", "other", "root's"].map(|of| format!("release caution, {of}"));
+    let [used, anchor, unmarked] = ["d", "e", "f"].map(|of| format!("mem_{}", of.repeat(32)));
+    for (daemon, root, id, text) in [
+        (&daemon, &first, &used, &own),
+        (&daemon, &other, &anchor, &others),
+        (&second, &first, &used, &roots),
+    ] {
+        let decision = insert_decision(id, text, json!({}));
+        daemon.commit(root, id, vec![decision]).await;
+        daemon.await_live_connections(1).await;
+    }
+    // The second half takes no marked record of a Find.
+    daemon.verified(&anchor, &unmarked, &others);
+    let [state_file, bare] = ["moved.json", "bare.json"].map(|name| scratch.join(name));
+    let link = scratch.join("link");
+    std::os::unix::fs::symlink(&first, &link).expect("a link to the first checkout");
+    let task = |state_file, directory, data_root| Task {
+        program: &program,
+        principal: None,
+        state_file,
+        directory,
+        query: QUERY,
+        data_root,
+    };
+    let (root, second_root) = (daemon.fixture.root(), second.fixture.root());
+    let state = task(&state_file, &first, root).stopped_half_way();
+    let mut state: Value = serde_json::from_str(&state).expect("the state is JSON");
+    state.as_object_mut().expect("an object").remove("first");
+    std::fs::write(&bare, state.to_string()).expect("a state of the pair and the query");
+    for (directory, data_root, what) in [
+        (&other, root, "directory"),
+        (&first, second_root, "`XDG_DATA_HOME`"),
+    ] {
+        let line = format!("this start names another {what} than the first start's; no result");
+        let end = task(&state_file, directory, data_root).ended();
+        assert_eq!(end, (1, vec![], said(&[&line])));
+    }
+    for (state_file, directory, data_root, text) in [
+        (&state_file, &link, root, &own),
+        (&bare, &other, root, &others),
+        (&bare, &first, second_root, &roots),
+    ] {
+        daemon.await_live_connections(1).await;
+        let (code, printed, lines) = task(state_file, directory, data_root).ended();
+        assert_eq!((code, printed.len()), (0, 1), "{lines:?}");
+        assert_eq!(printed[0]["content"]["summary"], **text, "{printed:?}");
     }
 }
