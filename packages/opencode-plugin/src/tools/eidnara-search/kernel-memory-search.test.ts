@@ -2240,6 +2240,53 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([id(99), id(5), id(4)]);
     });
 
+    test("asks no further where the daemon does not tell the marks, and says that it did not", async () => {
+        // A daemon that refuses the question for marks: the scan asks it once behind the page that leaves a labeled row
+        // out and not again, the caller asks it once behind the scan, and the answer is the one of a search that knows
+        // no mark, with its line. A scan that kept asking would send a question behind every further page.
+        let questions = 0;
+        class TellsNoMarks extends FakeKernelTransport {
+            override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                if (args.method === "kernel.chain") questions += 1;
+                return args.method === "kernel.chain"
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : super.call(args);
+            }
+        }
+        const kernel = new FakeKernel();
+        const id = (index: number) => `mem_${String(index).padStart(32, "0")}`;
+        // Ten live memories, then 120 newer ones marked stale: a labeled row finds no room from the seventh page on.
+        for (let index = 0; index < 130; index += 1)
+            kernel.seedDecision({
+                object_id: id(index),
+                decision_kind: "PROJECT_RULES",
+                summary: `Backup rule ${index}.`,
+                disposition: index < 10 ? "active" : "stale",
+            });
+        kernel.readRowCap = 10;
+        const transport = new TellsNoMarks(kernel);
+        const execution = await executeEidnaraSearch(
+            {
+                kernelClient: () => clientOver(transport),
+                resolveProjectPath: () => "git:paged",
+            },
+            { query: "backup", limit: 3 },
+            { sessionID: "ses-paged", directory: "/tmp/paged" },
+        );
+        if (execution.status !== "complete") throw new Error(execution.text);
+        // The scan's one question and the caller's: the transport counts them, since it answers them itself.
+        expect(questions).toBe(2);
+        // The newest three, as a search with no mark ranks them.
+        expect(execution.prePack.map(({ objectId }) => objectId)).toEqual([
+            id(129),
+            id(128),
+            id(127),
+        ]);
+        expect(execution.text).toContain(
+            "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+        );
+    });
+
     test("counts a mark that lands on a labeled memory while the scan reads", async () => {
         const kernel = new FakeKernel();
         for (const [object_id, summary] of [
