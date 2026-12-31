@@ -9,9 +9,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use eval_core::{
-    ReportedRun, ScoreRefused, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
-    parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
+    ComparisonHead, ComparisonRecord, ReportedRun, ScoreRefused, cell_agreement,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
+    parse_isolation_record, report_comparison, score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -33,18 +34,93 @@ fn read<T, E: Display>(path: &Path, parse: fn(&str) -> Result<T, E>) -> io::Resu
     parse(&text).map_err(|error| refused(path, error))
 }
 
-/// Reads the files of `dir` that end in `extension`, in the order of their names.
-fn read_all<T, E: Display>(
+/// Reads the files of `dir` that end in `extension`, in the order of their names, each with its
+/// path.
+fn read_named<T, E: Display>(
     dir: &Path,
     extension: &str,
     parse: fn(&str) -> Result<T, E>,
-) -> io::Result<Vec<T>> {
+) -> io::Result<Vec<(PathBuf, T)>> {
     let entries = fs::read_dir(dir).map_err(|error| refused(dir, error))?;
     let paths = entries.map(|entry| entry.map(|entry| entry.path()));
     let mut paths = paths.collect::<io::Result<Vec<_>>>()?;
     paths.retain(|path| path.extension() == Some(OsStr::new(extension)));
     paths.sort();
-    paths.iter().map(|path| read(path, parse)).collect()
+    let read = paths
+        .into_iter()
+        .map(|path| read(&path, parse).map(|read| (path, read)));
+    read.collect()
+}
+
+/// [`read_named`] without the paths.
+fn read_all<T, E: Display>(
+    dir: &Path,
+    extension: &str,
+    parse: fn(&str) -> Result<T, E>,
+) -> io::Result<Vec<T>> {
+    let named = read_named(dir, extension, parse)?;
+    Ok(named.into_iter().map(|(_, read)| read).collect())
+}
+
+/// A record with the path of its file.
+type Named = (PathBuf, ComparisonRecord);
+
+/// The end of the line of a refusal that is about records, which names their files. For a record
+/// that the manifest did not ask for or that stands twice: each file of that arm. For two records
+/// of a cell that disagree: the one record that agrees with no other of its cell where there are
+/// three or more, else the first two by name that disagree so; and the cell.
+fn files_at_fault(named: &[Named], error: &ScoreRefused) -> String {
+    let name = |path: &Path| format!("{:?}", path.file_name().unwrap_or_default());
+    match error {
+        ScoreRefused::Labels { .. } => String::new(),
+        ScoreRefused::Record(workflow, of) => {
+            let is_of = |head: &ComparisonHead| {
+                (&head.workflow, &head.harness, head.age, head.means)
+                    == (workflow, &of.harness, of.age, of.means)
+            };
+            let held = named.iter().filter(|(_, record)| is_of(&record.head));
+            let held: Vec<String> = held.map(|(path, _)| name(path)).collect();
+            match &held[..] {
+                [one] => format!(": the manifest does not ask for the arm of {one}"),
+                _ => format!(": {} are records of one arm", held.join(" and ")),
+            }
+        }
+        ScoreRefused::Cell(fault) => {
+            let cell =
+                |head: &ComparisonHead| (head.harness.clone(), head.workflow.clone(), head.age);
+            let disagree = |a: &Named, b: &Named| cell_agreement(&[a.1.clone(), b.1.clone()]).err();
+            for (place, first) in named.iter().enumerate() {
+                let of = cell(&first.1.head);
+                let is_in = |(_, record): &&Named| cell(&record.head) == of;
+                if named[..place].iter().any(|at| is_in(&at)) {
+                    continue;
+                }
+                let held: Vec<&Named> = named.iter().filter(is_in).collect();
+                let same_fault = |other: &&&Named| disagree(first, other).as_ref() == Some(fault);
+                let Some(other) = held[1..].iter().find(same_fault) else {
+                    continue;
+                };
+                let alone = |at: &&&Named| {
+                    let mut others = held.iter().filter(|other| !std::ptr::eq(**other, **at));
+                    others.all(|other| disagree(at, other).is_some())
+                };
+                let odd: Vec<&&Named> = held.iter().filter(alone).collect();
+                let (harness, workflow, age) = of;
+                let age = json!(age);
+                let age = age.as_str().unwrap_or_default();
+                let place = format!("of the cell {harness}, {workflow}, {age}");
+                return match &odd[..] {
+                    [one] if held.len() > 2 => format!(
+                        ": {} differs from the {} other records {place}",
+                        name(&one.0),
+                        held.len() - 1
+                    ),
+                    _ => format!(": {} and {} {place}", name(&first.0), name(&other.0)),
+                };
+            }
+            String::new()
+        }
+    }
 }
 
 /// Scores the records of `--run`, its `*.jsonl` files in the order of their names, writes the
@@ -59,11 +135,12 @@ pub fn score(args: impl Iterator<Item = String>) -> io::Result<Value> {
     let labels = read(labels_path, parse_comparison_labels)?;
     let read_bounds = |path: &String| read(Path::new(path), parse_comparison_thresholds);
     let thresholds = values.get("thresholds").map(read_bounds).transpose()?;
-    let records = read_all(run, "jsonl", parse_comparison_record)?;
+    let named = read_named(run, "jsonl", parse_comparison_record)?;
+    let records = named.iter().map(|(_, record)| record.clone()).collect();
     let scores = score_comparison(&manifest, records, &labels, thresholds.as_ref());
     let scores = scores.map_err(|error| match error {
         ScoreRefused::Labels { .. } => refused(labels_path, format!("{error} beside {run:?}")),
-        _ => refused(run, error),
+        _ => refused(run, format!("{error}{}", files_at_fault(&named, &error))),
     })?;
     let mut bytes = serde_json::to_vec_pretty(&scores)?;
     bytes.push(b'\n');
@@ -313,6 +390,51 @@ mod tests {
         assert!(!out.exists());
     }
 
+    /// Outside seat h436's test. Rejects a line that names the directory alone, one that names the
+    /// first two records of the cell by name where a third is the one that differs, and one that
+    /// tells a record that stands twice as it tells one that the manifest did not ask for.
+    #[test]
+    fn a_refusal_over_records_names_their_files_and_their_cell() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = |name| fs::read_to_string(format!("{TESTDATA}run-invented/{name}")).unwrap();
+        let (manifest, record) = (from("manifest.json"), from("records.jsonl"));
+        let fresh = record.clone();
+        let record = record.replacen(r#""age":"fresh""#, r#""age":"aged""#, 1);
+        let off = record.replacen(r#""means":"eidnara""#, r#""means":"eidnara_off""#, 1);
+        // The keyed lookup's record of the same cell: a log's upkeep in each row, and another model.
+        let keyed = record.replacen(r#""means":"eidnara""#, r#""means":"keyed""#, 1);
+        let keyed = keyed.replacen(r#""digest":"d4"#, r#""digest":"ee"#, 1);
+        let (head, rows) = keyed.split_once('\n').unwrap();
+        let logged = |row: &str| {
+            let (ahead, _) = row.split_once(r#""upkeep":"#).unwrap();
+            format!("{ahead}\"upkeep\":{{\"log\":{{\"bytes\":500}}}}}}\n")
+        };
+        let keyed = head.to_string() + "\n" + &rows.lines().map(logged).collect::<String>();
+        let write = |name: &str, text: &str| fs::write(dir.path().join(name), text).unwrap();
+        let out = dir.path().join("scores.json");
+        let refused = || score_into(dir.path(), &out).unwrap_err().to_string();
+        let cell = "of the cell invented-harness, invented-workflow, aged";
+        write("manifest.json", &manifest);
+        write("a.jsonl", &record);
+        write("b.jsonl", &off);
+        write("c.jsonl", &keyed);
+        let ending = format!(r#": "c.jsonl" differs from the 2 other records {cell}"#);
+        assert!(refused().ends_with(&ending), "{}", refused());
+        assert!(refused().contains(r#"Cell(Head { member: "model" })"#));
+
+        fs::remove_file(dir.path().join("c.jsonl")).unwrap();
+        write("again.jsonl", &record);
+        let ending = r#": "a.jsonl" and "again.jsonl" are records of one arm"#;
+        assert!(refused().ends_with(ending), "{}", refused());
+
+        fs::remove_file(dir.path().join("again.jsonl")).unwrap();
+        let unasked = fresh.replacen(r#""means":"eidnara""#, r#""means":"eidnara_off""#, 1);
+        write("fresh-off.jsonl", &unasked);
+        let ending = r#": the manifest does not ask for the arm of "fresh-off.jsonl""#;
+        assert!(refused().ends_with(ending), "{}", refused());
+        assert!(!out.exists());
+    }
+
     #[test]
     fn a_run_whose_records_differ_in_a_fixed_input_is_refused_by_its_name() {
         let dir = tempfile::tempdir().unwrap();
@@ -329,7 +451,8 @@ mod tests {
         let refused = score_into(dir.path(), &out).unwrap_err().to_string();
         let member = "evidence";
         let fault = ScoreRefused::Cell(CellDisagreement::Head { member });
-        assert_eq!(refused, format!("{:?}: {fault}", dir.path()));
+        let files = r#""eidnara.jsonl" and "off.jsonl" of the cell invented-harness, invented-workflow, aged"#;
+        assert_eq!(refused, format!("{:?}: {fault}: {files}", dir.path()));
         assert!(!out.exists());
         // The control: the same two records with the input equal are both scored.
         fs::write(dir.path().join("off.jsonl"), &off).unwrap();
