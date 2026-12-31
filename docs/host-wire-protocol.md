@@ -858,20 +858,36 @@ takes nothing of this session and the session gives nothing that waits to a mode
 the daemon's last look at the user's own file found no yes, which a file without a
 JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
 `memory.auto_promote` or `memory.auto_capture` off when the route was bound, or the
-route's project is archived (Section 7.20). Otherwise it is `"on"` where the file says
+route's project is archived (Section 7.20). It is
+`"refused"` where the store keeps a capture identity of the session that keeps its
+messages out here (Section 7.9): under another project by the rule on lineage there,
+under a principal the route does not name, or under none where the route names one.
+While such an identity is kept, `memory.capture` queues
+nothing of the session here, and where capture is on for it, the answer is
+`project_mismatch`, unless each message of the request is passed over, is an exact
+replay, or is a fragment that can enter the queue only after a pass classifies its
+message, which none has yet (Section 7.9).
+The member says `"refused"` in every status that the session gets while such an
+identity is kept, the first one included, with `"looks"` or without, also where
+nothing was handed in yet, but not for a session whose id the daemon knows as deleted for the route's project (Section 7.9); a session that Section 7.2 refuses on the route gets no
+status. `"off"` stands ahead of it, and it stands ahead of `"on"`, of `"unanswered"`
+and of an absent member. A consumer that does not know the value says nothing of
+capture. Otherwise it is `"on"` where the file says
 yes now and the configuration of the bind did too. The daemon looks at the file for
 this answer where the request holds `"looks": true`, as a consumer sends it for a user
 who asks, and waits two seconds at the most. Where the file gives none in that
 time, it goes by a no of its last look, and answers `"unanswered"` without one. A
-request without that member brings no look and no write: its answer goes by the last
-no, and says nothing of a yes. A
+request without `"looks": true` brings no look at the user's file and no write of its
+word: of the file it reports only the last no, and `"refused"` comes from the store. A
 project that turns memory off behind the bind stops no call of an open session, so
 the member says nothing of it. It is absent for a session whose keys are not the
 daemon's for a model that the file names as the status looks, which has capture off by
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one whose id the daemon knows as deleted, whichever project its deletions were for, unless the member says
-`"off"` of it, so that a session of another project under that id, which is captured (Section 7.9), has no word here either, and where the store does not keep the user's word. A consumer that does
-not hand in what is said says nothing of `"on"` or `"unanswered"`; in a session of the user's own it
+`"off"` or `"refused"` of it, so that a session of another project under that id, which is captured (Section 7.9), has no word here either, and where the store does not keep the user's word. It is
+absent too where the store does not answer whether it keeps such an identity, unless
+the member says `"off"`. A consumer that does
+not hand in what is said says nothing of `"on"`, `"unanswered"` or `"refused"`; in a session of the user's own it
 may say instead that it takes nothing now. While the user's file says no, nothing is queued; what waits
 can still expire (`memory.capture`, Section 7.9).
 
@@ -2228,7 +2244,7 @@ Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
 the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
-keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. At a daemon restart the plan count starts at zero for each waiting source unless its last recorded error is `reconciliation_conflict`; for that source it starts at its dispatch count at the restart, including dispatches that stored no plan. Storing a plan clears the last error; a dispatch that records an error replaces it, even with `cancelled` or `provider_unavailable`, but a dispatch that nobody reports leaves it unchanged. If a plan stays frozen across a restart, the first refused publication of that plan after the restart sets the plan count to the source's dispatch count, including that refusal. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It advances each source's failure stage
 in the daemon's memory: the stage selects the model from the chain where the work

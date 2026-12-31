@@ -9398,7 +9398,7 @@ impl HandlerCore {
                 response[name] = member;
             }
         }
-        if let Some(says) = Self::capture_says(looked, &store, &binding) {
+        if let Some(says) = self.capture_says(looked, &store, &binding).await {
             response["capture"] = json!(says);
         }
         if let Some(usage) = self.model_usage.status(&binding) {
@@ -31417,6 +31417,39 @@ mod tests {
         }
         handler.capture_yeses.store(0, Ordering::SeqCst);
         assert_eq!(says(8).await, Some(json!("off")));
+    }
+
+    /// A status that takes no look names no capture either for a session whose deletion was for the route's project, though
+    /// the store keeps the id under another project. The route of a project that the deletion was not for reads `"refused"`
+    /// of the same id, as it did ahead of the deletion. Fails where the store is asked ahead of the gate, and where the gate
+    /// is asked by the id alone.
+    #[tokio::test]
+    async fn a_status_without_a_look_names_no_capture_of_a_session_deleted_for_its_project() {
+        let (handler, _store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let roots = ["other-project", "third-project"].map(|name| dir.path().join(name));
+        for (route, root) in (7..).zip([&project, &roots[0], &roots[1]]) {
+            std::fs::create_dir_all(root).unwrap();
+            handler.bind_route(test_route(route), capture_binding(root, "pi"));
+        }
+        let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [
+            {"id": "u1", "role": "user", "text": "Use port 4322 for the canary."}]});
+        let kept = tool_body(handler.handle_memory_capture(test_route(9), &typed).await);
+        assert_eq!(kept["jobs"].as_array().map(Vec::len), Some(1), "{kept}");
+        let says = async |route: u16| {
+            let status = json!({"method": "session.status", "session_id": "ses"});
+            let status = handler.dispatch_value_for_test(test_route(route), status);
+            tool_body(status.await).get("capture").cloned()
+        };
+        for route in [7, 8] {
+            assert_eq!(says(route).await, Some(json!("refused")), "route {route}");
+        }
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+        assert_eq!(tool_body(deleted), json!({"ok": true, "deleted_rows": 0}));
+
+        assert_eq!(says(7).await, None);
+        assert_eq!(says(8).await, Some(json!("refused")));
     }
 
     /// A second deletion of the session waits for the gate, let in by a lineage that the first one takes. Another project

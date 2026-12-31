@@ -841,15 +841,15 @@ What a fresh install does:
   `Memory capture: unconfirmed` where the daemon did not take the session's last messages, or a call for memory failed
   and Pi found neither a missing model nor a missing credential, until the daemon has taken them and a later call
   ends; while the daemon is still starting it says so instead, as it does where Pi was left open across an update and
-  where the session belongs to another folder. While text still waits to be read, it can read
+  where the session's messages are refused for memory. While text still waits to be read, it can read
   `Memory capture: pending` in its place.
   A turn whose reading failed three times rests for up to six hours before the next try.
   With `memory.auto_capture` set to `false`, no turn is queued
   and nothing is said unasked. What was queued before stays stored until you turn it on again, drop it or delete the
   project's memory, or until the daemon drops it, which it can do once a message has waited 30 days, or seven within a
   day of the last session that captured there.
-  `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
-  counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, can send what waits, under the key or the
+  `/eidnara-status` says whether capture is on, off or refused for this session, how many messages wait and since when; a long
+  one counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, can send what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
@@ -1878,7 +1878,8 @@ name when it starts, and again whenever it opens another session (`/new`, `/resu
 open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
-under none, is not captured under another while what was captured of it is kept. A session that Eidnara served under
+under none, is not captured under another while the record of its messages is kept, a dropped message's too;
+`/eidnara-status` says so. A session that Eidnara served under
 one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
 set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on that data
 root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where that one
