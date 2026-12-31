@@ -1,8 +1,8 @@
 # Outside seat h395: the result table
 
-As filed with the lead in four requests, `OUTSIDE-use-result-table-1` to `-4`.
+As filed with the lead in five requests, `OUTSIDE-use-result-table-1` to `-5`.
 
-## Part 1 of 4
+## Part 1
 
 Seat h395 (use, usability; statement O5.1). Build of the default branch at `9d78a21f2e` (release profile), host x86_64, 31 December 2026, 01:56 to about 03:10 UTC. A row is one call or one typed line. "Count" is `memories` of `eidnara-host workspace show --workspace w --directory <project>` before and behind the cell (it counts a stale and a rejected memory and leaves out an archived and a replaced one). Who: "alice", "bob" are names set as `principal`; "none" is a session with no name. Where: Pi or OC (OpenCode), by the plugins' own tool bodies and command code over the plugins' transport against the fixture daemon (`direct_host_fixture`), one process a cell. The records stand as `outside/h395/records/phase-*.txt` on the branch `eid-outside/eid-1/outside-h395-usability`. Sentences: R1 is README lines 1792 to 1793 ("... kept for you alone, unless its call says that it is for the project; one that it revises or merges stays with whom it was kept for; the tool's answer says which"); R2 is README lines 1834 to 1836 ("... only where its call says that the change is for the project"); D is the tool's description ("A change of a memory of the whole project needs forProject: true as well."); W is the refusal's own sentence ("... is a memory of the whole project, so this change would hold for every session of it; nothing was written. Keep what this user prefers in a memory of its own, with create and without forProject. To change a fact of the project, send the call again with forProject: true.").
 
@@ -56,7 +56,7 @@ Project `harbor`, data root `r1`.
 
 So the call that the refusal asks for was refused again in no cell, also where the tool's schema does not list the word: the first expectation of my bet was not met. What that state leaves is a model that is told of the word by a refusal alone: neither the schema nor the description that it holds names it, and a create's answer ("Kept for alice alone ...") does not name it either. The README's instruction to restart the server ends that state.
 
-## Part 2 of 4
+## Part 2
 
 Seat h395, as in part 1. The sentence S5 is README lines 371 to 373 ("After you change the file, `/eidnara-memory-mark list WORDS` finds memories that hold those words"); S72 is README line 72 ("A page number or words to look for may follow `list`."). The lines typed stand behind `/eidnara-memory-mark`. No cell of this part writes; the count stayed 7 in `harbor` (cells E, F0) and 40 in `ledger` (cells L).
 
@@ -109,7 +109,7 @@ In the real harnesses (part 4 gives the tests): Pi 1.10.0 in RPC mode shows the 
 
 **The sums of this part.** 38 lines typed, 35 of them a list. S5 held where the person typed one or more words that the memory's text holds, no number alone, no dash or quotes, and three or fewer memories hold them: 12 lines (E2, E3, E6, E7, E8, E10, E11, E15, L11, L13, L17, L18). It stopped in four ways: three rows and no way on (E12, L1, L5, L6, L7, L8); a number alone read as a page (E5, L9, L10, and L19, L20 for a page past the last); a count and rows with memories that hold the word in the id alone (E13, E14, L7, L8, L12, L14); a dash or quotes taken as words (E4, F0, L15, L16). Four findings, one prototype (part 4).
 
-## Part 3 of 4
+## Part 3
 
 Seat h395, as in part 1. Sentences of README lines 360 to 376: S2 ("a second clone at another path has none of it"); S6 ("`/eidnara-memory-mark mark_stale <object_id>` takes one out of the block"); S8 ("Where a rule of yours and a file of the project disagree, the agent is told to name the disagreement to you before it acts on either."); S9 ("A memory that you rejected is normally kept out when the agent reads the same line in a file again and reports it in the same words; a report in other words is stored as a new one."). Project `harbor`, data root `r1`; R1 is the agent's note "Run the linter before each commit." (`mem_cef5...`).
 
@@ -151,7 +151,7 @@ S8, in real Pi 1.10.0 with a scripted model (`packages/e2e-tests/tests/note-agai
 
 **The sums of this part.** Marks: 6 of 6 applied once and showed in the other harness's list (F2, H3, M4, L2 to L4 of part 2); 2 second sends of 2 "Unchanged". A person's stale mark behind the agent's revise: gone, 2 of 2; the agent's `get` of a stale note without the mark, 2 of 2, where its search carried it, 3 of 3. A rejected memory's words written again by the agent's tool: stored, 4 of 4, in both harnesses. S2 held, 2 of 2. S8 held for a line of the block and not for a note. Not reached, for want of a model that reads typed sentences: the section's sentences on what capture makes of a line that the file holds, of a pasted fence and of several sentences in one message (README lines 362 to 368 and 373 to 374); the daemon's tests of #2540 hold the first of them (`crates/daemon/src/memory_auto_delivery_tests.rs`).
 
-## Part 4 of 4
+## Part 4
 
 Seat h395, as in part 1. Branch `eid-outside/eid-1/outside-h395-usability`, cut from the default branch at `9d78a21f2e`; no pull request belongs to it.
 
@@ -187,3 +187,41 @@ The files are in no entry of `mode-manifest.json`: they are a seat's evidence, a
 **The limits.** The agent's calls in the cells of parts 1 to 3 are made by a driver in the model's place: the plugins' own tool bodies and command code over the plugins' transport, one process a cell, against the fixture daemon; what a real model would send is not judged. One run a cell. The tests add the real Pi 1.10.0 and the real OpenCode 1.19.6 for the findings that have one, with a scripted model. This host has no ranked search (the fixture answers a search by the plugins' own scan), so "leaves the ranked search" of a stale mark is not shown, and no typed sentence is read by capture, so README lines 362 to 368, 373 to 374 and 1808 to 1812 were not walked. Counts are of this host's stores of 6 to 40 memories; the share of ids that hold a two-character word (about 1 in 9) is arithmetic and was met in the one store of 40.
 
 **Decisions.** I took the two passages that came to the default branch behind every earlier O5.1 seat (#2558 at 00:34 UTC and #2540 at 01:00 UTC on 31 December). I drove the plugins' tool bodies and commands from a rig after the rigs of seats h354 and h383, and then held each finding that a run could reach with a test in the real harnesses. I wrote one prototype, because three findings sit in one function; I set the second aside when it broke tests that guard the tool's calls. I filed the `--` finding though the fault is OpenCode's, because the README and a mark's answer write that form.
+
+## Part 5
+
+Seat h395, as in part 1. Cells of 02:57 to 03:06 UTC on 31 December.
+
+**A mark sent again** (project `harbor`, data root `r1`; the note "Dates are stored in UTC.", `mem_c641...`; the plugins' own command code, one process a cell; the count of `eidnara-host workspace show` stayed 12).
+
+| Cell | Who, where, session | Typed or sent | Answer | Store's commit behind it | Sentence |
+| --- | --- | --- | --- | --- | --- |
+| O1 | agent, Pi | create "Dates are stored in UTC." | applied, `commitSeq` 32 | 32 | - |
+| O2 | none, OC, `oc-none-10` | `mark_stale mem_c641...` | "Applied ... Disposition active -> stale ... Receipt #33." | 33 | S6: written, once |
+| O3 | agent, Pi | get | content, `"knownAsOf":33`, no word of the mark | 33 | - |
+| O4 | none, Pi, `pi-none-11` (dialog) | the same line | "Applied ... Disposition stale -> stale ... Receipt #34." no question | 34 | a second send from the other harness is written again |
+| O5 | agent, Pi | get | `"knownAsOf":34` | 34 | - |
+| O6 | none, OC, `oc-none-12` | the same line with `--yes` | "Applied ... Disposition stale -> stale ... Receipt #35." | 35 | a third send from a third session is written again |
+| O7 | none, OC, `oc-none-10` again | the same line | "Unchanged ... is stale already, so mark_stale changes nothing. Nothing was written." | 35 | second send in one session: once |
+| O8 | none, Pi, `pi-none-11` again | the same line | "Unchanged ... Nothing was written." | 35 | the same |
+| O9 | agent, Pi | get | `"knownAsOf":35` | 35 | - |
+
+Finding `OUTSIDE-use-mark-sent-again-is-written-again`, with the second prototype (commit `5a5b9d700c`, 4 lines added and 1 taken out in `packages/opencode-plugin/src/shared/memory-mark-command.ts`, a unit test of 27 lines).
+
+**The section's two commands on a rule that stands in the block**, in the real OpenCode 1.19.6 (record `explore-opencode-block-rule-list-and-mark.txt`; the rule "The service listens on port 8080." is a memory of the fixture's `memory-seed`, visibility `automatic`; the person's lines by `opencode run --command eidnara-memory-mark`):
+
+| Cell | Step | What was seen | Sentence |
+| --- | --- | --- | --- |
+| P1 | a new session's first request | `<project-memory>` with the line `mem_bbbb...: The service listens on port 8080.` and the note that ends "tell the user of the disagreement before you act on either." | S8 holds for a line of the block |
+| P2 | `list port` | "1 of 2 memories ... with "port"." row: "block: The service listens on port 8080." | S5 holds |
+| P3 | `mark_stale mem_bbbb...`, no flag | "Confirmation Needed. Nothing was written. To apply it, run: /eidnara-memory-mark mark_stale mem_bbbb... --yes. Or, from a shell in this project's directory: opencode run --command eidnara-memory-mark -- mark_stale mem_bbbb... --yes" with the change: "auto_inject: visible -> hidden, auto_search: visible -> hidden, explicit_search: visible -> labeled" | README 79 to 81 holds ("the first answer only names the change, and nothing is written until you confirm it") |
+| P4 | `-- mark_stale mem_bbbb... --yes` | "Applied ... Disposition active -> stale ... Receipt #5." | S6 holds |
+| P5 | the same line once more (another run, so another session) | "Applied ... Disposition stale -> stale ... Receipt #6." | written again, as O4 and O6 |
+| P6 | `list port` | "stale, not in block: The service listens on port 8080." and `"stale": you marked it so. To have it back, state the rule again.` | README 84 holds |
+| P7 | a new session's first request | no `<project-memory>` block in any request | S6 holds: the mark took the rule out of the block |
+
+**The tests, as they stand now** (this replaces the second row of part 4's table): `rule-file-section-opencode.test.ts` has five tests, the fifth being "records a mark once where the person sends it again in another run". At the tip `9d78a21f2e`: 5 fail, 3 runs of 3. With both prototypes (`331114ecbb` and `5a5b9d700c`): the 2 of the list and the 1 of the mark pass, the 2 of the stale mark's `get` and `revise` fail, 3 runs of 3. The Pi file of the list passes 4 of 4 under both prototypes as under the first, 3 runs of 3.
+
+**For the statement, a third case beside (a) and (b) of part 4.** (c) A mark that is sent a second time from another session, from the other harness or by a second `opencode run`, is written again and answered "Applied", 4 of 4; what is served and the count of memories stay as they were, and within one session the second send writes nothing, 4 of 4. So "a retried write takes effect once" holds for the effect and not for the write where the retry comes from another session.
+
+**The sentences, added to part 4's lists.** Held: README 79 to 81 (a mark on a rule of the block asks first), S6 for a rule of the block (P4, P7), S5 for it (P2). The second prototype's unit test and the test in the real OpenCode hold the remedy of (c).

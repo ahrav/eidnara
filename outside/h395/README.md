@@ -11,9 +11,9 @@ memory" with its two commands (#2540, 01:00 UTC). Build of the default branch at
 | Path | Holds |
 | --- | --- |
 | `result-table.md` | every cell: who, where, what was sent or typed, the answer, the count before and behind, and the sentence that the cell holds or contradicts |
-| `records/phase-*.txt` | the cells as the runs printed them, one file a phase (A to M) |
+| `records/phase-*.txt` | the cells as the runs printed them, one file a phase (A to O) |
 | `records/e2e-*.txt` | the seat's four tests in the real harnesses, run by run, at the tip and at the prototype |
-| `records/explore-*.txt` | four looks in the real harnesses: a number behind `--` in `opencode run`, the page flag there at the prototype, a note against the rule file in Pi, and a name that OpenCode reads for a second directory |
+| `records/explore-*.txt` | five looks in the real harnesses: a number behind `--` in `opencode run`, the page flag there at the first prototype, a note against the rule file in Pi, a name that OpenCode reads for a second directory, and the section's two commands on a rule of the block |
 | `rig/env.sh`, `rig/tool.ts` | the driver, after the rigs of seats h354 and h383: the fixture daemon on a data root of the seat's own, and the plugins' own `eidnara_memory` and `eidnara_search` tool bodies and the words a person types behind `/eidnara-memory-mark`, parsed in the order of Pi's command, over the plugins' kernel client, one process a call |
 | `rig/notes40.ts`, `rig/idmatch.ts` | the forty notes of the project `ledger`, and the count of words in texts and in ids |
 | `prototype-2-stale-in-the-plugin.patch` | a remedy for the stale mark that was tried and set aside (it is no commit) |
@@ -21,18 +21,19 @@ memory" with its two commands (#2540, 01:00 UTC). Build of the default branch at
 
 The tests, in `packages/e2e-tests/tests/` (none has an entry in `mode-manifest.json`):
 
-| Test file | Harness | Tip | With the prototype |
+| Test file | Harness | Tip | With the two prototypes |
 | --- | --- | --- | --- |
 | `rule-file-list-by-words-pi.test.ts` | Pi 1.10.0, RPC mode | 4 fail, 3 runs of 3 | 4 pass, 3 of 3 |
-| `rule-file-section-opencode.test.ts` | OpenCode 1.19.6, `opencode run --command` | 4 fail, 3 of 3 | the 2 of the list pass, the 2 of the stale mark fail |
+| `rule-file-section-opencode.test.ts` | OpenCode 1.19.6, `opencode run --command` | 5 fail, 3 of 3 | the 2 of the list and the 1 of a mark sent again pass, the 2 of the stale mark's get and revise fail, 3 of 3 |
 | `stale-mark-and-the-agents-revise-pi.test.ts` | Pi 1.10.0 | 2 fail, 3 of 3 | not touched |
 | `note-against-the-rule-file-pi.test.ts` | Pi 1.10.0, a scripted model | the control passes, the note's case fails, 3 of 3 | not touched |
 
-The prototype, a commit on this branch:
+The prototypes, each a commit on this branch:
 
 | Commit | Change | Lines |
 | --- | --- | --- |
 | `331114ecbb` | `packages/opencode-plugin/src/shared/memory-list.ts`: a list by words has its pages (`--page=<n>`), a number typed alone past the last page is looked for as a word, and a short word of an id's own characters finds no id by chance; with its unit tests | 50 added, 11 taken out; tests 45 added, 3 taken out |
+| `5a5b9d700c` | `packages/opencode-plugin/src/shared/memory-mark-command.ts`: a mark that cites no evidence records nothing where the memory has its disposition already, whichever session sends it; with its unit test | 4 added, 1 taken out; test 27 added |
 
 ## The findings, as filed with the lead
 
@@ -53,6 +54,9 @@ The prototype, a commit on this branch:
    memory is. (`OUTSIDE-use-forproject-costs-a-refused-call`)
 9. Behind the `--` that the README and a mark's answer write, a number ends `opencode run --command
    eidnara-memory-mark` with OpenCode's "Unexpected error". (`OUTSIDE-use-opencode-run-number-behind-dashes`)
+
+10. A mark sent again from another session or the other harness is written again and answered "Applied".
+    (`OUTSIDE-use-mark-sent-again-is-written-again`, with the second prototype)
 
 The prototype for 1 to 3: `OUTSIDE-use-list-by-words-prototype`.
 
