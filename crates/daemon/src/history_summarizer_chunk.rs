@@ -1495,8 +1495,16 @@ fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::
     // An OpenCode message of synthetic parts alone is `HarnessMeta::synthetic` and in no chunk. So where each block reads as synthetic, the
     // row is a Pi prompt that nobody typed, or its other parts gave no block.
     let is_synthetic = |block: &&FlatBlock| crate::harness_sources::reads_as_synthetic(&block.wire);
+    // A prompt that a person types in the form of an attachment has the plugin's record of one too, so that record counts beside typed
+    // words alone.
+    let is_typed = |block: &&FlatBlock| {
+        let text = block.text();
+        !text.trim().is_empty() && is_typed_text(&block.wire, text) && !is_synthetic(block)
+    };
     let is_not_typed = crate::codec::pi::is_reserved_id(message.mid)
-        || crate::chunk_text::is_attached_by_an_editor(&block.wire)
+        || crate::chunk_text::has_marker_kind(crate::chunk_text::opencode_metadata(&block.wire))
+        || (crate::chunk_text::is_attached_by_an_editor(&block.wire)
+            && message.blocks.iter().any(is_typed))
         || (is_synthetic(&block) && !message.blocks.iter().all(is_synthetic));
     is_not_typed.then(|| 0..block.text().len())
 }

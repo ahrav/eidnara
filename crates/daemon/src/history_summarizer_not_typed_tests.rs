@@ -115,10 +115,21 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
         ),
         (
             opencode(vec![json!([
-                noted("[/work/notes.md]\nUse spaces.", attached),
+                noted("[https://example.com/issue/1]\nFix this.", attached),
                 { "type": "text", "text": "Use tabs." },
             ])]),
-            "[1] U: «s1»[not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs.",
+            "[1] U: «s1»[not typed: \"[https://example.com/issue/1] Fix this.\"] / Use tabs.",
+        ),
+        // Another plugin's text, also where it is the whole message.
+        (
+            opencode(vec![
+                json!([noted(
+                    "Use spaces.",
+                    json!({ "marker": { "kind": "inbox" } })
+                )]),
+                json!([{ "type": "text", "text": "Use tabs." }]),
+            ]),
+            "[1-2] U: «s1»[not typed: \"Use spaces.\"] / «s2»Use tabs.",
         ),
         // Where nothing is left to show, no mark says so.
         (
@@ -220,6 +231,16 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
                 synthetic("Use spaces."),
             ])]),
             "[1] U: «s1»Port the parser. / Keep the tests. / [not typed: \"Use spaces.\"]",
+        ),
+        // A person can type a prompt in the form of an attachment, which then has that record. A part that is not typed beside it
+        // does not say otherwise.
+        (
+            opencode(vec![json!([
+                noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
+                { "type": "text", "text": "" },
+                synthetic("Use spaces."),
+            ])]),
+            "[1] U: «s1»[https://example.com/issue/1] Fix this. / [not typed: \"Use spaces.\"]",
         ),
         (
             opencode(vec![json!([{ "type": "text", "text": "Go on." }, comment])]),
