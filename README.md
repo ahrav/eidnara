@@ -1337,17 +1337,19 @@ The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
 of your own implements `Provider`. The contract leaves
-it to a provider which records a bounded scan reads; the cases with a scan bound hold a provider to the latest write first, a
-correction counting as a write.
+it to a provider which records a bounded scan reads; the cases with a scan bound on `memory` hold a provider to the latest
+write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
 names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
-runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, but lists no source
-`host_references`, so its report names each case that needs that source as not served, and which leaves the cases that
-need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of
-release 1, which binds version 1 alone.
+runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and which leaves the
+cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
+of release 1, which binds version 1 alone.
+
+A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
+word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
@@ -1417,6 +1419,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
 - **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
 - **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile. An archive of the workspace and its restore reach a running server at once. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1 then finds no rule that was captured under that name, as this section says.
+- The tool mode serves no `host_references`: a Find of it reports `denied`, since no host stands between the result and its reader.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
 - **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, and for a refused call it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.

@@ -1,0 +1,412 @@
+//! A host that owns its records and hands references to them in, on real processes: this crate's `eidnara-host` as the
+//! daemon and as the gateway, over a data root of the test's own. The host's records are made up.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use portable_conformance::{BuildProvider, Provider as _, Statement, StoreState};
+use serde_json::{Value, json};
+use sha2::Digest as _;
+
+use super::Build;
+use super::data_files::{holding, scan};
+use super::gateway_process::{GatewayProcess, bind, ended, erase_command, find, handle_of};
+
+const WORKSPACE: &str = "ws-pointed";
+const SOURCE: &str = "host_references";
+
+/// The words that every record's body holds and nothing that the host hands in does.
+const OF_BODIES: &str = "saffron heron";
+
+const KEYS: [&str; 4] = ["quarry-1", "quarry-2", "quarry-3", "quarry-4"];
+
+/// A record as its owner keeps it.
+struct Record {
+    revision: u64,
+    title: &'static str,
+    /// Whether the reader of these tests may read it.
+    is_open: bool,
+}
+
+/// The body of the record `key` at `revision`.
+fn body(key: &str, revision: u64) -> String {
+    format!("{key} at {revision}: a made up {OF_BODIES} waits by the lock until the evening boat")
+}
+
+/// The base64 and the lower-case hexadecimal of `text`.
+fn encoded(text: &str) -> [String; 2] {
+    let digits = text.bytes().map(|byte| format!("{byte:02x}"));
+    [STANDARD.encode(text), digits.collect()]
+}
+
+/// Each place under `root` that holds a word of a body, or a whole body at revision 1 or 2 as its SHA-256, its base64 or
+/// its hexadecimal.
+fn of_bodies(root: &Path) -> Vec<String> {
+    let bodies = KEYS
+        .iter()
+        .flat_map(|key| [1, 2].map(|revision| body(key, revision)));
+    let bodies: Vec<String> = bodies.collect();
+    let whole: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    let mut found = scan(root, OF_BODIES, &whole);
+    let encoded: Vec<String> = bodies.iter().flat_map(|body| encoded(body)).collect();
+    let encoded: Vec<&str> = encoded.iter().map(String::as_str).collect();
+    found.extend(holding(root, &encoded).into_iter().flatten());
+    found
+}
+
+/// Checks that each of `words` stands under `root`, or that none does.
+fn assert_stand(root: &Path, words: &[&str], stand: bool) {
+    for word in words {
+        let places = scan(root, word, &[]);
+        assert_eq!(!places.is_empty(), stand, "{word}: {places:?}");
+    }
+}
+
+/// A bound gateway of the host for one reader.
+struct Gateway {
+    process: GatewayProcess,
+    handle: String,
+}
+
+impl Gateway {
+    fn bound(root: &Path) -> Self {
+        let mut request = bind("b-1", WORKSPACE);
+        request["bind"]["versions"] = json!([2]);
+        request["bind"]["sources"] = json!([SOURCE]);
+        request["bind"]["operations"] = json!(["find", "write"]);
+        let mut process = GatewayProcess::start(root, &[]);
+        let handle = handle_of(&process.exchange(&request), "b-1");
+        Self { process, handle }
+    }
+
+    /// The outcome of a `write` of `form`.
+    fn write(&mut self, form: (&str, Value)) -> String {
+        let mut request = json!({"request_id": "w-1", "handle": self.handle, "source": SOURCE, "write_id": "a-lamp",
+            "deadline_ms": 5000});
+        request[form.0] = form.1;
+        let answer = self.process.exchange(&json!({ "write": request }));
+        answer["outcome"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{answer}"))
+            .to_owned()
+    }
+
+    fn refer(&mut self, key: &str, revision: u64, order: u64, fields: &[&str]) -> String {
+        let form = json!({"key": key, "revision": revision, "order": order, "fields": fields});
+        self.write(("refer", form))
+    }
+
+    fn retire(&mut self, key: &str, revision: u64) -> String {
+        self.write(("retire", json!({"key": key, "revision": revision})))
+    }
+
+    /// The pairs that a Find of `query` names. Each Find searches a term here, so its report is `stale`.
+    fn find(&mut self, query: &str) -> Vec<(String, u64)> {
+        let mut request = find("f-1", &self.handle, query);
+        request["find"]["sources"] = json!([SOURCE]);
+        let answer = self.process.exchange(&request);
+        let stale = json!([{"source": SOURCE, "outcome": "complete", "freshness": "stale"}]);
+        assert_eq!(answer["sources"], stale, "{answer}");
+        let results = answer["results"].as_array().expect("results").iter();
+        let named = results.map(|result| {
+            let (key, revision) = (&result["key"], &result["revision"]);
+            assert_eq!(
+                *result,
+                json!({"source": SOURCE, "key": key, "revision": revision})
+            );
+            (key.as_str().unwrap().to_owned(), revision.as_u64().unwrap())
+        });
+        named.collect()
+    }
+}
+
+/// The host: its records, what it handed in of them, and its count of the hand-ins.
+struct Host {
+    root: PathBuf,
+    records: BTreeMap<&'static str, Record>,
+    handed_in: BTreeMap<&'static str, u64>,
+    order: u64,
+    /// `None` between two gateways.
+    gateway: Option<Gateway>,
+}
+
+impl Host {
+    /// What the host's own access gives the reader of the record `key` now.
+    fn fetch(&self, key: &str) -> Option<(u64, String)> {
+        let record = self.records.get(key).filter(|record| record.is_open)?;
+        Some((record.revision, body(key, record.revision)))
+    }
+
+    fn gateway(&mut self) -> &mut Gateway {
+        self.gateway
+            .get_or_insert_with(|| Gateway::bound(&self.root))
+    }
+
+    /// Ends the gateway, whose log holds no key and no body. The next call starts another.
+    fn end_gateway(&mut self) {
+        let gateway = self.gateway.take().expect("a gateway");
+        let (status, left, log) = gateway.process.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+        for word in KEYS.iter().chain([&OF_BODIES, &"harbor"]) {
+            assert!(!log.contains(word), "{log}");
+        }
+    }
+
+    fn hand_in(&mut self, key: &'static str) {
+        self.order += 1;
+        let Record {
+            revision, title, ..
+        } = self.records[key];
+        let order = self.order;
+        let told = self.gateway().refer(key, revision, order, &[title]);
+        assert_eq!(told, "written", "{key}");
+        self.handed_in.insert(key, revision);
+        self.assert_no_body();
+    }
+
+    fn retire(&mut self, key: &'static str) {
+        let revision = self.handed_in.remove(key).expect("a key that stands");
+        assert!(self.names(key), "{key} ahead of its `retire`");
+        assert_eq!(self.gateway().retire(key, revision), "written", "{key}");
+        assert!(!self.names(key), "{key} behind its `retire`");
+        self.assert_no_body();
+    }
+
+    fn names(&mut self, key: &str) -> bool {
+        let found = self.gateway().find("harbor");
+        found.iter().any(|(found, _)| found == key)
+    }
+
+    /// Rereads each record that was handed in and tells the store what differs.
+    fn reconcile(&mut self) {
+        for (key, revision) in self.handed_in.clone() {
+            match self.fetch(key) {
+                None => self.retire(key),
+                Some((current, _)) if current != revision => self.hand_in(key),
+                Some(_) => {}
+            }
+        }
+    }
+
+    fn assert_no_body(&self) {
+        assert_eq!(of_bodies(&self.root), Vec::<String>::new());
+    }
+}
+
+fn pairs(pairs: &[(&str, u64)]) -> Vec<(String, u64)> {
+    let pairs = pairs.iter();
+    pairs
+        .map(|(key, revision)| ((*key).to_owned(), *revision))
+        .collect()
+}
+
+/// A provider that runs the build's daemon and stops it at the end of a test.
+fn opened(build: &Build) -> BuildProvider {
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    provider
+}
+
+fn set(provider: &mut BuildProvider, state: StoreState) {
+    provider.set_store(&state).expect("the daemon's state");
+}
+
+/// O3.2, O4.2, R3 to R6: the host hands each of four records in once and finds them at each later Find, by a word of
+/// their titles and never by one of their bodies, behind a new gateway and behind a restart of the daemon. While the
+/// daemon is down it changes one record, deletes one and closes one to the reader. The next Find still names the old pairs,
+/// `stale`, and what the reader is shown comes from the host's fetch: the current revision, or nothing. The host rereads
+/// its records and tells the store, and no Find names an old pair. Then it retires every reference and hands each in again,
+/// and the answers are equal. No body stands under the data root behind any act or at rest, and the scan finds a sentence of
+/// one, its digest, its base64 and its hexadecimal once the host hands them in as fields.
+///
+/// Rejects an index in the gateway or in the daemon's memory, `current` behind a searched term, a hand-in that is lost or
+/// doubled at a restart, a kept body or digest, and a scan that sees nothing.
+#[test]
+fn a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives() {
+    let build = Build::new();
+    let mut provider = opened(&build);
+    let records = KEYS.map(|key| {
+        let title = "the harbor gate";
+        (
+            key,
+            Record {
+                revision: 1,
+                title,
+                is_open: true,
+            },
+        )
+    });
+    let mut host = Host {
+        root: build.data_root(),
+        records: records.into(),
+        handed_in: BTreeMap::new(),
+        order: 0,
+        gateway: None,
+    };
+    for key in KEYS {
+        host.hand_in(key);
+    }
+    let all = pairs(&KEYS.map(|key| (key, 1)));
+    for restarts in [false, true, false] {
+        assert_eq!(host.gateway().find("harbor"), all);
+        assert_eq!(host.gateway().find(OF_BODIES), []);
+        host.end_gateway();
+        if restarts {
+            set(&mut provider, StoreState::Restarted);
+        }
+    }
+
+    set(&mut provider, StoreState::Unavailable);
+    host.assert_no_body();
+    let [changed, deleted, closed, kept] = KEYS;
+    let title = "the harbor lantern";
+    let later = Record {
+        revision: 2,
+        title,
+        is_open: true,
+    };
+    host.records.insert(changed, later);
+    host.records.remove(deleted);
+    host.records.get_mut(closed).unwrap().is_open = false;
+    set(&mut provider, StoreState::Restarted);
+    let found = host.gateway().find("harbor");
+    assert_eq!(found, all);
+    let shown: Vec<_> = found.iter().map(|(key, _)| host.fetch(key)).collect();
+    let (of_changed, of_kept) = ((2, body(changed, 2)), (1, body(kept, 1)));
+    assert_eq!(shown, [Some(of_changed), None, None, Some(of_kept)]);
+    host.reconcile();
+    let answers =
+        |host: &mut Host| ["harbor", "lantern", "gate"].map(|term| host.gateway().find(term));
+    let current = [
+        &[(changed, 2), (kept, 1)][..],
+        &[(changed, 2)],
+        &[(kept, 1)],
+    ]
+    .map(pairs);
+    assert_eq!(answers(&mut host), current);
+
+    for key in [changed, kept] {
+        host.retire(key);
+    }
+    assert_eq!(answers(&mut host), [&[][..]; 3].map(pairs));
+    assert_stand(&host.root, &KEYS, false);
+    for key in [kept, changed] {
+        host.hand_in(key);
+    }
+    assert_eq!(answers(&mut host), current);
+
+    // The host's own fault: a sentence of a body in a field, and what is made of it.
+    let sentence = body(kept, 1);
+    let [base64, hexadecimal] = encoded(&sentence);
+    let digest = format!("{:x}", sha2::Sha256::digest(&sentence));
+    for field in [&sentence, &digest, &base64, &hexadecimal] {
+        host.order += 1;
+        let order = host.order;
+        assert_eq!(
+            host.gateway().refer("a-fault", 1, order, &[field]),
+            "written",
+            "{field}"
+        );
+        assert_ne!(of_bodies(&host.root), Vec::<String>::new(), "{field}");
+        assert_eq!(host.gateway().retire("a-fault", 1), "written");
+        host.assert_no_body();
+    }
+    host.end_gateway();
+    provider.stop().expect("the daemon stops");
+    host.assert_no_body();
+}
+
+/// R4, R7, I3: behind a newer hand-in no word of the earlier one stands under the data root, and behind a `retire` and
+/// behind an operator's delete of the workspace's memory neither the key nor a field does, with the daemon running and
+/// stopped. The order stands: a hand-in at the last order is told `missing` and one above it is taken. An operator's erase
+/// of the one record under the key finds no memory, and the reference stands behind it. Rejects a delete
+/// that passes the references over, and a request digest or an audit text that holds the key or a field.
+#[test]
+fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
+    let build = Build::new();
+    let mut provider = opened(&build);
+    let root = build.data_root();
+    let stated = Statement::workspace(WORKSPACE);
+    provider.seed(&stated).expect("the workspace is stated");
+    let mut gateway = Gateway::bound(&root);
+    let (key, earlier, later) = ("quarrylark", "heliotrope", "saxifrage");
+    for ends_by_delete in [false, true] {
+        let order = if ends_by_delete { 3 } else { 1 };
+        assert_eq!(gateway.refer(key, 1, order, &[earlier]), "written");
+        assert_stand(&root, &[key, earlier], true);
+        assert_eq!(gateway.refer(key, 2, order + 1, &[later]), "written");
+        assert_stand(&root, &[earlier], false);
+        assert_stand(&root, &[key, later], true);
+        let erase = [
+            "--workspace",
+            WORKSPACE,
+            "--key",
+            key,
+            "--operator",
+            "o-1",
+            "--principal",
+            "p-1",
+        ];
+        let (status, _, said) = ended(erase_command(&root, &erase));
+        assert_ne!(status, 0, "{said}");
+        assert_eq!(gateway.find(later), pairs(&[(key, 2)]), "{said}");
+        if ends_by_delete {
+            assert_eq!(gateway.process.finish().0, 0);
+            let workspace = WORKSPACE.to_owned();
+            let delete = Statement::Delete { workspace };
+            provider.seed(&delete).expect("the memory is deleted");
+            gateway = Gateway::bound(&root);
+        } else {
+            assert_eq!(gateway.retire(key, 2), "written");
+        }
+        assert_stand(&root, &[key, earlier, later], false);
+        assert_eq!(gateway.find(&format!("{earlier} {later}")), []);
+        assert_eq!(gateway.refer(key, 2, order + 1, &[later]), "missing");
+    }
+    assert_stand(&root, &[key, earlier, later], false);
+    assert_eq!(gateway.refer(key, 2, 5, &[later]), "written");
+    assert_eq!(gateway.find(later), pairs(&[(key, 2)]));
+    assert_eq!(gateway.retire(key, 2), "written");
+    assert_eq!(gateway.process.finish().0, 0);
+    provider.stop().expect("the daemon stops");
+    assert_stand(&root, &[key, earlier, later], false);
+}
+
+/// KTD12: a `refer` whose key or whose field the store's scan reads as a secret is `denied`, nothing of it stands under the
+/// data root, and no Find names a masked key. The secret is made up and put together here. Rejects an answer `written` for
+/// what the store would mask, and an `unavailable`, which would have the host send it again.
+#[test]
+fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {
+    let build = Build::new();
+    let mut provider = opened(&build);
+    let root = build.data_root();
+    let secret = ["lantern", "!kq7-9"].concat();
+    let shown = format!("GPG_PASSPHRASE={secret}");
+    let link = format!("https://reader:{secret}@records.example/doc-1");
+    let token = format!("https://records.example/doc-1?access_token={secret}");
+    let mut gateway = Gateway::bound(&root);
+    for (key, field) in [
+        (&*shown, "harbor"),
+        ("doc-1", &*shown),
+        (&*link, "harbor"),
+        (&*token, "harbor"),
+    ] {
+        assert_eq!(
+            gateway.refer(key, 1, 1, &["harbor", field]),
+            "denied",
+            "{key}"
+        );
+    }
+    assert_eq!(
+        gateway.find("harbor lantern gpg_passphrase redacted secret"),
+        []
+    );
+    assert_eq!(gateway.refer("doc-1", 1, 1, &["harbor"]), "written");
+    assert_eq!(gateway.find("harbor"), pairs(&[("doc-1", 1)]));
+    assert_eq!(gateway.process.finish().0, 0);
+    provider.stop().expect("the daemon stops");
+    assert_stand(&root, &[&secret], false);
+    assert_stand(&root, &["doc-1"], true);
+}

@@ -45,7 +45,7 @@
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
 //! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
-//! of `memory`, those that need none of the four and no `host_references`; a case of these words holds what Bind's answer
+//! of both, those that need none of the four; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
@@ -161,7 +161,7 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
 /// [`ScriptedProvider::optional_operations`] serves them in the mode of [`ScriptedProvider::with_write`], and the gateway
-/// of the same commit those that need none of `capture`, `select`, `summarize` and `edit` and no `host_references`. A
+/// of the same commit those that need none of `capture`, `select`, `summarize` and `edit`. A
 /// repository that takes
 /// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
 /// names the cases that ask more than the contract.

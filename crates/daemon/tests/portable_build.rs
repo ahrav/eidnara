@@ -28,6 +28,8 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_build/host_references.rs"]
+mod host_references;
 #[path = "portable_build/resumed.rs"]
 mod resumed;
 #[path = "portable_gateway/resumed_task.rs"]
@@ -3999,7 +4001,7 @@ fn every_reach_case_passes_on_a_real_build() {
 }
 
 /// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
-/// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
+/// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();

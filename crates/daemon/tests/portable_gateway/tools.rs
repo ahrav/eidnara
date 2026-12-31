@@ -1853,6 +1853,62 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     }
 }
 
+/// KTD14: the mode serves no `host_references`, since no host stands between a result and its reader. A launch that lists
+/// the source beside `memory` answers a Find of `memory` as the plain gateway does and reports the source `denied`, for a
+/// reference that the plain gateway of the same Bind hands in and finds. Rejects a mode that keeps the sources of its
+/// launch.
+#[tokio::test]
+async fn a_launch_that_allows_host_references_serves_none_of_them() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    seeded(&daemon, &put("ws-pointed", "one", "a lantern stands")).await;
+    let mut bind = bind("b-1", "ws-pointed");
+    bind["bind"]["versions"] = json!([2]);
+    bind["bind"]["sources"] = json!(["memory", "host_references"]);
+    bind["bind"]["operations"] = json!(["find", "read", "write"]);
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind), "b-1");
+    let handed_in = plain.exchange(
+        &json!({"write": {"request_id": "w-1", "handle": handle, "source": "host_references",
+        "write_id": "a-lamp", "deadline_ms": 5000,
+        "refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["lantern"]}}}),
+    );
+    assert_eq!(handed_in["outcome"], "written", "{handed_in}");
+    let mut both = find("f-1", &handle, "lantern");
+    both["find"]["sources"] = json!(["memory", "host_references"]);
+    let found = plain.exchange(&both);
+    assert_eq!(found["results"][1]["key"], "doc-1", "{found}");
+
+    let mut server = Process::start(
+        daemon.fixture.root(),
+        &["--tools", &bind["bind"].to_string()],
+    );
+    let served = [WITH_RESULTS.to_owned(), label_block("inferred")];
+    let of_memory = find("r", &handle, "lantern");
+    let line = compared(&mut plain, &mut server, 1, of_memory, &served);
+    let of_memory: Value = serde_json::from_str(&line).expect("an answer");
+    let denied = json!({"source": "host_references", "outcome": "denied"});
+    let nothing = json!([]);
+    for (id, sources, results, reports) in [
+        (
+            2,
+            json!(["memory", "host_references"]),
+            &of_memory["results"],
+            json!([of_memory["sources"][0], denied]),
+        ),
+        (3, json!(["host_references"]), &nothing, json!([denied])),
+    ] {
+        let arguments = json!({"query": "lantern", "sources": sources, "limit": 8}).to_string();
+        let result = result(&mut server, &call(id, "memory_find", &arguments));
+        let answer =
+            json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
+        assert_eq!(result["structuredContent"], answer);
+    }
+    let log = server.finish().2;
+    assert_eq!(notes(&log)[0]["capabilities"], served_to_tools(2), "{log}");
+    assert_eq!(plain.finish().0, 0);
+}
+
 /// Two calls that stand in the input together are answered in their order, each under its own id, and each answer's
 /// `request_id` is the one of its line in the log, which is held whole. No call has the launch's own id: a launch that
 /// takes `call-1` leaves it to the launch, and so does one that takes `call-2`, where a mode that gave way to the first

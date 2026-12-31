@@ -9,19 +9,20 @@
 //! lookup also names the rows equal to the last one of the cut,
 //! and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Beside it stands the ranking of the candidates a request carries ([`candidates`]), and
-//! [`ranking`] makes one list of the two. Read shares the decoded answers, the rule of the rows the contract serves, the
+//! [`ranking`] makes one list of the two. The references of a host stand in it as candidates do, each read from the daemon's
+//! rows of the binding's principal ([`references`]). Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms,
-    rank_counted,
+    Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
+    HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope,
+    TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -51,6 +52,14 @@ const LOOKUP_IDS: usize = 64;
 const MAX_ROOM: u64 = (1 << 53) - 1;
 
 const DECISION: &str = "decision";
+
+/// The daemon's domain of the references that hosts handed in, and the source kind of its rows, by which one is told from a
+/// row that a caller of an earlier build stored in the domain. Section 7.22 of `docs/host-wire-protocol.md` states both.
+const REFERENCES_DOMAIN: &str = "host-references";
+const REFERENCE_KIND: &str = "host_reference";
+
+/// What a page serves in the place of a text in which the running build's scan finds a secret.
+const MASK: &str = "<REDACTED:secret>";
 
 /// The words a Find leaves out of a query's terms by the rule of [`scan_query`]: those of Apache Lucene's
 /// `EnglishAnalyzer.ENGLISH_STOP_WORDS_SET` without `a`, which is too short to be a term. A term is found inside
@@ -106,6 +115,8 @@ impl Received {
 pub(crate) struct Query<'a> {
     request: &'a FindRequest,
     received: Received,
+    /// Whether the candidates that the request carries are searched.
+    has_candidates: bool,
     /// Whether two equal memories of one source stand in the order of their keys, as version 2 of the contract orders
     /// them; on a version 1 binding they stand in the order of their object ids.
     orders_by_key: bool,
@@ -113,10 +124,16 @@ pub(crate) struct Query<'a> {
 }
 
 impl<'a> Query<'a> {
-    pub(crate) fn new(request: &'a FindRequest, received: Received, orders_by_key: bool) -> Self {
+    pub(crate) fn new(
+        request: &'a FindRequest,
+        received: Received,
+        has_candidates: bool,
+        orders_by_key: bool,
+    ) -> Self {
         Self {
             request,
             received,
+            has_candidates,
             orders_by_key,
             terms: OnceLock::new(),
         }
@@ -396,6 +413,32 @@ impl Row {
             })
     }
 
+    /// The object id and the reference of a row that keeps one, as a candidate of its source. `None` for a row of another
+    /// writer, and for one that the page serves masked: it shows no field to match, or no key to name.
+    fn reference(self) -> Option<(String, Candidate)> {
+        let Object {
+            object_id,
+            source_kind,
+            ..
+        } = self.object;
+        let Payload {
+            summary: key,
+            rationale,
+            ..
+        } = self.decision?.payload;
+        let (revision, fields) = serde_json::from_str(&rationale).ok()?;
+        let source = HOST_REFERENCES_SOURCE.to_owned();
+        (source_kind == REFERENCE_KIND && !key.contains(MASK)).then_some((
+            object_id,
+            Candidate {
+                source,
+                key,
+                revision,
+                fields,
+            },
+        ))
+    }
+
     /// Whether the contract serves the row and the gateway names it to the daemon: a row the scan ranks
     /// ([`Row::ranks`]) whose object id [`named`] admits.
     pub(crate) fn in_contract(&self) -> bool {
@@ -541,19 +584,22 @@ fn best<T>(limit: usize, rows: Vec<T>, ranked: impl Fn(&T) -> (&Memory, &str)) -
 enum Ranked {
     /// A memory beside the position of its source; its key is looked up behind the cut.
     Memory(usize, Memory),
-    /// A candidate's result beside the count of terms it holds.
+    /// The result of a candidate or a reference beside the count of terms it holds.
     Candidate(usize, FindResult),
 }
 
-/// The best of the candidates of `query`, within its limit, in rank order, each under the key and at the revision it was
-/// sent with, or `None` where the budget ended before they were decided. A candidate that holds none of the terms is no
-/// result, and of two that hold equally many the one with the lower key in byte order stands first. The budget is read
-/// ahead of the query's terms, before each candidate and once behind the ranking. Nothing is sent to the daemon and
-/// nothing is kept.
-fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
+/// The best of `sent` for `query`, candidates of one source or references, within its limit, in rank order, each under the
+/// key and at the revision it was sent with, beside the count of terms it holds, or `None` where the budget ended before
+/// they were decided. One that holds none of the terms is no result, and of two that hold equally many the one with the
+/// lower key in byte order stands first. The budget is read ahead of the query's terms, before each of `sent` and once
+/// behind the ranking. Nothing is sent to the daemon and nothing is kept.
+fn candidates(
+    query: &Query<'_>,
+    budget: &Budget<'_>,
+    sent: &[Candidate],
+) -> Option<Vec<(usize, FindResult)>> {
     let lasts = || (!budget.left().is_zero()).then_some(());
     lasts()?;
-    let sent = query.request.candidates.as_deref().unwrap_or_default();
     // A Find with no candidate needs no terms, and a query with no term reads no candidate.
     if sent.is_empty() || query.terms().1.is_empty() {
         return lasts().map(|()| Vec::new());
@@ -578,11 +624,168 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
                 label: None,
                 provenance: None,
             };
-            Ranked::Candidate(counted[position].matched, result)
+            (counted[position].matched, result)
         })
         .collect();
     lasts()?;
     Some(ranked)
+}
+
+/// The references that a Find ranks, and where their report stands, whose every freshness is `stale` in the end.
+struct Referred {
+    /// Ranked as [`candidates`] ranks.
+    ranked: Vec<(usize, FindResult)>,
+    /// The object id of each reference that was read, by its key.
+    rows: HashMap<String, String>,
+    report: Report,
+    /// The state that they were read at, where it is above 0.
+    snapshot: Option<u64>,
+}
+
+impl Referred {
+    /// No reference, and the report `coverage`.
+    fn none(coverage: Coverage) -> Self {
+        Self {
+            ranked: Vec::new(),
+            rows: HashMap::new(),
+            report: Report::Decided(coverage),
+            snapshot: None,
+        }
+    }
+
+    /// Leaves empty each of `places` whose reference no longer stands, by one read of their rows by id at the tip: it was
+    /// retired, or handed in again, since it was read. The gap is then `read_interrupted`, or `deadline` where the budget
+    /// has ended, which leaves all of them out.
+    async fn hold_to_the_tip<D: Daemon>(
+        &mut self,
+        daemon: &D,
+        source: &Source<'_, D::Route>,
+        budget: &Budget<'_>,
+        places: &mut [Option<FindResult>],
+    ) -> Result<(), Lost> {
+        let id_of = |place: &Option<FindResult>| {
+            let result = place.as_ref().filter(|it| it.source == source.name)?;
+            self.rows.get(&result.key).map(String::as_str)
+        };
+        let ids: Vec<&str> = places.iter().filter_map(id_of).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let (ids, as_of) = (&ids[..], None);
+        let page = page(daemon, source, budget, Rows::Objects { ids, as_of }).await?;
+        let rows = page.map_or(Vec::new(), |page| page.rows);
+        let standing: HashSet<String> = rows.into_iter().map(|row| row.object.object_id).collect();
+        for place in places {
+            if id_of(place).is_some_and(|id| !standing.contains(id)) {
+                *place = None;
+                if let Report::Open(gap) = &mut self.report {
+                    *gap = gap.or(Some(budget.gap()));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn coverage(&self) -> Coverage {
+        let freshness = Freshness::Stale;
+        match self.report {
+            Report::Decided(coverage) => coverage,
+            Report::Open(None) => Coverage::Complete { freshness },
+            Report::Open(Some(gap)) => Coverage::Partial { gap, freshness },
+        }
+    }
+}
+
+/// Reads the references behind `source` whose stored text holds a term of `query`, newest first, and ranks them. The first
+/// page is read at the tip, and the ones behind it at its state.
+///
+/// A page is asked whole, without `top`: the daemon would rank its rows by their age, and references of equal count stand
+/// in the order of their keys. It finds a word of a key or a revision too, so [`candidates`] counts the terms in the fields
+/// alone. Each reference read counts toward `scan_bound`, and the read stops ahead of the next one.
+///
+/// A later page of the snapshot holds no reference that was handed in again since, whose earlier text is overwritten. So
+/// behind more than one page the newest matching row at the tip is read: where it is newer than the snapshot, one can be
+/// missing, and the report is `read_interrupted`. A page that fails ends the read so too, with the references of the pages
+/// ahead of it, and a budget that ends leaves none.
+async fn references<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    query: &Query<'_>,
+    scan_bound: usize,
+) -> Result<Referred, Lost> {
+    if budget.left().is_zero() {
+        return Ok(Referred::none(Coverage::Unavailable));
+    }
+    let (matching, terms) = query.terms();
+    if terms.is_empty() {
+        let is_spent = budget.left().is_zero();
+        let coverage = if is_spent {
+            Coverage::Unavailable
+        } else {
+            COMPLETE
+        };
+        return Ok(Referred::none(coverage));
+    }
+    let (mut ids, mut read) = (Vec::new(), Vec::new());
+    let mut snapshot = None;
+    let mut asked = Matching {
+        decisions_of: REFERENCES_DOMAIN,
+        matching,
+        max_rows: PAGE_ROWS,
+        best: None,
+    };
+    let mut cursor: Option<NextPage> = None;
+    let mut gap = loop {
+        let rows =
+            (cursor.as_ref()).map_or(Rows::Tip(Some(asked)), |next| Rows::Next(next, Some(asked)));
+        let page = page(daemon, source, budget, rows).await?;
+        let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
+            if cursor.is_none() {
+                return Ok(Referred::none(Coverage::Unavailable));
+            }
+            break Some(budget.gap());
+        };
+        // A page at 0 is of a route whose memory is off, or of a store with no commit.
+        if page.known_as_of > 0 {
+            snapshot.get_or_insert(page.known_as_of);
+            budget.met.has_commit.store(true, Ordering::Relaxed);
+        }
+        let next = page.read_on_from(cursor.as_ref());
+        let is_misplaced = page.truncated != next.is_some();
+        let mut rows = page.rows.into_iter().filter_map(Row::reference);
+        for (id, reference) in rows.by_ref().take(scan_bound - read.len()) {
+            ids.push(id);
+            read.push(reference);
+        }
+        if rows.next().is_some() {
+            break Some(Gap::ScanBound);
+        }
+        if is_misplaced {
+            break Some(Gap::ReadInterrupted);
+        }
+        if next.is_none() {
+            break None;
+        }
+        cursor = next;
+    };
+    if gap.is_none() && cursor.is_some() {
+        asked.max_rows = 1;
+        let newest = page(daemon, source, budget, Rows::Tip(Some(asked))).await?;
+        let is_past = |row: &Row| Some(row.object.created_commit_seq) > snapshot;
+        if newest.is_none_or(|page| page.rows.first().is_some_and(is_past)) {
+            gap = Some(budget.gap());
+        }
+    }
+    let ranked = candidates(query, budget, &read).filter(|_| gap != Some(Gap::Deadline));
+    let gap = gap.or(ranked.is_none().then_some(Gap::Deadline));
+    let keys = read.into_iter().map(|reference| reference.key);
+    Ok(Referred {
+        ranked: ranked.unwrap_or_default(),
+        rows: keys.zip(ids).collect(),
+        report: Report::Open(gap),
+        snapshot,
+    })
 }
 
 /// What one pass of a scan holds of the pages it used.
@@ -767,17 +970,20 @@ fn coverage(gap: Option<Gap>, spent: bool) -> Coverage {
 }
 
 /// What a Find answers: its results, the coverage of each source of memory it searched, in their order, and the coverage
-/// of the candidates, `unavailable` where the Find did not search them.
+/// of the candidates and of the references, `unavailable` where the Find did not search them.
 pub(crate) struct Searched {
     pub(crate) results: Vec<FindResult>,
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
+    pub(crate) of_references: Coverage,
 }
 
-/// Searches `sources`, each a source of memory the binding reaches, for `query`, and the candidates that the request
-/// carries where `has_candidates`. The query's terms are those of [`scan_query`].
+/// Searches `sources`, each a source of memory the binding reaches, for `query`, the candidates that the request carries
+/// where it has them searched, and the references behind `referred` where the Find names them. The query's terms are those
+/// of [`scan_query`].
 ///
-/// The candidates are ranked first ([`candidates`]), then the sources are read ([`memories`]), all on one budget. Both
+/// The candidates are ranked first ([`candidates`]), then the references are read and ranked as candidates are
+/// ([`references`]), and then the sources are read ([`memories`]) at the state of the references, all on one budget. All
 /// make one list, cut once at the limit ([`ranking`]). The keys and the labels of a source's rows in the cut are looked up on
 /// its own route ([`keys`]). A row that is left out behind the cut leaves its place empty, so nothing from below the
 /// limit takes it. A memory that the cut leaves out is not looked up, and nothing that befalls it moves the coverage, but
@@ -807,10 +1013,12 @@ pub(crate) struct Searched {
 /// heads, the ones read at an older state are read once more at the newest ([`served`]), and a source whose heads that
 /// read does not confirm has none of them as a result.
 /// When `search` omits a row, it preserves any gap cause already set.
+///
+/// Last, the references within the cut are held to the tip ([`Referred::hold_to_the_tip`]).
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
-    has_candidates: bool,
+    referred: Option<&Source<'_, D::Route>>,
     clock: &Clock,
     met: &Met,
     query: &Query<'_>,
@@ -820,23 +1028,49 @@ pub(crate) async fn search<D: Daemon>(
         results: Vec::new(),
         coverages: vec![Coverage::Unavailable; sources.len()],
         of_candidates: Coverage::Unavailable,
+        of_references: Coverage::Unavailable,
     };
     let deadline_ms = query.request.deadline_ms;
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
         return unavailable();
     };
-    let candidates = has_candidates.then(|| candidates(query, &budget)).flatten();
-    let of_candidates = (candidates.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
+    let sent = query.request.candidates.as_deref().unwrap_or_default();
+    let ranked = (query.has_candidates)
+        .then(|| candidates(query, &budget, sent))
+        .flatten();
+    let of_candidates = (ranked.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
+    let mut hosted = ranked.unwrap_or_default();
+    let mut references = Referred::none(Coverage::Unavailable);
+    if let Some(source) = referred {
+        match self::references(daemon, source, &budget, query, scan_bound).await {
+            Ok(read) => references = read,
+            Err(Lost::Source) => {}
+            Err(Lost::Daemon) => return unavailable(),
+        }
+        hosted.append(&mut references.ranked);
+        // Of equal records the one whose source stands earlier in the request goes first, and each list has its keys in
+        // their order.
+        let place = |of: &FindResult| query.request.sources.iter().position(|it| *it == of.source);
+        hosted.sort_by_key(|(matched, result)| (Reverse(*matched), place(result)));
+        hosted.truncate(query.limit());
+    }
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
-    let Ok((memories, mut reports, snapshot)) =
-        memories(daemon, sources, &budget, query, scan_bound).await
-    else {
+    let read = memories(
+        daemon,
+        sources,
+        &budget,
+        query,
+        scan_bound,
+        references.snapshot,
+    )
+    .await;
+    let Ok((memories, mut reports, snapshot)) = read else {
         return unavailable();
     };
     let mut waiting: Vec<Vec<(usize, Memory)>> = sources.iter().map(|_| Vec::new()).collect();
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
-    let list = ranking(memories, candidates.unwrap_or_default());
+    let list = ranking(memories, hosted);
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
     let parted = match list.get(limit.saturating_sub(1)..=limit) {
         Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
@@ -925,6 +1159,16 @@ pub(crate) async fn search<D: Daemon>(
             });
         }
     }
+    if let Some(source) = referred {
+        match (references.hold_to_the_tip(daemon, source, &budget, &mut places)).await {
+            Ok(()) => {}
+            Err(Lost::Source) => {
+                places.retain(|place| place.as_ref().is_none_or(|it| it.source != source.name));
+                references.report = Report::Decided(Coverage::Unavailable);
+            }
+            Err(Lost::Daemon) => return unavailable(),
+        }
+    }
     let coverages = reports.into_iter().map(|report| match report {
         Report::Decided(coverage) => coverage,
         Report::Open(gap) => coverage(gap, false),
@@ -933,6 +1177,7 @@ pub(crate) async fn search<D: Daemon>(
         coverages: coverages.collect(),
         results: places.into_iter().flatten().collect(),
         of_candidates,
+        of_references: references.coverage(),
     }
 }
 
@@ -941,8 +1186,9 @@ pub(crate) async fn search<D: Daemon>(
 /// the lower object id, which on a version 2 binding [`keys`] replaces by the key.
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
-fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
+fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<(usize, FindResult)>) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
+    let candidates = (candidates.into_iter()).map(|(matched, it)| Ranked::Candidate(matched, it));
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
     list.sort_by_key(|record| match record {
         Ranked::Memory(_, memory) => (Reverse(memory.matched), Reverse(Some(memory.recency))),
@@ -955,8 +1201,8 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranke
 /// source in rank order, with where each source's report stands and the snapshot they were read at, which is 0 where no
 /// source answered one. [`Lost`] is the daemon's loss alone.
 ///
-/// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at the tip and
-/// every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
+/// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at `snapshot`,
+/// or where there is none at the tip, and every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
 /// are of one state of the store. A source that answered ahead of it stood at 0, as one whose memory is off does and as
 /// every source of a store with no commit does. Where the gateway has read this store above 0 ahead of the Find, that
 /// source's memory is off. Else one read of no object at the snapshot tells whether it still is: it stands at 0 again
@@ -974,6 +1220,7 @@ async fn memories<D: Daemon>(
     budget: &Budget<'_>,
     query: &Query<'_>,
     scan_bound: u64,
+    mut snapshot: Option<u64>,
 ) -> Result<(Vec<(usize, Memory)>, Vec<Report>, u64), Lost> {
     let every = |coverage| Ok((vec![], vec![Report::Decided(coverage); sources.len()], 0));
     if sources.is_empty() || budget.left().is_zero() {
@@ -987,7 +1234,6 @@ async fn memories<D: Daemon>(
         });
     }
     let had_commit = budget.met.has_commit.load(Ordering::Relaxed);
-    let mut snapshot = None;
     // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit or a restore can
     // explain it.
     let mut at_zero = Vec::new();
