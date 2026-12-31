@@ -1889,8 +1889,10 @@ type into OpenCode's question tool is part of its result: Eidnara keeps it nowhe
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
 again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before. Where
 Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases but for
-the long result that the harness saves to a file, until you repair the file and start your harness again. Pi, where it
-has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
+the long result that the harness saves to a file, until you repair the file and start your harness again. A list, or its
+block `retention`, that stands twice in the file counts as one that Eidnara cannot read. Pi, where it has an interface,
+OpenCode in its terminal when it starts, and `eidnara doctor` say so once, with the cause, each of the file that it reads
+itself; where the daemon reads another file, that one decides.
 
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
