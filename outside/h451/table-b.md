@@ -207,3 +207,30 @@ Three rounds on one daemon (the prototype's build), each round the tip's gateway
 - Questions for which the tracker holds more records with a word of the question than the page of 100 that the host sends: 70 of 1020 (the most held: 188 of 562).
 - Spanning Finds whose report of `host_records` reads `complete`, `current`: 10200 of 10200.
 - The reports of all spanning Finds, by source, outcome and freshness: memory complete current: 10200; host_records complete current: 10200.
+
+## 10. The places each source gets, and each source's own first record
+
+Over the Finds in which both sources hold a record with a term of the question. `first` is the source's first record of its most terms, in its own order.
+
+| run | limit | Finds | memories a Find, mean | live records a Find, mean | the memory's first is a result | the live source's first is a result |
+| --- | --- | --- | --- | --- | --- | --- |
+| tip-a | 1 | 2006 | 0.82 | 0.18 | 1648 (82.2%) | 302 (15.1%) |
+| tip-a | 2 | 2006 | 1.57 | 0.43 | 1856 (92.5%) | 502 (25.0%) |
+| tip-a | 5 | 2006 | 3.38 | 1.22 | 1964 (97.9%) | 908 (45.3%) |
+| tip-a | 10 | 2006 | 5.69 | 2.38 | 2002 (99.8%) | 1256 (62.6%) |
+| tip-a | 32 | 2006 | 12.52 | 6.20 | 2006 (100.0%) | 1712 (85.3%) |
+| proto-sources | 1 | 2006 | 0.50 | 0.50 | 1010 (50.3%) | 996 (49.7%) |
+| proto-sources | 2 | 2006 | 1.01 | 0.99 | 1308 (65.2%) | 1291 (64.4%) |
+| proto-sources | 5 | 2006 | 2.32 | 2.29 | 1591 (79.3%) | 1582 (78.9%) |
+| proto-sources | 10 | 2006 | 4.03 | 4.05 | 1734 (86.4%) | 1757 (87.6%) |
+| proto-sources | 32 | 2006 | 8.97 | 9.75 | 1906 (95.0%) | 1925 (96.0%) |
+| proto-rr-a | 1 | 2006 | 0.50 | 0.50 | 1010 (50.3%) | 996 (49.7%) |
+| proto-rr-a | 2 | 2006 | 1.00 | 1.00 | 1761 (87.8%) | 1762 (87.8%) |
+| proto-rr-a | 5 | 2006 | 2.30 | 2.30 | 1954 (97.4%) | 1967 (98.1%) |
+| proto-rr-a | 10 | 2006 | 4.06 | 4.02 | 2000 (99.7%) | 1994 (99.4%) |
+| proto-rr-a | 32 | 2006 | 9.18 | 9.54 | 2006 (100.0%) | 2006 (100.0%) |
+| proto-ls-a | 1 | 2006 | 0.50 | 0.50 | 1010 (50.3%) | 996 (49.7%) |
+| proto-ls-a | 2 | 2006 | 1.00 | 1.00 | 1856 (92.5%) | 1862 (92.8%) |
+| proto-ls-a | 5 | 2006 | 2.30 | 2.30 | 1964 (97.9%) | 1972 (98.3%) |
+| proto-ls-a | 10 | 2006 | 4.09 | 3.99 | 2002 (99.8%) | 1994 (99.4%) |
+| proto-ls-a | 32 | 2006 | 9.28 | 9.44 | 2006 (100.0%) | 2006 (100.0%) |

@@ -219,3 +219,30 @@ A binding of version 1 alone: the tip's gateway and the prototype's gateway unde
 - Questions for which the tracker holds more records with a word of the question than the page of 100 that the host sends: 253 of 1564 (the most held: 375 of 1124).
 - Spanning Finds whose report of `host_records` reads `complete`, `current`: 15640 of 15640.
 - The reports of all spanning Finds, by source, outcome and freshness: memory complete current: 15640; host_records complete current: 15640.
+
+## 10. The places each source gets, and each source's own first record
+
+Over the Finds in which both sources hold a record with a term of the question. `first` is the source's first record of its most terms, in its own order.
+
+| run | limit | Finds | memories a Find, mean | live records a Find, mean | the memory's first is a result | the live source's first is a result |
+| --- | --- | --- | --- | --- | --- | --- |
+| tip-a | 1 | 3102 | 0.83 | 0.17 | 2590 (83.5%) | 462 (14.9%) |
+| tip-a | 2 | 3102 | 1.61 | 0.39 | 2968 (95.7%) | 804 (25.9%) |
+| tip-a | 5 | 3102 | 3.48 | 1.19 | 3068 (98.9%) | 1596 (51.5%) |
+| tip-a | 10 | 3102 | 5.90 | 2.39 | 3094 (99.7%) | 2074 (66.9%) |
+| tip-a | 32 | 3102 | 13.32 | 6.74 | 3102 (100.0%) | 2748 (88.6%) |
+| proto-sources | 1 | 3102 | 0.48 | 0.52 | 1496 (48.2%) | 1606 (51.8%) |
+| proto-sources | 2 | 3102 | 1.02 | 0.98 | 2002 (64.5%) | 1944 (62.7%) |
+| proto-sources | 5 | 3102 | 2.41 | 2.26 | 2470 (79.6%) | 2455 (79.1%) |
+| proto-sources | 10 | 3102 | 4.24 | 4.05 | 2723 (87.8%) | 2731 (88.0%) |
+| proto-sources | 32 | 3102 | 9.52 | 10.54 | 2957 (95.3%) | 3040 (98.0%) |
+| proto-rr-a | 1 | 3102 | 0.48 | 0.52 | 1496 (48.2%) | 1606 (51.8%) |
+| proto-rr-a | 2 | 3102 | 1.02 | 0.98 | 2835 (91.4%) | 2760 (89.0%) |
+| proto-rr-a | 5 | 3102 | 2.43 | 2.24 | 3064 (98.8%) | 2988 (96.3%) |
+| proto-rr-a | 10 | 3102 | 4.27 | 4.01 | 3094 (99.7%) | 3064 (98.8%) |
+| proto-rr-a | 32 | 3102 | 10.00 | 10.06 | 3102 (100.0%) | 3102 (100.0%) |
+| proto-ls-a | 1 | 3102 | 0.48 | 0.52 | 1496 (48.2%) | 1606 (51.8%) |
+| proto-ls-a | 2 | 3102 | 1.05 | 0.95 | 2968 (95.7%) | 2812 (90.7%) |
+| proto-ls-a | 5 | 3102 | 2.41 | 2.26 | 3068 (98.9%) | 3002 (96.8%) |
+| proto-ls-a | 10 | 3102 | 4.20 | 4.09 | 3094 (99.7%) | 3070 (99.0%) |
+| proto-ls-a | 32 | 3102 | 9.58 | 10.48 | 3102 (100.0%) | 3102 (100.0%) |

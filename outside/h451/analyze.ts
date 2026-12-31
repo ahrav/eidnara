@@ -404,4 +404,33 @@ if (ran("rev-tipgw")) {
     say(`- Spanning Finds whose report of \`host_records\` reads \`complete\`, \`current\`: ${whole} of ${spanning.length}.`);
     say(`- The reports of all spanning Finds, by source, outcome and freshness: ${[...words].map(([word, count]) => `${word}: ${count}`).join("; ")}.`);
 }
+
+// 10. What each stream holds of the cut on average, and whether its own first record stands in it.
+say();
+say("## 10. The places each source gets, and each source's own first record");
+say();
+say("Over the Finds in which both sources hold a record with a term of the question. `first` is the source's first record of its most terms, in its own order.");
+say();
+say("| run | limit | Finds | memories a Find, mean | live records a Find, mean | the memory's first is a result | the live source's first is a result |");
+say("| --- | --- | --- | --- | --- | --- | --- |");
+for (const run of ["tip-a", "proto-sources", "proto-rr-a", "proto-ls-a"]) {
+    const { lines } = load(run);
+    for (const limit of LIMITS) {
+        let [finds, ofMemory, ofLive, memoryFirst, liveFirst] = [0, 0, 0, 0, 0];
+        for (const line of lines) {
+            if ((line.order !== "mh" && line.order !== "hm") || line.limit !== limit) continue;
+            const it = models.get(line.q)!;
+            const sentLive = live(it, "sources");
+            if (it.memory.length === 0 || sentLive.length === 0 || sentLive[0].count === 0) continue;
+            finds += 1;
+            const results: any[] = line.answer.results;
+            const m = results.filter((r) => r.source === "memory").length;
+            ofMemory += m;
+            ofLive += results.length - m;
+            if (results.some((r) => r.source === "memory" && r.key === it.memory[0].key)) memoryFirst += 1;
+            if (results.some((r) => r.source === "host_records" && r.key === sentLive[0].key)) liveFirst += 1;
+        }
+        say(`| ${run} | ${limit} | ${finds} | ${(ofMemory / finds).toFixed(2)} | ${(ofLive / finds).toFixed(2)} | ${memoryFirst} (${pct(memoryFirst, finds)}) | ${liveFirst} (${pct(liveFirst, finds)}) |`);
+    }
+}
 console.log(out.join("\n"));

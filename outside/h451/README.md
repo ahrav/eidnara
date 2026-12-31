@@ -22,6 +22,9 @@ a version 2 Find orders a memory and a candidate that hold equally many terms (`
 - `analyze.ts`: holds the model against the build's own answers, audits every answer against the list its rule
   gives, and writes the tables. `table-a.md` is the first corpus, `table-b.md` the second.
 - `show.ts`: one question as each run answered it. `find-case.ts`, `pairs-count.ts`: two small counts.
+- `labelled.ts`: lays the repository's labelled set (the 60 memories and 24 questions of
+  `packages/e2e-tests/tests/fixture-production-search.test.ts`) over the two sources ten ways and counts under each
+  rule how often the answering record is a result; `labelled.md` is its table and `results/labelled.jsonl.gz` its rows.
 - `compact.ts` wrote `results/`: a run's results in a short form, one line a Find (question, limit, order of
   `sources`, count of live records sent, then the results: `m:` a memory by its seeding name, `h:` a pull request).
   `results/runs` is the first corpus and `results/runs-b` the second. A run that repeats another (`tip-b`,
