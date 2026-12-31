@@ -129,7 +129,9 @@ function seed(dir: string, st: any): any {
       if (!w || w.existing_project) throw new Error("a delete names a stated workspace that is no existing project");
       for (const r of s.records) if (r.identity === "workspace:" + st.delete.workspace) erase(r);
       // No sentence says what a delete of a workspace's memory does with the pointers handed in for it: they stay.
-      if (has("deleterefs")) for (const k of Object.keys(s.refs)) if (s.refs[k].identity === "workspace:" + st.delete.workspace) delete s.refs[k];
+      // `deleterefs` is the other reading, and the one that the specification #2433 decides for the build (KTD13): the
+      // delete takes the pointers, and their orders stand
+      if (has("deleterefs")) for (const k of Object.keys(s.refs)) { const r = s.refs[k]; if (r.identity === "workspace:" + st.delete.workspace) s.refs[k] = { identity: r.identity, principal: r.principal, key: r.key, order: r.order, retired: true, seq: r.seq }; }
     }
   }
   else if (st.caution) { byKey(st.caution.key).caution = st.caution.caution; }

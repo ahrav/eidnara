@@ -15,6 +15,7 @@ Each probe is a case file of my own under `probes/`, run through the crate's pub
 | probe | the line asked | second | scripted | what it shows |
 | --- | --- | --- | --- | --- |
 | `p2` | a pointer and a memory of one workspace, an operator's `delete`, then a Find of both | pass | pass | both keep the pointer and its fields behind the delete; the memory is gone |
+| `p2b` | the same day with the expectations of the specification's KTD13: behind the delete nothing is found, a `refer` at the old order is `missing`, one above it is taken | fail | fail | both find the pointer behind the delete ("step 7: the answer holds 1 results, not 0"); my provider under `deleterefs` passes it |
 | `p3a` / `p3b` | three pointers, scan bound 2, one Find: the two handed in last, or the two least keys | pass / fail | fail / pass | **differ**: mine reads the latest hand-in first, the scripted one the least key first ("the references are {("doc-1", 7), ("doc-2", 7)}, not {("doc-2", 7), ("doc-3", 7)}") |
 | `p4` | a `refer` at order 2^53-1, a `retire`, a `refer` again | pass | pass | both answer the last `missing`: a key retired at the highest order takes no later hand-in |
 | `p5a` / `p5b` | a memory and a pointer that hold the one term alike, limit 1, the pointer's source first or the memory's first | pass / pass | fail / pass | **differ**: mine puts first the source that stands first; the scripted one answers the memory in both (`"own" is found`), since its ranking sets a memory ahead of a candidate that holds as many terms |

@@ -4,7 +4,7 @@
     1,
     2
   ],
-  "build": "second-provider-h444 provider.ts sha256:58dff33e794b0e996c07abba84087c98f12551fbfa000997c4126b3aeff07cbd [SECOND_MUT=reffields]",
+  "build": "second-provider-h444 provider.ts sha256:10b498242313ffefecb645015a3e0b0005c4fd366fb0e14adb7400995f61391a [SECOND_MUT=reffields]",
   "host_revision": "outside-h444 variant reffields",
   "cases": [
     {
@@ -211,7 +211,7 @@
       "name": "the pair of a pointer names no record of memory and the pair of a record no pointer, so a retire of each source under the other's pair is missing and takes out neither",
       "result": "fail",
       "step": 6,
-      "reason": "the provider failed: the decoded answer {\"request_id\":\"conformance-350\",\"results\":[{\"key\":\"r-1ac628faee48cd09d63adcce\",\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"},\"revision\":1,\"source\":\"memory\"},{\"key\":\"conformance-host-doc-1\",\"revision\":7,\"source\":\"host_references\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"},{\"freshness\":\"stale\",\"outcome\":\"complete\",\"source\":\"host_references\"}]} does not encode back to the line {\"request_id\":\"conformance-350\",\"results\":[{\"source\":\"memory\",\"key\":\"r-1ac628faee48cd09d63adcce\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"host_references\",\"key\":\"conformance-host-doc-1\",\"revision\":7,\"fields\":[\"delta\"]}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"},{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"
+      "reason": "the provider failed: the decoded answer {\"request_id\":\"conformance-350\",\"results\":[{\"key\":\"r-1cac03771656c2a6eb723fd2\",\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"},\"revision\":1,\"source\":\"memory\"},{\"key\":\"conformance-host-doc-1\",\"revision\":7,\"source\":\"host_references\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"},{\"freshness\":\"stale\",\"outcome\":\"complete\",\"source\":\"host_references\"}]} does not encode back to the line {\"request_id\":\"conformance-350\",\"results\":[{\"source\":\"memory\",\"key\":\"r-1cac03771656c2a6eb723fd2\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"host_references\",\"key\":\"conformance-host-doc-1\",\"revision\":7,\"fields\":[\"delta\"]}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"},{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"
     },
     {
       "name": "Bind lists host_references with the class reference, and a pointer that is handed in is found under the host's key and revision",
@@ -259,7 +259,7 @@
       "name": "host_references reports stale wherever a term was searched, with a result and without, complete and current for a query with no term, and unavailable once the store is lost",
       "result": "fail",
       "step": 5,
-      "reason": "the provider failed: the decoded answer {\"request_id\":\"conformance-402\",\"results\":[{\"key\":\"r-3c29c03a09fb2a407e3469a0\",\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"},\"revision\":1,\"source\":\"memory\"},{\"key\":\"doc-1\",\"revision\":7,\"source\":\"host_references\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"},{\"freshness\":\"stale\",\"outcome\":\"complete\",\"source\":\"host_references\"}]} does not encode back to the line {\"request_id\":\"conformance-402\",\"results\":[{\"source\":\"memory\",\"key\":\"r-3c29c03a09fb2a407e3469a0\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"host_references\",\"key\":\"doc-1\",\"revision\":7,\"fields\":[\"delta\"]}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"},{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"
+      "reason": "the provider failed: the decoded answer {\"request_id\":\"conformance-402\",\"results\":[{\"key\":\"r-d616bea8f824d688f9b20746\",\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"},\"revision\":1,\"source\":\"memory\"},{\"key\":\"doc-1\",\"revision\":7,\"source\":\"host_references\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"},{\"freshness\":\"stale\",\"outcome\":\"complete\",\"source\":\"host_references\"}]} does not encode back to the line {\"request_id\":\"conformance-402\",\"results\":[{\"source\":\"memory\",\"key\":\"r-d616bea8f824d688f9b20746\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"host_references\",\"key\":\"doc-1\",\"revision\":7,\"fields\":[\"delta\"]}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"},{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"
     },
     {
       "name": "a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and none of another principal, of another workspace, one that the binding reaches among them, or retired counts",

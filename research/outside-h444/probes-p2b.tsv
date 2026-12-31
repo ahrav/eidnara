@@ -1,0 +1,6 @@
+p2b	second	fail	step 7: the answer holds 1 results, not 0
+p2b	scripted	fail	step 7: the answer holds 1 results, not 0
+p2b	second-deleterefs	pass	
+p2b	second	fail	step 7: the answer holds 1 results, not 0
+p2b	scripted	fail	step 7: the answer holds 1 results, not 0
+p2b	second-deleterefs	pass	

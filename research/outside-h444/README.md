@@ -30,7 +30,7 @@ that #2544 landed in `docs/portable-contract.md`, and see what the three publish
 - `probes/`: case files of the seat's own, each run through `run_dir` on both providers. `p1`, `p1b`: a `write` with a
   member beside or inside its form (refused by the loader at the tip). `proto`, `proto2`: the prototype's two case
   files.
-  `p2`: a pointer behind an operator's delete. `p3a`, `p3b`: the order of a bounded scan. `p4`: the highest order.
+  `p2`, `p2b`: a pointer behind an operator's delete, as the two providers have it and as the specification decides it. `p3a`, `p3b`: the order of a bounded scan. `p4`: the highest order.
   `p5a`, `p5b`: a memory and a pointer that match alike at limit 1. `p6a`, `p6b`: a term inside a longer word.
   `p7a`, `p7b`: a query of two words joined by a hyphen. `p8a`, `p8b`: a binding made ahead of a restart.
 - `runs/`: every report as `serde_json` writes a `Report`, the walks' tables and store files, and the records of the

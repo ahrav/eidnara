@@ -1,0 +1,18 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    2
+  ],
+  "build": "second-provider-h444 provider.ts sha256:10b498242313ffefecb645015a3e0b0005c4fd366fb0e14adb7400995f61391a [SECOND_MUT=deleterefs]",
+  "host_revision": "outside-h444 probe p2b deleterefs",
+  "cases": [
+    {
+      "name": "behind an operator's delete of a workspace's memory the pointer that was handed in for the workspace is found no more, its order stands, and a hand-in above it is taken",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true,
+  "passed_over": []
+}
