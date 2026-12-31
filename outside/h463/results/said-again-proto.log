@@ -1,4 +1,4 @@
-# said-again, arm proto, root /data/tsw/tmp/h463.uiyQLE/r/proto, 2026-12-31T18:22:52.201Z
+# said-again, arm proto, root /data/tsw/tmp/h463.uiyQLE/r/proto, 2026-12-31T18:55:12.883Z
 
 ## same-call (said-again; 1 meant)
 [0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
@@ -486,3 +486,26 @@ Found 1 result for "zqbehinderaseprotox":
   Use the zqbehinderaseprotox runner for installs.
   the lockfile names it
 => {"cell":"behind-erase","group":"behind-a-correction","arm":"proto","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","erase:{\"joined\":[],\"state\":\"done\"}eidnara-host","applied"],"distinctIds":2}
+# said-again, arm proto, root /data/tsw/tmp/h463.uiyQLE/r/proto, 2026-12-31T18:56:40.233Z
+
+## revise-into-equal (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_b3196d2f7e335117a44fe489edf9a130","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b3196d2f7e335117a44fe489edf9a130"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","text":"OTHER"}
+    -> {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e1c2d5b5873b4d5e8939429db1888640","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e1c2d5b5873b4d5e8939429db1888640"]}
+[2] {"do":"revise","by":"pi","session":"ses-p","call":"c3","of":1,"text":"SAME"}
+    -> {"action":"revise","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_d147005e80ad6c288951367b5a412c68","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_d147005e80ad6c288951367b5a412c68","mem_e1c2d5b5873b4d5e8939429db1888640"]}
+[search zqreviseintoequalprotox] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqreviseintoequalprotox":
+
+[1] [memory] score=1.00 id=mem_d147005e80ad6c288951367b5a412c68 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqreviseintoequalprotox runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_b3196d2f7e335117a44fe489edf9a130 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqreviseintoequalprotox runner for installs.
+  the lockfile names it
+=> {"cell":"revise-into-equal","group":"said-again","arm":"proto","meant":1,"rows":"3|2","met":false,"found":2,"answers":["applied","applied","revise:applied"],"distinctIds":3}

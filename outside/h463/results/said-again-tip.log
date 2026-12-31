@@ -538,3 +538,26 @@ Found 1 result for "zqbehinderasetipx":
   Use the zqbehinderasetipx runner for installs.
   the lockfile names it
 => {"cell":"behind-erase","group":"behind-a-correction","arm":"tip","meant":1,"rows":"1|1","met":true,"found":1,"answers":["applied","erase:{\"joined\":[],\"state\":\"done\"}eidnara-host","applied"],"distinctIds":2}
+# said-again, arm tip, root /data/tsw/tmp/h463.uiyQLE/r/tip, 2026-12-31T18:56:39.341Z
+
+## revise-into-equal (said-again; 1 meant)
+[0] {"do":"create","by":"opencode","session":"ses-a","call":"c1"}
+    -> {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_4946382974f3bdedc3479a223c686575","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_4946382974f3bdedc3479a223c686575"]}
+[1] {"do":"create","by":"opencode","session":"ses-a","call":"c2","text":"OTHER"}
+    -> {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_10aba99438f787c296ec13aa4b0f65d5","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_10aba99438f787c296ec13aa4b0f65d5"]}
+[2] {"do":"revise","by":"pi","session":"ses-p","call":"c3","of":1,"text":"SAME"}
+    -> {"action":"revise","outcome":"applied","commitSeq":4,"knownAsOf":4,"objectId":"mem_ec5f117e1f864f43a88347386363f552","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_10aba99438f787c296ec13aa4b0f65d5","mem_ec5f117e1f864f43a88347386363f552"]}
+[search zqreviseintoequaltipx] delivered 2
+    -> Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.
+Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.
+
+Found 2 results for "zqreviseintoequaltipx":
+
+[1] [memory] score=1.00 id=mem_ec5f117e1f864f43a88347386363f552 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqreviseintoequaltipx runner for installs.
+  the lockfile names it
+
+[2] [memory] score=1.00 id=mem_4946382974f3bdedc3479a223c686575 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+  Use the zqreviseintoequaltipx runner for installs.
+  the lockfile names it
+=> {"cell":"revise-into-equal","group":"said-again","arm":"tip","meant":1,"rows":"3|2","met":false,"found":2,"answers":["applied","applied","revise:applied"],"distinctIds":3}

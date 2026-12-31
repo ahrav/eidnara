@@ -1,0 +1,49 @@
+sqlite3 3.40.0; page size 4096; pages 149641; file bytes 612929536
+decisions: 100005 rows, 100003 live; scopes: 2
+operation_receipts: 100007 rows; bytes of its table and its unique index: idx_receipts_commit_fk=1306624 operation_receipts=37339136 sqlite_autoindex_operation_receipts_1=8351744 sqlite_autoindex_operation_receipts_2=17944576
+decisions table bytes: 29339648
+
+## 1. the lookup of a create's words as the store stands (no index of the words)
+QUERY PLAN
+|--SEARCH decisions USING INDEX idx_decisions_scope_fk (scope_id=?)
+`--SCALAR SUBQUERY 1
+   `--SCAN decisions USING COVERING INDEX idx_decisions_scope_fk
+Run Time: real 0.020 user 0.000000 sys 0.019594
+hits found: 20
+Run Time: real 0.237 user 0.109676 sys 0.128156
+misses found: 0
+Run Time: real 0.517 user 0.297942 sys 0.218278
+
+## 2. an index of the live rows' words, as the store's own partial indexes are made
+Run Time: real 0.185 user 0.070704 sys 0.082884
+index bytes: 20488192; per live row: 204
+QUERY PLAN
+|--SEARCH decisions USING INDEX h463_live_words (scope_id=? AND decision_kind=? AND decision_payload=?)
+`--SCALAR SUBQUERY 1
+   `--SCAN decisions USING COVERING INDEX idx_decisions_scope_fk
+Run Time: real 0.020 user 0.008900 sys 0.010683
+hits found: 10000
+Run Time: real 0.014 user 0.013411 sys 0.001358
+misses found: 0
+Run Time: real 0.006 user 0.005500 sys 0.000000
+
+## 3. the same key as a digest of 32 bytes in a side table of the live rows (SHA3-256 by the shell's own function)
+Run Time: real 0.007 user 0.001544 sys 0.000000
+Run Time: real 0.757 user 0.299959 sys 0.434556
+Run Time: real 0.019 user 0.019350 sys 0.000000
+hits found: 10000
+Run Time: real 0.026 user 0.026179 sys 0.000000
+side table rows: 100002; bytes: 18681856; per row: 186
+live rows that share scope, category and payload with another live row (what a unique key would refuse): 1
+
+## 4. what the index keeps of an erased memory
+rows whose payload holds the erased word: 0
+the erased row: invalidated_commit_seq=100006 payload={"summary":"[redacted:operator]","rationale":""}
+entries of the index of live words for a redacted payload: 0
+side table rows whose object is not live: 0
+
+## 5. what one more index costs a write, without the commit's sync: 10,000 rows into a copy of the table's three columns
+Run Time: real 0.024 user 0.010136 sys 0.009063
+Run Time: real 0.054 user 0.029232 sys 0.015171
+Run Time: real 0.023 user 0.009774 sys 0.009056
+Run Time: real 0.076 user 0.014848 sys 0.041539

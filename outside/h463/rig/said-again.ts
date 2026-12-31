@@ -122,6 +122,8 @@ const CELLS: { name: string; group: string; meant: number; acts: Act[] }[] = [
     { name: "named-new-call", group: "said-again", meant: 1, acts: [oc("ses-a", "c1", { person: "ana" }), oc("ses-a", "c2", { person: "ana" })] },
     { name: "named-other-harness", group: "said-again", meant: 1, acts: [oc("ses-a", "c1", { person: "ana" }), pi("ses-p", "c1", { person: "ana" })] },
     { name: "rejected-approach", group: "said-again", meant: 1, acts: [oc("ses-a", "c1", { anti: true }), oc("ses-a", "c2", { anti: true })] },
+    // The words reach a second memory by a correction: a memory of other words is revised to the words that the first holds.
+    { name: "revise-into-equal", group: "said-again", meant: 1, acts: [oc("ses-a", "c1"), oc("ses-a", "c2", { text: OTHER }), { do: "revise", by: "pi", session: "ses-p", call: "c3", of: 1, text: "SAME" }] },
     { name: "seed-new-name", group: "said-again", meant: 1, acts: [{ do: "seed", name: "n1" }, { do: "seed", name: "n2" }] },
     { name: "tool-then-seed", group: "said-again", meant: 1, acts: [oc("ses-a", "c1"), { do: "seed", name: "n1" }] },
     // Another write: two memories are meant.
@@ -205,7 +207,7 @@ for (const cell of CELLS) {
                     kind: "memory",
                     toolCallId: act.call,
                     action: act.do,
-                    args: { objectId: ids[act.of], ...(act.do === "revise" ? { content: other } : {}) },
+                    args: { objectId: ids[act.of], ...(act.do === "revise" ? { content: act.text === "SAME" ? text : other } : {}) },
                 },
             ]);
             answer = told(line as Line);

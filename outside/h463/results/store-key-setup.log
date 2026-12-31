@@ -1,0 +1,19 @@
+## the store's last acts ahead of the copy (the tip's build)
+{"label":"dup-c1","ms":25.816,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":100002,\"knownAsOf\":100002,\"objectId\":\"mem_958874db69c8e1dc2bd8eb254332f068\",\"served\":\"sear
+{"label":"dup-c2","ms":5.399,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":100003,\"knownAsOf\":100003,\"objectId\":\"mem_d1ddc0bcf4c7195d1a3101a1bd66aba8\",\"served\":\"searc
+{"label":"erased-c3","ms":4.387,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":100004,\"knownAsOf\":100004,\"objectId\":\"mem_46290b441dbec2a977ed156665524fef\",\"served\":\"se
+{"label":"archived-c4","ms":4.024,"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":100005,\"knownAsOf\":100005,\"objectId\":\"mem_a837587605e269f4f0d59b91e7e3895a\",\"served\":\"
+{"joined":[],"state":"done"}
+{"label":"archive","ms":28.656,"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":100007,\"knownAsOf\":100007,\"note\":\"The memory is hidd
+total 598568
+drwx------. 4 tsw tsw       112 Dec 31 18:51 .
+drwx------. 3 tsw tsw        66 Dec 31 18:51 ..
+-rw-------. 1 tsw tsw        32 Dec 31 18:51 acknowledged-commits
+drwx------. 4 tsw tsw        32 Dec 31 18:43 artifacts
+-rw-------. 1 tsw tsw 612929536 Dec 31 18:51 kernel.sqlite
+drwx------. 2 tsw tsw        36 Dec 31 18:43 leases
+-rw-------. 1 tsw tsw         0 Dec 31 18:43 purge-intent.jsonl
+total 598564
+drwxr-xr-x.  2 tsw tsw        27 Dec 31 18:51 .
+drwx------. 11 tsw tsw       102 Dec 31 18:51 ..
+-rw-------.  1 tsw tsw 612929536 Dec 31 18:51 kernel.sqlite

@@ -1,0 +1,13 @@
+change_event                           161529856  1615
+outbox                                 136888320  1368
+operation_receipts                     37339136   373
+commit_log                             34226176   342
+decisions                              29339648   293
+admission_decisions                    24162304   241
+sqlite_autoindex_operation_receipts_2  17944576   179
+idx_commit_operation                   17944576   179
+idx_change_event_operation             17936384   179
+object_registry                        9981952    99
+idx_change_event_object_known_as_of    9916416    99
+idx_decisions_scope_fk                 9469952    94
+all tables and indexes but the seat's own: 612929536 bytes
