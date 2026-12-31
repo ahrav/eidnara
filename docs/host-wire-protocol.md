@@ -2539,7 +2539,19 @@ also beside a block `memory`. Inside `memory`, an `auto_promote` or an `auto_cap
 in a project's file a top-level key `memory.auto_capture`, in exactly these letters, turns `memory.auto_capture` off
 where it is `false` or no boolean, each also beside a nested literal `true`. A `true` sets nothing under either key, and
 undoes no `false`. A project's value reaches no other project, but for a route below a checkout's root, as given behind
-this. The daemon warns of each such key that the schema does not hold, of a top-level `enabled` that is no boolean, and
+this. A route's own project file counts whole only where the project's root, its `.eidnara` directory and the file are
+each the user's alone, by the owner and the mode that each load reads. An entry is the user's alone where the daemon's
+effective user owns it and its mode has no write bit for others. A write bit for the group passes only where the group's
+id, the daemon's effective group id and its effective user id are one number, neither 0 nor 65534; the sticky bit
+excuses nothing. A link in the place of the root or the directory is judged by its target, and one in the place of the
+file by the link's own owner. Where the check fails for a file that is there, that file counts as its noes alone: what
+counts as `false` for `memory.enabled`, `memory.auto_promote`, `memory.auto_capture` and `memory.auto_search.enabled`,
+and a literal `false` for `memory_reviewer.enabled`. A file that gives no JSON object then turns all five off. The daemon
+refuses such a file for nothing, and while it is there no object admitted earlier stands in for it; what was taken from
+it stands in for no file that is refused later. One warning names the file, in place of each warning by key that this
+section gives for a project's file, and no plugin refuses to start over a key of it. Each plugin makes the same check for
+the four switches of `memory`, but judges a link in the place of the file by its target. The daemon warns of each such
+key that the schema does not hold, of a top-level `enabled` that is no boolean, and
 of a project's that is `false`. It warns of every other key at the top level or inside `memory` that the schema does not
 hold, and changes nothing for it, but can turn capture off for one in the user's own file. Each plugin refuses to start
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
@@ -2551,7 +2563,8 @@ else: where that tier turns `memory.enabled` off, or its file gives no JSON obje
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
 route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
 there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
-cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
+cannot be looked up turns the review off as well. The daemon does not ask whose the file at the checkout's root is for a
+route below it. `memory.statement_reading.enabled`,
 `.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
 project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
 each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.

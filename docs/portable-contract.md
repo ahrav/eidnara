@@ -292,7 +292,11 @@ capability lists it.
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
   while memory was off. Where the daemon reads a file whole and refuses it for another of its settings, the last
   version that it accepted and still holds stands in its place, and a `false` in either version turns memory
-  off; where it holds none, a `false` in the refused file does. A file whose absence the daemon
+  off; where it holds none, a `false` in the refused file does. A project's own file that is there counts otherwise
+  where the project's root, its `.eidnara` directory or the file is not the user's alone, as Section 7.9 of the host
+  wire protocol gives it. The daemon then counts as holding no version of that file, and a version that it read in that
+  state stands in for no file that is refused later. The pinned build of release 1 has no such rule. A file whose
+  absence the daemon
   cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
   cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the
   project's own is a symbolic link whose target is absent, that file counts as absent. Where a file is absent
