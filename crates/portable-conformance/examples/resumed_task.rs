@@ -4,10 +4,11 @@
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
-//! Both starts of one task have to name the same store, the same project behind the directory and the same principal. Of
-//! these the task checks the principal alone, which the state file keeps where the first start named one: a second start
-//! under another name, or under none, ends before its gateway is started. Under another store or another project the
-//! saved pair can read `missing` though its record stands.
+//! Both starts of one task have to name the same store and the same project behind the directory, and a task that was
+//! begun under a principal names it again. Of these the task checks the principal alone, which the state file keeps: a
+//! second start under another name, or under none, ends before its gateway is started. A task that was begun under none
+//! goes on under a name, which reads the project's records too. Under another store or another project the saved pair
+//! can read `missing` though its record stands.
 //!
 //! Where the state file does not stand, the task finds with the query, reads the first result with no label or, where each
 //! has one, the first, closes its gateway, and writes the record's source, key and revision, the query and the principal
@@ -27,7 +28,7 @@
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
 //!
 //! - `the state file was not read`, `the state file holds no state of this task`, `the state file was not written`,
-//!   `the task was begun under another principal`, or under none where this start names one;
+//!   `the task was begun under a principal that this start does not name`;
 //! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
 //! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
 //!   not whole and no result was named;
@@ -175,12 +176,13 @@ impl<'a> Task<'a> {
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(_) => return Err("the state file was not read".into()),
         };
-        // Under another name the saved pair would read `missing` though its record stands, and the task would drop it.
-        if saved
-            .as_ref()
-            .is_some_and(|saved| saved.principal.as_deref() != self.principal)
-        {
-            return Err("the task was begun under another principal".into());
+        // Under another name, or under none, the saved pair would read `missing` though its record stands, and the task
+        // would drop it. A pair that was saved under no name is the project's, which every name reads.
+        let begun_as = saved.as_ref().and_then(|saved| saved.principal.as_deref());
+        if begun_as.is_some_and(|name| Some(name) != self.principal) {
+            return Err(
+                "the task was begun under a principal that this start does not name".into(),
+            );
         }
         let mut gateway = self.bound()?;
         let Some(saved) = saved else {

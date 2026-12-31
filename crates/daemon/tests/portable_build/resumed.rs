@@ -175,7 +175,7 @@ fn a_task_reaches_a_persons_own_record_under_her_name_alone() {
     let state = std::fs::read_to_string(task.state_file).expect("her state");
     for principal in [Some("bob"), None] {
         let other = Task { principal, ..task };
-        let another = said(&["the task was begun under another principal"]);
+        let another = said(&["the task was begun under a principal that this start does not name"]);
         assert_eq!(other.ended(), (1, vec![], another), "{principal:?}");
     }
     let kept = std::fs::read_to_string(task.state_file).expect("her state");
@@ -310,10 +310,6 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let entries = std::fs::read_dir(scratch.path()).expect("the directory");
     assert_eq!((beside.as_str(), entries.count()), ("another file", 3));
 
-    // A task that was begun under a name keeps the name in its state, and is started again under it.
-    let begun_as_alice = json!({"source": "memory", "key": "other", "revision": 2, "query": QUERY, "principal": "alice"});
-    std::fs::write(&state_file, begun_as_alice.to_string())
-        .expect("the state of a task begun as alice");
     let answers = [bound("b"), changed(2, "last", 3), content(3, 3, None)];
     let used = json!({"told": "changed", "source": "memory", "key": "last", "revision": 3, "content": text()});
     let (printed, sent) = start(&["--principal", "alice"], &second, &answers);
@@ -396,9 +392,10 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     for (gateway, phrase) in gateways {
         assert_eq!(ended(with(&kept, gateway)), failed(&[phrase]));
     }
-    // A state that was saved under a name goes on under that name alone, and one that was saved under none under none.
-    // The task ends ahead of its gateway, which would not start here: a task that binds first, or that reads the pair
-    // under the other name and takes `missing` for a record that is gone, says another line.
+    // A state that was saved under a name goes on under that name alone. Under another name and under none the task ends
+    // ahead of its gateway, which would not start here: a task that binds first, or that reads the pair under the other
+    // name and takes `missing` for a record that is gone, says another line. A state that was saved under no name goes on
+    // under a name too, since the pair is the project's.
     let named = scratch.path().join("named");
     let alices = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY, "principal": "alice"});
     std::fs::write(&named, alices.to_string()).expect("the state file");
@@ -409,16 +406,15 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         command
     };
     let no_gateway = || vec![OsString::from("/dev/null/no-gateway")];
-    let another = failed(&["the task was begun under another principal"]);
-    assert_eq!(ended(with(&named, no_gateway())), another);
-    assert_eq!(ended(as_named("bob", &named, no_gateway())), another);
-    assert_eq!(ended(as_named("alice", &kept, no_gateway())), another);
-    let hers = json!({"told": "content", "source": "memory", "key": "k", "revision": 1, "content": text()});
-    let gateway = scripted(null, &[bound("a"), content(2, 1, None)]);
-    assert_eq!(
-        ended(as_named("alice", &named, gateway)),
-        (0, vec![hers], vec![])
-    );
+    let unnamed = failed(&["the task was begun under a principal that this start does not name"]);
+    assert_eq!(ended(with(&named, no_gateway())), unnamed);
+    assert_eq!(ended(as_named("bob", &named, no_gateway())), unnamed);
+    let used = json!({"told": "content", "source": "memory", "key": "k", "revision": 1, "content": text()});
+    for state in [&named, &kept] {
+        let gateway = scripted(null, &[bound("a"), content(2, 1, None)]);
+        let went_on = (0, vec![used.clone()], vec![]);
+        assert_eq!(ended(as_named("alice", state, gateway)), went_on);
+    }
     // This gateway writes its request lines to the state file, so the file comes to stand once the task has found none.
     let taken = scratch.path().join("taken");
     let gateway = scripted(&taken, &[bound("a"), found(2, &["k"]), content(3, 1, None)]);
