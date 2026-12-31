@@ -70,7 +70,8 @@ sessions, and a long session keeps working inside its context window where the h
   finds no room there where that can be told, and how its text starts. A rule that a session review
   (the review of whole sessions) replaced, and that you did not mark stale, is listed with the id of the memory that
   replaced it.
-  A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
+  A page number or words to look for may follow `list`. `list --all` prints every memory of the one read
+  in one answer, and with words every one that holds them. Each covers one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
   One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
@@ -82,6 +83,9 @@ sessions, and a long session keeps working inside its context window where the h
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
+  With `opencode run` 1.19.6 a number behind `--` fails before the command runs. Write a page with a leading zero, as in
+  `opencode run --command eidnara-memory-mark -- list 02`, and put a number to look for ahead of `--`, as in
+  `opencode run --command eidnara-memory-mark list 5500 -- --all`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. Its text stays in the
   store and can still be shown to the model that reads your messages for memory; rejecting the rule stops that, and
   [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
