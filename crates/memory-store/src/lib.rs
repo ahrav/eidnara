@@ -169,7 +169,7 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`] or [`WireBlock::typed_line_bytes`] reaches the wire.
+/// [`WireBlock::not_typed`], [`WireBlock::typed_line_bytes`] or [`WireBlock::shell_output`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -239,6 +239,9 @@ pub struct WireBlock {
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
+    /// Set where the text is a shell line that the user ran, with its output in it: where in the text that output stands, an empty range where the line gave none. The codec that decodes the row sets it. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] takes it away: a reader that withholds the output asks ahead of any edit. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub shell_output: Option<std::ops::Range<usize>>,
 }
 
 impl PartialEq for WireBlock {
@@ -248,6 +251,7 @@ impl PartialEq for WireBlock {
             provider_extras,
             not_typed: _,
             typed_line_bytes: _,
+            shell_output: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
     }
@@ -266,6 +270,7 @@ impl WireBlock {
             provider_extras,
             not_typed: false,
             typed_line_bytes: 0,
+            shell_output: None,
         }
     }
 
@@ -274,9 +279,10 @@ impl WireBlock {
         &self.kind
     }
 
-    /// The payload to change. The block then names no typed line, whose length is of the decoded text.
+    /// The payload to change. The block then names no typed line and no shell output, whose places are of the decoded text.
     pub fn kind_mut(&mut self) -> &mut BlockKind {
         self.typed_line_bytes = 0;
+        self.shell_output = None;
         &mut self.kind
     }
 }
@@ -8597,6 +8603,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// See [`memory_capture::PlanCounts`].
     pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
+    /// See [`memory_capture::SaidTimes`].
+    pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
@@ -9079,6 +9087,7 @@ impl MemoryStore {
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
             memory_capture_plan_counts: Mutex::default(),
+            memory_capture_said_at: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
@@ -9664,8 +9673,8 @@ impl MemoryStore {
     }
 
     /// Resolve a facade-supplied identity while it is module-owned or draining. DRAINING remains
-    /// visible so callers can return a retryable transition error instead of falling back to a
-    /// filesystem route.
+    /// visible so that the caller decides what a draining project means for the write: a refusal
+    /// that can be retried, or a write under the route's own scope.
     pub fn facade_authority_for_project(
         &self,
         project: &str,
@@ -10092,7 +10101,7 @@ impl MemoryStore {
             retire_active_scan_scope(tx, "session", session_id)?;
             let taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
-            memory_capture::delete_taken(tx, &taken)?;
+            memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.

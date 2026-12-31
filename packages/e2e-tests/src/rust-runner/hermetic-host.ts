@@ -1727,6 +1727,9 @@ export class HermeticHostStack {
     }
 
     private async probeCatalog(): Promise<void> {
+        // The list of host operations that this probe holds a daemon to is this build's own. The daemon of an earlier
+        // release, which the older-store test starts by this name, is asked for a rule in its store and not for that list.
+        if (this.fixtureBin === process.env.EIDNARA_E2E_RELEASE_FIXTURE) return;
         const probe = await dialDaemon({
             connectionFile: this.connectionFile,
         });

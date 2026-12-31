@@ -703,15 +703,15 @@ The `context` component MAY also carry a sanitized `metrics.memory_reviewer` obj
 describing MemoryReviewer review work in the Memory Store, produced by its own
 sampler with its own sample time and staleness. Like `kernel`, the block is
 sanitized field by field: it survives when `memory_reviewer_state` is valid, and every
-counter is kept or dropped on its own. Every counter is content-free: a count
-of rows in one closed state, or a byte total. No field carries an identity, a
+counter is kept or dropped on its own. Every counter is content-free: a count of rows in one closed state, a byte total, or, for the three counters of the session review, a count of events that is process-local and starts at zero when the daemon starts. Those three and `session_given_up_at_ms` come from no sample: the daemon sets them at each health answer, so a block carries them whatever its `memory_reviewer_state`. No field carries an identity, a
 payload, a reason string, or a project.
 
 | field | type | rule |
 | --- | --- | --- |
 | `memory_reviewer_state` | `"ready" \| "starting" \| "unavailable"` | required; any other value, a non-string, or a non-object block drops `memory_reviewer` whole |
-| `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass found a project to review under the user tier's `memory_reviewer.enabled`; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
+| `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass listed a project under the user tier's `memory_reviewer.enabled` without a latched rejection, even if the project turns the review off; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
 | `sampled_at_ms` | unsigned integer or `null` | `null` means no sample yet; a `ready` block older than five minutes reports as `unavailable` |
+| `session_given_up_at_ms` | unsigned integer or `null` | when the session review last gave up a session's messages (`sessions_given_up`, below), in Unix milliseconds; `null` where it has given up none since the daemon started; any other value drops the field |
 | `swept_jobs`, `swept_selections` | unsigned integer | jobs and frozen selections the last expiry sweep closed |
 | `jobs_reserved`, `jobs_ready` | unsigned integer | pending review jobs by state |
 | `jobs_expired`, `jobs_expired_unseen`, `jobs_nonadmitted`, `jobs_failed`, `jobs_unknown`, `jobs_completed`, `jobs_abstained` | unsigned integer | terminal jobs by outcome; `jobs_expired_unseen` are expired jobs no receipt ever claimed |
@@ -722,6 +722,9 @@ payload, a reason string, or a project.
 | `projects_at_metadata_quota` | unsigned integer | projects whose review metadata leaves less than one job's charge and allowance under the per-project quota, so the store refuses a new review job for each until its pending jobs settle and release room for one job's charge and allowance, or older jobs retire |
 | `nonadmissions`, `sessions_with_reservation` | unsigned integer | producer-owned History Summarizer nonadmissions summed over sessions, and sessions whose producer state records a MemoryReviewer reservation |
 | `latest_nonadmission_memory_reviewer_unavailable`, `latest_nonadmission_capacity_full`, `latest_nonadmission_evidence_unavailable`, `latest_nonadmission_fact_set_rejected`, `latest_nonadmission_subject_refused` | unsigned integer | sessions whose latest nonadmission carries each closed code |
+| `session_passes` | unsigned integer | passes of the session review that read a session and went on with it, whether or not they sent a request; a pass is not counted if it finds the session still waiting after a failed attempt, or if at the session read it finds the project archived (Section 7.20), cannot tell whether the project is archived, gets no answer about capture from the user's configuration, or cannot settle the capture time with the store |
+| `session_requests` | unsigned integer | requests of those passes that went to a model; a request that failed is counted unless the daemon judges that no model received it, as where the daemon could not connect to the host or open its route, the harness could not reach its provider, a check held the request back, or the host refused it before a run; a request that the daemon's own stop cut off is not counted even if a model received it |
+| `sessions_given_up` | unsigned integer | times the session review gave up messages of a session: it recorded the messages a pass considered as covered without completing their review, after reaching the limit of counted failures at the pass's receipt block (see "Change detection at a session's end" in Section 2 of `docs/memory-reviewer-operations.md`); one session can be given up more than once |
 
 The same integer rules as `kernel` apply: every counter MUST be no greater
 than 2^53; a larger, negative, non-integer, or `null` counter is dropped to
@@ -775,12 +778,22 @@ The `context` component MAY also carry a sanitized
 contradiction candidates: derived rows naming a live memory decision a
 published source descriptor overlaps lexically, written and reclaimed only
 while the user-only `contradiction_candidates.enabled` (default false) or
-`memory_reviewer.enabled` is on;
-the daemon ignores a project-tier value with a warning, and each plugin strips
-it from the project tier before merging. The counters are process-local, start
+`memory_reviewer.enabled` is on. The daemon ignores
+`contradiction_candidates.enabled` in the project's own file with a warning;
+for `memory_reviewer.enabled` it warns only when that file gives `true` and the
+user tier does not. A `false` turns the review off for that project and
+gives the routes whose bind takes it no candidates that the review alone turned
+on; a route that was bound ahead of it keeps those it was bound with. A value
+equal to what the user tier gives, which is `false` where that names none, and
+one that is no boolean set nothing and get no warning. Each plugin strips the
+value from the project tier before merging.
+The counters are process-local, start
 at zero when the daemon starts, and stay at zero until the flag is first on;
 turning the flag off pauses the sweep and leaves the held rows and the counts
-reached so far in place. Every field is a count, a byte total, or
+reached so far in place.
+The sweep goes by the user tier alone, so a project's `false` neither pauses it
+nor removes the rows that the project holds.
+Every field is a count, a byte total, or
 milliseconds; no field carries descriptor text, an id, a digest, or a per-row
 score. The block
 is sanitized field by field under the `kernel` integer rules: a non-object
@@ -840,7 +853,9 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+`waiting_messages` is absent where none waits.
+On a route that names a principal (Section 7.2), `waiting_under_no_name` gives only `count` and `oldest_at_ms` as defined for `waiting_messages`, but for the queue of the same project and harness whose routes name none; only those routes can lease its sources (Section 7.9), and any memories capture stores from them are kept for the project. The member is reported even with capture off on this route, but is absent on a route that names no principal, when no such source waits, or when the daemon cannot read the count.
+`given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, counts of settled model runs that the daemon observed or that a harness reported to it under a capture lease. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting`, `review` and `extraction` rows for its bound project, one per kind. The project rows combine counts for the bound Kernel project across sessions, harnesses and principals, and deleting a session does not clear those rows. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No counted call means no row, not a zero measurement.
@@ -1193,7 +1208,8 @@ message's `time.created`, which comes behind that. What the user typed in answer
 that part's `state.time.end`, and a comment on a line its message's value. Each fragment of a split message carries the
 message's value, and a plugin leaves the member out where its harness gives none. `created_at_ms` decides behind a time
 that the user had capture off, behind a change of the user's own file or of a link on the way to it, and in a project
-restored from an archive once the time of its last restore is known (below).
+restored from an archive once the time of its last restore is known (below). The daemon also uses the time of a
+queued source, where it holds one, under the rules for a later statement and for a repeat (below).
 
 Reasoning, tool output, and synthetic summaries are excluded, except the typed
 answers of OpenCode's `question` tool and the comment of an OpenCode line-comment
@@ -1245,7 +1261,7 @@ or a comment of more than 16 KiB is split like any other message, and no stateme
 a fragment is approved as one of a whole message is.
 
 A `pi` transform also checkpoints the text of its window, and the daemon splits and scans a long message of it by the
-same rule. A transient answer (below) is no source, and on a route with a transient tool no other assistant message is
+same rule. A transform's checkpoint ends at the first part that is refused, so the parts behind it leave no record by it. A transient answer (below) is no source, and on a route with a transient tool no other assistant message is
 one until a pass that holds it has committed. Pi gives the wire role `user` to bash executions, extension messages, and branch and compaction summaries,
 and it stores the body of a prompt template or a skill as the user's message; a window message is a source only when its
 wire role and its own native row's role are both `assistant`. A transform of another serializer profile, one that
@@ -1307,9 +1323,11 @@ message's fragments get. No stored message has either id: a reader that joins a 
 harness's store finds none, an undo of the message does not name the row, and its decisions cite no message and wait for
 no source publish. For the statement rules below, `opencode-command-<UUID>` counts as the entry's own message id. The
 plugin keeps no copy for a second try: words offered so are an exception to the rule that unacknowledged input stays
-available for retry. The offer can take more than one request, and each answer speaks of its own request alone. A
-request adds nothing where it is not sent, where the daemon answers `disabled`, or where it answers `queue_full` or
-`project_mismatch` with an empty `accepted`. The words are lost where none of their requests added anything. Where no
+available for retry. The offer can take more than one request, and each answer speaks of its own request alone.
+A request adds none of the command's text where it is not sent, where the daemon answers `disabled`, or where it answers
+`queue_full` or `project_mismatch` with an empty `accepted`; behind a `project_mismatch` a part can be queued all the
+same where the cause of the refusal ends within the request.
+The words are lost where none of their requests added anything. Where no
 answer comes for a request that may have been sent, on `store_failed`, where a refusal names a fragment in `accepted`,
 or where the daemon accepted an earlier request, the daemon can hold all or part of the words.
 
@@ -1345,14 +1363,14 @@ refused at its submit. The line of a subtask command, above, asks for no name, s
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session from a project that one of its deletions was for, or from any project where its deletions were for more than four projects, also when the request reached the daemon before the deletion ended but waited behind it: nothing is stored, and nothing is to be offered again. A fragment held pending classification or skipped as transient adds no entry to `jobs`; `accepted` with no jobs in this case does not mean that the session was deleted. A deletion takes every pending source and retained identity of the session, whichever project, harness or principal queued it, if it carries proof of the session on the route's project into the memory store's delete (Section 7.2) and that delete finds a transform lineage row for the session on any root. Otherwise it takes only those of the route's project queued under the route's principal or none, whichever harness queued them. Of the capture rows a deletion takes, `deleted_rows` counts only those of the route's own project and principal and those of that project that name nobody, even where the deletion takes every queue. An `ok` does not say whether the deletion took every queue of the session. A deletion is for the route's project and each project whose pending sources it abandons or deletes; when it selects from every queue by the rule above, it is also for each project on which it finds stored transform lineage of the session. The daemon remembers the last 4,096 distinct deleted session ids with the projects their deletions were for, as above. After the daemon restarts, or after 4,096 other sessions of the data root have been deleted since an id's last deletion, those deletions no longer keep a session that comes back under that id out of capture. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails before or in the memory store's delete of the session neither adds nor removes an id, and the session is captured, or is not, as it was before the call, but for any pending sources that the deletion has already abandoned. With a Kernel, the daemon abandons in the memory store the pending sources that the deletion takes, clearing their text and any frozen plan, in one write ahead of its first change in the Kernel, with this exception: where the route names a principal and the proof carried into the deletion did not establish an accepted transform of the session on the route's root of a route that named this principal, this write abandons only the session's pending sources of the route's own project and principal and those of that project that named none. If the deletion stops before that write commits, it has abandoned none of those sources. Once that write commits, the sources it abandoned are not handed out again and their queue rows cannot publish a memory, even if the Kernel changes nothing, the deletion ends partway or the deletion is then refused (Section 7.2). The other pending sources that the deletion takes go in the memory store's delete of the session itself; until that delete commits they can still be handed out, and if it is refused or does not commit they can still publish a memory. Without a Kernel, the pending sources that the deletion takes go in the memory store's delete of the session itself. Where there is a Kernel, a failure in that delete comes after the session's sources there have been retired. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session from a project that the deletion was for stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a write that was to abandon the pending sources and failed, a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
-`queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
-identities queued before refusal; on `store_failed` an empty `accepted` does not
-prove that nothing was queued. A conversation previously captured under a
+a saved memory. `jobs` can also name the job of a message that was never queued: one that a request refused for the principal of its conversation (below). An exact replay that reaches a queue retaining the refusal record is accepted there without queueing text. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session from a project that one of its deletions was for, or from any project where its deletions were for more than four projects, also when the request reached the daemon before the deletion ended but waited behind it: nothing is stored, and nothing is to be offered again. A fragment held pending classification or skipped as transient adds no entry to `jobs`; `accepted` with no jobs in this case does not mean that the session was deleted. A deletion takes every pending source and retained identity of the session, whichever project, harness or principal queued it, if it carries proof of the session on the route's project into the memory store's delete (Section 7.2) and that delete finds a transform lineage row for the session on any root. Otherwise it takes only those of the route's project queued under the route's principal or none, whichever harness queued them. Of the capture rows a deletion takes, `deleted_rows` counts only those of the route's own project and principal and those of that project that name nobody, even where the deletion takes every queue. An `ok` does not say whether the deletion took every queue of the session. A deletion is for the route's project and each project whose pending sources it abandons or deletes; when it selects from every queue by the rule above, it is also for each project on which it finds stored transform lineage of the session. The daemon remembers the last 4,096 distinct deleted session ids with the projects their deletions were for, as above. After the daemon restarts, or after 4,096 other sessions of the data root have been deleted since an id's last deletion, those deletions no longer keep a session that comes back under that id out of capture. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails before or in the memory store's delete of the session neither adds nor removes an id, and the session is captured, or is not, as it was before the call, but for any pending sources that the deletion has already abandoned. With a Kernel, the daemon abandons in the memory store the pending sources that the deletion takes, clearing their text and any frozen plan, in one write ahead of its first change in the Kernel, with this exception: where the route names a principal and the proof carried into the deletion did not establish an accepted transform of the session on the route's root of a route that named this principal, this write abandons only the session's pending sources of the route's own project and principal and those of that project that named none. If the deletion stops before that write commits, it has abandoned none of those sources. Once that write commits, the sources it abandoned are not handed out again and their queue rows cannot publish a memory, even if the Kernel changes nothing, the deletion ends partway or the deletion is then refused (Section 7.2). The other pending sources that the deletion takes go in the memory store's delete of the session itself; until that delete commits they can still be handed out, and if it is refused or does not commit they can still publish a memory. Without a Kernel, the pending sources that the deletion takes go in the memory store's delete of the session itself. Where there is a Kernel, a failure in that delete comes after the session's sources there have been retired. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session from a project that the deletion was for stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a write that was to abandon the pending sources and failed, a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
+`queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the job ids acknowledged before the first
+refusal or failure; on `store_failed` an empty `accepted` does not prove that nothing was queued.
+A conversation previously captured under a
 different project, where the store holds transform lineage of the session on that other project or holds no transform lineage row for the session, or captured under this project and another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
-first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or a deletion of their session takes them. Unacknowledged input
-must remain available for retry, but for the OpenCode plugin's offer for a subtask command under an id of its own making (above). A Pi fork whose parent's session file cannot be read as the fork starts is another exception: a message that the user typed in the fork before that start, and that is not acknowledged, is not offered again until a start at which the file can be read, while its entry, or another entry of before that start that stands behind it on the current branch, bears no later time than the fork's own header; a time that is no date, of an entry or of the header, counts as not later. Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
+first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or a deletion of their session takes them. Where a request refuses a message because its conversation was captured under this project and another principal, or none, an exact replay of the refused source queues no text in this project, under any name or none, while the project keeps the record of that refusal. For each source that it refuses at enqueue, not the first alone, the request leaves a record, which holds the source's identity and none of its text, in every other queue of this project that holds a capture identity of the conversation and does not already hold that source's job id. A fragment still held pending classification and a refusal for another project's rows alone leave no record. The record is one of the conversation's capture identities: it keeps the conversation with that queue for at least 30 days after the refusal and until a prune deletes it, or until a deletion of the session that takes that queue's sources takes it. A replay or a further refusal of the same source while the record stands does not lengthen that. Unacknowledged input
+must remain available for retry, but for the OpenCode plugin's offer for a subtask command under an id of its own making (above). In a checkpoint of several requests the plugins do not mark a mismatched batch as acknowledged; they send the later batches and report the mismatch at the end unless a stop, `disabled` or another failure intervenes. A Pi fork whose parent's session file cannot be read as the fork starts is another exception: a message that the user typed in the fork before that start, and that is not acknowledged, is not offered again until a start at which the file can be read, while its entry, or another entry of before that start that stands behind it on the current branch, bears no later time than the fork's own header; a time that is no date, of an entry or of the header, counts as not later. Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
 and 8,192 overall. The overall limit is shared by every project of the data root, so the routes of one project that name eight principals can fill it for all. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below) or by the host's maintenance pass, and once more than 30 days have passed, by an enqueue of any other queue as well: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` an hour or longer before the enqueue or the pass runs, by the host's clock, since the host was started, with no 24 hours between two such calls or since the last one. A call counts here once it reads the queue: one that is answered ahead of that, as with `disabled` by its first look at the user's file or with `pending` while another call holds the lease of that queue, does not. Until then the 30 days hold for its own enqueues and for the pass too, so what has waited for less than 30 days while the user worked elsewhere is asked for before it can expire. An enqueue holds every other queue to the 30 days, also one that was asked for work for an hour; the pass holds each to its own age. This is a prune. An enqueue runs it before it counts the pending sources against these limits, and the maintenance pass runs it with no enqueue; the two together run it at most once an hour, for up to 256 sources, oldest first. A maintenance pass begins 30 seconds behind the end of the one before it, or sooner. Both read the clock of the host and share one kept reading: an enqueue or a pass keeps its reading, and runs the prune, when it is the first of either after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such a prune may expire nothing. So a prune expires nothing when it is the first after the store opens, whichever runs it, nor when that clock stands behind the last kept reading or more than two hours ahead of it; the next prune, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. While a `memory.capture.next` is about to hand work out, a prune that could expire sources is left to a later enqueue or pass, and no reading is kept. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again in the queue that retains its identity is named in `jobs` and stores nothing, also when its text was dropped; but `jobs` is empty where a deletion of its session keeps the request out of capture (above), also where that deletion left the identity, and does not name a message that the look at the user's file passes over (below). A prune that can expire sources (above) also deletes each identity whose 30 days had already passed at the last kept reading before it, after which the message can be queued anew, but not where a deletion of its session keeps the request out of capture (above); a prune that can expire nothing deletes none. These replay rules apply only to messages that reach the queue: on `accepted` a message passed over for its time counts as taken without an id in `jobs`, even if the queue retains its identity. A restore abandons each waiting source of its project, with a frozen plan or without, that was first queued at or after the `at_ms` of the archive it ends (Section 7.20), as a delete of the project abandons a waiting source (Section 7.17). The restore does not abandon a source first queued before the archive's `at_ms`; it can be handed out behind the restore even though a new offer of its message would be passed over.
 
 A connected harness requests work with the common envelope and
@@ -1660,10 +1678,15 @@ gets, of what waited when the daemon was started, its own sources alone
 `pending` beside `ready` counts what is left to the others. It does not count
 saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
-produce `pending`. A lease that expired or was replaced while its work was
-being prepared produces `stale`. Clients treat `pending` and `stale` as work
-left for a later drain, not as failures; a bound in a `work` response above
-the documented ceiling is refused by releasing the lease with `cancelled`.
+produce `pending`. If preparation of queued work stops because the Kernel store
+is still opening, the call releases its reservation on the queue and waits up to
+three seconds for the open to finish, skipping the wait if 16 other calls are
+already waiting for it. If the store is then open, the same call tries once more
+to claim work; otherwise it returns its first result, normally `pending`. A lease
+that expired or was replaced while its work was being prepared produces `stale`.
+Clients treat `pending` and `stale` as work left for a later drain, not as
+failures; a bound in a `work` response above the documented ceiling is refused by
+releasing the lease with `cancelled`.
 
 A `ready` reply, and a `pending` one that read the queue, hold the counts
 `pending`, `failed`, and `completed` of `memory.capture.status` (below). Where the
@@ -2290,8 +2313,10 @@ work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
 sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped, that a
-`session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the restore of an archived project
-abandoned (Section 7.20). A part of a split message is one source. `given_up_first_at_ms` and
+`session.delete` ended, that an `erase_project` abandoned (Section 7.17), that the restore of an archived project
+abandoned (Section 7.20), or the records of messages refused for the principal of their conversation (`memory.capture`,
+above).
+A part of a split message is one source. `given_up_first_at_ms` and
 `given_up_last_at_ms` stand beside it with the Unix milliseconds at which the first and the last of them was given up.
 The host keeps one count. It ends seven days behind its last source, or behind the last answer to a call without
 `unattended` (below) that carried it, whichever is later, and stays while no such answer has carried its last source. The
@@ -2384,8 +2409,13 @@ offers of the same message is a new source. The store of sources is not touched 
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
 read it there, send it and change a memory by it. A review asks the user's own file ahead of each
 request of a session review, ahead of what that writes, and ahead of each memory that it reviews by
-itself. So behind a switch that is turned off, only what is at a model, and the review of the one
-memory that is under way, can still send it. What `memory.capture.next` issued ahead of the drop can
+itself.
+So behind a switch turned off in the user's own file, only what is at a model, and the review of the
+one memory that is under way, can still send it. A project's `false`, in its own file or in the one
+at its checkout's root, is asked for ahead of each session review and ahead of each memory that is
+reviewed by itself, for open sessions as for new ones; a session review that is under way then still
+sends the rest of its requests, at most four in all, and writes what they find.
+What `memory.capture.next` issued ahead of the drop can
 still reach a provider. What it issues behind the drop holds no dropped source,
 also where the call began ahead of it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
 up, and the capture switches are not asked. The answer is
@@ -2411,7 +2441,8 @@ is `store_failed`. No model tool sends this call; both plugins send it for
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
-restore of an archived project abandoned (Section 7.20), which count as neither. Completed
+restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message
+does (`memory.capture`, above). Completed
 sources may contain zero facts. `memory.auto_capture`
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
 process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`
@@ -2497,7 +2528,11 @@ warning, unless this daemon holds the object that an earlier load admitted from 
 the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
 where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
 settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
-three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+three still holds.
+While a project's own file gives no JSON object, or the daemon refuses it for another of its settings,
+`memory_reviewer.enabled` starts no new review of that project, also where an object that the daemon admitted earlier
+stands in for the file; a review that is under way goes on.
+The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
 each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but
@@ -2515,18 +2550,23 @@ hold, and changes nothing for it, but can turn capture off for one in the user's
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
 warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
 `memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
-tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
-opt-outs and nothing
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled`, `memory.auto_capture`
+and `memory_reviewer.enabled` opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
-route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
+route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
+there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
+cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
 `.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
 project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
 each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.
 `source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier value with a warning, and
-each plugin strips it from the project tier before merging. The user-only `memory_reviewer.enabled` (default false) also
-turns it on, together with `contradiction_candidates.enabled`, because a memory review reads the message blocks a memory
-cites and the source text recorded after it. `source_capture.enabled` consents to a different capture: the daemon
+each plugin strips it from the project tier before merging.
+`memory_reviewer.enabled` (default false), which the user tier alone turns on and a project tier can turn off for its
+project, also turns `source_capture.enabled` on, together with `contradiction_candidates.enabled`, because a memory
+review reads the message blocks a memory cites and the source text recorded after it. A project's `false` takes each
+of the two back for the routes whose bind takes it, unless the user tier turns that one on by its own key.
+`source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
 supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no result
@@ -2554,7 +2594,9 @@ own words unless its `native_messages` row carries the plugin's `"userTyped": fa
 message is admitted as untrusted repository text in the same way, and a block published before the daemon read the
 member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
 that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no
-`"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs
+`"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3).
+A Pi `bashExecution` row that reaches the source capture adapter yields no source and counts in `adapter_refused`, not
+`transient_source_capture`, whether or not `bash` is transient. Source capture runs
 only when `source_capture.enabled` and `memory.enabled` both permit it; no pass marked `is_subagent` captures, and no
 pass whose route names a principal (Section 7.2) captures. The configured repository documents are the user-only `project_docs.files` list (default
 `["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
@@ -2709,7 +2751,7 @@ sentence it would widen to holds, at any place the message has that sentence, te
 attributes to another speaker or to none; the widened sentence is compared as it would be stored, so text that follows a
 copy of it is outside it. A run of sentences joins quotations the agreement rule left with the user and sentences the
 widening rule judged, with their closing marks and the whitespace between them, so the joined statement holds no such
-text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
+text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. When capture writes a new fact from a user source, its rationale holds the source's time (below) under `said_at_ms` if the daemon held that time at the commit, and otherwise leaves the member out. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
 object id of the later statement named under `replaces` for that quotation of the source. In an extractor's answer a
 `stands_alone`, `lead` or `typed_before` member of a proposal is read as absent, whatever value it holds. A plugin that
 shows the member says that the statement was typed before that rule only while the rule is served, is marked neither
@@ -2845,7 +2887,30 @@ hold are fitted, whatever else the session recorded for the search alone, and th
 these facts. Where the fold changes which of the session's own facts the block holds, it composes m0 anew for that,
 with the `materialize_reason` `coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
-and one that has no line waits. Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
+and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, outside
+the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
+replaced, marked stale, disputed or taken out; a pass tells of them in the order of their ids kept beside m0, not in the
+order the store changed them. When capture writes the same statement again under a new id and the block serves that row
+as the same statement, the rewrite gives no change line, and a fact that the lookup finds stale or disputed gives none
+while the store serves its text for quotation and the block holds that text, byte for byte, as another fact. A line
+gives the fact's id and what became of it: for a replaced fact it also names the replacement's id and can quote its text
+unless the block serves it as the session's own statement, it is work in progress or of a category that is not positive,
+such as `REJECTED_APPROACH`, or the store holds it with the caution `inferred`, `outdated` or `disputed`; for a stale or
+a disputed fact it can quote that fact's own text. A fresh quote is made only where the store serves the text for
+quotation to the session's reader; a fact found to have been taken out gives only `taken out: <id>`, a fact absent to
+that reader gives no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id
+but adds none for it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>:
+marked stale` or `<id>: disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms
+of a contest and is escaped as block text. Where a session review found a replacement, the line names the later sentence
+recorded by the review, not the copy the review left; if that sentence was itself superseded with a live successor it is
+still named by its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or
+made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
+other ids kept for the session's own statements. At the head of a pass and each time the pass asks which statements can
+join m0 behind a summary, if there are ids to check for changes, it asks what became of the first 8 together by one
+lookup of their chains. The element's `note` says that these are rules stated in this session that changed since, and
+that a summary above may still state them. Its lines enter the block's revision in their order, and the served set that
+a use-outcome record names leaves them out.
+Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
 no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
 a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
@@ -2898,9 +2963,10 @@ the pass's own read still shows every line m0's block rendered for a stored obje
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
 it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
-alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
-enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or not the budget
-keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact or of
+alone. A synthetic line such as `ALSO_IN_MEMORY`, `CHANGED_SINCE_STATED` or
+`CHANGED_DOCS` enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or
+not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal
+of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
 read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
 stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
@@ -2978,10 +3044,12 @@ A line of a fact or of work in progress opens with its
 handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
-charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
+charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
+A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
-in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY` or `CHANGED_DOCS` line takes none. The
+in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY`, `CHANGED_DOCS` or
+`CHANGED_SINCE_STATED` line takes none. The
 last line then adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
 returns the entries that match with their ids, and an id written inside a line, such as the one a contest names, names
 another memory. The budget charges each numbered line its mark and its text without the number, its line break apart, and
@@ -3196,8 +3264,9 @@ however little else the block holds: a half would let it reach 2,000 tokens of e
 selection that leaves out one of the other facts or live work in progress is made again against the budget less the
 charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
 charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
-rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
-the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
+rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block
+but for `CHANGED_SINCE_STATED`, so the element is paid for inside `memory.injection_budget_tokens`. Its `note` states
+that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
 `further statements of the user` when the second selection left out one of the other facts and the line
 `further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
@@ -3255,7 +3324,10 @@ The daemon reads `retention.transient_tools` from the user's own configuration w
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
 64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
 absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
-the result itself, not the name on the call it answers. If the value is invalid or the user's file cannot be read
+the result itself, not the name on the call it answers. A Pi `bashExecution` row for a shell line the
+user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
+`bash` when applying the route's transient-tool list.
+If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
@@ -3263,6 +3335,10 @@ result stood in the session, its place, its kind and its token count. The Histor
 status, the size and the fixed words that the output was withheld, `<call>; <status>; bytes=N; output withheld`. Source
 capture counts each such skip and logs the path alone once per route. The call is kept with its arguments as any call
 is, unless the call is part of a transient answer.
+A Pi `bashExecution` row whose output is a transient result has no call beside it: the History Summarizer and the
+store start from Pi's text with `[output withheld; bytes=N]` in place of the N bytes of nonempty output, leaving
+`(no output)` when there is none; the summarizer folds white space in its line, and the store applies its usual
+redaction and size bound where it stores a text of that row.
 
 The first assistant answer to a request that carries a transient tool result is transient as a whole, including its
 text, reasoning and tool-call arguments. Several results carried in that request make one transient answer; where a
@@ -3383,7 +3459,7 @@ shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
 target that is unprovided, shares no content word with the quotation, is
 also replaced, is the proposal's `duplicate_of` target, or is past the fourth is released; and the `replaces` and `also_replaces` targets an
-assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture or the session review stored under the `User stated: ` label is a later statement for a source when one of the project's queues for the same principal, or for none where the route names none, those of an observational route among them, still holds a source, finished or not, under the session and message id that the memory's rationale names, read from `stated_again` when that member is present (below) and from the rationale itself otherwise, and that source was queued after the source under extraction; the order is that of arrival over those queues and reads no clock. The rule for a
+assistant source names become contests under the contest check, counted after the contests it names. A reference memory that capture or the session review stored under the `User stated: ` label is a later statement for a source when the project's queues for the same principal, or for none where the route names none, including those of an observational route, still hold a row, finished or not and other than the record of a refused message, under the session and message id that the memory's rationale names, read from `stated_again` when that member is present (below) and from the rationale itself otherwise, and the named message was said after the source under extraction, counting its arrival at its last such row. A newly queued source has the `created_at_ms` it was offered with, or its message's own time where a `pi` transform brought it, cut back to its arrival if later, or no time if none was offered; a further source queued while those queues still hold a row for the same session and message id has no time, and a replay changes no time. Where the named row is held, the two times decide if the daemon holds a time for the source under extraction, the route's capture may change the memory and its rationale holds a time for the named message, the messages are of different sessions, their times fall in different seconds, and the earlier row's arrival stamp is no later than the later row's. Even when the two times put the named message first, the memory is a later statement if those queues still hold more than one row for the named message, the record of a refused message not counted, and the last of them was queued behind the source's row. In every other case with a row for the named message, the order is that of arrival over those queues, by the places of the rows alone. The daemon holds a queued source's time in memory only while the source waits; a start loses that time, and a write that takes the time out but is rolled back leaves the source waiting without it. Where those queues hold no row for the named message, such a reference memory is a later statement if and only if the route's capture may change it, the rationale holds `said_at_ms` beside that message id, that time is later than the time of the source under extraction or, where the daemon holds none, later than its arrival, and no row still held in those queues from before the source under extraction records a later arrival stamp than its own. The rule for a
 later statement comes after the speaker and place rules (above) and ahead of the other checks of a link: a user's
 proposal or change whose `replaces` still names a later statement with which its quotation shares a content word keeps
 its fact and loses that link with its `also_replaces`, `contests` and `duplicate_of` targets. The fact is stored under
@@ -3393,7 +3469,7 @@ quotation, once joined or once widened, is the same words, edge whitespace and o
 before it aside, is kept the same way and loses its own links; it neither replaces nor contests a fact that it named.
 All this is settled before memories that share a category and quotation freeze as one. A later statement named under
 `also_replaces` is released from that list. No link of a source records a contest on a later statement for that source.
-Where no such queue holds such a source, the rules above apply. After
+Where the memory is no later statement for the source, the rules above apply. After
 quotations collapse, the facts of one source name each target for one
 purpose: a target one of them replaces or retires is contested by none, a
 fact that only duplicates such a target is dropped, since its text is the
@@ -3548,7 +3624,9 @@ session's observation of the newer value can leave its conversation at a
 fold while the statement stays in its block. The session whose message made
 the statement gets the statement and its visible contest together where its
 block admits the statement by the rule above, also where the answer serves that
-message beside a segment.
+message beside a segment. A line of `CHANGED_SINCE_STATED` can quote the statement
+before that, and never its contest, where the statement replaced a fact of the
+session's own.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
@@ -3613,7 +3691,7 @@ edge whitespace and its closing end marks, which names it under
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
-statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and no row for the fact's named source was queued after it, the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again` and the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A word-for-word repeat classed `current_work` is recorded as newest under the same conditions, but only on uncontested live work in progress, and it settles no contest. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
+statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and either no row for the fact's named source was queued after that last waiting source or, for a `duplicate_of` target that names the same session and message as the fact, one of the sources still waiting in those queues, ahead of the repeat or behind it, has a time later than the time recorded for that message on the target and earlier than the repeat's time (its arrival where the daemon holds no time of it), the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again`, with `said_at_ms` in that object only where both the repeat's time and the fact's recorded time for its newest statement were held at the commit, taking the later of the two but no later than the repeat's arrival, and holds the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A word-for-word repeat classed `current_work` is recorded as newest under the same conditions, but only on uncontested live work in progress, and it settles no contest. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
 
 The daemon adds such a repeat itself for a user's message that reaches capture under its own message id and whose plan, pasted blocks (above) aside, holds no memory once its links are settled and its read statements are joined. It adds one for each reference memory offered to the message's request that meets each of these conditions:
 
@@ -4150,6 +4228,13 @@ an `insert_decision` or `insert_observation` attempts to insert a nonreserved
 retired, in the bound project or outside it. This reservation does not rewrite
 rows stored by earlier builds.
 
+If `kernel.artifact.ingest.finish` reaches the insertion of a new evidence row
+under an `evidence_id` that the store already holds, it answers
+`invalid:already_exists` and stores no new evidence row, whether the holder is
+live or retired, in the bound project or outside it, and whether the bytes are
+the holder's or others. `invalid:already_exists` alone does not establish that
+the `evidence_id` is held.
+
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the
 call's commit, the two newest decisions on the command's `source_id`, the
@@ -4417,7 +4502,8 @@ The response `state` is one of:
   route loaded at its bind leaves the review switch off or without a model to
   name, names no classifier, or names another one than `classifier`, or the load
   refused the root's own configuration file. A route bound after a change to the
-  user tier answers by the changed value. The check precedes the checks on
+  user tier, or to a project's `false` for the review switch, answers by the
+  changed value. The check precedes the checks on
   `lease`, `answers`, and `error`, so a `submit` on such a route answers
   `disabled` whatever those fields hold.
 
@@ -5275,7 +5361,7 @@ The production inputs lock governs whether a missing runner can be added after a
 
 The active selection has one shape: the optional `opencode`, `pi`, `credential_identities`, and `aws_source` members and no others. A selection of any other shape is invalid, and so is a link at its name, which nothing follows: a fresh start replaces it, `stop` removes it, and a join to a running host is refused with `harness_unavailable`. A join that supplies a harness descriptor for a harness the committed selection lacks adds that harness if the running generation records the launcher's own production inputs lock and the join shows each of the selection's `credential_identities`, and its `aws_source` where it has one: the launcher copies and validates its closure and writes its digest down under the lifecycle transaction lock. It synchronizes neither to the disk, and a fresh start synchronizes its selection and not the copy, since a session waits for the start: a power failure can tear a copy and ends the host too, and the next start hashes each file of a copy before it selects one, and copies a torn one again. It writes it beside the selection, which stays as the start of the host wrote it, in a file `joined-harnesses-<daemon ID>.json` of the closure root: a JSON object with the optional members `opencode` and `pi`, which holds what every join has brought the daemon that the launcher authenticated, as 32 lowercase hexadecimal characters in the name. A host reads the file with its own ID alone, so one that a late join writes for a daemon that is gone by then changes nothing for the daemon that has the root. A later join and a restart read it too and go by the selection and that file together; below, a harness that the selection names is one that either names. Both leave out what their own build does not qualify. A restart leaves out a copy that does not validate, and a join one that is gone, so that a start with its files copies it again. Each start removes the files of other daemons, and `stop` removes all. A launcher of an earlier release knows only the selection. The running host only reads that file, and only once it has written its own selection. It reads it again at each question for a harness it lacks and opens a closure its own build qualifies. Until it has, a model call for that harness is refused with `harness_unavailable`, and the subreason tells three cases apart. Where that file does not name the harness, or does not read as such an object, it is the reason of the host's start: `descriptor_absent` where that start supplied no descriptor for the harness, else why the supplied one could not be used, such as `closure_incomplete`. Where the closure that it names does not open, it is the reason of that failure, and the next call tries again. Where the opening outlasts the availability budget, it is `closure_unverified`; that opening goes on, and a later call uses it if it succeeds. A harness for which the launcher gets no copy, or that it may not add, is left out of the selection, and the join is admitted without it. The result of such a join carries the check `artifact.harness_copy` with the status `warn` where the session can do something about it: `harness_copy_unwritable` where the store could not take the copy or the file that names it, `harness_credentials_differ` where the join does not show the API keys or the AWS profile of the selection, and `harness_inputs_differ` where the running generation records another production inputs lock. A fresh start whose store cannot take the copy goes on without the harness and carries the first of the three. Static AWS keys are not in the selection, so the launcher cannot tell that a session lacks those of the host. A join that names another digest for a selected harness is admitted without it as well: the launcher copies nothing, and the running host serves that harness from the closure that its selection names until a fresh start selects the other one. A harness descriptor whose `source_roots` is empty names the digest alone, for an install that does not hold the pinned files. A fresh start then selects the copy of that digest that the launcher's store has, else the copy of the newest other digest that the release qualifies for the harness, and with none of these goes on as if no descriptor had been supplied. A join that may add the harness takes a copy by the same rule. The launcher measures and hashes each file of a copy again before it selects one. Every other join and a restart drop such a descriptor ahead of any copy, so the selection of a running host stays as it is, also where it lacks that harness. The copy of an install in which one file is not the pinned one, or cannot be read, fails. A fresh start, and a join that may add the harness, then selects the copy of the newest other digest that the store has, by the same rule, and none where the store and not the install is at fault. The store keeps the copies that the release qualifies through every start. A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has. A join does not read the closures that the selection names: the running host verifies a closure before each launch, so a damaged one fails that host's model calls with `closure_incomplete` and not the join. A restart does read those that the start of the host selected, and is refused with `harness_unavailable` while one is damaged; `stop` and a start that supplies the harness copy the closure again.
 
-Such an owner's routes carry its own claims (section 7.2), and the host compares them at each model call, for the provider that the call names. Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; where the claims are the host's and Section 7.2 allows no call by the route's entry of `identity.provider_addresses`, with `provider_address_mismatch`, which says nothing against the credential; this check refuses no call of any other provider. The host asks first whether it has a credential, then for the claim, then for the entry. It asks this of a new run alone: a `session.send` that is the resend of one that made a run, `session.subscribe`, `run.status`, `run.cancel` and `session.delete` are answered without it. The context module binds a route with what the host found when it compared: where a provider that the module's configuration asks reads `differs` in `credential_differences` or has a member in `address_differences`, no text of the route's session goes into the capture queue, the source descriptors, the named files or the failed commands, `memory.capture`, `memory.capture.next` and `memory.review.classify.next` answer `disabled`, and the route's memory and passes are those of any other. The providers asked are those of the summarizer chain, and of the memory reviewer's and the statement reading's models where these are on. While the summarizer chain names no model, `differs` in either member has this same effect for any of the four providers, asked or not, since the text would wait for a model that the user names later, of a provider that nobody knows yet; `absent_on_route` of `address_differences` has it then only for a provider that is asked. `absent_on_route` and `absent_on_host` of `credential_differences` change nothing there, but for one thing: a claim does not outlive the host, so where the provider of a model of the summarizer chain, or of the statement reading's where that is on, reads `absent_on_host`, `memory.capture.next` gives the route, of the sources that waited when the store was opened, those of its own session alone. The others answer `pending` there until their own session asks or they expire.
+Such an owner's routes carry its own claims (section 7.2), and the host compares them at each model call, for the provider that the call names. Where the claims of that provider are not the host's, the call is refused as `credential_unavailable` with `credential_snapshot_mismatch`; where the host has no credential for it, with the reason for that, such as `credential_missing`; where the claims are the host's and Section 7.2 allows no call by the route's entry of `identity.provider_addresses`, with `provider_address_mismatch`, which says nothing against the credential; this check refuses no call of any other provider. The host asks first whether it has a credential, then for the claim, then for the entry. It asks this of a new run alone: a `session.send` that is the resend of one that made a run, `session.subscribe`, `run.status`, `run.cancel` and `session.delete` are answered without it. The context module binds a route with what the host found when it compared: where a provider that the module's configuration asks reads `differs` in `credential_differences` or has a member in `address_differences`, no text of the route's session goes into the capture queue, the source descriptors, the named files or the failed commands, `memory.capture`, `memory.capture.next` and `memory.review.classify.next` answer `disabled`, and the route's memory and passes are those of any other. The providers asked are those of the summarizer chain, and of the memory reviewer's and the statement reading's models where these are on. Those of the reviewer's models are among them wherever the user's own file has the review on, also where a project's file turns it off. While the summarizer chain names no model, `differs` in either member has this same effect for any of the four providers, asked or not, since the text would wait for a model that the user names later, of a provider that nobody knows yet; `absent_on_route` of `address_differences` has it then only for a provider that is asked. `absent_on_route` and `absent_on_host` of `credential_differences` change nothing there, but for one thing: a claim does not outlive the host, so where the provider of a model of the summarizer chain, or of the statement reading's where that is on, reads `absent_on_host`, `memory.capture.next` gives the route, of the sources that waited when the store was opened, those of its own session alone. The others answer `pending` there until their own session asks or they expire.
 
 ## 14. Conformance scenario matrix
 

@@ -173,15 +173,15 @@ use memory_store::memory_classifier_ledger::{
 };
 use memory_store::summarizer_timeline::{FiringSource, FiringTrigger, FiringUsage};
 use memory_store::{
-    AuthoritySeedRow, DeferredExecuteState, FacadeMutationOutcome, HistorySummarizerPhase,
-    MemoryStore, MemoryStoreError, ModuleDropSeedRow, ModuleMeta, ModuleStateSyncError,
-    ModuleStateSyncRequest, ModuleStripSeedRow, ModuleWorkspaceMemberRow, ModuleWorkspaceRow,
-    NoteCasOutcome, NoteConditionCompile, NoteEvalAbandonOutcome, NoteEvalAcquireOutcome,
-    NoteEvalCandidate, NoteEvalClaim, NoteEvalCompleteOutcome, NoteEvalReducedState,
-    NoteEvalRenewOutcome, NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput,
-    PendingAgentDrop, PendingAgentDropSeedRow, PendingCompactionMarkerState,
-    RecordWrapupCommandOutcome, StoredHistorySegment, StoredNote, TodoStateSetOutcome,
-    UserHintSeedRow, WrapupCommandRecord, lineage_root, marked_person, marked_root,
+    DeferredExecuteState, FacadeMutationOutcome, HistorySummarizerPhase, MemoryStore,
+    MemoryStoreError, ModuleDropSeedRow, ModuleMeta, ModuleStateSyncError, ModuleStateSyncRequest,
+    ModuleStripSeedRow, ModuleWorkspaceMemberRow, ModuleWorkspaceRow, NoteCasOutcome,
+    NoteConditionCompile, NoteEvalAbandonOutcome, NoteEvalAcquireOutcome, NoteEvalCandidate,
+    NoteEvalClaim, NoteEvalCompleteOutcome, NoteEvalReducedState, NoteEvalRenewOutcome,
+    NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput, PendingAgentDrop,
+    PendingAgentDropSeedRow, PendingCompactionMarkerState, RecordWrapupCommandOutcome,
+    StoredHistorySegment, StoredNote, TodoStateSetOutcome, UserHintSeedRow, WrapupCommandRecord,
+    lineage_root, marked_person, marked_root,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -426,11 +426,11 @@ impl RouteBindings {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 
-    /// Binds `channel`, returning the binding it replaced. A rebind counts as
-    /// the newest bind on its root.
+    /// Binds `channel`, returning the binding it replaced. A rebind counts as the newest bind on its root. The reviews keep
+    /// it by the user's own word: once a project's no is gone, its keys still count against an older route of the session.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
         if !binding.is_observational() {
-            if binding.config.memory_reviewer.enabled {
+            if binding.config.memory_reviewer.by_user {
                 let seq = self.next_bind_seq;
                 self.reviewed
                     .insert(binding.project_root.clone(), (seq, binding.clone()));
@@ -457,7 +457,7 @@ impl RouteBindings {
         let replaced = self.place(channel, binding, true);
         for root in roots {
             let switched = self.latest_for_root(&root);
-            match switched.filter(|(_, caller)| caller.config.memory_reviewer.enabled) {
+            match switched.filter(|(_, caller)| caller.config.memory_reviewer.by_user) {
                 Some((seq, caller)) => {
                     let caller = (seq, caller.clone());
                     self.reviewed.insert(root, caller);
@@ -2922,7 +2922,7 @@ const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// The passes' lists of deliverable rows hold registry fields and ids, no payload (`kernel_routes::kept_lists::RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
-/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`).
+/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`), and holds the time that its harness gave each such message (`memory_store::memory_capture::SAID_TIMES_RETAINED_BYTES_BOUND`).
 /// The Kernel store keeps the digests of the ended artifacts that the maintenance pass asks for again (`kernel::ENDED_ARTIFACTS_BYTES_BOUND`).
 /// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
@@ -2948,6 +2948,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + memory_store::MMAP_BUDGET_BYTES as u64
     + memory_store::ROW_MEMO_RETAINED_BYTES_BOUND as u64
     + memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND as u64
+    + memory_store::memory_capture::SAID_TIMES_RETAINED_BYTES_BOUND as u64
     + kernel::ENDED_ARTIFACTS_BYTES_BOUND as u64
     + search_projection::CACHE_KIB as u64 * 1024 * PEAK_SEARCH_CONNECTIONS
     + kernel_routes::ingest::MAX_STAGED_BYTES
@@ -4745,9 +4746,11 @@ impl HandlerCore {
         let review_usage = Arc::clone(&self.model_usage);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
-        // The worker asks each half minute, so its looks write no warning.
+        // The worker asks each half minute, so its looks write no warning, and they keep a cache of their own: over many projects they would push out the versions that the routes hold.
+        let mut held = ConfigCache::default();
+        held.routes = Some(Arc::clone(&self.config));
         let memory_by_root = memory_reviewer::worker::memory_by_root(
-            self.loader_by(|cache, read, root| ConfigCache::load_for_project(cache, read, root).0),
+            self.loader_by(Arc::new(Mutex::new(held)), ConfigCache::look),
         );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
@@ -6216,17 +6219,18 @@ impl HandlerCore {
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
     fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
-        self.loader_by(ConfigCache::effective_for_project)
+        self.loader_by(Arc::clone(&self.config), ConfigCache::effective_for_project)
     }
 
-    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings.
+    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings, over `config` in the place of the routes' cache.
     fn loader_by(
         &self,
+        config: Arc<Mutex<ConfigCache>>,
         load: fn(&Mutex<ConfigCache>, &config::TierReader, &Path) -> Arc<DaemonConfig>,
     ) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
         #[cfg(test)]
         let fixed = self.fixed_config.clone();
-        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        let tier_reader = Arc::clone(&self.tier_reader);
         move |project_root| {
             #[cfg(test)]
             if let Some(config) = &fixed {
@@ -6236,7 +6240,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -9402,6 +9406,9 @@ impl HandlerCore {
         if let Some(waiting) = self.waiting_messages(&store, &binding) {
             response["waiting_messages"] = waiting;
         }
+        if let Some(waiting) = self.waiting_under_no_name(&store, &binding) {
+            response["waiting_under_no_name"] = waiting;
+        }
         if let Some(kept) = store.kept_given_up_captures(now_ms()) {
             response["given_up"] = json!(kept.sources);
             for (name, member) in memory_capture::beside_given_up(kept) {
@@ -10145,13 +10152,15 @@ impl HandlerCore {
             .filter(|message| initial_end.is_none_or(|end| message.ordinal > end))
             .filter(|message| final_end.is_some_and(|end| message.ordinal <= end))
             .count();
-        // The mark stands on the blocks of the model's own answers too. A to-do pair that a harness plays back without its
+        // The mark stands on the blocks of the model's own answers too, so a result is told by its kind, and a shell line that
+        // the person ran by the codec's mark of its output. A to-do pair that a harness plays back without its
         // synthetic mark has no number, ordinal 0, and is no result among the compacted messages.
         let numbered = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
         let withheld_results = projection
             .blocks
             .iter()
-            .filter(|block| block.transient && block.kind_tag == "tool_result" && !block.synthetic)
+            .filter(|block| block.kind_tag == "tool_result" || block.wire.shell_output.is_some())
+            .filter(|block| block.transient && !block.synthetic)
             .filter(|block| numbered.contains(&block.ordinal))
             .count();
         // Appends take sequences above the newest, so its rise counts the rows created.
@@ -10234,27 +10243,6 @@ impl HandlerCore {
         }
     }
 
-    fn handle_authority_status_value(&self, request: &Value) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some((context_store_uuid, project, domain)) = authority_request_key(request) else {
-            return invalid_params_error(
-                "authority.status requires context_store_uuid, project, and domain",
-            );
-        };
-        // A status read never rebinds the route: only the coordinator's prepare transition
-        // and a facade write on an unbound route may set which project a route root serves.
-        match store.authority_status(context_store_uuid, project, domain) {
-            Ok(Some(row)) => respond(json!({ "ok": true, "authority": row })),
-            Ok(None) => respond(json!({ "ok": true, "authority": null })),
-            Err(error) => PreparedOutcome::Error {
-                code: "authority_status_failed".to_string(),
-                message: error.to_string(),
-            },
-        }
-    }
-
     fn handle_authority_prepare_value(
         &self,
         channel: RouteHandle,
@@ -10268,6 +10256,20 @@ impl HandlerCore {
                 "authority.prepare requires context_store_uuid, project, and domain",
             );
         };
+        let refused = || PreparedOutcome::Error {
+            code: "authority_project_mismatch".to_string(),
+            message: "the authority project is not the one of this route".to_string(),
+        };
+        let Ok(binding) = self.facade_binding(channel) else {
+            return refused();
+        };
+        let route_root = binding.project_root.to_string_lossy();
+        // The body names the project, and the route says which one it may name.
+        match Self::authority_project_path(&store, &route_root, domain) {
+            Ok(own) if own == project => {}
+            Ok(_) => return refused(),
+            Err(outcome) => return outcome,
+        }
         let phase = request
             .get("phase")
             .and_then(Value::as_str)
@@ -10347,169 +10349,6 @@ impl HandlerCore {
             }
             Err(error) => PreparedOutcome::Error {
                 code: "authority_prepare_failed".to_string(),
-                message: error.to_string(),
-            },
-        }
-    }
-
-    fn handle_authority_seed_value(&self, request: &Value) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some((context_store_uuid, project, domain)) = authority_request_key(request) else {
-            return invalid_params_error(
-                "authority.seed requires context_store_uuid, project, and domain",
-            );
-        };
-        let Some(rows) = request.get("rows").and_then(Value::as_array) else {
-            return invalid_params_error("authority.seed requires a rows array");
-        };
-        let mut seed_rows = Vec::with_capacity(rows.len());
-        for row in rows {
-            let source_row_id = row
-                .get("source_row_id")
-                .and_then(Value::as_i64)
-                .or_else(|| {
-                    row.get("snapshot")
-                        .and_then(|value| value.get("id"))
-                        .and_then(Value::as_i64)
-                });
-            let Some(source_row_id) = source_row_id else {
-                return invalid_params_error("authority.seed rows require source_row_id");
-            };
-            let snapshot = row.get("snapshot").unwrap_or(row);
-            if snapshot.get("project_path").and_then(Value::as_str) != Some(project) {
-                return PreparedOutcome::Error {
-                    code: "authority_seed_project_mismatch".to_string(),
-                    message: "seed snapshot project_path did not match the authority project"
-                        .to_string(),
-                };
-            }
-            seed_rows.push(AuthoritySeedRow {
-                source_row_id,
-                snapshot: snapshot.clone(),
-            });
-        }
-        let module_row_ids =
-            match store.seed_authority_rows(context_store_uuid, project, domain, &seed_rows) {
-                Ok(ids) => ids,
-                Err(error) => {
-                    return PreparedOutcome::Error {
-                        code: "authority_seed_failed".to_string(),
-                        message: error.to_string(),
-                    };
-                }
-            };
-        respond(
-            json!({ "ok": true, "seeded": module_row_ids.len(), "module_row_ids": module_row_ids }),
-        )
-    }
-
-    fn handle_authority_drain_value(&self, request: &Value, method: &str) -> PreparedOutcome {
-        let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let Some((context_store_uuid, project, domain)) = authority_request_key(request) else {
-            return invalid_params_error(
-                "authority drain requires context_store_uuid, project, and domain",
-            );
-        };
-        let action = request
-            .get("action")
-            .and_then(Value::as_str)
-            .or_else(|| method.strip_prefix("authority.drain."))
-            .or_else(|| method.strip_prefix("authority.drain_"))
-            .unwrap_or("step");
-        let result = match action {
-            "begin" => {
-                let lease = request.get("lease").and_then(Value::as_str).unwrap_or("");
-                let expires = request
-                    .get("lease_expires_at")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let started_at = request
-                    .get("lease_started_at")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_else(now_ms);
-                store.authority_begin_drain(
-                    context_store_uuid,
-                    project,
-                    domain,
-                    lease,
-                    expires,
-                    started_at,
-                )
-            }
-            "finish" | "flip" => {
-                let Some(generation) = request.get("generation").and_then(Value::as_u64) else {
-                    return invalid_params_error("authority drain finish requires generation");
-                };
-                let token = request
-                    .get("coordinator_token")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let now = request
-                    .get("now_ms")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_else(now_ms);
-                store.authority_finish_drain(
-                    context_store_uuid,
-                    project,
-                    domain,
-                    generation,
-                    request
-                        .get("checksum_expected")
-                        .and_then(Value::as_str)
-                        .unwrap_or(""),
-                    request
-                        .get("checksum_actual")
-                        .and_then(Value::as_str)
-                        .unwrap_or(""),
-                    request
-                        .get("verified")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    token,
-                    now,
-                )
-            }
-            step => {
-                let Some(generation) = request.get("generation").and_then(Value::as_u64) else {
-                    return invalid_params_error("authority drain step requires generation");
-                };
-                let step = step.strip_prefix("drain_").unwrap_or(step);
-                let token = request
-                    .get("coordinator_token")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let now = request
-                    .get("now_ms")
-                    .and_then(Value::as_i64)
-                    .unwrap_or_else(now_ms);
-                store.authority_drain_step(
-                    context_store_uuid,
-                    project,
-                    domain,
-                    generation,
-                    step,
-                    request.get("cursor").and_then(Value::as_i64),
-                    token,
-                    now,
-                )
-            }
-        };
-        match result {
-            Ok(row) => respond(json!({ "ok": true, "authority": row })),
-            Err(MemoryStoreError::AuthorityFeedHeadAdvanced { captured, found }) => {
-                PreparedOutcome::Error {
-                    code: "authority_feed_head_advanced".to_string(),
-                    message: format!(
-                        "authority_feed_head_advanced: captured {captured}, found {found}"
-                    ),
-                }
-            }
-            Err(error) => PreparedOutcome::Error {
-                code: "authority_drain_failed".to_string(),
                 message: error.to_string(),
             },
         }
@@ -14649,8 +14488,9 @@ impl HandlerCore {
         }
     }
 
-    /// Binds the route to the authority of the project that the arguments name, and says whether that changed a row. `false`
-    /// where they name no project, it has no authority, or the route is bound to it with nothing left under its root.
+    /// Binds the route to the authority of the project that the arguments name, where that is the route's to claim, and says
+    /// whether that changed a row. `false` where they name no project, it has no authority or is not the route's to claim, or
+    /// the route is bound to it with nothing left under its root.
     fn bind_facade_route_for_write(
         &self,
         store: &Option<Arc<MemoryStore>>,
@@ -14668,14 +14508,31 @@ impl HandlerCore {
         let Some(store) = store else {
             return Err(store_unavailable_error());
         };
-        let authority = store
+        let (authority, roots, owner) = store
             .facade_authority_for_project(requested_project, authority_domain)
+            .and_then(|held| {
+                let roots = store.authority_route_roots(requested_project)?;
+                let owner = store.bound_authority_identity_for_route(&route_project_root)?;
+                Ok((held, roots, owner))
+            })
             .map_err(|error| PreparedOutcome::Error {
                 code: "authority_route_lookup_failed".to_string(),
                 message: error.to_string(),
             })?;
         let mut wrote = false;
-        if let Some((context_store_uuid, project, state)) = authority {
+        // A root that has a live authority, in either domain, stays with it, as far as the reads above tell: the project's
+        // roots and this root's live owner are read ahead of the bind and outside its transaction, so two calls at one time
+        // can bind a root that has a live authority to a second project, or two roots to one project (#2619 moves both
+        // questions into the bind's transaction). Any other root claims its own path, and a project of another form that no
+        // other root is bound to. Where the project is not the route's to claim, the scope is resolved from the bindings as
+        // they stand. A draining project refuses here only a root that could claim it or has it.
+        if let Some((context_store_uuid, project, state)) = authority
+            && match owner {
+                Some((uuid, held)) => uuid == context_store_uuid && held == project,
+                None if project.starts_with('/') => binding.accepts_project_root(&project),
+                None => roots.iter().all(|root| binding.accepts_project_root(root)),
+            }
+        {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
             }
@@ -15024,8 +14881,10 @@ impl HandlerCore {
             return tool_error_result(format!("Error: {error}."));
         }
         let limit = usize_arg(args, "limit").unwrap_or(8).clamp(1, 25);
+        // By words it reads no note, and else those that the route's note tool writes.
+        let domain = if by_words { "memories" } else { "notes" };
         let facade_scope = match self
-            .resolve_facade_scope(channel, Some(args), "memories", false)
+            .resolve_facade_scope(channel, Some(args), domain, false)
             .await
         {
             Ok(scope) => scope,
@@ -16163,7 +16022,7 @@ impl CompositeComponent for Handler {
     fn resources(&self) -> ResourceDeclaration {
         ResourceDeclaration {
             retained_resident_bytes: DECLARED_RETAINED_RESIDENT_BYTES,
-            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS,
+            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS + kernel_routes::OPEN_WAITS,
             ..ResourceDeclaration::default()
         }
     }
@@ -17307,20 +17166,7 @@ impl HandlerCore {
                     }
                     self.handle_status_value(&request)
                 }
-                "authority.status" => self.handle_authority_status_value(&request),
                 "authority.prepare" => self.handle_authority_prepare_value(channel, &request),
-                "authority.seed" => self.handle_authority_seed_value(&request),
-                "authority.drain.begin"
-                | "authority.drain.step"
-                | "authority.drain.finish"
-                | "authority.drain_seed"
-                | "authority.drain_memories"
-                | "authority.drain_notes"
-                | "authority.drain_history_segments"
-                | "authority.drain_reconcile"
-                | "authority.drain_verify"
-                | "authority.drain_flip"
-                | "authority.drain_finish" => self.handle_authority_drain_value(&request, method),
                 "guidance.get" => self.handle_guidance_value(channel, &request).await,
                 "manifest.get" => {
                     self.handle_prompt_surface_manifest_value(channel, &request)
@@ -22188,6 +22034,8 @@ mod tests {
     mod candidate_pass_tests;
     #[path = "capture_consent_tests.rs"]
     mod capture_consent_tests;
+    #[path = "capture_while_the_store_opens_tests.rs"]
+    mod capture_while_the_store_opens_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]
@@ -28130,6 +27978,8 @@ mod tests {
         block_output: std::sync::atomic::AtomicBool,
         notify: Notify,
         connect_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
+        /// Each ends one start ahead of its gate, as a route that does not open does.
+        route_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         await_results: Mutex<VecDeque<Result<ProducerOutput, HistorySummarizerProducerError>>>,
         outputs: Mutex<VecDeque<String>>,
         next_fact: Mutex<Option<String>>,
@@ -28283,6 +28133,9 @@ mod tests {
             self.state.routes.fetch_add(1, Ordering::SeqCst);
             while self.state.block_route.load(Ordering::SeqCst) {
                 self.state.notify.notified().await;
+            }
+            if let Some(error) = self.state.route_errors.lock().unwrap().pop_front() {
+                return Err(error);
             }
             let mut ended = history_summarizer_producer::send_refused();
             for is_repeat in [false, true] {
@@ -32989,6 +32842,7 @@ mod tests {
         let mut binding = capture_binding(&link, "pi");
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -37846,17 +37700,30 @@ mod tests {
 
     /// Drops that the agent queues while the pass is under way reach the fold's preparation and not
     /// the transform. Of its own text, more than half of the window, they promise room enough to put
-    /// the fold off. Of the user's text they will be refused, so the fold fires as with no drop.
+    /// the fold off, at this level only where a summary is stored, be it one that no pass has folded yet.
+    /// Of the user's text they will be refused, so the fold fires as with no drop.
     #[tokio::test(flavor = "current_thread")]
     async fn late_drops_of_user_text_do_not_put_a_fold_off() {
-        for (role, queued, fires) in [
-            ("user", false, true),
-            ("user", true, true),
-            ("assistant", false, true),
-            ("assistant", true, false),
+        const FOLDED: &str = "folded by the pass";
+        const STORED: &str = "stored behind the pass";
+        const NONE: &str = "none";
+        for (summary, role, queued, fires) in [
+            (FOLDED, "user", false, true),
+            (FOLDED, "user", true, true),
+            (FOLDED, "assistant", false, true),
+            (FOLDED, "assistant", true, false),
+            (STORED, "assistant", false, true),
+            (STORED, "assistant", true, false),
+            (NONE, "assistant", true, true),
         ] {
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let segment = stored_comp(1, 1, 2, "m2", "seed");
+            if summary == FOLDED {
+                store
+                    .append_history_segments("ses", std::slice::from_ref(&segment))
+                    .unwrap();
+            }
             let mut messages = big_messages();
             let words = "word ".repeat(800);
             let mut targets = Vec::new();
@@ -37866,29 +37733,31 @@ mod tests {
                     wire_with_role(&mid, ordinal, role, &format!("message {ordinal} {words}"));
                 targets.push(format!("{mid}#0"));
             }
-            if queued {
-                let store = Arc::clone(&store);
-                *handler
-                    .between_transform_and_prepare
-                    .lock()
-                    .expect("interleave hook mutex") = Some(Box::new(move || {
+            *handler
+                .between_transform_and_prepare
+                .lock()
+                .expect("interleave hook mutex") = Some(Box::new(move || {
+                if summary == STORED {
+                    store.append_history_segments("ses", &[segment]).unwrap();
+                }
+                if queued {
                     store
                         .append_pending_agent_drops("ses", &targets, 1)
                         .unwrap();
-                }));
-            }
+                }
+            }));
             // 90 percent of the window, and about 40 with those messages gone.
             let response = call_transform(&handler, messages).await;
             assert_eq!(
                 response["history_summarizer"]["fired"], fires,
-                "{role}, queued {queued}: {response}"
+                "summary {summary}, {role}, queued {queued}: {response}"
             );
         }
     }
 
     /// A drop that the selection leaves in the queue frees nothing, so it puts no fold off, whether the agent queued it
     /// ahead of the pass or while it ran: one of a protected block, and one in a step of reasoning and a tool call alone,
-    /// which waits until a fold covers it. The same drops do where nothing keeps them.
+    /// which waits until a fold covers it. The same drops do where nothing keeps them and the session has a summary.
     #[tokio::test(flavor = "current_thread")]
     async fn drops_that_wait_in_the_queue_do_not_put_a_fold_off() {
         const TEXTS: bool = false;
@@ -37896,18 +37765,22 @@ mod tests {
         const NONE: Option<&str> = None;
         const AHEAD: Option<&str> = Some("ahead of the pass");
         const LATE: Option<&str> = Some("while it ran");
-        for (thoughts, protected_tags, queued, fires) in [
-            (TEXTS, 10, NONE, true),
-            (TEXTS, 10, LATE, false),
-            (TEXTS, 80, NONE, true),
-            (TEXTS, 80, LATE, true),
-            (TEXTS, 80, AHEAD, true),
-            (THOUGHTS, 10, NONE, true),
-            (THOUGHTS, 10, LATE, true),
-            (THOUGHTS, 10, AHEAD, true),
+        const SUMMARIZED: bool = true;
+        const NEW: bool = false;
+        for (summarized, thoughts, protected_tags, queued, fires) in [
+            (SUMMARIZED, TEXTS, 10, NONE, true),
+            (SUMMARIZED, TEXTS, 10, LATE, false),
+            (SUMMARIZED, TEXTS, 80, NONE, true),
+            (SUMMARIZED, TEXTS, 80, LATE, true),
+            (SUMMARIZED, TEXTS, 80, AHEAD, true),
+            (SUMMARIZED, THOUGHTS, 10, NONE, true),
+            (SUMMARIZED, THOUGHTS, 10, LATE, true),
+            (SUMMARIZED, THOUGHTS, 10, AHEAD, true),
+            (NEW, TEXTS, 10, LATE, true),
         ] {
-            let case =
-                format!("thoughts {thoughts}, {protected_tags} protected, queued {queued:?}");
+            let case = format!(
+                "summarized {summarized}, thoughts {thoughts}, {protected_tags} protected, queued {queued:?}"
+            );
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
             let mut tags = Vec::new();
@@ -37944,14 +37817,20 @@ mod tests {
                     .collect()
             };
             store.seed_tags_for_test("ses", &tags, 1).unwrap();
+            if summarized {
+                let end_mid = if thoughts { "result-1" } else { "m2" };
+                store
+                    .append_history_segments("ses", &[stored_comp(1, 1, 2, end_mid, "seed")])
+                    .unwrap();
+            }
             let mut pass = request(messages);
             pass["serializer_profile"] = json!("claude-code-anthropic");
             pass["tool_present"] = json!(true);
             pass["protected_tags"] = json!(protected_tags);
 
-            // More than half of the window: with it gone, 90 percent are about 40.
+            // More than half of the window, behind what the summary covers: with it gone, 90 percent are about 40.
             let count = tags.len() * 23 / 40;
-            let targets: Vec<String> = tags[..count]
+            let targets: Vec<String> = tags[2..2 + count]
                 .iter()
                 .map(|tag| tag.block_id.clone())
                 .collect();
@@ -37978,6 +37857,102 @@ mod tests {
             );
             let left = store.load_pending_agent_drops("ses").unwrap().len();
             assert_eq!(left, if queued.is_some() { count } else { 0 }, "{case}");
+        }
+    }
+
+    /// In a session with no summary a queued drop stands at the next pass, and leaves at the first one behind a pause
+    /// longer than the cache's time. The daemon's note of its last answer is set back, so no clock decides the test.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_queued_drop_leaves_behind_a_pause_with_no_summary() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let output = |step: u64| format!("output of step {step} ").repeat(400);
+        let (messages, tags): (Vec<_>, Vec<_>) = (1..=3)
+            .map(|step| {
+                let (call, result) = (format!("call-{step}"), format!("result-{step}"));
+                let tag = TagMintInput {
+                    block_id: format!("{result}#0"),
+                    kind: "tool_result".to_string(),
+                    token_count: 1_600,
+                    source_bytes: output(step).into_bytes(),
+                };
+                let asked = assistant_tool_call(&call, 3 * step - 1);
+                let answered = tool_result(&result, 3 * step, &output(step));
+                let prompt = ck(&format!("m{step}"), 3 * step - 2, "read the next one");
+                ([prompt, asked, answered], tag)
+            })
+            .unzip();
+        store.seed_tags_for_test("ses", &tags, 1).unwrap();
+        let mut pass = request_with_usage(messages.concat(), 10_000, 50_000);
+        pass["serializer_profile"] = json!("claude-code-anthropic");
+        pass["tool_present"] = json!(true);
+        pass["protected_tags"] = json!(1);
+        let standing = async || {
+            let response = call_transform_request(&handler, pass.clone()).await;
+            let served = response["messages"].to_string();
+            (1..=3)
+                .filter(|step| served.contains(&output(*step)))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(standing().await, [1, 2, 3]);
+        let targets = ["result-1#0".to_string(), "result-2#0".to_string()];
+        store
+            .append_pending_agent_drops("ses", &targets, 1)
+            .unwrap();
+        assert_eq!(standing().await, [1, 2, 3]);
+        // This profile takes the cache to last an hour.
+        let note = handler
+            .observed_last_response_at_ms(&store, "ses", PassState::Unavailable)
+            .expect("the pass noted its answer");
+        handler.record_response_observation("ses", note - 2 * 60 * 60 * 1_000);
+        assert_eq!(standing().await, [3]);
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+    }
+
+    /// A session goes on where a call with a very large result is the first message behind its stored end: one summary
+    /// covers both, and the model reads the result as its digest.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_call_with_a_large_result_goes_into_a_summary() {
+        for is_behind_a_system_line in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            store
+                .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "what came before")])
+                .unwrap();
+            // The cap of one run is 16,250 tokens of a 50,000-token window; the result is about twice that.
+            let rows = format!("first row\n{}\nlast row", "word ".repeat(32_500));
+            let mut messages = vec![ck("m1", 1, "look at the rows")];
+            if is_behind_a_system_line {
+                messages.push(wire_with_role("m2", 2, "system", "a line of the host"));
+            }
+            let call = messages.len() as u64 + 1;
+            messages.extend([
+                assistant_tool_call("call-1", call),
+                tool_result("result-1", call + 1, &rows),
+                ck("last", call + 2, &"word ".repeat(4_000)),
+            ]);
+
+            let response = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+
+            assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            let digest = format!(
+                "TC: bash(printf output); completed; bytes={}; head=\"first row\"; tail=\"last row\"",
+                rows.len()
+            );
+            assert!(prompt.contains(&digest), "{prompt}");
+            assert!(!prompt.contains("word word"), "{prompt}");
+            join_transform_firing(&handler).await;
+            let segments = store.load_history_segments("ses").unwrap();
+            let ranges: Vec<_> = segments
+                .iter()
+                .map(|segment| (segment.start_message, segment.end_message))
+                .collect();
+            assert_eq!(ranges, [(1, 1), (2, call as i64 + 1)]);
         }
     }
 
@@ -42192,6 +42167,7 @@ mod tests {
         let mut binding = capture_binding(&link, OPENCODE_HARNESS);
         binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_owned()),
             classifier: Some(CLASSIFIER.to_owned()),
             ..Default::default()
@@ -45350,16 +45326,6 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_call_ahead_of_any_pass_stores_its_routes_root_with_the_sessions_row() {
-        let seed = json!({
-            "method": "authority.seed",
-            "context_store_uuid": "authority-uuid",
-            "project": "git:a",
-            "domain": "notes",
-            "rows": [{ "source_row_id": 1, "snapshot": {
-                "id": 1, "project_path": "git:a", "session_id": "ses", "type": "session",
-                "status": "active", "content": "a note", "created_at": 1, "updated_at": 1,
-            }}],
-        });
         let register = json!({
             "method": "note.evaluation.register",
             "evaluator_instance": "evaluator",
@@ -45371,7 +45337,7 @@ mod tests {
             .into_iter()
             .chain(further_requests_of_the_session())
             .filter(|request| request["kind"] != "transform")
-            .chain([seed, register, seed_batch(0, 1, 0, 0)]);
+            .chain([register, seed_batch(0, 1, 0, 0)]);
         let makers = makers_of_the_row().map(|(method, _)| method);
         let mut made = std::collections::BTreeSet::new();
         for request in requests {
@@ -45381,10 +45347,7 @@ mod tests {
             std::fs::create_dir_all(&other).unwrap();
             std::os::unix::fs::symlink(&root, &link).unwrap();
             bind_persons(&handler, &link, &default_test_config());
-            if ["authority.seed", "note.evaluation.register"]
-                .map(Value::from)
-                .contains(&request["method"])
-            {
+            if request["method"] == "note.evaluation.register" {
                 activate_notes_module_authority_via_finish_prepare(&store, link.to_str().unwrap());
                 let served = answer_on(&handler, NOBODYS, request.clone()).await;
                 assert!(served.contains("\"ok\":true"), "{served}");
@@ -45757,7 +45720,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn authority_status_and_facade_writes_cannot_repoint_a_bound_route() {
+    async fn a_facade_write_cannot_repoint_a_bound_route() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
         let (handler, store, _dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
@@ -45789,25 +45752,8 @@ mod tests {
             Some("git:notes-eval")
         );
 
-        let status = call_dispatch_request(
-            &handler,
-            json!({
-                "method": "authority.status",
-                "context_store_uuid": "ctx-other",
-                "project": "git:other",
-                "domain": "notes",
-            }),
-        )
-        .await;
-        assert_eq!(status["authority"]["state"], json!("MODULE"));
-        assert_eq!(
-            store
-                .authority_project_for_route(&route_root, "notes")
-                .unwrap()
-                .as_deref(),
-            Some("git:notes-eval"),
-            "a status read must not rebind the caller's route"
-        );
+        let other = store.authority_status("ctx-other", "git:other", "notes");
+        assert_eq!(other.unwrap().expect("a row").state, "MODULE");
 
         let write = call_facade(
             &handler,
@@ -45828,6 +45774,322 @@ mod tests {
             Some("git:notes-eval"),
             "a facade write naming another project must not re-point the route"
         );
+    }
+
+    /// A note write binds its route's root to the project that `memory_project` names, which both plugins send, where the
+    /// root has that project already, where it has no live authority and the name is its own path, and where it has none and
+    /// no other root is bound to a project of another form. Else it is served under what the root has. Rejects a bind by the
+    /// body's member alone, no bind at all, a project taken by its root's path, a root kept from its own path by another
+    /// root's binding, a root moved off its memories authority, also to the same project of another context store, a refusal
+    /// while another root's authority drains, a bind to a draining project, and a link to the bound root taken for another
+    /// root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_write_binds_no_root_to_another_roots_authority_project() {
+        const IDENTITY: &str = "git:identity";
+        const LOOSE: &str = "git:loose";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let project = project.canonicalize().unwrap();
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let [root, link] = [&project, &link].map(|path| path.to_str().unwrap());
+        for (channel, root) in [
+            (7, root),
+            (8, "/clone"),
+            (9, link),
+            (10, "/reviewed"),
+            (11, "/named"),
+            (12, "/split"),
+        ] {
+            let bound = binding_with_harness(root, PI_HARNESS, "ses");
+            handler.bind_route(test_route(channel), bound);
+        }
+        for project in [IDENTITY, LOOSE, "/named", "/free", "git:split"] {
+            activate_module_authority(&store, "ctx", project, root, "notes");
+        }
+        let sql = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
+        sql("DELETE FROM authority_route_bindings");
+        // These two roots hold memories authority alone, and the third a binding that an earlier build wrote.
+        activate_module_authority(&store, "ctx", "/reviewed", "/reviewed", "memories");
+        activate_module_authority(&store, "ctx-2", "git:split", "/split", "memories");
+        store
+            .bind_authority_route("ctx", "/named", "/stale")
+            .unwrap();
+        let send = async |channel: u16, project: &str, mut note: Value| {
+            note["memory_project"] = json!(project);
+            call_facade_on_channel(&handler, channel, "eidnara_note", note).await
+        };
+        let write = |content: &str| json!({"action": "write", "content": content});
+        for (channel, project, content) in [
+            (10, IDENTITY, "Stay."),
+            (7, IDENTITY, "Weigh."),
+            (8, IDENTITY, "Pack."),
+            (9, IDENTITY, "Count."),
+            (8, "/free", "Tape."),
+            (11, "/named", "Name."),
+            (12, "git:split", "Halve."),
+        ] {
+            let answer = send(channel, project, write(content)).await;
+            assert!(!tool_is_error(answer), "{content}");
+        }
+        // Note 2 is the first root's and note 3 the clone's, and one session id names the sessions of all roots.
+        for (id, action, answered) in [
+            (
+                2,
+                "update",
+                "Error: Note #2 not found in your session/project or has no compatible fields to update.",
+            ),
+            (
+                2,
+                "dismiss",
+                "Error: Note #2 not found in your session/project or already dismissed.",
+            ),
+            (3, "update", "Updated note #3: Fold."),
+        ] {
+            let edit = json!({"action": action, "note_id": id, "content": "Fold."});
+            let answer = tool_text(send(8, IDENTITY, edit).await);
+            assert_eq!(answer, answered, "{action} {id}");
+        }
+        sql("UPDATE authority SET state = 'DRAINING'");
+        for (channel, project, content) in [(8, IDENTITY, "Label."), (10, LOOSE, "Keep.")] {
+            let answer = send(channel, project, write(content)).await;
+            assert!(!tool_is_error(answer), "{content}");
+        }
+        for (channel, project) in [(7, IDENTITY), (8, LOOSE)] {
+            let refused = send(channel, project, write("Stack.")).await;
+            assert_eq!(error_code(refused), "authority_draining", "{project}");
+        }
+        for (project, active) in [
+            (IDENTITY, vec!["Count.", "Weigh."]),
+            (LOOSE, vec![]),
+            ("/clone", vec!["Fold.", "Label.", "Tape."]),
+            ("/reviewed", vec!["Keep.", "Stay."]),
+            ("/named", vec!["Name."]),
+            ("/split", vec!["Halve."]),
+        ] {
+            let notes = store.read_project_notes(project, None, &["active"], 100, 0);
+            let mut texts: Vec<_> = notes
+                .unwrap()
+                .into_iter()
+                .map(|note| note.content)
+                .collect();
+            texts.sort_unstable();
+            assert_eq!(texts, active, "{project}");
+        }
+        for (project, mut roots) in [
+            (IDENTITY, vec![root, link]),
+            (LOOSE, vec![]),
+            ("/free", vec![]),
+            ("/reviewed", vec!["/reviewed"]),
+            ("/named", vec!["/named", "/stale"]),
+        ] {
+            let mut bound = store.authority_route_roots(project).unwrap();
+            bound.sort_unstable();
+            roots.sort_unstable();
+            assert_eq!(bound, roots, "{project}");
+        }
+        let split = store.bound_authority_identity_for_route("/split").unwrap();
+        assert_eq!(split, Some(("ctx-2".to_owned(), "git:split".to_owned())));
+    }
+
+    /// The literal search reads the notes that the note tool of its route writes and reads. The memories of a root can stand
+    /// under another project, whose conditional notes any of its sessions reads. Rejects a search under the memories project,
+    /// and one by words, which reads no note, that asks the notes domain which project its caller may name.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_literal_search_reads_the_notes_of_its_routes_own_notes_project() {
+        const OTHER: &str = "git:other";
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        handler.bind_route(test_route(7), binding_with_harness(root, PI_HARNESS, "ses"));
+        activate_module_authority(&store, "ctx", OTHER, root, "memories");
+        let others = memory_store::AuthoritySeedRow {
+            source_row_id: 1,
+            snapshot: json!({
+                "type": "smart", "status": "ready", "project_path": OTHER,
+                "content": "The heron labels are due.", "surface_condition": "the labels are printed",
+            }),
+        };
+        let others = [others];
+        let seed = || store.seed_authority_rows("ctx", OTHER, "notes", &others);
+        seed().unwrap();
+        let own = json!({"action": "write", "content": "The falcon labels are done."});
+        assert!(!tool_is_error(
+            call_facade(&handler, "eidnara_note", own).await
+        ));
+        let words = json!({"query": "labels", "match": "words", "memory_project": root});
+        let answer = call_facade(&handler, "eidnara_search", words).await;
+        assert_eq!(error_code(answer), "facade_project_vocabulary_mismatch");
+        // Then the root's notes stand under the other project as well, which takes the root's own along.
+        for (raises, expected) in [
+            (false, vec!["The falcon labels are done."]),
+            (
+                true,
+                vec!["The falcon labels are done.", "The heron labels are due."],
+            ),
+        ] {
+            if raises {
+                activate_module_authority(&store, "ctx", OTHER, root, "notes");
+                seed().unwrap();
+            }
+            let search = json!({"query": "labels"});
+            let hits = tool_text(call_facade(&handler, "eidnara_search", search).await);
+            let hits: Value = serde_json::from_str(&hits).unwrap();
+            let hits = hits.as_array().unwrap().iter().map(|hit| &hit["snippet"]);
+            assert_eq!(hits.collect::<Vec<_>>(), expected);
+        }
+    }
+
+    /// `authority.prepare` acts on the project of its own route: the one that the authority holds for the route's root in
+    /// the request's domain, or the root where it holds none. Behind the read that says which one it is, each body is
+    /// refused on every other route ahead of the call that is served with it, so each refused phase is one that would have
+    /// changed a row. Rejects a check in `begin` alone, a check behind a phase's own first read or write, and one that
+    /// compares the body with itself.
+    #[tokio::test(flavor = "current_thread")]
+    async fn authority_prepare_acts_on_the_project_of_its_own_route() {
+        const HELD: &str = "git:held";
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        handler.bind_route(test_route(8), binding("/other", "other"));
+        // The authority holds a project of another name for this root's notes.
+        handler.bind_route(test_route(9), binding("/held", "held"));
+        activate_module_authority(&store, "ctx", HELD, "/held", "notes");
+        const UNBOUND: u16 = 10;
+        let body = |project: &str, domain: &str, phase: &str, generation: &Value| {
+            json!({
+                "method": "authority.prepare",
+                "context_store_uuid": "ctx-wire",
+                "project": project,
+                "domain": domain,
+                "phase": phase,
+                "generation": generation,
+                "checksum_expected": sha256_hex(b"[]"),
+            })
+        };
+        let refused = async |route: u16, request: &Value, expected: &str| {
+            let before = rows_of_each_table(&store);
+            let answer = handler.dispatch_value(test_route(route), request.clone());
+            assert_eq!(
+                error_code(answer.await),
+                expected,
+                "route {route}: {request}"
+            );
+            assert_eq!(
+                rows_of_each_table(&store),
+                before,
+                "route {route}: {request}"
+            );
+        };
+
+        for (own, project, others) in [(7, root, [8, 9, UNBOUND]), (9, HELD, [7, 8, UNBOUND])] {
+            let mut generation = json!(0);
+            for (phase, state) in [
+                ("begin", "PREPARING"),
+                ("abort", "TS"),
+                ("begin", "PREPARING"),
+                ("complete", "PREPARING"),
+                ("ack", "MODULE"),
+            ] {
+                let request = body(project, "notes", phase, &generation);
+                for route in others {
+                    refused(route, &request, "authority_project_mismatch").await;
+                }
+                store.fail_next_authority_route_read_for_test();
+                refused(own, &request, "authority_project_resolution_failed").await;
+                let before = rows_of_each_table(&store);
+                let served = call_dispatch_request_on_channel(&handler, own, request).await;
+                assert_eq!(served["authority"]["state"], state, "route {own}: {phase}");
+                assert_ne!(rows_of_each_table(&store), before, "route {own}: {phase}");
+                generation = served["authority"]["generation"].clone();
+            }
+        }
+        let bound = store.bound_authority_identity_for_route(root).unwrap();
+        assert_eq!(bound, Some(("ctx-wire".to_owned(), root.to_owned())));
+
+        // `complete` reads the seeded rows of the project that it names, and one that is no JSON fails that read.
+        let torn = format!(
+            "INSERT INTO authority_seed_rows VALUES ('ctx-wire', '{HELD}', 'notes', 1, '{{')"
+        );
+        store.execute_tag_sql_for_test(&torn).unwrap();
+        let complete = body(HELD, "notes", "complete", &json!(0));
+        refused(9, &complete, "authority_checksum_failed").await;
+        refused(8, &complete, "authority_project_mismatch").await;
+
+        // The state of the row says whether the authority holds its project for the root, for the request's domain alone.
+        // The store begins no preparation of a project in `MODULE` or `DRAINING`.
+        let begin = |project: &str, domain: &str| body(project, domain, "begin", &json!(0));
+        for (state, own, other, answered) in [
+            ("TS", "/held", HELD, "PREPARING"),
+            ("PREPARING", "/held", HELD, "PREPARING"),
+            ("MODULE", HELD, "/held", "authority_prepare_failed"),
+            ("DRAINING", HELD, "/held", "authority_prepare_failed"),
+        ] {
+            let set = format!("UPDATE authority SET state = '{state}' WHERE project = '{HELD}'");
+            store.execute_tag_sql_for_test(&set).unwrap();
+            refused(9, &begin(other, "notes"), "authority_project_mismatch").await;
+            let answer = handler.dispatch_value(test_route(9), begin(own, "notes"));
+            let answer = match answer.await {
+                PreparedOutcome::Error { code, .. } => json!(code),
+                served => tool_body(served)["authority"]["state"].clone(),
+            };
+            assert_eq!(answer, answered, "{state}");
+        }
+        refused(9, &begin(HELD, "memories"), "authority_project_mismatch").await;
+        let served = call_dispatch_request_on_channel(&handler, 9, begin("/held", "memories"));
+        assert_eq!(served.await["authority"]["state"], "PREPARING");
+    }
+
+    /// Nothing sent these names, and each took its project from the body. Rejects a name left in the dispatch.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_other_authority_names_are_answered_as_unknown_methods() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        handler.bind_route(test_route(8), binding("/other", "other"));
+        activate_module_authority(&store, "ctx", root, root, "notes");
+        let row = store.authority_status("ctx", root, "notes").unwrap();
+        // The members that the names took. On this row a status was read, a note seeded and a drain begun with them.
+        let mut body = json!({
+            "context_store_uuid": "ctx",
+            "project": root,
+            "domain": "notes",
+            "rows": [{"source_row_id": 1, "snapshot": {"project_path": root, "content": "Sort the labels."}}],
+            "lease": "lease",
+            "lease_started_at": 0,
+            "lease_expires_at": i64::MAX,
+            "generation": row.expect("a row").generation,
+            "coordinator_token": "token",
+            "now_ms": 0,
+        });
+        let before = rows_of_each_table(&store);
+        for name in [
+            "authority.status",
+            "authority.seed",
+            "authority.drain.begin",
+            "authority.drain.step",
+            "authority.drain.finish",
+            "authority.drain_seed",
+            "authority.drain_memories",
+            "authority.drain_notes",
+            "authority.drain_history_segments",
+            "authority.drain_reconcile",
+            "authority.drain_verify",
+            "authority.drain_flip",
+            "authority.drain_finish",
+        ] {
+            body["method"] = json!(name);
+            for route in [7, 8] {
+                let answer = handler.dispatch_value(test_route(route), body.clone());
+                assert_eq!(
+                    error_code(answer.await),
+                    "unrecognized_request_shape",
+                    "route {route}: {name}"
+                );
+            }
+        }
+        assert_eq!(rows_of_each_table(&store), before);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -47627,115 +47889,6 @@ mod tests {
             assert!(!properties.contains_key("reduced"));
             assert!(!properties.contains_key("summary"));
         }
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn authority_seed_bad_middle_row_fails_loudly_without_partial_frame() {
-        let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
-        let checksum_before = store
-            .authority_seed_checksum("store-uuid", "/repo", "memories")
-            .unwrap();
-        let outcome = handler
-            .dispatch_value(
-                test_route(7),
-                json!({
-                    "method": "authority.seed",
-                    "context_store_uuid": "store-uuid",
-                    "project": "/repo",
-                    "domain": "memories",
-                    "rows": [
-                        {
-                            "source_row_id": 1,
-                            "snapshot": {
-                                "id": 1,
-                                "project_path": "/repo",
-                                "content": "valid"
-                            }
-                        },
-                        {
-                            "source_row_id": 2,
-                            "snapshot": {
-                                "id": 2,
-                                "project_path": "/other",
-                                "content": "invalid project"
-                            }
-                        }
-                    ]
-                }),
-            )
-            .await;
-        let (code, message) = error_frame(outcome);
-        assert_eq!(code, "authority_seed_project_mismatch");
-        assert!(message.contains("project_path"));
-        assert_eq!(store.authority_seed_transaction_count_for_test(), 0);
-        let checksum_after = store
-            .authority_seed_checksum("store-uuid", "/repo", "memories")
-            .unwrap();
-        assert_eq!(
-            checksum_after, checksum_before,
-            "validation failure must not commit a valid prefix"
-        );
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn underscored_authority_drain_routes_derive_their_step_from_the_method() {
-        let producer = Arc::new(ProducerState::default());
-        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
-        store
-            .bind_authority_route("store-uuid", "project", "/repo")
-            .unwrap();
-        let preparing = store
-            .authority_begin_prepare("store-uuid", "project", "memories")
-            .unwrap();
-        store
-            .authority_finish_prepare(
-                "store-uuid",
-                "project",
-                "memories",
-                preparing.generation,
-                "hash",
-                "hash",
-                true,
-            )
-            .unwrap();
-        let draining = store
-            .authority_begin_drain("store-uuid", "project", "memories", "lease", 1_000, 0)
-            .unwrap();
-        let token = draining.coordinator_token.clone().expect("token minted");
-
-        let stepped = call_dispatch_request(
-            &handler,
-            json!({
-                "method": "authority.drain_seed",
-                "context_store_uuid": "store-uuid",
-                "project": "project",
-                "domain": "memories",
-                "generation": draining.generation,
-                "coordinator_token": token,
-                "now_ms": 0,
-            }),
-        )
-        .await;
-        assert_eq!(stepped["ok"], json!(true));
-        assert_eq!(stepped["authority"]["step_seed"], json!(true));
-
-        let finish_without_generation = handler
-            .dispatch_value(
-                test_route(7),
-                json!({
-                    "method": "authority.drain_finish",
-                    "context_store_uuid": "store-uuid",
-                    "project": "project",
-                    "domain": "memories",
-                }),
-            )
-            .await;
-        let (_, message) = error_frame(finish_without_generation);
-        assert!(
-            message.contains("authority drain finish requires generation"),
-            "drain_finish must reach the finish arm: {message}"
-        );
     }
 
     fn seed_batch(index: usize, total: usize, generation: u64, seq: u64) -> Value {
@@ -50229,6 +50382,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         config.memory_classifier_review_user_memories_schedule = Some("*/15 * * * *".to_string());
         harness.handler.bind_session(
             test_route(8),
@@ -50279,6 +50433,7 @@ mod tests {
         let mut config = default_test_config();
         config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
         config.memory_reviewer.enabled = true;
+        config.memory_reviewer.by_user = true;
         let bind = |channel: u16, session: &str, differs: bool| {
             let found = differs
                 .then(|| keys_found([("anthropic", host_runtime::CredentialDifference::Differs)]));
@@ -50355,6 +50510,7 @@ mod tests {
         let mut switched = binding_with_harness(worktree.to_str().unwrap(), "pi", "ses-switched");
         switched.config.memory_reviewer = config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             model: Some("test/reviewer".to_string()),
             ..Default::default()
         };
@@ -54268,6 +54424,7 @@ mod tests {
             let config = DaemonConfig {
                 memory_reviewer: config::MemoryReviewerConfig {
                     enabled,
+                    by_user: enabled,
                     review,
                     ..Default::default()
                 },
