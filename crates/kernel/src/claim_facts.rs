@@ -44,6 +44,9 @@ const REJECTED_APPROACH_KIND: &str = "REJECTED_APPROACH";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaimFactBounds {
     pub max_claims: NonZeroUsize,
+    /// The longest stored payload of a causal record, and of a rejected approach,
+    /// that is read: a claim with a longer causal record is `Unknown`, and the
+    /// summary of a longer approach is `None`.
     pub max_causal_payload_bytes: NonZeroU64,
 }
 
@@ -152,7 +155,8 @@ pub struct ClaimFacts {
     pub decision: ClaimDecisionFacts,
     /// The summary of a `REJECTED_APPROACH` decision whose stored payload is at
     /// most `ClaimFactBounds::max_causal_payload_bytes` long, so a caller can
-    /// judge the expiry it names; `None` for every other decision.
+    /// judge the expiry it names; `None` for every other decision. An operator's
+    /// redaction overwrites it in place for every snapshot.
     pub rejected_summary: Option<String>,
     pub own_admission: Option<AdmissionFacts>,
     pub lineage_admission: Option<AdmissionFacts>,
@@ -195,7 +199,7 @@ impl KernelStore {
     /// value this build cannot interpret. Kernel errors pass through:
     /// `InvalidInput` for a negative sequence, `FutureSnapshot` past the tip,
     /// `CorruptCanonicalRow` when a decision or descriptor row disagrees with
-    /// its registry row, and `Busy`, `Deadline`, or `Io` from the reader.
+    /// its registry row or a rejected approach's payload does not decode, and `Busy`, `Deadline`, or `Io` from the reader.
     pub fn claim_facts_as_of(
         &self,
         object_ids: &[String],
@@ -268,13 +272,14 @@ impl KernelStore {
     /// in request order, `None` for an id with no registry row by the snapshot.
     /// Each standing equals the matching fields of
     /// [`Self::claim_facts_at_within_budget`] at the same target; the lineage
-    /// admission, occurrence inventory, and causal class are not read.
+    /// admission, occurrence inventory, causal class, and rejected approach's
+    /// summary are not read.
     ///
     /// # Errors
     ///
     /// The refusals of [`Self::claim_facts_at_within_budget`], with
     /// `max_claims` as the claim bound, except those only the lineage
-    /// admission, occurrence, and causal reads raise.
+    /// admission, occurrence, causal, and summary reads raise.
     pub fn claim_standing_at_within_budget(
         &self,
         object_ids: &[String],
@@ -445,7 +450,7 @@ fn standing_joins() -> String {
 }
 
 /// The standings of [`KernelStore::claim_standing_at_within_budget`] from one
-/// statement, with the refusals [`load_claim`] makes before its lineage read;
+/// statement, with the refusals [`load_claim`] makes before its summary read;
 /// `limit` is polled before each claim.
 fn load_standings_in_tx(
     tx: &Transaction<'_>,

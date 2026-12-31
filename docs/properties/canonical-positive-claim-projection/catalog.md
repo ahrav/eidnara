@@ -117,7 +117,9 @@ them for an older S. That is fail-closed serving, not a snapshot fact.
 erase, which overwrites both in place for every S
 (`crates/kernel/src/cas/forget.rs#forget_artifact_address`), and so is the
 causality of a `DirectObservation` whose evidence was overwritten so: it reads
-as `Unknown(EvidenceUnavailable)` at every S.
+as `Unknown(EvidenceUnavailable)` at every S. `rejected_summary` is excluded
+behind an operator's redaction, which overwrites the decision's payload in place
+for every S (`crates/kernel/src/envelope.rs#remediate_text_inner`).
 Check: `always` - for each returned claim, own and lineage admission fields,
 decision fields, and registry fields equal the rows selected at S by an
 independent query; re-reading S after further commits yields an equal value

@@ -71,7 +71,7 @@ use crate::vector_reader::{
 use crate::{HandlerCore, invalid_params_error};
 
 pub(crate) const OPERATION: &str = "retrieval.query";
-/// Causal payload bytes the claim facts read may hold for one ranked result's claims.
+/// Causal payload bytes the claim facts read may hold for one ranked result's claims. A rejected approach whose stored payload is longer is served whatever expiry it names.
 const CLAIM_CAUSAL_PAYLOAD_BYTES: std::num::NonZeroU64 =
     std::num::NonZeroU64::new(1024 * 1024).expect("nonzero");
 

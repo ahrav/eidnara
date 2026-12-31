@@ -968,7 +968,7 @@ async fn forty_expired_records_hide_neither_live_one_at_the_production_limits() 
     fixture.daemon.shutdown().await;
 }
 
-/// Only a rejected approach whose `Expires at` parses and lies at or before the request's instant is left out.
+/// Only a rejected approach whose `Expires at` parses and lies at or before the request's instant is left out, whether words or an `id:` selector rank it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_memory_that_has_not_expired_keeps_its_row() {
     let past = rejected_approach(1);
@@ -998,6 +998,16 @@ async fn a_memory_that_has_not_expired_keeps_its_row() {
             "unparsed"
         ])
     );
+    let named = fixture
+        .run_at(
+            NOW_MS,
+            &limits(),
+            budget.shared(),
+            "id:past id:a-millisecond-on",
+            |_| {},
+        )
+        .unwrap();
+    assert_eq!(decisions(&named.body), BTreeSet::from(["a-millisecond-on"]));
     fixture.daemon.shutdown().await;
 }
 

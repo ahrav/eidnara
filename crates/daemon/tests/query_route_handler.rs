@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::sync::Arc;
@@ -1029,58 +1030,60 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
     daemon.shutdown().await;
 }
 
-/// The plugins' search takes the decisions of the route's answer in order and gives each a place of its limit, an expired one too. With eight expired rejected approaches that say the word more often than the one live memory, it finds that memory within a limit of five only where the route leaves the expired ones out.
+/// The operation that inserts a memory of `kind` under the object `id`.
+fn insert(id: &str, kind: &str, summary: &str, rationale: &str) -> Value {
+    json!({"op": "insert_decision", "spec": {
+        "decision_id": format!("{id}-decision"),
+        "object_id": id,
+        "domain_id": "memory",
+        "decision_kind": kind,
+        "payload": {"summary": summary, "rationale": rationale},
+        "source_id": format!("{id}-lineage"),
+        "source_revision": 1,
+    }})
+}
+
+/// The handler judges expiry by the wall clock in milliseconds: of ten memories that say the word it answers the live one and the rejected approach that expires in an hour, and none of the eight that expired a minute ago and say it more often. The plugins' search gives each decision of the answer a place of its limit, an expired one too, so a search of five finds the live memory.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn eight_expired_records_leave_a_live_memory_within_a_search_of_five() {
+async fn the_handler_answers_the_live_memories_among_eight_expired_by_the_wall_clock() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
     daemon
         .handler()
         .set_query_route_limits(Some(QueryRouteLimits::production()))
         .unwrap();
-    let insert = |object: &str, kind: &str, summary: &str| {
-        json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("{object}-decision"),
-            "object_id": object,
-            "domain_id": "memory",
-            "decision_kind": kind,
-            "payload": {"summary": summary, "rationale": format!("because {object}")},
-            "source_id": format!("{object}-lineage"),
-            "source_revision": 1,
-        }})
+    let approach = |words: &str, expires_at: i64| {
+        format!(
+            "Trigger: {words}\nRejected strategy: {words}\nRejection reason: {words}\nExpires at: {expires_at}"
+        )
     };
-    let expired = "Trigger: zeta zeta\nRejected strategy: zeta zeta\nRejection reason: zeta zeta\nExpires at: 1";
-    let expired = (0..8)
-        .map(|n| insert(&format!("expired-{n}"), "REJECTED_APPROACH", expired))
+    let expired = approach("zeta zeta", now() - 60_000);
+    let lasting = approach("a zeta call", now() + 3_600_000);
+    let mut memories: Vec<Value> = (0..8)
+        .map(|n| insert(&format!("expired-{n}"), "REJECTED_APPROACH", &expired, ""))
         .collect();
-    let live = vec![insert(
-        "live",
-        "PROJECT_RULES",
-        "The gateway retries a zeta call once.",
-    )];
-    // The projection applies commits in order, so an answer that names `live` ranks over the expired records' rows too.
-    for (key, operations) in [("expired", expired), ("live", live)] {
-        let created = daemon.commit(key, operations).await;
-        assert_eq!(created["state"]["kind"], "available", "{created}");
-    }
+    memories.push(insert("lasting", "REJECTED_APPROACH", &lasting, ""));
+    let live = "The gateway retries a zeta call once.";
+    memories.push(insert("live", "PROJECT_RULES", live, ""));
+    let created = daemon.commit("create", memories).await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
     let started = Instant::now();
-    let ranked = loop {
+    loop {
         let answer = body(daemon.outcome(request(daemon.project(), "zeta")).await);
-        let mut ranked: Vec<String> = Vec::new();
-        for entry in answer["entries"].as_array().into_iter().flatten() {
-            let decision = entry["canonical"]["decision_object_id"].as_str().unwrap();
-            if !ranked.iter().any(|known| known == decision) {
-                ranked.push(decision.to_owned());
-            }
-        }
-        if ranked.iter().any(|decision| decision == "live") {
-            break ranked;
+        let served: BTreeSet<&str> = answer["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| entry["canonical"]["decision_object_id"].as_str().unwrap())
+            .collect();
+        // The claim sources publish a commit's memories in the order of their ids, so the expired ones are in the index by then.
+        if served.is_superset(&BTreeSet::from(["lasting", "live"])) {
+            assert_eq!(served, BTreeSet::from(["lasting", "live"]));
+            break;
         }
         assert!(started.elapsed() < Duration::from_secs(30), "{answer}");
         tokio::time::sleep(Duration::from_millis(100)).await;
-    };
-    let limit = 5;
-    assert_eq!(ranked.into_iter().take(limit).collect::<Vec<_>>(), ["live"]);
+    }
     daemon.shutdown().await;
 }
 
@@ -1164,28 +1167,17 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_finding_is_found_through_the_route_by_words_of_its_summary_and_of_its_evidence() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
-    let decision = |id: &str, kind: &str, summary: &str, rationale: &str| {
-        json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("{id}-decision"),
-            "object_id": id,
-            "domain_id": "memory",
-            "decision_kind": kind,
-            "payload": {"summary": summary, "rationale": rationale},
-            "source_id": format!("{id}-lineage"),
-            "source_revision": 1,
-        }})
-    };
     let created = daemon
         .commit(
             "create",
             vec![
-                decision(
+                insert(
                     "finding",
                     "FINDING",
                     "The nightly import stops at the staging queue.",
                     "src/queue.rs:41 returns AttemptsExhausted",
                 ),
-                decision(
+                insert(
                     "rule",
                     "PROJECT_RULES",
                     "Keep the public contract explicit.",
