@@ -12,8 +12,8 @@ sessions, and a long session keeps working inside its context window where the h
 
 - **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing rules
   and open work. In OpenCode, an answer that you type when the agent asks you something and a comment that you write
-  on a line count as your words too; an option that you choose does not. Eligible text already queued is also tried
-  when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
+  on a line count as your words too; an option that you choose does not. Eligible text already queued in the
+  same harness is also tried when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
   OpenCode's terminal, or an `opencode run` of its own that goes on with a session. In a Pi session working in the
   project's root, the daemon also records the project files that a user message named and the agent then opened with
   `read` or named in a `bash` command: paths of at most 256 bytes of
@@ -70,7 +70,8 @@ sessions, and a long session keeps working inside its context window where the h
   finds no room there where that can be told, and how its text starts. A rule that a session review
   (the review of whole sessions) replaced, and that you did not mark stale, is listed with the id of the memory that
   replaced it.
-  A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
+  A page number or words to look for may follow `list`. `list --all` prints every memory of the one read
+  in one answer, and with words every one that holds them. Each covers one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
   One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
@@ -82,14 +83,17 @@ sessions, and a long session keeps working inside its context window where the h
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
+  With `opencode run` 1.19.6 a number behind `--` fails before the command runs. Write a page with a leading zero, as in
+  `opencode run --command eidnara-memory-mark -- list 02`, and put a number to look for ahead of `--`, as in
+  `opencode run --command eidnara-memory-mark list 5500 -- --all`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. Its text stays in the
   store and can still be shown to the model that reads your messages for memory; rejecting the rule stops that, and
   [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
-  unless it still waited to be read when you stated the rule that it names and Eidnara still holds the record of that
-  rule's message; then it is kept for search and its session is not told. To
+  unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is
+  kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
   value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale: a reject
   keeps the text, and [Erasing one memory](#erasing-one-memory) gives the order, which a reject needs as well: the
@@ -98,10 +102,10 @@ sessions, and a long session keeps working inside its context window where the h
   scan knows is stored with a mark in the value's place. State such a rule without the value, by the name of the variable
   or the file that holds it, in words, or as `${NAME}` behind an equals sign, in single quotes where a shell reads the
   line. The text of
-  a replaced rule stays in the store. Where a statement of yours still waited to be read when
-  you stated a later rule, and memory takes it as the correction of that rule, it replaces nothing while Eidnara still
-  holds the record of the later rule's message:
-  it is kept for search, and the list says that it was typed before the rule that stands.
+  a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
+  rule with which it shares a content word, but the rule counts as the later statement under the [capture ordering
+  rules](docs/host-wire-protocol.md#79-native-automatic-memory-capture), the statement replaces nothing: it is kept for
+  search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale, and state the earlier rule again if it was a correction. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
@@ -644,7 +648,7 @@ send your model what was said while capture was off. Releases up to `eidnara-202
 that waited meanwhile. Take each summarizer model out of your file before you go back, and drop what waits with
 `/eidnara-memory-mark drop-waiting all`. Such a release reads no `memory.auto_capture` of a project and, in OpenCode, no
 file at a checkout's root for a session that starts below it: set `memory.enabled` to `false` in the file of the
-directory you start in, or in your own. Where the daemon, shared or named by `host.connection_file`, reads
+directory you start in, or in your own. Releases up to `eidnara-2026.12.29` do not take a project's `false` for `memory_reviewer.enabled`: such a release reviews the project again. Turn the review off in your own file first. Where the daemon, shared or named by `host.connection_file`, reads
 [another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
 the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
@@ -794,7 +798,7 @@ What a fresh install does:
   A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
-  session, tries text already queued for the project under the same `principal`, if any, and due
+  session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
@@ -1926,7 +1930,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | Key | Default | Effect |
 |---|---|---|
 | `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either, and in your own file it takes `eidnara_memory` from the agent's tools; a long session is still summarized by the summarizer model and kept with its history, as under `memory.auto_capture`; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
-| `memory_reviewer.enabled` | `false` | Only your own file can turn this on. It also turns on storage of session text. Once on, a model can by default read your messages from the project's four most recent sessions with stored user messages, after ten quiet minutes or once another session starts after the last message. It can change the project's rules from what you said later without asking. |
+| `memory_reviewer.enabled` | `false` | Only your own file can turn this on. It also turns on storage of session text. Once on, a model can by default read your messages from the project's four most recent sessions with stored user messages, after ten quiet minutes or once another session starts after the last message. It can change the project's rules from what you said later without asking. A project's `false` keeps that project out of review. It is a pause: what is said behind it in a session that keeps its text can be reviewed once it is taken out. |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
@@ -1992,7 +1996,7 @@ configuration, and in a notice of OpenCode's terminal at its start, which lists 
 daemon keeps that project's memory off unless the value is `true`. The
 pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
 
-A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
+A no in the file at the root of a checkout, `false` for `memory.enabled`, `memory.auto_capture` or `memory_reviewer.enabled` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
 directory says. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its own root.
 A `true` there turns nothing on below that another file turned off.
@@ -2001,7 +2005,8 @@ A configuration file that is there and gives no JSON object, your own or a proje
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches, for
 a gateway and for a directory that an OpenCode server had open before the file broke. It brings back no new memory, no
-new summary and no review where the file is your own: they wait until it is right. A harness that starts beside the
+new summary and no review where the file is your own: they wait until it is right. A project whose own file is broken has
+no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root. The memory tools in
 OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that one too;
@@ -2097,8 +2102,9 @@ sentence, without the name, or with it where the scan that masks secrets might n
 behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
-most for the daemon. What you typed and the daemon had not taken by then is read for memory only if you open that
-session again within 48 hours.
+most for the daemon, and four where the daemon's first start under a new data root still copies its files, or six then
+in a run without Pi's terminal, as with `pi -p`. What you typed and the daemon had not taken by then is read for memory
+only if you open that session again within 48 hours.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8
@@ -2187,7 +2193,7 @@ session. Where OpenCode's entry for the model also states a limit on the input a
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | in the background after turns; queued, due text is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
+| Memory extraction | in the background after turns; queued, due text of the same harness is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |

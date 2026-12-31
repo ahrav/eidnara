@@ -131,8 +131,15 @@ impl Phase {
     }
 }
 
+/// The claims of capture work that wait for the store's open at a time. The daemon declares them to the host.
+pub(crate) const OPEN_WAITS: usize = 16;
+
 pub(crate) struct KernelOpenCoordinator {
     phase: AtomicU8,
+    /// Wakes whoever waits in [`Self::open_ended`].
+    opened: tokio::sync::Notify,
+    /// Admits those that wait there: each holds a task of the host's general pool, which other requests need.
+    open_waits: tokio::sync::Semaphore,
     /// Also serializes phase transitions against health publication, so a
     /// sample cannot overwrite the block a concurrent transition published.
     slot: Mutex<Option<Arc<KernelStore>>>,
@@ -167,6 +174,8 @@ impl KernelOpenCoordinator {
     pub(crate) fn new() -> Self {
         Self {
             phase: AtomicU8::new(Phase::Starting as u8),
+            opened: tokio::sync::Notify::new(),
+            open_waits: tokio::sync::Semaphore::new(OPEN_WAITS),
             slot: Mutex::new(None),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
@@ -277,6 +286,19 @@ impl KernelOpenCoordinator {
         self.phase().state()
     }
 
+    /// Waits until the store is no longer starting, whether it opened or not. No later phase leads back there. With
+    /// [`OPEN_WAITS`] others waiting it waits for nothing.
+    pub(crate) async fn open_ended(&self) {
+        let Ok(_waits) = self.open_waits.try_acquire() else {
+            return;
+        };
+        // Made ahead of the look at the phase, so that a change behind the look wakes it.
+        let opened = self.opened.notified();
+        if self.phase() == Phase::Starting {
+            opened.await;
+        }
+    }
+
     pub(crate) fn background_sampler_enabled(&self) -> bool {
         self.background_sampler.load(Ordering::Acquire)
     }
@@ -324,6 +346,7 @@ impl KernelOpenCoordinator {
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
         *slot = Some(Arc::new(store));
         self.phase.store(Phase::Ready as u8, Ordering::Release);
+        self.opened.notify_waiters();
     }
 
     /// Phase first, then slot: a reader that still sees `Ready` may finish
@@ -338,6 +361,7 @@ impl KernelOpenCoordinator {
         self.eligibility_cache().clear();
         self.uploads().clear();
         self.publish_phase();
+        self.opened.notify_waiters();
     }
 
     /// Opens the kernel store under `root`, waiting through a held lease and trying again
