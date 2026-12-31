@@ -28,6 +28,9 @@
     { "name": "a reminder with an opening tag too many, between a directive and its list", "text": "Fix it.\n[SYSTEM DIRECTIVE: X]\n\n\ufeff<system-reminder>Task <system-reminder>finished.</system-reminder>\n- Use four spaces.\n\nUse tabs from now on.", "kept": "Fix it.\n\nUse tabs from now on." },
     { "name": "a reminder never closed ahead of one that opens a line, between a directive and its list", "text": "Fix it.\n[SYSTEM DIRECTIVE: X]\n\n\ufeff<system-reminder>\n<system-reminder>a</system-reminder>\n- Use four spaces.\n\nUse tabs from now on.", "kept": "Fix it.\n\nUse tabs from now on." },
     { "name": "a directive behind two reminders on its line", "text": "<system-reminder>a</system-reminder><system-reminder>b</system-reminder>[SYSTEM DIRECTIVE: X] Go on.\n\nUse tabs.", "kept": "<system-reminder>b</system-reminder>\n\nUse tabs." },
+    { "name": "a directive behind a reminder with an opening tag too many, on its line", "text": "<system-reminder>a <system-reminder>b</system-reminder> [SYSTEM DIRECTIVE: X] Go on.\n\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a notice behind a reminder with an opening tag too many, on its line", "text": "<system-reminder>a <system-reminder>b</system-reminder> [task CALL FAILED] retry\n\nUse tabs.", "kept": "Use tabs." },
+    { "name": "a notice whose line holds a reminder with a blank line in it", "text": "[task CALL FAILED] retry <system-reminder>one\n\ntwo</system-reminder> again\n\nUse tabs.", "kept": "Use tabs." },
     { "name": "a prompt under the initiator comment", "text": "Always continue.\n<!-- OMO_INTERNAL_INITIATOR -->", "kept": "" }
   ]
 }

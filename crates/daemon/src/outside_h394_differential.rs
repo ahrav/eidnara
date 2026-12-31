@@ -28,6 +28,47 @@ use super::{
 /// The texts of one relation and direction that a shard writes out; each one behind it is counted alone.
 const WRITTEN_PER_RELATION: u64 = 3000;
 
+/// The texts on which this tree does otherwise than the tip that a shard writes out, for each of the two readers.
+const WRITTEN_PER_CHANGE: u64 = 300;
+
+/// `holds_injected_block` as it stands on the default branch at 9d78a21f2e, word for word but for its name, so that the
+/// tree's answer can be laid beside the tip's.
+fn tip_holds_injected_block(text: &str) -> bool {
+    fn tag() -> &'static Regex {
+        static RE: OnceLock<Regex> = OnceLock::new();
+        RE.get_or_init(|| Regex::new(r"(?i-u)</?system-reminder>").unwrap())
+    }
+    fn opens_reminder(text: &str) -> bool {
+        const TAG: &str = "<system-reminder>";
+        text.get(..TAG.len())
+            .is_some_and(|tag| tag.eq_ignore_ascii_case(TAG))
+    }
+    fn reminder_closes(text: &str) -> bool {
+        let mut depth = 0_i64;
+        tag().find_iter(text).any(|tag| {
+            depth += if tag.as_str().starts_with("</") {
+                -1
+            } else {
+                1
+            };
+            depth == 0
+        })
+    }
+    if text.contains(OMO_INTERNAL_INITIATOR_MARKER) {
+        return true;
+    }
+    let mut first_reminder_closes = None;
+    let mut line_start = 0;
+    text.split('\n').any(|line| {
+        let opening = line.trim_start_matches([' ', '\t']);
+        let start = line_start + line.len() - opening.len();
+        line_start += line.len() + 1;
+        crate::transform::opens_with_injection_marker(opening)
+            || (opens_reminder(opening)
+                && *first_reminder_closes.get_or_insert_with(|| reminder_closes(&text[start..])))
+    })
+}
+
 fn plain_word() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new("w[0-9]+").unwrap())
@@ -49,13 +90,50 @@ fn the_plugin_and_the_daemon_find_the_same_blocks() {
     // the daemon's rule is another by its own word. `[plain, pasted]` each.
     let mut notice_asked = 0_u64;
     let (mut plugin_offers, mut daemon_leaves) = ([0_u64; 2], [0_u64; 2]);
+    // What this tree does otherwise than the default branch's tip: the daemon holds a block where the tip's held none
+    // and the reverse, and the plugin offers a plain word that the tip's took out and the reverse.
+    let (mut holds_more, mut holds_fewer, mut offers_more, mut offers_fewer) =
+        (0_u64, 0_u64, 0_u64, 0_u64);
+    // Of the texts in which the plugin offers a word that the tip's took out, those in which the daemon reads such a
+    // word in a notice.
+    let mut offers_more_in_a_notice = 0_u64;
     for line in reader.lines() {
         let line = line.expect("a line of the corpus");
-        let row: Vec<String> = serde_json::from_str(&line).expect("a line is an array of texts");
-        let text = &row[0];
-        let kept = row.get(1);
+        let row: Vec<Option<String>> =
+            serde_json::from_str(&line).expect("a line is an array of texts");
+        let text = row[0].as_ref().expect("a line opens with its text");
+        let kept = row.get(1).and_then(Option::as_ref);
         texts += 1;
         let holds = holds_injected_block(text);
+        let tip_holds = tip_holds_injected_block(text);
+        holds_more += u64::from(holds && !tip_holds);
+        holds_fewer += u64::from(!holds && tip_holds);
+        if holds != tip_holds && holds_more + holds_fewer <= WRITTEN_PER_CHANGE {
+            let row = json!({ "change": "holds", "text": text, "tip": tip_holds, "tree": holds });
+            writeln!(written, "{row}").expect("a change is written");
+        }
+        // The plain words that this tree's plugin offers and the tip's took out.
+        let mut newly_offered = BTreeSet::new();
+        if let Some(tip_kept) = row.get(2) {
+            let words = |text: &'_ String| -> BTreeSet<String> {
+                plain_word()
+                    .find_iter(text)
+                    .map(|word| word.as_str().to_owned())
+                    .collect()
+            };
+            let (tree, tip) = (
+                words(kept.unwrap_or(text)),
+                words(tip_kept.as_ref().unwrap_or(text)),
+            );
+            let (more, fewer) = (!tree.is_subset(&tip), !tip.is_subset(&tree));
+            offers_more += u64::from(more);
+            offers_fewer += u64::from(fewer);
+            if (more || fewer) && offers_more + offers_fewer <= WRITTEN_PER_CHANGE {
+                let row = json!({ "change": "offer", "text": text, "tip_kept": tip_kept, "tree_kept": kept });
+                writeln!(written, "{row}").expect("a change is written");
+            }
+            newly_offered = tree.difference(&tip).cloned().collect();
+        }
         plugin_takes += u64::from(kept.is_some());
         daemon_holds += u64::from(holds);
         if holds != kept.is_some() {
@@ -102,6 +180,8 @@ fn the_plugin_and_the_daemon_find_the_same_blocks() {
         }
         // The plugin offers these as the user's words and the daemon reads them in a notice.
         let offered: Vec<&str> = plugin_user.difference(&daemon_user).copied().collect();
+        offers_more_in_a_notice +=
+            u64::from(offered.iter().any(|word| newly_offered.contains(*word)));
         // The plugin took these out and the daemon leaves them to the user.
         let left: Vec<&str> = daemon_user.difference(&plugin_user).copied().collect();
         let pasted = usize::from(!pasted_ranges(&replaced_reminders(text, " ")).is_empty());
@@ -140,6 +220,11 @@ fn the_plugin_and_the_daemon_find_the_same_blocks() {
         "notice_daemon_leaves": daemon_leaves[0],
         "notice_pasted_plugin_offers": plugin_offers[1],
         "notice_pasted_daemon_leaves": daemon_leaves[1],
+        "daemon_holds_where_the_tip_held_none": holds_more,
+        "daemon_holds_none_where_the_tip_held": holds_fewer,
+        "plugin_offers_a_word_the_tip_took": offers_more,
+        "plugin_takes_a_word_the_tip_offered": offers_fewer,
+        "plugin_offers_a_word_the_tip_took_that_the_daemon_reads_in_a_notice": offers_more_in_a_notice,
     });
     std::fs::write(format!("{out}.summary"), format!("{summary}\n"))
         .expect("the summary is written");

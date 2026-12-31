@@ -315,11 +315,12 @@ pub(crate) fn compact_role(role: &str) -> String {
 /// Where the reminders of `text` stand, in order: from an opening tag to the tag that closes it, with the reminders inside.
 /// One without a closing tag of its own ends at the next closing tag there is, and without any it is none.
 fn reminder_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
-    paired_reminders(text, system_reminder_tag_regex())
+    paired_reminders(text, system_reminder_tag_regex()).0
 }
 
-/// [`reminder_ranges`] by the tags that `tag` finds.
-fn paired_reminders(text: &str, tag: &Regex) -> Vec<std::ops::Range<usize>> {
+/// [`reminder_ranges`] by the tags that `tag` finds, and where each opening tag stands that has a closing tag of its
+/// own, in order.
+fn paired_reminders(text: &str, tag: &Regex) -> (Vec<std::ops::Range<usize>>, Vec<usize>) {
     let tags: Vec<regex::Match<'_>> = tag.find_iter(text).collect();
     let closes = |at: usize| tags[at].as_str().starts_with("</");
     let mut own_close = vec![None; tags.len()];
@@ -344,7 +345,11 @@ fn paired_reminders(text: &str, tag: &Regex) -> Vec<std::ops::Range<usize>> {
         }
         at += 1;
     }
-    ranges
+    let paired = (0..tags.len())
+        .filter(|&at| own_close[at].is_some())
+        .map(|at| tags[at].start())
+        .collect();
+    (ranges, paired)
 }
 
 /// `text` with `fill` in the place of each byte of its reminders ([`reminder_ranges`]).
@@ -479,56 +484,31 @@ pub(crate) fn has_marker_kind(metadata: Option<&Value>) -> bool {
 }
 
 /// Whether `text` holds a block that a plugin put into a user's message, by the rule of the
-/// OpenCode plugin's `removeInjectedBlocks`: a marker counts where it opens a line, and a reminder
-/// only where it is closed as well, so a sentence that quotes a marker is no block.
+/// OpenCode plugin's `removeInjectedBlocks`. A reminder is a block where it opens a line. A notice
+/// or a directive is one where its marker opens a line of the text with blanks for its reminders,
+/// as [`injected_notice_ranges`] reads it, so a marker behind a reminder on its line opens that
+/// line and a sentence that quotes a marker is no block. Inside of a reminder that opens no line, a
+/// marker or a reminder with a closing tag of its own that opens a line is a block as well. The
+/// tags are read in ASCII case and paired as [`reminder_ranges`] pairs them: a reminder with an
+/// opening tag too many ends at the first closing one.
 pub(crate) fn holds_injected_block(text: &str) -> bool {
     if text.contains(OMO_INTERNAL_INITIATOR_MARKER) {
         return true;
     }
-    // An unclosed reminder ends the search for reminders, so the first one decides.
-    let mut first_reminder_closes = None;
-    let mut line_start = 0;
-    let opens_a_line = text.split('\n').any(|line| {
-        let opening = line.trim_start_matches([' ', '\t']);
-        let start = line_start + line.len() - opening.len();
-        line_start += line.len() + 1;
-        crate::transform::opens_with_injection_marker(opening)
-            || (opens_reminder(opening)
-                && *first_reminder_closes.get_or_insert_with(|| reminder_closes(&text[start..])))
-    });
-    opens_a_line || a_directive_opens_a_line_behind_reminders(text)
-}
-
-/// Whether a directive opens a line of `text` once blanks stand for its reminders, which is where the plugin reads one:
-/// the tags in ASCII case, paired as [`reminder_ranges`] pairs them, so that a reminder with an opening tag too many
-/// ends at the first closing one and a directive behind it on its line opens that line.
-fn a_directive_opens_a_line_behind_reminders(text: &str) -> bool {
-    let reminders = paired_reminders(text, injected_reminder_tag_regex());
-    !reminders.is_empty()
-        && replaced(text, reminders, " ").split('\n').any(|line| {
-            line.trim_start_matches([' ', '\t'])
-                .starts_with(DIRECTIVE_MARKER)
+    let (reminders, paired) = paired_reminders(text, injected_reminder_tag_regex());
+    let opens_line = |at: usize| {
+        let ahead = text[..at].trim_end_matches([' ', '\t']);
+        ahead.is_empty() || ahead.ends_with('\n')
+    };
+    let a_marker_opens_a_line = |text: &str| {
+        text.split('\n').any(|line| {
+            crate::transform::opens_with_injection_marker(line.trim_start_matches([' ', '\t']))
         })
-}
-
-/// Whether `text` opens with a reminder's tag, in any ASCII case.
-fn opens_reminder(text: &str) -> bool {
-    const TAG: &str = "<system-reminder>";
-    text.get(..TAG.len())
-        .is_some_and(|tag| tag.eq_ignore_ascii_case(TAG))
-}
-
-/// Whether the reminder that opens `text` is closed, the reminders inside it included.
-fn reminder_closes(text: &str) -> bool {
-    let mut depth = 0_i64;
-    injected_reminder_tag_regex().find_iter(text).any(|tag| {
-        depth += if tag.as_str().starts_with("</") {
-            -1
-        } else {
-            1
-        };
-        depth == 0
-    })
+    };
+    reminders.iter().any(|reminder| opens_line(reminder.start))
+        || paired.iter().any(|&opening| opens_line(opening))
+        || a_marker_opens_a_line(text)
+        || (!reminders.is_empty() && a_marker_opens_a_line(&replaced(text, reminders, " ")))
 }
 
 /// What opens a directive of any plugin.

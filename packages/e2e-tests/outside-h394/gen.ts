@@ -8,8 +8,10 @@
 //   bun outside-h394/gen.ts random <count> <shard> <shards> <out file>
 //
 // A line of the output is a JSON array: `[text]` where the plugin leaves the text as it stands, `[text, kept]` where it
-// takes something out.
+// takes something out, and `[text, kept or null, tip's kept or null]` where the plugin of the default branch's tip
+// (`system-directive.tip.ts`) leaves something else than the plugin of this tree does; a null stands for the text itself.
 import { removeInjectedBlocks } from "../../opencode-plugin/src/shared/system-directive";
+import { removeInjectedBlocks as tipRemoveInjectedBlocks } from "./system-directive.tip";
 
 const OPEN = "<system-reminder>";
 const CLOSE = "</system-reminder>";
@@ -126,13 +128,13 @@ if (import.meta.main) {
     let changed = 0;
     for (const text of texts) {
         const kept = removeInjectedBlocks(text);
+        const tipKept = tipRemoveInjectedBlocks(text);
         lines += 1;
-        if (kept === text) {
-            writer.write(`${JSON.stringify([text])}\n`);
-        } else {
-            changed += 1;
-            writer.write(`${JSON.stringify([text, kept])}\n`);
-        }
+        if (kept !== text) changed += 1;
+        const row: (string | null)[] = [text];
+        if (kept !== text || tipKept !== kept) row.push(kept === text ? null : kept);
+        if (tipKept !== kept) row.push(tipKept === text ? null : tipKept);
+        writer.write(`${JSON.stringify(row)}\n`);
     }
     await writer.end();
     console.log(JSON.stringify({ name, bound: Number(bound), shard: Number(shard), shards: Number(shards), lines, changed }));
