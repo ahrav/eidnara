@@ -91,3 +91,5 @@ assertion, and each line of a probe. The whole logs stand under `~/research/outs
 to run one.
 
 `runs/nextest-probe-later-step.log`: a row of three steps (the call of a listed tool, its answer, a step behind it), listed and unlisted.
+
+`runs/nextest-probe-question.log`: OpenCode's `question` tool with a typed answer, `question` listed (8 markers, none kept) and not listed (its output in five places).

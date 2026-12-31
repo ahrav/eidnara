@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 47.73s
+PROBE listed: 0 places
+PROBE unlisted FOUND a request to the summarizer: question.answer.text
+PROBE unlisted FOUND a request to the summarizer: question.output
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: question.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db-wal: question.output
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: question.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db:made_copies.payload inflated: question.output
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: question.answer.text
+PROBE unlisted FOUND data/eidnara/context/store.db:tags.source_bytes: question.output
+PROBE unlisted FOUND kernel/artifacts/objects/3c/72bfb974ad074e2b5fa6f8612fd8ddb2744c397976dafb63e921bca0a3c471: question.output
+PROBE unlisted FOUND kernel/artifacts/objects/6e/03dd368d8b6b8d91153b9006c708ab8810e026c7015f0e94f41d645bb00b9c: question.answer.text
+PROBE unlisted: 10 places
+        PASS [   1.583s] (1/1) daemon tests::outside_h382_tests::probe_a_typed_answer_to_a_question
+     Summary [   1.599s] 1 test run: 1 passed, 4890 skipped
+exit=0

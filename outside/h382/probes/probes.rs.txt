@@ -204,3 +204,40 @@ async fn probe_a_step_behind_the_answer() {
         eprintln!("PROBE {name}: {} places", found.len());
     }
 }
+/// Probe, not kept: what a person types into OpenCode's question tool, with `question` listed and unlisted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn probe_a_typed_answer_to_a_question() {
+    for (name, tools) in [
+        ("listed", listed(&["question"])),
+        ("unlisted", listed(&[VAULT])),
+    ] {
+        let mut rows = vec![
+            asks(),
+            opencode_row(
+                "a1",
+                "assistant",
+                AT_MS + 1,
+                json!([{ "type": "tool", "callID": "q1", "tool": "question", "state": {
+                    "status": "completed", "title": "@@question.title",
+                    "input": { "questions": [{ "question": "@@question.asked", "header": "@@question.header",
+                        "options": [{ "label": "@@question.option.label", "description": "@@question.option.description" }] }] },
+                    "metadata": { "answers": [["@@question.typed.answer"]], "truncated": false },
+                    "output": "User has answered your questions: @@question.output",
+                    "time": { "start": AT_MS + 2, "end": AT_MS + 3 },
+                } }]),
+            ),
+            opencode_row(
+                "a2",
+                "assistant",
+                AT_MS + 10,
+                json!([{ "type": "text", "text": "@@question.answer.text" }]),
+            ),
+        ];
+        let markers = planted(&mut rows);
+        let (found, _) = played_with("opencode", tools, &rows, move |_| markers.clone()).await;
+        for place in &found {
+            eprintln!("PROBE {name} FOUND {place}");
+        }
+        eprintln!("PROBE {name}: {} places", found.len());
+    }
+}
