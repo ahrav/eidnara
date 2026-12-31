@@ -1863,7 +1863,8 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
-only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name
+only to sessions of the same project that name the same principal. The list of files that your messages named goes the
+same way. The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
 space behind it, is another person. A name read with `{file:}` loses the white space at both ends of the file, and a
 file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
