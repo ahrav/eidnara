@@ -1,0 +1,61 @@
+1798735718365542	166063	gateway	invoke	1	find	digest=549927c2f2768432
+1798735718365569	166063	gateway	mark	1	find	taken_up
+1798735718365615	166063	gateway_op	invoke	2	find	
+1798735718365937	166063	gateway_op	complete	2	find	
+1798735718366018	166063	gateway	complete	1	find	outcome=complete written=true
+1798735717115054	166063	gateway	invoke	3	find	digest=10147dd7509bf320
+1798735718366060	166063	gateway	mark	3	find	taken_up
+1798735718366089	166063	gateway	mark	0	shed	waited_us=1251000
+1798735718366095	166063	gateway_op	invoke	4	find	
+1798735718366109	166063	gateway_op	complete	4	find	
+1798735718366121	166063	gateway	complete	3	find	outcome=unavailable written=true
+1798735717115146	166063	gateway	invoke	5	read	digest=81209aa4a726a473
+1798735718366152	166063	gateway	mark	5	read	taken_up
+1798735718366176	166063	gateway	mark	0	shed	waited_us=1251000
+1798735718366182	166063	gateway_op	invoke	6	read	
+1798735718366200	166063	gateway_op	complete	6	read	
+1798735718366211	166063	gateway	complete	5	read	outcome=unavailable written=true
+1798735717115231	166063	gateway	invoke	7	find	digest=2ef9d6313ae03599
+1798735718366237	166063	gateway	mark	7	find	taken_up
+1798735718366260	166063	gateway	mark	0	shed	waited_us=1251000
+1798735718366265	166063	gateway_op	invoke	8	find	
+1798735718366269	166063	gateway	mark	0	handle_denied	why=handle_of_no_binding_here
+1798735718366281	166063	gateway_op	complete	8	find	
+1798735718366293	166063	gateway	complete	7	find	outcome=denied written=true
+1798735717115311	166063	gateway	invoke	9	read	digest=73cedc20d1f60a96
+1798735718366317	166063	gateway	mark	9	read	taken_up
+1798735718366338	166063	gateway	mark	0	shed	waited_us=1251000
+1798735718366343	166063	gateway_op	invoke	10	read	
+1798735718366347	166063	gateway	mark	0	handle_denied	why=handle_of_no_binding_here
+1798735718366354	166063	gateway_op	complete	10	read	
+1798735718366362	166063	gateway	complete	9	read	outcome=denied written=true
+1798735717115382	166063	gateway	invoke	11	bind	digest=0e5aa876b182cec6
+1798735718366388	166063	gateway	mark	11	bind	taken_up
+1798735718366471	166063	gateway	complete	11	bind	outcome=already_bound written=true
+1798735717115492	166063	gateway	invoke	12	find	digest=5f3a594c0c24c00a
+1798735718366498	166063	gateway	mark	12	find	taken_up
+1798735718366521	166063	gateway_op	invoke	13	find	
+1798735718366574	166063	gateway_op	complete	13	find	
+1798735718366594	166063	gateway	complete	12	find	outcome=complete written=true
+1798735717115617	166063	gateway	invoke	14	find	digest=c368b9c6eec7bb75
+1798735718366623	166063	gateway	mark	14	find	taken_up
+1798735718366650	166063	gateway	mark	0	shed	waited_us=1251000
+1798735718366656	166063	gateway_op	invoke	15	find	
+1798735718366668	166063	gateway_op	complete	15	find	
+1798735718366679	166063	gateway	complete	14	find	outcome=unavailable written=true
+1798735717115700	166063	gateway	invoke	16	read	digest=8f59dad2c6e18341
+1798735718366706	166063	gateway	mark	16	read	taken_up
+1798735718366729	166063	gateway_op	invoke	17	read	
+1798735718366776	166063	gateway_op	complete	17	read	
+1798735718366786	166063	gateway	complete	16	read	outcome=missing written=true
+1798735717115806	166063	gateway	invoke	18	find	digest=954ba02ac6a015f8
+1798735718366812	166063	gateway	mark	18	find	taken_up
+1798735718366837	166063	gateway_op	invoke	19	find	
+1798735718366884	166063	gateway_op	complete	19	find	
+1798735718366903	166063	gateway	complete	18	find	outcome=complete written=true
+1798735717105926	166063	gateway	invoke	20	read	digest=07402fd7d7726571
+1798735718366932	166063	gateway	mark	20	read	taken_up
+1798735718366956	166063	gateway_op	invoke	21	read	
+1798735718366980	166063	gateway_op	complete	21	read	
+1798735718366989	166063	gateway	complete	20	read	outcome=missing written=true
+1798735718367000	166063	gateway	mark	0	input_end_taken_up	path=serve_arrivals

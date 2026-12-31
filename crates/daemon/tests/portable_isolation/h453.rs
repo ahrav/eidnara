@@ -94,6 +94,9 @@ async fn h453_a_gateway_is_killed_while_a_find_is_in_flight() {
     let wait = wait.and_then(|wait| wait.parse().ok()).unwrap_or(20);
     let site = Site::start().await;
     let (mut his, handle) = filled(&site).await;
+    // The control: the Find that the next gateway sends, answered ahead of the kill.
+    let ahead: Value =
+        his.exchange(&serde_json::from_str(&find("c-1", &handle, "quay", 5000)).unwrap());
     op_history::mark("test", "sent", "find");
     his.send(find("f-1", &handle, "zebra", 5000).as_bytes());
     tokio::time::sleep(Duration::from_millis(wait)).await;
@@ -107,8 +110,19 @@ async fn h453_a_gateway_is_killed_while_a_find_is_in_flight() {
     let again: Value =
         next.exchange(&serde_json::from_str(&find("f-2", &handle, "quay", 5000)).unwrap());
     println!(
-        "h453 killed-in-flight, the next gateway's Find: {}",
+        "h453 killed-in-flight, the Find ahead of the kill: results={} sources={}",
+        ahead["results"].as_array().map_or(0, Vec::len),
+        ahead["sources"]
+    );
+    println!(
+        "h453 killed-in-flight, the next gateway's Find: results={} sources={}",
+        again["results"].as_array().map_or(0, Vec::len),
         again["sources"]
+    );
+    assert_eq!(
+        (&again["results"], &again["sources"]),
+        (&ahead["results"], &ahead["sources"]),
+        "the workspace answers as ahead of the kill"
     );
 }
 

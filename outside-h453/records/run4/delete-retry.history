@@ -1,0 +1,46 @@
+1798735740681289	167071	daemon	mark	0	route_bound	route=7.1 memory_on=true harness=daemon-test
+1798735740693919	167071	kernel	mark	0	store_open	log_bytes_left=0
+1798735740726650	167071	daemon	mark	0	route_bound	route=7.1 memory_on=true harness=opencode
+1798735740728024	167071	daemon	invoke	1	transform	route=7.1 digest=bd20fe28a4aea64f bytes=1565
+1798735740788113	167071	daemon	complete	1	transform	outcome=ok
+1798735740792804	167071	kernel	invoke	2	commit	
+1798735740796696	167071	kernel	complete	2	commit	outcome=committed
+1798735740826921	167071	daemon	invoke	3	transform	route=7.1 digest=bcd0d8018e819a08 bytes=1618
+1798735740836188	167071	daemon	complete	3	transform	outcome=ok
+1798735740863531	167071	kernel	invoke	4	commit	
+1798735740866895	167071	kernel	complete	4	commit	outcome=committed
+1798735740867000	167071	kernel	invoke	5	commit	
+1798735740870534	167071	kernel	complete	5	commit	outcome=committed
+1798735740870616	167071	daemon	mark	0	route_bound	route=8.1 memory_on=true harness=opencode
+1798735740871175	167071	daemon	invoke	6	transform	route=8.1 digest=1b3e90ca863ac6ff bytes=1463
+1798735740880172	167071	kernel	invoke	7	commit	
+1798735740880684	167071	daemon	complete	6	transform	outcome=ok
+1798735740883100	167071	kernel	complete	7	commit	outcome=committed
+1798735740921167	167071	daemon	invoke	8	transform	route=8.1 digest=a2c187b5297655b8 bytes=1519
+1798735740928493	167071	daemon	complete	8	transform	outcome=ok
+1798735740957124	167071	kernel	invoke	9	commit	
+1798735740960333	167071	kernel	complete	9	commit	outcome=committed
+1798735740966262	167071	kernel	invoke	10	commit	
+1798735740970784	167071	kernel	complete	10	commit	outcome=committed
+1798735740971532	167071	kernel	invoke	11	commit	
+1798735740974400	167071	kernel	complete	11	commit	outcome=committed
+1798735740974467	167071	kernel	invoke	12	commit	
+1798735740974588	167071	kernel	complete	12	commit	outcome=error:kernel_object_was_not_found
+1798735740990030	167071	kernel	invoke	13	commit	
+1798735740990171	167071	kernel	complete	13	commit	outcome=error:kernel_object_was_not_found
+1798735741001610	167071	kernel	invoke	14	commit	
+1798735741004373	167071	kernel	complete	14	commit	outcome=committed
+1798735741004411	167071	kernel	invoke	15	commit	
+1798735741007593	167071	kernel	complete	15	commit	outcome=committed
+1798735741011831	167071	kernel	invoke	16	commit	
+1798735741014942	167071	kernel	complete	16	commit	outcome=committed
+1798735741015016	167071	kernel	invoke	17	commit	
+1798735741015116	167071	kernel	complete	17	commit	outcome=error:kernel_object_was_not_found
+1798735741024597	167071	kernel	invoke	18	commit	
+1798735741027096	167071	kernel	complete	18	commit	outcome=committed
+1798735741056930	167071	kernel	invoke	19	commit	
+1798735741061153	167071	kernel	complete	19	commit	outcome=committed
+1798735741061763	167071	kernel	invoke	20	commit	
+1798735741061824	167071	kernel	complete	20	commit	outcome=replayed
+1798735741092650	167071	kernel	invoke	21	commit	
+1798735741092753	167071	kernel	complete	21	commit	outcome=replayed

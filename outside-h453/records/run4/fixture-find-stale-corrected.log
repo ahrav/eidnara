@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-a842c7abcb532934)
+
+running 1 test
+test conformance::h453_one_case_file_runs_through_the_library ... h453 case find-stale-corrected: NotServed { capability: Capability(Needed { source: "derived", operation: Find }) }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 377 filtered out; finished in 0.60s
+

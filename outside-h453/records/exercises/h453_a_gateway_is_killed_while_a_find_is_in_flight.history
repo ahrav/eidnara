@@ -1,718 +1,745 @@
-1798735456430410	162902	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
-1798735456431257	162902	daemon	invoke	1	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456431732	162902	daemon	complete	1	status	outcome=store_unavailable
-1798735456432083	162902	daemon	invoke	2	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456432216	162902	daemon	complete	2	status	outcome=store_unavailable
-1798735456432506	162902	daemon	invoke	3	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456432604	162902	daemon	complete	3	status	outcome=store_unavailable
-1798735456432885	162902	daemon	invoke	4	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456432997	162902	daemon	complete	4	status	outcome=store_unavailable
-1798735456433275	162902	daemon	invoke	5	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456433387	162902	daemon	complete	5	status	outcome=store_unavailable
-1798735456433666	162902	daemon	invoke	6	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456433778	162902	daemon	complete	6	status	outcome=store_unavailable
-1798735456434057	162902	daemon	invoke	7	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456434147	162902	daemon	complete	7	status	outcome=store_unavailable
-1798735456434425	162902	daemon	invoke	8	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456434537	162902	daemon	complete	8	status	outcome=store_unavailable
-1798735456434810	162902	daemon	invoke	9	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456434900	162902	daemon	complete	9	status	outcome=store_unavailable
-1798735456435180	162902	daemon	invoke	10	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456435293	162902	daemon	complete	10	status	outcome=store_unavailable
-1798735456435560	162902	daemon	invoke	11	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456435651	162902	daemon	complete	11	status	outcome=store_unavailable
-1798735456435904	162902	daemon	invoke	12	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456436001	162902	daemon	complete	12	status	outcome=store_unavailable
-1798735456436246	162902	daemon	invoke	13	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456436337	162902	daemon	complete	13	status	outcome=store_unavailable
-1798735456436584	162902	daemon	invoke	14	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456436683	162902	daemon	complete	14	status	outcome=store_unavailable
-1798735456436931	162902	daemon	invoke	15	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456437024	162902	daemon	complete	15	status	outcome=store_unavailable
-1798735456437271	162902	daemon	invoke	16	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456437378	162902	daemon	complete	16	status	outcome=store_unavailable
-1798735456437623	162902	daemon	invoke	17	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456437714	162902	daemon	complete	17	status	outcome=store_unavailable
-1798735456437968	162902	daemon	invoke	18	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456438064	162902	daemon	complete	18	status	outcome=store_unavailable
-1798735456438320	162902	daemon	invoke	19	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456438410	162902	daemon	complete	19	status	outcome=store_unavailable
-1798735456438665	162902	daemon	invoke	20	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456438773	162902	daemon	complete	20	status	outcome=store_unavailable
-1798735456439031	162902	daemon	invoke	21	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456439129	162902	daemon	complete	21	status	outcome=store_unavailable
-1798735456439384	162902	daemon	invoke	22	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456439476	162902	daemon	complete	22	status	outcome=store_unavailable
-1798735456439773	162902	daemon	invoke	23	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456439868	162902	daemon	complete	23	status	outcome=store_unavailable
-1798735456440142	162902	daemon	invoke	24	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456440238	162902	daemon	complete	24	status	outcome=store_unavailable
-1798735456440506	162902	daemon	invoke	25	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456440604	162902	daemon	complete	25	status	outcome=store_unavailable
-1798735456440879	162902	daemon	invoke	26	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456440977	162902	daemon	complete	26	status	outcome=store_unavailable
-1798735456441245	162902	daemon	invoke	27	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456441339	162902	daemon	complete	27	status	outcome=store_unavailable
-1798735456441603	162902	daemon	invoke	28	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456441717	162902	daemon	complete	28	status	outcome=store_unavailable
-1798735456442056	162902	daemon	invoke	29	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456442147	162902	daemon	complete	29	status	outcome=store_unavailable
-1798735456442430	162902	daemon	invoke	30	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456442542	162902	daemon	complete	30	status	outcome=store_unavailable
-1798735456442852	162902	daemon	invoke	31	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456442944	162902	daemon	complete	31	status	outcome=store_unavailable
-1798735456443249	162902	daemon	invoke	32	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456443360	162902	daemon	complete	32	status	outcome=store_unavailable
-1798735456443658	162902	daemon	invoke	33	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456443750	162902	daemon	complete	33	status	outcome=store_unavailable
-1798735456444029	162902	daemon	invoke	34	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456444143	162902	daemon	complete	34	status	outcome=store_unavailable
-1798735456444418	162902	daemon	invoke	35	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456444508	162902	daemon	complete	35	status	outcome=store_unavailable
-1798735456444770	162902	daemon	invoke	36	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456444876	162902	daemon	complete	36	status	outcome=store_unavailable
-1798735456445126	162902	daemon	invoke	37	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456445217	162902	daemon	complete	37	status	outcome=store_unavailable
-1798735456445464	162902	daemon	invoke	38	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456445574	162902	daemon	complete	38	status	outcome=store_unavailable
-1798735456445822	162902	daemon	invoke	39	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456445913	162902	daemon	complete	39	status	outcome=store_unavailable
-1798735456446162	162902	daemon	invoke	40	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456446260	162902	daemon	complete	40	status	outcome=store_unavailable
-1798735456446504	162902	daemon	invoke	41	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456446595	162902	daemon	complete	41	status	outcome=store_unavailable
-1798735456446849	162902	daemon	invoke	42	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456446958	162902	daemon	complete	42	status	outcome=store_unavailable
-1798735456447229	162902	daemon	invoke	43	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456449963	162902	daemon	complete	43	status	outcome=ok
-1798735456450814	162902	daemon	invoke	44	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456451347	162902	daemon	complete	44	status	outcome=ok
-1798735456451748	162902	daemon	invoke	45	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456452282	162902	daemon	complete	45	status	outcome=ok
-1798735456452666	162902	daemon	invoke	46	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456453032	162902	daemon	complete	46	status	outcome=ok
-1798735456453409	162902	daemon	invoke	47	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456453807	162902	daemon	complete	47	status	outcome=ok
-1798735456454191	162902	daemon	invoke	48	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456454551	162902	daemon	complete	48	status	outcome=ok
-1798735456454926	162902	daemon	invoke	49	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456455287	162902	daemon	complete	49	status	outcome=ok
-1798735456455665	162902	daemon	invoke	50	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456456025	162902	daemon	complete	50	status	outcome=ok
-1798735456456398	162902	daemon	invoke	51	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456456743	162902	daemon	complete	51	status	outcome=ok
-1798735456457116	162902	daemon	invoke	52	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456457456	162902	daemon	complete	52	status	outcome=ok
-1798735456457832	162902	daemon	invoke	53	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456458172	162902	daemon	complete	53	status	outcome=ok
-1798735456458546	162902	daemon	invoke	54	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456458894	162902	daemon	complete	54	status	outcome=ok
-1798735456459050	162902	kernel	mark	0	store_open	log_bytes_left=0
-1798735456459283	162902	daemon	invoke	55	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456459652	162902	daemon	complete	55	status	outcome=ok
-1798735456460074	162902	daemon	invoke	56	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456460444	162902	daemon	complete	56	status	outcome=ok
-1798735456460844	162902	daemon	invoke	57	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456461200	162902	daemon	complete	57	status	outcome=ok
-1798735456461598	162902	daemon	invoke	58	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456461955	162902	daemon	complete	58	status	outcome=ok
-1798735456462357	162902	daemon	invoke	59	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456462722	162902	daemon	complete	59	status	outcome=ok
-1798735456463126	162902	daemon	invoke	60	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456463486	162902	daemon	complete	60	status	outcome=ok
-1798735456463914	162902	daemon	invoke	61	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456464268	162902	daemon	complete	61	status	outcome=ok
-1798735456464646	162902	daemon	invoke	62	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456465001	162902	daemon	complete	62	status	outcome=ok
-1798735456465388	162902	daemon	invoke	63	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456465737	162902	daemon	complete	63	status	outcome=ok
-1798735456466136	162902	daemon	invoke	64	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456466483	162902	daemon	complete	64	status	outcome=ok
-1798735456466863	162902	daemon	invoke	65	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456467211	162902	daemon	complete	65	status	outcome=ok
-1798735456467591	162902	daemon	invoke	66	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456467933	162902	daemon	complete	66	status	outcome=ok
-1798735456468309	162902	daemon	invoke	67	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456468650	162902	daemon	complete	67	status	outcome=ok
-1798735456469021	162902	daemon	invoke	68	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456469363	162902	daemon	complete	68	status	outcome=ok
-1798735456469781	162902	daemon	invoke	69	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456470144	162902	daemon	complete	69	status	outcome=ok
-1798735456470556	162902	daemon	invoke	70	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456470913	162902	daemon	complete	70	status	outcome=ok
-1798735456471322	162902	daemon	invoke	71	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456471677	162902	daemon	complete	71	status	outcome=ok
-1798735456472074	162902	daemon	invoke	72	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456472433	162902	daemon	complete	72	status	outcome=ok
-1798735456472830	162902	daemon	invoke	73	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456473186	162902	daemon	complete	73	status	outcome=ok
-1798735456473572	162902	daemon	invoke	74	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456473921	162902	daemon	complete	74	status	outcome=ok
-1798735456474329	162902	daemon	invoke	75	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456474676	162902	daemon	complete	75	status	outcome=ok
-1798735456475069	162902	daemon	invoke	76	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456475418	162902	daemon	complete	76	status	outcome=ok
-1798735456475813	162902	daemon	invoke	77	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456476160	162902	daemon	complete	77	status	outcome=ok
-1798735456476537	162902	daemon	invoke	78	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456476877	162902	daemon	complete	78	status	outcome=ok
-1798735456477254	162902	daemon	invoke	79	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456477595	162902	daemon	complete	79	status	outcome=ok
-1798735456477974	162902	daemon	invoke	80	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456478316	162902	daemon	complete	80	status	outcome=ok
-1798735456478694	162902	daemon	invoke	81	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456479047	162902	daemon	complete	81	status	outcome=ok
-1798735456479426	162902	daemon	invoke	82	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456479784	162902	daemon	complete	82	status	outcome=ok
-1798735456480196	162902	daemon	invoke	83	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456480547	162902	daemon	complete	83	status	outcome=ok
-1798735456480942	162902	daemon	invoke	84	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456481292	162902	daemon	complete	84	status	outcome=ok
-1798735456481687	162902	daemon	invoke	85	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456482038	162902	daemon	complete	85	status	outcome=ok
-1798735456482422	162902	daemon	invoke	86	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456482766	162902	daemon	complete	86	status	outcome=ok
-1798735456483159	162902	daemon	invoke	87	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456483508	162902	daemon	complete	87	status	outcome=ok
-1798735456483901	162902	daemon	invoke	88	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456484250	162902	daemon	complete	88	status	outcome=ok
-1798735456484624	162902	daemon	invoke	89	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456484968	162902	daemon	complete	89	status	outcome=ok
-1798735456485342	162902	daemon	invoke	90	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456485686	162902	daemon	complete	90	status	outcome=ok
-1798735456486080	162902	daemon	invoke	91	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456486413	162902	daemon	complete	91	status	outcome=ok
-1798735456486786	162902	daemon	invoke	92	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456487139	162902	daemon	complete	92	status	outcome=ok
-1798735456487522	162902	daemon	invoke	93	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456487871	162902	daemon	complete	93	status	outcome=ok
-1798735456488241	162902	daemon	invoke	94	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456488580	162902	daemon	complete	94	status	outcome=ok
-1798735456488968	162902	daemon	invoke	95	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456489312	162902	daemon	complete	95	status	outcome=ok
-1798735456489745	162902	daemon	invoke	96	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456490196	162902	daemon	complete	96	status	outcome=ok
-1798735456490616	162902	daemon	invoke	97	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456491213	162902	daemon	complete	97	status	outcome=ok
-1798735456491755	162902	daemon	invoke	98	status	route=1.1 digest=7fc0822dae6d188d bytes=42
-1798735456492517	162902	daemon	complete	98	status	outcome=ok
-1798735456495593	162902	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
-1798735456507072	162902	daemon	invoke	99	kernel.commit	route=2.1 digest=ba745dbf088c5e6c bytes=72717
-1798735456552230	162902	kernel	invoke	100	commit	
-1798735456602399	162902	kernel	complete	100	commit	outcome=committed
-1798735456603659	162902	daemon	complete	99	kernel.commit	outcome=ok
-1798735456606278	162902	daemon	mark	0	route_gone	route=2.1
-1798735456607924	162902	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
-1798735456618912	162902	daemon	invoke	101	kernel.commit	route=3.1 digest=2a6e3d11461f7569 bytes=73157
-1798735456623723	162902	kernel	invoke	102	commit	
-1798735456674662	162902	kernel	complete	102	commit	outcome=committed
-1798735456675594	162902	daemon	complete	101	kernel.commit	outcome=ok
-1798735456677957	162902	daemon	mark	0	route_gone	route=3.1
-1798735456679546	162902	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=opencode
-1798735456690522	162902	daemon	invoke	103	kernel.commit	route=4.1 digest=daf6f6724a7ef428 bytes=73157
-1798735456695229	162902	kernel	invoke	104	commit	
-1798735456756300	162902	kernel	complete	104	commit	outcome=committed
-1798735456757168	162902	daemon	complete	103	kernel.commit	outcome=ok
-1798735456759468	162902	daemon	mark	0	route_gone	route=4.1
-1798735456761073	162902	daemon	mark	0	route_bound	route=5.1 memory_on=true harness=opencode
-1798735456772092	162902	daemon	invoke	105	kernel.commit	route=5.1 digest=c8d4b856f921dc6a bytes=73157
-1798735456776755	162902	kernel	invoke	106	commit	
-1798735456828916	162902	kernel	complete	106	commit	outcome=committed
-1798735456829871	162902	daemon	complete	105	kernel.commit	outcome=ok
-1798735456832242	162902	daemon	mark	0	route_gone	route=5.1
-1798735456833815	162902	daemon	mark	0	route_bound	route=6.1 memory_on=true harness=opencode
-1798735456844883	162902	daemon	invoke	107	kernel.commit	route=6.1 digest=eb018a253f9c9717 bytes=74157
-1798735456849670	162902	kernel	invoke	108	commit	
-1798735456900700	162902	kernel	complete	108	commit	outcome=committed
-1798735456901672	162902	daemon	complete	107	kernel.commit	outcome=ok
-1798735456904070	162902	daemon	mark	0	route_gone	route=6.1
-1798735456905534	162902	daemon	mark	0	route_bound	route=7.1 memory_on=true harness=opencode
-1798735456916617	162902	daemon	invoke	109	kernel.commit	route=7.1 digest=50d4d0e2e1ebb98e bytes=74157
-1798735456921490	162902	kernel	invoke	110	commit	
-1798735456983872	162902	kernel	complete	110	commit	outcome=committed
-1798735456984858	162902	daemon	complete	109	kernel.commit	outcome=ok
-1798735456987358	162902	daemon	mark	0	route_gone	route=7.1
-1798735456988933	162902	daemon	mark	0	route_bound	route=8.1 memory_on=true harness=opencode
-1798735456999921	162902	daemon	invoke	111	kernel.commit	route=8.1 digest=809f849843c275d4 bytes=74157
-1798735457004735	162902	kernel	invoke	112	commit	
-1798735457055814	162902	kernel	complete	112	commit	outcome=committed
-1798735457056790	162902	daemon	complete	111	kernel.commit	outcome=ok
-1798735457059210	162902	daemon	mark	0	route_gone	route=8.1
-1798735457060839	162902	daemon	mark	0	route_bound	route=9.1 memory_on=true harness=opencode
-1798735457071940	162902	daemon	invoke	113	kernel.commit	route=9.1 digest=da29db3e20a782ed bytes=74157
-1798735457076643	162902	kernel	invoke	114	commit	
-1798735457127302	162902	kernel	complete	114	commit	outcome=committed
-1798735457128168	162902	daemon	complete	113	kernel.commit	outcome=ok
-1798735457130495	162902	daemon	mark	0	route_gone	route=9.1
-1798735457132070	162902	daemon	mark	0	route_bound	route=10.1 memory_on=true harness=opencode
-1798735457143115	162902	daemon	invoke	115	kernel.commit	route=10.1 digest=83b9b9f85b175a9f bytes=74157
-1798735457147812	162902	kernel	invoke	116	commit	
-1798735457211189	162902	kernel	complete	116	commit	outcome=committed
-1798735457212351	162902	daemon	complete	115	kernel.commit	outcome=ok
-1798735457214831	162902	daemon	mark	0	route_gone	route=10.1
-1798735457216429	162902	daemon	mark	0	route_bound	route=11.1 memory_on=true harness=opencode
-1798735457227455	162902	daemon	invoke	117	kernel.commit	route=11.1 digest=65114ecc2589981b bytes=74157
-1798735457232295	162902	kernel	invoke	118	commit	
-1798735457284405	162902	kernel	complete	118	commit	outcome=committed
-1798735457285392	162902	daemon	complete	117	kernel.commit	outcome=ok
-1798735457287837	162902	daemon	mark	0	route_gone	route=11.1
-1798735457289276	162902	daemon	mark	0	route_bound	route=12.1 memory_on=true harness=opencode
-1798735457300442	162902	daemon	invoke	119	kernel.commit	route=12.1 digest=62f038548ac7a1ca bytes=74158
-1798735457305377	162902	kernel	invoke	120	commit	
-1798735457355750	162902	kernel	complete	120	commit	outcome=committed
-1798735457356678	162902	daemon	complete	119	kernel.commit	outcome=ok
-1798735457359145	162902	daemon	mark	0	route_gone	route=12.1
-1798735457360770	162902	daemon	mark	0	route_bound	route=13.1 memory_on=true harness=opencode
-1798735457371806	162902	daemon	invoke	121	kernel.commit	route=13.1 digest=2db515fbc704bbd8 bytes=74158
-1798735457376648	162902	kernel	invoke	122	commit	
-1798735457440656	162902	kernel	complete	122	commit	outcome=committed
-1798735457441663	162902	daemon	complete	121	kernel.commit	outcome=ok
-1798735457444193	162902	daemon	mark	0	route_gone	route=13.1
-1798735457445826	162902	daemon	mark	0	route_bound	route=14.1 memory_on=true harness=opencode
-1798735457456998	162902	daemon	invoke	123	kernel.commit	route=14.1 digest=97cec2138108f40f bytes=74158
-1798735457461986	162902	kernel	invoke	124	commit	
-1798735457514993	162902	kernel	complete	124	commit	outcome=committed
-1798735457515888	162902	daemon	complete	123	kernel.commit	outcome=ok
-1798735457518190	162902	daemon	mark	0	route_gone	route=14.1
-1798735457519776	162902	daemon	mark	0	route_bound	route=15.1 memory_on=true harness=opencode
-1798735457530881	162902	daemon	invoke	125	kernel.commit	route=15.1 digest=8a97cb252f21c07e bytes=74158
-1798735457535631	162902	kernel	invoke	126	commit	
-1798735457586783	162902	kernel	complete	126	commit	outcome=committed
-1798735457587747	162902	daemon	complete	125	kernel.commit	outcome=ok
-1798735457590223	162902	daemon	mark	0	route_gone	route=15.1
-1798735457591804	162902	daemon	mark	0	route_bound	route=16.1 memory_on=true harness=opencode
-1798735457602838	162902	daemon	invoke	127	kernel.commit	route=16.1 digest=36f741cacd02fd17 bytes=74158
-1798735457607642	162902	kernel	invoke	128	commit	
-1798735457670969	162902	kernel	complete	128	commit	outcome=committed
-1798735457672000	162902	daemon	complete	127	kernel.commit	outcome=ok
-1798735457674485	162902	daemon	mark	0	route_gone	route=16.1
-1798735457675972	162902	daemon	mark	0	route_bound	route=17.1 memory_on=true harness=opencode
-1798735457687169	162902	daemon	invoke	129	kernel.commit	route=17.1 digest=2cca507b008f0aaf bytes=74158
-1798735457692097	162902	kernel	invoke	130	commit	
-1798735457744486	162902	kernel	complete	130	commit	outcome=committed
-1798735457745431	162902	daemon	complete	129	kernel.commit	outcome=ok
-1798735457747878	162902	daemon	mark	0	route_gone	route=17.1
-1798735457749426	162902	daemon	mark	0	route_bound	route=18.1 memory_on=true harness=opencode
-1798735457760428	162902	daemon	invoke	131	kernel.commit	route=18.1 digest=25bb5d0c2b98a8f4 bytes=74158
-1798735457765278	162902	kernel	invoke	132	commit	
-1798735457816948	162902	kernel	complete	132	commit	outcome=committed
-1798735457817923	162902	daemon	complete	131	kernel.commit	outcome=ok
-1798735457820411	162902	daemon	mark	0	route_gone	route=18.1
-1798735457821972	162902	daemon	mark	0	route_bound	route=19.1 memory_on=true harness=opencode
-1798735457833026	162902	daemon	invoke	133	kernel.commit	route=19.1 digest=bea95279ed6d30c0 bytes=74158
-1798735457837792	162902	kernel	invoke	134	commit	
-1798735457900689	162902	kernel	complete	134	commit	outcome=committed
-1798735457901611	162902	daemon	complete	133	kernel.commit	outcome=ok
-1798735457903995	162902	daemon	mark	0	route_gone	route=19.1
-1798735457905571	162902	daemon	mark	0	route_bound	route=20.1 memory_on=true harness=opencode
-1798735457916628	162902	daemon	invoke	135	kernel.commit	route=20.1 digest=ac01ea3735ea0c76 bytes=74158
-1798735457921413	162902	kernel	invoke	136	commit	
-1798735457973120	162902	kernel	complete	136	commit	outcome=committed
-1798735457974106	162902	daemon	complete	135	kernel.commit	outcome=ok
-1798735457976551	162902	daemon	mark	0	route_gone	route=20.1
-1798735457978151	162902	daemon	mark	0	route_bound	route=21.1 memory_on=true harness=opencode
-1798735457989178	162902	daemon	invoke	137	kernel.commit	route=21.1 digest=13f3b441d8db09fb bytes=74158
-1798735457994040	162902	kernel	invoke	138	commit	
-1798735458045804	162902	kernel	complete	138	commit	outcome=committed
-1798735458046784	162902	daemon	complete	137	kernel.commit	outcome=ok
-1798735458049217	162902	daemon	mark	0	route_gone	route=21.1
-1798735458050749	162902	daemon	mark	0	route_bound	route=22.1 memory_on=true harness=opencode
-1798735458061945	162902	daemon	invoke	139	kernel.commit	route=22.1 digest=25285d407e7192a6 bytes=74158
-1798735458066852	162902	kernel	invoke	140	commit	
-1798735458131002	162902	kernel	complete	140	commit	outcome=committed
-1798735458131983	162902	daemon	complete	139	kernel.commit	outcome=ok
-1798735458134536	162902	daemon	mark	0	route_gone	route=22.1
-1798735458136144	162902	daemon	mark	0	route_bound	route=23.1 memory_on=true harness=opencode
-1798735458147104	162902	daemon	invoke	141	kernel.commit	route=23.1 digest=268702c834ec0101 bytes=74158
-1798735458151990	162902	kernel	invoke	142	commit	
-1798735458204990	162902	kernel	complete	142	commit	outcome=committed
-1798735458205963	162902	daemon	complete	141	kernel.commit	outcome=ok
-1798735458208445	162902	daemon	mark	0	route_gone	route=23.1
-1798735458210043	162902	daemon	mark	0	route_bound	route=24.1 memory_on=true harness=opencode
-1798735458221099	162902	daemon	invoke	143	kernel.commit	route=24.1 digest=f3c99131219271c9 bytes=74158
-1798735458225875	162902	kernel	invoke	144	commit	
-1798735458277212	162902	kernel	complete	144	commit	outcome=committed
-1798735458278080	162902	daemon	complete	143	kernel.commit	outcome=ok
-1798735458280405	162902	daemon	mark	0	route_gone	route=24.1
-1798735458281978	162902	daemon	mark	0	route_bound	route=25.1 memory_on=true harness=opencode
-1798735458293005	162902	daemon	invoke	145	kernel.commit	route=25.1 digest=7a3eb8c82a6d8a31 bytes=74158
-1798735458297729	162902	kernel	invoke	146	commit	
-1798735458361930	162902	kernel	complete	146	commit	outcome=committed
-1798735458362918	162902	daemon	complete	145	kernel.commit	outcome=ok
-1798735458365461	162902	daemon	mark	0	route_gone	route=25.1
-1798735458367065	162902	daemon	mark	0	route_bound	route=26.1 memory_on=true harness=opencode
-1798735458378117	162902	daemon	invoke	147	kernel.commit	route=26.1 digest=c65b0e67cd5b9a9c bytes=74158
-1798735458383030	162902	kernel	invoke	148	commit	
-1798735458436048	162902	kernel	complete	148	commit	outcome=committed
-1798735458437029	162902	daemon	complete	147	kernel.commit	outcome=ok
-1798735458439452	162902	daemon	mark	0	route_gone	route=26.1
-1798735458440950	162902	daemon	mark	0	route_bound	route=27.1 memory_on=true harness=opencode
-1798735458452127	162902	daemon	invoke	149	kernel.commit	route=27.1 digest=2b48cd1b3ae59ea0 bytes=74158
-1798735458457440	162902	kernel	invoke	150	commit	
-1798735458508887	162902	kernel	complete	150	commit	outcome=committed
-1798735458509857	162902	daemon	complete	149	kernel.commit	outcome=ok
-1798735458512338	162902	daemon	mark	0	route_gone	route=27.1
-1798735458513932	162902	daemon	mark	0	route_bound	route=28.1 memory_on=true harness=opencode
-1798735458524953	162902	daemon	invoke	151	kernel.commit	route=28.1 digest=db21ff4689835a50 bytes=74158
-1798735458529866	162902	kernel	invoke	152	commit	
-1798735458595210	162902	kernel	complete	152	commit	outcome=committed
-1798735458596210	162902	daemon	complete	151	kernel.commit	outcome=ok
-1798735458598729	162902	daemon	mark	0	route_gone	route=28.1
-1798735458600340	162902	daemon	mark	0	route_bound	route=29.1 memory_on=true harness=opencode
-1798735458611487	162902	daemon	invoke	153	kernel.commit	route=29.1 digest=17fc5c3fdf7f5c83 bytes=74158
-1798735458616314	162902	kernel	invoke	154	commit	
-1798735458668914	162902	kernel	complete	154	commit	outcome=committed
-1798735458669824	162902	daemon	complete	153	kernel.commit	outcome=ok
-1798735458672121	162902	daemon	mark	0	route_gone	route=29.1
-1798735458673701	162902	daemon	mark	0	route_bound	route=30.1 memory_on=true harness=opencode
-1798735458684734	162902	daemon	invoke	155	kernel.commit	route=30.1 digest=1340ed83513296ca bytes=74158
-1798735458689468	162902	kernel	invoke	156	commit	
-1798735458740930	162902	kernel	complete	156	commit	outcome=committed
-1798735458741917	162902	daemon	complete	155	kernel.commit	outcome=ok
-1798735458744376	162902	daemon	mark	0	route_gone	route=30.1
-1798735458745963	162902	daemon	mark	0	route_bound	route=31.1 memory_on=true harness=opencode
-1798735458757000	162902	daemon	invoke	157	kernel.commit	route=31.1 digest=73913f61446e2817 bytes=74158
-1798735458761855	162902	kernel	invoke	158	commit	
-1798735458826857	162902	kernel	complete	158	commit	outcome=committed
-1798735458827900	162902	daemon	complete	157	kernel.commit	outcome=ok
-1798735458830441	162902	daemon	mark	0	route_gone	route=31.1
-1798735458831919	162902	daemon	mark	0	route_bound	route=32.1 memory_on=true harness=opencode
-1798735458843049	162902	daemon	invoke	159	kernel.commit	route=32.1 digest=09b4e234fde621bb bytes=74158
-1798735458847991	162902	kernel	invoke	160	commit	
-1798735458900242	162902	kernel	complete	160	commit	outcome=committed
-1798735458901202	162902	daemon	complete	159	kernel.commit	outcome=ok
-1798735458903686	162902	daemon	mark	0	route_gone	route=32.1
-1798735458905275	162902	daemon	mark	0	route_bound	route=33.1 memory_on=true harness=opencode
-1798735458916257	162902	daemon	invoke	161	kernel.commit	route=33.1 digest=91baaf1145003681 bytes=74158
-1798735458921110	162902	kernel	invoke	162	commit	
-1798735458972668	162902	kernel	complete	162	commit	outcome=committed
-1798735458973628	162902	daemon	complete	161	kernel.commit	outcome=ok
-1798735458976061	162902	daemon	mark	0	route_gone	route=33.1
-1798735458977678	162902	daemon	mark	0	route_bound	route=34.1 memory_on=true harness=opencode
-1798735458988722	162902	daemon	invoke	163	kernel.commit	route=34.1 digest=c5feae1ff2ccd945 bytes=74158
-1798735458993548	162902	kernel	invoke	164	commit	
-1798735459057498	162902	kernel	complete	164	commit	outcome=committed
-1798735459058409	162902	daemon	complete	163	kernel.commit	outcome=ok
-1798735459060869	162902	daemon	mark	0	route_gone	route=34.1
-1798735459062409	162902	daemon	mark	0	route_bound	route=35.1 memory_on=true harness=opencode
-1798735459073474	162902	daemon	invoke	165	kernel.commit	route=35.1 digest=d542b135c29cce08 bytes=74158
-1798735459078214	162902	kernel	invoke	166	commit	
-1798735459130655	162902	kernel	complete	166	commit	outcome=committed
-1798735459131638	162902	daemon	complete	165	kernel.commit	outcome=ok
-1798735459134100	162902	daemon	mark	0	route_gone	route=35.1
-1798735459135703	162902	daemon	mark	0	route_bound	route=36.1 memory_on=true harness=opencode
-1798735459146768	162902	daemon	invoke	167	kernel.commit	route=36.1 digest=a8152ab68f2de8e9 bytes=74158
-1798735459151661	162902	kernel	invoke	168	commit	
-1798735459203552	162902	kernel	complete	168	commit	outcome=committed
-1798735459204552	162902	daemon	complete	167	kernel.commit	outcome=ok
-1798735459206991	162902	daemon	mark	0	route_gone	route=36.1
-1798735459208481	162902	daemon	mark	0	route_bound	route=37.1 memory_on=true harness=opencode
-1798735459219716	162902	daemon	invoke	169	kernel.commit	route=37.1 digest=361216aa3a78497a bytes=74158
-1798735459224616	162902	kernel	invoke	170	commit	
-1798735459288704	162902	kernel	complete	170	commit	outcome=committed
-1798735459289707	162902	daemon	complete	169	kernel.commit	outcome=ok
-1798735459292271	162902	daemon	mark	0	route_gone	route=37.1
-1798735459293853	162902	daemon	mark	0	route_bound	route=38.1 memory_on=true harness=opencode
-1798735459304907	162902	daemon	invoke	171	kernel.commit	route=38.1 digest=c2cdad3e84c9ff80 bytes=74158
-1798735459309809	162902	kernel	invoke	172	commit	
-1798735459362229	162902	kernel	complete	172	commit	outcome=committed
-1798735459363188	162902	daemon	complete	171	kernel.commit	outcome=ok
-1798735459365653	162902	daemon	mark	0	route_gone	route=38.1
-1798735459367261	162902	daemon	mark	0	route_bound	route=39.1 memory_on=true harness=opencode
-1798735459378346	162902	daemon	invoke	173	kernel.commit	route=39.1 digest=a50b95775cd2d705 bytes=74158
-1798735459383160	162902	kernel	invoke	174	commit	
-1798735459434840	162902	kernel	complete	174	commit	outcome=committed
-1798735459435730	162902	daemon	complete	173	kernel.commit	outcome=ok
-1798735459438025	162902	daemon	mark	0	route_gone	route=39.1
-1798735459439576	162902	daemon	mark	0	route_bound	route=40.1 memory_on=true harness=opencode
-1798735459450688	162902	daemon	invoke	175	kernel.commit	route=40.1 digest=e69f3ea7b4eba1fd bytes=74158
-1798735459455444	162902	kernel	invoke	176	commit	
-1798735459520831	162902	kernel	complete	176	commit	outcome=committed
-1798735459521892	162902	daemon	complete	175	kernel.commit	outcome=ok
-1798735459524428	162902	daemon	mark	0	route_gone	route=40.1
-1798735459526054	162902	daemon	mark	0	route_bound	route=41.1 memory_on=true harness=opencode
-1798735459537152	162902	daemon	invoke	177	kernel.commit	route=41.1 digest=0b7fdf8c7de0c497 bytes=74158
-1798735459542204	162902	kernel	invoke	178	commit	
-1798735459596346	162902	kernel	complete	178	commit	outcome=committed
-1798735459597333	162902	daemon	complete	177	kernel.commit	outcome=ok
-1798735459599788	162902	daemon	mark	0	route_gone	route=41.1
-1798735459601266	162902	daemon	mark	0	route_bound	route=42.1 memory_on=true harness=opencode
-1798735459612503	162902	daemon	invoke	179	kernel.commit	route=42.1 digest=65a8160dfebf7653 bytes=75158
-1798735459617499	162902	kernel	invoke	180	commit	
-1798735459669670	162902	kernel	complete	180	commit	outcome=committed
-1798735459670616	162902	daemon	complete	179	kernel.commit	outcome=ok
-1798735459673095	162902	daemon	mark	0	route_gone	route=42.1
-1798735459674681	162902	daemon	mark	0	route_bound	route=43.1 memory_on=true harness=opencode
-1798735459685756	162902	daemon	invoke	181	kernel.commit	route=43.1 digest=89635e4e03dffb7f bytes=75158
-1798735459690642	162902	kernel	invoke	182	commit	
-1798735459756478	162902	kernel	complete	182	commit	outcome=committed
-1798735459757618	162902	daemon	complete	181	kernel.commit	outcome=ok
-1798735459760163	162902	daemon	mark	0	route_gone	route=43.1
-1798735459761748	162902	daemon	mark	0	route_bound	route=44.1 memory_on=true harness=opencode
-1798735459772877	162902	daemon	invoke	183	kernel.commit	route=44.1 digest=be725bff727c5e6d bytes=75158
-1798735459777706	162902	kernel	invoke	184	commit	
-1798735459830513	162902	kernel	complete	184	commit	outcome=committed
-1798735459831417	162902	daemon	complete	183	kernel.commit	outcome=ok
-1798735459833744	162902	daemon	mark	0	route_gone	route=44.1
-1798735459835285	162902	daemon	mark	0	route_bound	route=45.1 memory_on=true harness=opencode
-1798735459846433	162902	daemon	invoke	185	kernel.commit	route=45.1 digest=597601de7b93537b bytes=75158
-1798735459851174	162902	kernel	invoke	186	commit	
-1798735459903391	162902	kernel	complete	186	commit	outcome=committed
-1798735459904374	162902	daemon	complete	185	kernel.commit	outcome=ok
-1798735459906808	162902	daemon	mark	0	route_gone	route=45.1
-1798735459908390	162902	daemon	mark	0	route_bound	route=46.1 memory_on=true harness=opencode
-1798735459919527	162902	daemon	invoke	187	kernel.commit	route=46.1 digest=2b321c0356b3c122 bytes=75158
-1798735459924407	162902	kernel	invoke	188	commit	
-1798735459990210	162902	kernel	complete	188	commit	outcome=committed
-1798735459991266	162902	daemon	complete	187	kernel.commit	outcome=ok
-1798735459993791	162902	daemon	mark	0	route_gone	route=46.1
-1798735459995270	162902	daemon	mark	0	route_bound	route=47.1 memory_on=true harness=opencode
-1798735460006528	162902	daemon	invoke	189	kernel.commit	route=47.1 digest=ef36043c6394e46c bytes=75158
-1798735460011473	162902	kernel	invoke	190	commit	
-1798735460065256	162902	kernel	complete	190	commit	outcome=committed
-1798735460066201	162902	daemon	complete	189	kernel.commit	outcome=ok
-1798735460068681	162902	daemon	mark	0	route_gone	route=47.1
-1798735460070284	162902	daemon	mark	0	route_bound	route=48.1 memory_on=true harness=opencode
-1798735460081348	162902	daemon	invoke	191	kernel.commit	route=48.1 digest=44a7bae91ce839b1 bytes=75158
-1798735460086153	162902	kernel	invoke	192	commit	
-1798735460137564	162902	kernel	complete	192	commit	outcome=committed
-1798735460138530	162902	daemon	complete	191	kernel.commit	outcome=ok
-1798735460141010	162902	daemon	mark	0	route_gone	route=48.1
-1798735460142614	162902	daemon	mark	0	route_bound	route=49.1 memory_on=true harness=opencode
-1798735460153775	162902	daemon	invoke	193	kernel.commit	route=49.1 digest=1b4257508f707f16 bytes=75158
-1798735460158546	162902	kernel	invoke	194	commit	
-1798735460223790	162902	kernel	complete	194	commit	outcome=committed
-1798735460224713	162902	daemon	complete	193	kernel.commit	outcome=ok
-1798735460227085	162902	daemon	mark	0	route_gone	route=49.1
-1798735460228620	162902	daemon	mark	0	route_bound	route=50.1 memory_on=true harness=opencode
-1798735460239799	162902	daemon	invoke	195	kernel.commit	route=50.1 digest=044cfaa68bfb0e97 bytes=75158
-1798735460244584	162902	kernel	invoke	196	commit	
-1798735460297997	162902	kernel	complete	196	commit	outcome=committed
-1798735460298963	162902	daemon	complete	195	kernel.commit	outcome=ok
-1798735460301458	162902	daemon	mark	0	route_gone	route=50.1
-1798735460303120	162902	daemon	mark	0	route_bound	route=51.1 memory_on=true harness=opencode
-1798735460314207	162902	daemon	invoke	197	kernel.commit	route=51.1 digest=451c8c17e7e27a1e bytes=75158
-1798735460319066	162902	kernel	invoke	198	commit	
-1798735460371311	162902	kernel	complete	198	commit	outcome=committed
-1798735460372275	162902	daemon	complete	197	kernel.commit	outcome=ok
-1798735460374718	162902	daemon	mark	0	route_gone	route=51.1
-1798735460376284	162902	daemon	mark	0	route_bound	route=52.1 memory_on=true harness=opencode
-1798735460387392	162902	daemon	invoke	199	kernel.commit	route=52.1 digest=4dd37697ab058058 bytes=75158
-1798735460392343	162902	kernel	invoke	200	commit	
-1798735460457423	162902	kernel	complete	200	commit	outcome=committed
-1798735460458406	162902	daemon	complete	199	kernel.commit	outcome=ok
-1798735460460958	162902	daemon	mark	0	route_gone	route=52.1
-1798735460462531	162902	daemon	mark	0	route_bound	route=53.1 memory_on=true harness=opencode
-1798735460473629	162902	daemon	invoke	201	kernel.commit	route=53.1 digest=c4c5b3857d29a01a bytes=75158
-1798735460478988	162902	kernel	invoke	202	commit	
-1798735460532656	162902	kernel	complete	202	commit	outcome=committed
-1798735460533614	162902	daemon	complete	201	kernel.commit	outcome=ok
-1798735460536107	162902	daemon	mark	0	route_gone	route=53.1
-1798735460537729	162902	daemon	mark	0	route_bound	route=54.1 memory_on=true harness=opencode
-1798735460548994	162902	daemon	invoke	203	kernel.commit	route=54.1 digest=4268e3104b5c5b8c bytes=75158
-1798735460553845	162902	kernel	invoke	204	commit	
-1798735460606685	162902	kernel	complete	204	commit	outcome=committed
-1798735460607565	162902	daemon	complete	203	kernel.commit	outcome=ok
-1798735460609899	162902	daemon	mark	0	route_gone	route=54.1
-1798735460611437	162902	daemon	mark	0	route_bound	route=55.1 memory_on=true harness=opencode
-1798735460622572	162902	daemon	invoke	205	kernel.commit	route=55.1 digest=6a88633dd67d8751 bytes=75158
-1798735460627316	162902	kernel	invoke	206	commit	
-1798735460692652	162902	kernel	complete	206	commit	outcome=committed
-1798735460693647	162902	daemon	complete	205	kernel.commit	outcome=ok
-1798735460696171	162902	daemon	mark	0	route_gone	route=55.1
-1798735460697750	162902	daemon	mark	0	route_bound	route=56.1 memory_on=true harness=opencode
-1798735460708841	162902	daemon	invoke	207	kernel.commit	route=56.1 digest=b72a2e8e0aca48d5 bytes=75158
-1798735460713769	162902	kernel	invoke	208	commit	
-1798735460768116	162902	kernel	complete	208	commit	outcome=committed
-1798735460769132	162902	daemon	complete	207	kernel.commit	outcome=ok
-1798735460771613	162902	daemon	mark	0	route_gone	route=56.1
-1798735460773091	162902	daemon	mark	0	route_bound	route=57.1 memory_on=true harness=opencode
-1798735460784381	162902	daemon	invoke	209	kernel.commit	route=57.1 digest=aebf3609b682aa86 bytes=75158
-1798735460789297	162902	kernel	invoke	210	commit	
-1798735460841072	162902	kernel	complete	210	commit	outcome=committed
-1798735460842016	162902	daemon	complete	209	kernel.commit	outcome=ok
-1798735460844479	162902	daemon	mark	0	route_gone	route=57.1
-1798735460846054	162902	daemon	mark	0	route_bound	route=58.1 memory_on=true harness=opencode
-1798735460857142	162902	daemon	invoke	211	kernel.commit	route=58.1 digest=27e154777ca8e708 bytes=75158
-1798735460861949	162902	kernel	invoke	212	commit	
-1798735460926818	162902	kernel	complete	212	commit	outcome=committed
-1798735460927857	162902	daemon	complete	211	kernel.commit	outcome=ok
-1798735460930427	162902	daemon	mark	0	route_gone	route=58.1
-1798735460932105	162902	daemon	mark	0	route_bound	route=59.1 memory_on=true harness=opencode
-1798735460943139	162902	daemon	invoke	213	kernel.commit	route=59.1 digest=810f354a866c1bff bytes=75158
-1798735460947926	162902	kernel	invoke	214	commit	
-1798735461000863	162902	kernel	complete	214	commit	outcome=committed
-1798735461001763	162902	daemon	complete	213	kernel.commit	outcome=ok
-1798735461004059	162902	daemon	mark	0	route_gone	route=59.1
-1798735461005582	162902	daemon	mark	0	route_bound	route=60.1 memory_on=true harness=opencode
-1798735461016802	162902	daemon	invoke	215	kernel.commit	route=60.1 digest=3f73823f4e622209 bytes=75158
-1798735461021551	162902	kernel	invoke	216	commit	
-1798735461073690	162902	kernel	complete	216	commit	outcome=committed
-1798735461074672	162902	daemon	complete	215	kernel.commit	outcome=ok
-1798735461077132	162902	daemon	mark	0	route_gone	route=60.1
-1798735461078751	162902	daemon	mark	0	route_bound	route=61.1 memory_on=true harness=opencode
-1798735461089837	162902	daemon	invoke	217	kernel.commit	route=61.1 digest=26320594f6f2ec07 bytes=75158
-1798735461094684	162902	kernel	invoke	218	commit	
-1798735461161029	162902	kernel	complete	218	commit	outcome=committed
-1798735461162052	162902	daemon	complete	217	kernel.commit	outcome=ok
-1798735461164587	162902	daemon	mark	0	route_gone	route=61.1
-1798735461166167	162902	daemon	mark	0	route_bound	route=62.1 memory_on=true harness=opencode
-1798735461177371	162902	daemon	invoke	219	kernel.commit	route=62.1 digest=d418554b37e0eac1 bytes=75158
-1798735461182348	162902	kernel	invoke	220	commit	
-1798735461235839	162902	kernel	complete	220	commit	outcome=committed
-1798735461236774	162902	daemon	complete	219	kernel.commit	outcome=ok
-1798735461239211	162902	daemon	mark	0	route_gone	route=62.1
-1798735461240796	162902	daemon	mark	0	route_bound	route=63.1 memory_on=true harness=opencode
-1798735461251963	162902	daemon	invoke	221	kernel.commit	route=63.1 digest=3699ae64b2ac8e81 bytes=75158
-1798735461256745	162902	kernel	invoke	222	commit	
-1798735461308331	162902	kernel	complete	222	commit	outcome=committed
-1798735461309297	162902	daemon	complete	221	kernel.commit	outcome=ok
-1798735461311764	162902	daemon	mark	0	route_gone	route=63.1
-1798735461313358	162902	daemon	mark	0	route_bound	route=64.1 memory_on=true harness=opencode
-1798735461324562	162902	daemon	invoke	223	kernel.commit	route=64.1 digest=550d68695074d307 bytes=75158
-1798735461329390	162902	kernel	invoke	224	commit	
-1798735461395082	162902	kernel	complete	224	commit	outcome=committed
-1798735461396003	162902	daemon	complete	223	kernel.commit	outcome=ok
-1798735461398421	162902	daemon	mark	0	route_gone	route=64.1
-1798735461399957	162902	daemon	mark	0	route_bound	route=65.1 memory_on=true harness=opencode
-1798735461411198	162902	daemon	invoke	225	kernel.commit	route=65.1 digest=e8df0a5dcf9dd7be bytes=75158
-1798735461415942	162902	kernel	invoke	226	commit	
-1798735461468959	162902	kernel	complete	226	commit	outcome=committed
-1798735461469953	162902	daemon	complete	225	kernel.commit	outcome=ok
-1798735461472528	162902	daemon	mark	0	route_gone	route=65.1
-1798735461473998	162902	daemon	mark	0	route_bound	route=66.1 memory_on=true harness=opencode
-1798735461485253	162902	daemon	invoke	227	kernel.commit	route=66.1 digest=ab7200cd8b81ee80 bytes=75158
-1798735461490747	162902	kernel	invoke	228	commit	
-1798735461543374	162902	kernel	complete	228	commit	outcome=committed
-1798735461544329	162902	daemon	complete	227	kernel.commit	outcome=ok
-1798735461546910	162902	daemon	mark	0	route_gone	route=66.1
-1798735461548507	162902	daemon	mark	0	route_bound	route=67.1 memory_on=true harness=opencode
-1798735461559655	162902	daemon	invoke	229	kernel.commit	route=67.1 digest=a72d0a455e498376 bytes=75158
-1798735461564593	162902	kernel	invoke	230	commit	
-1798735461631362	162902	kernel	complete	230	commit	outcome=committed
-1798735461632369	162902	daemon	complete	229	kernel.commit	outcome=ok
-1798735461634930	162902	daemon	mark	0	route_gone	route=67.1
-1798735461636516	162902	daemon	mark	0	route_bound	route=68.1 memory_on=true harness=opencode
-1798735461647821	162902	daemon	invoke	231	kernel.commit	route=68.1 digest=29d6a4a449571f6d bytes=75158
-1798735461652733	162902	kernel	invoke	232	commit	
-1798735461706030	162902	kernel	complete	232	commit	outcome=committed
-1798735461706953	162902	daemon	complete	231	kernel.commit	outcome=ok
-1798735461709447	162902	daemon	mark	0	route_gone	route=68.1
-1798735461711069	162902	daemon	mark	0	route_bound	route=69.1 memory_on=true harness=opencode
-1798735461722338	162902	daemon	invoke	233	kernel.commit	route=69.1 digest=a85e4d2f3af2b1a7 bytes=75158
-1798735461727030	162902	kernel	invoke	234	commit	
-1798735461778803	162902	kernel	complete	234	commit	outcome=committed
-1798735461779771	162902	daemon	complete	233	kernel.commit	outcome=ok
-1798735461782232	162902	daemon	mark	0	route_gone	route=69.1
-1798735461783810	162902	daemon	mark	0	route_bound	route=70.1 memory_on=true harness=opencode
-1798735461794959	162902	daemon	invoke	235	kernel.commit	route=70.1 digest=eb295ade034ca1b1 bytes=75158
-1798735461799926	162902	kernel	invoke	236	commit	
-1798735461866632	162902	kernel	complete	236	commit	outcome=committed
-1798735461867622	162902	daemon	complete	235	kernel.commit	outcome=ok
-1798735461870179	162902	daemon	mark	0	route_gone	route=70.1
-1798735461871726	162902	daemon	mark	0	route_bound	route=71.1 memory_on=true harness=opencode
-1798735461882922	162902	daemon	invoke	237	kernel.commit	route=71.1 digest=8693dccb44e06b6b bytes=75158
-1798735461887838	162902	kernel	invoke	238	commit	
-1798735461941167	162902	kernel	complete	238	commit	outcome=committed
-1798735461942124	162902	daemon	complete	237	kernel.commit	outcome=ok
-1798735461944614	162902	daemon	mark	0	route_gone	route=71.1
-1798735461946162	162902	daemon	mark	0	route_bound	route=72.1 memory_on=true harness=opencode
-1798735461957336	162902	daemon	invoke	239	kernel.commit	route=72.1 digest=2e43b596c63c5c5f bytes=75158
-1798735461962345	162902	kernel	invoke	240	commit	
-1798735462014976	162902	kernel	complete	240	commit	outcome=committed
-1798735462015956	162902	daemon	complete	239	kernel.commit	outcome=ok
-1798735462018462	162902	daemon	mark	0	route_gone	route=72.1
-1798735462020057	162902	daemon	mark	0	route_bound	route=73.1 memory_on=true harness=opencode
-1798735462031383	162902	daemon	invoke	241	kernel.commit	route=73.1 digest=7468510973e01ecd bytes=75158
-1798735462036328	162902	kernel	invoke	242	commit	
-1798735462101683	162902	kernel	complete	242	commit	outcome=committed
-1798735462102657	162902	daemon	complete	241	kernel.commit	outcome=ok
-1798735462105231	162902	daemon	mark	0	route_gone	route=73.1
-1798735462106805	162902	daemon	mark	0	route_bound	route=74.1 memory_on=true harness=opencode
-1798735462118003	162902	daemon	invoke	243	kernel.commit	route=74.1 digest=d6e7b1357bf3c268 bytes=75158
-1798735462122805	162902	kernel	invoke	244	commit	
-1798735462175984	162902	kernel	complete	244	commit	outcome=committed
-1798735462176966	162902	daemon	complete	243	kernel.commit	outcome=ok
-1798735462179629	162902	daemon	mark	0	route_gone	route=74.1
-1798735462181060	162902	daemon	mark	0	route_bound	route=75.1 memory_on=true harness=opencode
-1798735462192270	162902	daemon	invoke	245	kernel.commit	route=75.1 digest=317cae602e3b9e7c bytes=75158
-1798735462197243	162902	kernel	invoke	246	commit	
-1798735462249513	162902	kernel	complete	246	commit	outcome=committed
-1798735462250502	162902	daemon	complete	245	kernel.commit	outcome=ok
-1798735462252941	162902	daemon	mark	0	route_gone	route=75.1
-1798735462254452	162902	daemon	mark	0	route_bound	route=76.1 memory_on=true harness=opencode
-1798735462265612	162902	daemon	invoke	247	kernel.commit	route=76.1 digest=2fcadbafe5ef526d bytes=75158
-1798735462270578	162902	kernel	invoke	248	commit	
-1798735462337178	162902	kernel	complete	248	commit	outcome=committed
-1798735462338183	162902	daemon	complete	247	kernel.commit	outcome=ok
-1798735462340683	162902	daemon	mark	0	route_gone	route=76.1
-1798735462342244	162902	daemon	mark	0	route_bound	route=77.1 memory_on=true harness=opencode
-1798735462353446	162902	daemon	invoke	249	kernel.commit	route=77.1 digest=9045bb7aa61ff79b bytes=75158
-1798735462358480	162902	kernel	invoke	250	commit	
-1798735462411891	162902	kernel	complete	250	commit	outcome=committed
-1798735462412899	162902	daemon	complete	249	kernel.commit	outcome=ok
-1798735462415320	162902	daemon	mark	0	route_gone	route=77.1
-1798735462416969	162902	daemon	mark	0	route_bound	route=78.1 memory_on=true harness=opencode
-1798735462428136	162902	daemon	invoke	251	kernel.commit	route=78.1 digest=3e2a7fb6f338db29 bytes=75158
-1798735462433073	162902	kernel	invoke	252	commit	
-1798735462484990	162902	kernel	complete	252	commit	outcome=committed
-1798735462485938	162902	daemon	complete	251	kernel.commit	outcome=ok
-1798735462488400	162902	daemon	mark	0	route_gone	route=78.1
-1798735462489935	162902	daemon	mark	0	route_bound	route=79.1 memory_on=true harness=opencode
-1798735462501145	162902	daemon	invoke	253	kernel.commit	route=79.1 digest=60cd0c88bf4f2962 bytes=75158
-1798735462506546	162902	kernel	invoke	254	commit	
-1798735462572652	162902	kernel	complete	254	commit	outcome=committed
-1798735462573649	162902	daemon	complete	253	kernel.commit	outcome=ok
-1798735462576178	162902	daemon	mark	0	route_gone	route=79.1
-1798735462577788	162902	daemon	mark	0	route_bound	route=80.1 memory_on=true harness=opencode
-1798735462588928	162902	daemon	invoke	255	kernel.commit	route=80.1 digest=8ec6f2a682ef000f bytes=75158
-1798735462594010	162902	kernel	invoke	256	commit	
-1798735462648052	162902	kernel	complete	256	commit	outcome=committed
-1798735462649036	162902	daemon	complete	255	kernel.commit	outcome=ok
-1798735462651536	162902	daemon	mark	0	route_gone	route=80.1
-1798735462653059	162902	daemon	mark	0	route_bound	route=81.1 memory_on=true harness=opencode
-1798735462664247	162902	daemon	invoke	257	kernel.commit	route=81.1 digest=2976c96feaad8025 bytes=75158
-1798735462669224	162902	kernel	invoke	258	commit	
-1798735462721649	162902	kernel	complete	258	commit	outcome=committed
-1798735462722585	162902	daemon	complete	257	kernel.commit	outcome=ok
-1798735462724964	162889	test	mark	0	filled	notes=20000
-1798735462725049	162902	daemon	mark	0	route_gone	route=81.1
-1798735462734259	162935	gateway	invoke	1	bind	digest=8dc0e70fb75c5187
-1798735462735259	162935	gateway	mark	1	bind	taken_up
-1798735462743358	162902	daemon	mark	0	route_bound	route=82.1 memory_on=true harness=cli
-1798735462744060	162935	gateway	complete	1	bind	outcome=bound written=true
-1798735462744220	162889	test	mark	0	sent	find
-1798735462744321	162935	gateway	invoke	2	find	digest=9adf834578684c3d
-1798735462744386	162935	gateway	mark	2	find	taken_up
-1798735462744429	162935	gateway_op	invoke	3	find	
-1798735462744510	162935	gateway_call	invoke	4	kernel.read	limit_us=4999874
-1798735462744829	162902	daemon	invoke	259	kernel.read	route=82.1 digest=16f7b8c3f3651ebc bytes=337
-1798735462745165	162902	daemon_work	invoke	260	read_unit	
-1798735462785397	162889	test	mark	0	kill	after_ms=40
-1798735462787484	162902	daemon	dropped	259	kernel.read	
-1798735462787771	162902	daemon_work	complete	260	read_unit	ran=true stopped_at_its_end=true
-1798735462788014	162902	daemon	mark	0	route_gone	route=82.1
-1798735463786590	162889	test	mark	0	waited	1s
-1798735463796618	162945	gateway	invoke	1	bind	digest=9a77288c25fe4489
-1798735463797585	162945	gateway	mark	1	bind	taken_up
-1798735463806005	162902	daemon	mark	0	route_bound	route=83.1 memory_on=true harness=cli
-1798735463806516	162945	gateway	complete	1	bind	outcome=bound written=true
-1798735463806735	162945	gateway	invoke	2	find	digest=48483278e1b04ea2
-1798735463806801	162945	gateway	mark	2	find	taken_up
-1798735463806843	162945	gateway_op	invoke	3	find	
-1798735463806930	162945	gateway_call	invoke	4	kernel.read	limit_us=4999869
-1798735463807218	162902	daemon	invoke	261	kernel.read	route=83.1 digest=0b498029a67758de bytes=336
-1798735463807501	162902	daemon_work	invoke	262	read_unit	
-1798735463946021	162902	daemon_work	complete	262	read_unit	ran=true stopped_at_its_end=false
-1798735463946290	162902	daemon	complete	261	kernel.read	outcome=ok
-1798735463947048	162945	gateway_call	complete	4	kernel.read	outcome=ok
-1798735463947562	162945	gateway_call	invoke	5	kernel.read	limit_us=4859242
-1798735463948058	162902	daemon	invoke	263	kernel.read	route=83.1 digest=98e2c4356c21989c bytes=375
-1798735463948422	162902	daemon_work	invoke	264	read_unit	
-1798735464038636	162902	daemon_work	complete	264	read_unit	ran=true stopped_at_its_end=false
-1798735464038910	162902	daemon	complete	263	kernel.read	outcome=ok
-1798735464043364	162945	gateway_call	complete	5	kernel.read	outcome=ok
-1798735464051669	162945	gateway_op	complete	3	find	
-1798735464051770	162945	gateway	complete	2	find	outcome=partial written=true
-1798735464054119	162902	daemon	mark	0	route_gone	route=83.1
-1798735464057962	162902	daemon	mark	0	route_gone	route=1.1
+1798736024262567	178540	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798736024263391	178540	daemon	invoke	1	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024263875	178540	daemon	complete	1	status	outcome=store_unavailable
+1798736024264216	178540	daemon	invoke	2	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024264341	178540	daemon	complete	2	status	outcome=store_unavailable
+1798736024264611	178540	daemon	invoke	3	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024264723	178540	daemon	complete	3	status	outcome=store_unavailable
+1798736024264993	178540	daemon	invoke	4	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024265105	178540	daemon	complete	4	status	outcome=store_unavailable
+1798736024265369	178540	daemon	invoke	5	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024265479	178540	daemon	complete	5	status	outcome=store_unavailable
+1798736024265747	178540	daemon	invoke	6	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024265838	178540	daemon	complete	6	status	outcome=store_unavailable
+1798736024266097	178540	daemon	invoke	7	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024266207	178540	daemon	complete	7	status	outcome=store_unavailable
+1798736024266471	178540	daemon	invoke	8	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024266563	178540	daemon	complete	8	status	outcome=store_unavailable
+1798736024266824	178540	daemon	invoke	9	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024266935	178540	daemon	complete	9	status	outcome=store_unavailable
+1798736024267212	178540	daemon	invoke	10	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024267305	178540	daemon	complete	10	status	outcome=store_unavailable
+1798736024267568	178540	daemon	invoke	11	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024267680	178540	daemon	complete	11	status	outcome=store_unavailable
+1798736024267945	178540	daemon	invoke	12	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024268036	178540	daemon	complete	12	status	outcome=store_unavailable
+1798736024268293	178540	daemon	invoke	13	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024268405	178540	daemon	complete	13	status	outcome=store_unavailable
+1798736024268666	178540	daemon	invoke	14	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024268757	178540	daemon	complete	14	status	outcome=store_unavailable
+1798736024269016	178540	daemon	invoke	15	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024269125	178540	daemon	complete	15	status	outcome=store_unavailable
+1798736024269388	178540	daemon	invoke	16	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024269480	178540	daemon	complete	16	status	outcome=store_unavailable
+1798736024269817	178540	daemon	invoke	17	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024269938	178540	daemon	complete	17	status	outcome=store_unavailable
+1798736024270227	178540	daemon	invoke	18	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024270346	178540	daemon	complete	18	status	outcome=store_unavailable
+1798736024270622	178540	daemon	invoke	19	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024270734	178540	daemon	complete	19	status	outcome=store_unavailable
+1798736024271013	178540	daemon	invoke	20	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024271132	178540	daemon	complete	20	status	outcome=store_unavailable
+1798736024271413	178540	daemon	invoke	21	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024271527	178540	daemon	complete	21	status	outcome=store_unavailable
+1798736024271803	178540	daemon	invoke	22	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024271917	178540	daemon	complete	22	status	outcome=store_unavailable
+1798736024272178	178540	daemon	invoke	23	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024272288	178540	daemon	complete	23	status	outcome=store_unavailable
+1798736024272549	178540	daemon	invoke	24	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024272645	178540	daemon	complete	24	status	outcome=store_unavailable
+1798736024272901	178540	daemon	invoke	25	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024273021	178540	daemon	complete	25	status	outcome=store_unavailable
+1798736024273287	178540	daemon	invoke	26	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024273384	178540	daemon	complete	26	status	outcome=store_unavailable
+1798736024273639	178540	daemon	invoke	27	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024273748	178540	daemon	complete	27	status	outcome=store_unavailable
+1798736024274007	178540	daemon	invoke	28	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024274106	178540	daemon	complete	28	status	outcome=store_unavailable
+1798736024274365	178540	daemon	invoke	29	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024274474	178540	daemon	complete	29	status	outcome=store_unavailable
+1798736024274736	178540	daemon	invoke	30	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024274832	178540	daemon	complete	30	status	outcome=store_unavailable
+1798736024275134	178540	daemon	invoke	31	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024275245	178540	daemon	complete	31	status	outcome=store_unavailable
+1798736024275539	178540	daemon	invoke	32	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024275637	178540	daemon	complete	32	status	outcome=store_unavailable
+1798736024275919	178540	daemon	invoke	33	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024276029	178540	daemon	complete	33	status	outcome=store_unavailable
+1798736024276293	178540	daemon	invoke	34	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024276390	178540	daemon	complete	34	status	outcome=store_unavailable
+1798736024276655	178540	daemon	invoke	35	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024276767	178540	daemon	complete	35	status	outcome=store_unavailable
+1798736024277027	178540	daemon	invoke	36	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024277141	178540	daemon	complete	36	status	outcome=store_unavailable
+1798736024277403	178540	daemon	invoke	37	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024277513	178540	daemon	complete	37	status	outcome=store_unavailable
+1798736024277774	178540	daemon	invoke	38	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024277866	178540	daemon	complete	38	status	outcome=store_unavailable
+1798736024278123	178540	daemon	invoke	39	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024278233	178540	daemon	complete	39	status	outcome=store_unavailable
+1798736024278495	178540	daemon	invoke	40	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024278586	178540	daemon	complete	40	status	outcome=store_unavailable
+1798736024278839	178540	daemon	invoke	41	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024278949	178540	daemon	complete	41	status	outcome=store_unavailable
+1798736024279225	178540	daemon	invoke	42	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024279317	178540	daemon	complete	42	status	outcome=store_unavailable
+1798736024279575	178540	daemon	invoke	43	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024279706	178540	daemon	complete	43	status	outcome=store_unavailable
+1798736024279995	178540	daemon	invoke	44	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024280103	178540	daemon	complete	44	status	outcome=store_unavailable
+1798736024280375	178540	daemon	invoke	45	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024281011	178540	daemon	complete	45	status	outcome=store_unavailable
+1798736024281351	178540	daemon	invoke	46	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024283229	178540	daemon	complete	46	status	outcome=ok
+1798736024283759	178540	daemon	invoke	47	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024284158	178540	daemon	complete	47	status	outcome=ok
+1798736024284582	178540	daemon	invoke	48	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024285092	178540	daemon	complete	48	status	outcome=ok
+1798736024285479	178540	daemon	invoke	49	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024285871	178540	daemon	complete	49	status	outcome=ok
+1798736024286256	178540	daemon	invoke	50	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024286620	178540	daemon	complete	50	status	outcome=ok
+1798736024287012	178540	daemon	invoke	51	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024287369	178540	daemon	complete	51	status	outcome=ok
+1798736024287749	178540	daemon	invoke	52	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024288088	178540	daemon	complete	52	status	outcome=ok
+1798736024288471	178540	daemon	invoke	53	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024288841	178540	daemon	complete	53	status	outcome=ok
+1798736024289236	178540	daemon	invoke	54	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024289578	178540	daemon	complete	54	status	outcome=ok
+1798736024290006	178540	daemon	invoke	55	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024290359	178540	daemon	complete	55	status	outcome=ok
+1798736024290758	178540	daemon	invoke	56	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024291134	178540	daemon	complete	56	status	outcome=ok
+1798736024291552	178540	daemon	invoke	57	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024291901	178540	daemon	complete	57	status	outcome=ok
+1798736024292237	178540	kernel	mark	0	store_open	log_bytes_left=0
+1798736024292290	178540	daemon	invoke	58	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024292637	178540	daemon	complete	58	status	outcome=ok
+1798736024293037	178540	daemon	invoke	59	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024293407	178540	daemon	complete	59	status	outcome=ok
+1798736024293822	178540	daemon	invoke	60	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024294166	178540	daemon	complete	60	status	outcome=ok
+1798736024294565	178540	daemon	invoke	61	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024294900	178540	daemon	complete	61	status	outcome=ok
+1798736024295298	178540	daemon	invoke	62	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024295665	178540	daemon	complete	62	status	outcome=ok
+1798736024296073	178540	daemon	invoke	63	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024296422	178540	daemon	complete	63	status	outcome=ok
+1798736024296807	178540	daemon	invoke	64	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024297149	178540	daemon	complete	64	status	outcome=ok
+1798736024297536	178540	daemon	invoke	65	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024297906	178540	daemon	complete	65	status	outcome=ok
+1798736024298311	178540	daemon	invoke	66	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024298658	178540	daemon	complete	66	status	outcome=ok
+1798736024299042	178540	daemon	invoke	67	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024299376	178540	daemon	complete	67	status	outcome=ok
+1798736024299794	178540	daemon	invoke	68	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024300142	178540	daemon	complete	68	status	outcome=ok
+1798736024300539	178540	daemon	invoke	69	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024300907	178540	daemon	complete	69	status	outcome=ok
+1798736024301315	178540	daemon	invoke	70	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024301667	178540	daemon	complete	70	status	outcome=ok
+1798736024302057	178540	daemon	invoke	71	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024302398	178540	daemon	complete	71	status	outcome=ok
+1798736024302784	178540	daemon	invoke	72	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024303161	178540	daemon	complete	72	status	outcome=ok
+1798736024303579	178540	daemon	invoke	73	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024303926	178540	daemon	complete	73	status	outcome=ok
+1798736024304304	178540	daemon	invoke	74	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024304641	178540	daemon	complete	74	status	outcome=ok
+1798736024305014	178540	daemon	invoke	75	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024305377	178540	daemon	complete	75	status	outcome=ok
+1798736024305767	178540	daemon	invoke	76	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024306114	178540	daemon	complete	76	status	outcome=ok
+1798736024306492	178540	daemon	invoke	77	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024306823	178540	daemon	complete	77	status	outcome=ok
+1798736024307215	178540	daemon	invoke	78	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024307577	178540	daemon	complete	78	status	outcome=ok
+1798736024307973	178540	daemon	invoke	79	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024308314	178540	daemon	complete	79	status	outcome=ok
+1798736024308688	178540	daemon	invoke	80	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024309024	178540	daemon	complete	80	status	outcome=ok
+1798736024309390	178540	daemon	invoke	81	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024309772	178540	daemon	complete	81	status	outcome=ok
+1798736024310212	178540	daemon	invoke	82	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024310568	178540	daemon	complete	82	status	outcome=ok
+1798736024310965	178540	daemon	invoke	83	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024311326	178540	daemon	complete	83	status	outcome=ok
+1798736024311727	178540	daemon	invoke	84	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024312102	178540	daemon	complete	84	status	outcome=ok
+1798736024312520	178540	daemon	invoke	85	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024312867	178540	daemon	complete	85	status	outcome=ok
+1798736024313262	178540	daemon	invoke	86	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024313608	178540	daemon	complete	86	status	outcome=ok
+1798736024314003	178540	daemon	invoke	87	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024314409	178540	daemon	complete	87	status	outcome=ok
+1798736024314806	178540	daemon	invoke	88	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024315159	178540	daemon	complete	88	status	outcome=ok
+1798736024315541	178540	daemon	invoke	89	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024315880	178540	daemon	complete	89	status	outcome=ok
+1798736024316253	178540	daemon	invoke	90	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024316614	178540	daemon	complete	90	status	outcome=ok
+1798736024317031	178540	daemon	invoke	91	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024317374	178540	daemon	complete	91	status	outcome=ok
+1798736024317744	178540	daemon	invoke	92	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024318074	178540	daemon	complete	92	status	outcome=ok
+1798736024318445	178540	daemon	invoke	93	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024318806	178540	daemon	complete	93	status	outcome=ok
+1798736024319211	178540	daemon	invoke	94	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024319550	178540	daemon	complete	94	status	outcome=ok
+1798736024319977	178540	daemon	invoke	95	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024320329	178540	daemon	complete	95	status	outcome=ok
+1798736024320724	178540	daemon	invoke	96	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024321097	178540	daemon	complete	96	status	outcome=ok
+1798736024321512	178540	daemon	invoke	97	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024321863	178540	daemon	complete	97	status	outcome=ok
+1798736024322252	178540	daemon	invoke	98	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024322598	178540	daemon	complete	98	status	outcome=ok
+1798736024322992	178540	daemon	invoke	99	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024323366	178540	daemon	complete	99	status	outcome=ok
+1798736024323783	178540	daemon	invoke	100	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024324129	178540	daemon	complete	100	status	outcome=ok
+1798736024324510	178540	daemon	invoke	101	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024325004	178540	daemon	complete	101	status	outcome=ok
+1798736024325458	178540	daemon	invoke	102	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024325993	178540	daemon	complete	102	status	outcome=ok
+1798736024326402	178540	daemon	invoke	103	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798736024326905	178540	daemon	complete	103	status	outcome=ok
+1798736024329807	178540	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798736024341089	178540	daemon	invoke	104	kernel.commit	route=2.1 digest=ba745dbf088c5e6c bytes=72717
+1798736024387200	178540	kernel	invoke	105	commit	
+1798736024437154	178540	kernel	complete	105	commit	outcome=committed
+1798736024438440	178540	daemon	complete	104	kernel.commit	outcome=ok
+1798736024441036	178540	daemon	mark	0	route_gone	route=2.1
+1798736024442645	178540	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
+1798736024453663	178540	daemon	invoke	106	kernel.commit	route=3.1 digest=2a6e3d11461f7569 bytes=73157
+1798736024458384	178540	kernel	invoke	107	commit	
+1798736024508682	178540	kernel	complete	107	commit	outcome=committed
+1798736024509600	178540	daemon	complete	106	kernel.commit	outcome=ok
+1798736024511993	178540	daemon	mark	0	route_gone	route=3.1
+1798736024513466	178540	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=opencode
+1798736024524350	178540	daemon	invoke	108	kernel.commit	route=4.1 digest=daf6f6724a7ef428 bytes=73157
+1798736024529042	178540	kernel	invoke	109	commit	
+1798736024590040	178540	kernel	complete	109	commit	outcome=committed
+1798736024590966	178540	daemon	complete	108	kernel.commit	outcome=ok
+1798736024593419	178540	daemon	mark	0	route_gone	route=4.1
+1798736024594892	178540	daemon	mark	0	route_bound	route=5.1 memory_on=true harness=opencode
+1798736024605794	178540	daemon	invoke	110	kernel.commit	route=5.1 digest=c8d4b856f921dc6a bytes=73157
+1798736024610574	178540	kernel	invoke	111	commit	
+1798736024661689	178540	kernel	complete	111	commit	outcome=committed
+1798736024662564	178540	daemon	complete	110	kernel.commit	outcome=ok
+1798736024665019	178540	daemon	mark	0	route_gone	route=5.1
+1798736024666480	178540	daemon	mark	0	route_bound	route=6.1 memory_on=true harness=opencode
+1798736024677569	178540	daemon	invoke	112	kernel.commit	route=6.1 digest=eb018a253f9c9717 bytes=74157
+1798736024682310	178540	kernel	invoke	113	commit	
+1798736024732836	178540	kernel	complete	113	commit	outcome=committed
+1798736024733729	178540	daemon	complete	112	kernel.commit	outcome=ok
+1798736024736130	178540	daemon	mark	0	route_gone	route=6.1
+1798736024737580	178540	daemon	mark	0	route_bound	route=7.1 memory_on=true harness=opencode
+1798736024748611	178540	daemon	invoke	114	kernel.commit	route=7.1 digest=50d4d0e2e1ebb98e bytes=74157
+1798736024753373	178540	kernel	invoke	115	commit	
+1798736024815609	178540	kernel	complete	115	commit	outcome=committed
+1798736024816576	178540	daemon	complete	114	kernel.commit	outcome=ok
+1798736024819152	178540	daemon	mark	0	route_gone	route=7.1
+1798736024820764	178540	daemon	mark	0	route_bound	route=8.1 memory_on=true harness=opencode
+1798736024831721	178540	daemon	invoke	116	kernel.commit	route=8.1 digest=809f849843c275d4 bytes=74157
+1798736024836483	178540	kernel	invoke	117	commit	
+1798736024887136	178540	kernel	complete	117	commit	outcome=committed
+1798736024888094	178540	daemon	complete	116	kernel.commit	outcome=ok
+1798736024890560	178540	daemon	mark	0	route_gone	route=8.1
+1798736024892035	178540	daemon	mark	0	route_bound	route=9.1 memory_on=true harness=opencode
+1798736024903007	178540	daemon	invoke	118	kernel.commit	route=9.1 digest=da29db3e20a782ed bytes=74157
+1798736024907770	178540	kernel	invoke	119	commit	
+1798736024957432	178540	kernel	complete	119	commit	outcome=committed
+1798736024958346	178540	daemon	complete	118	kernel.commit	outcome=ok
+1798736024960866	178540	daemon	mark	0	route_gone	route=9.1
+1798736024962408	178540	daemon	mark	0	route_bound	route=10.1 memory_on=true harness=opencode
+1798736024973434	178540	daemon	invoke	120	kernel.commit	route=10.1 digest=83b9b9f85b175a9f bytes=74157
+1798736024978205	178540	kernel	invoke	121	commit	
+1798736025040470	178540	kernel	complete	121	commit	outcome=committed
+1798736025041511	178540	daemon	complete	120	kernel.commit	outcome=ok
+1798736025044074	178540	daemon	mark	0	route_gone	route=10.1
+1798736025045658	178540	daemon	mark	0	route_bound	route=11.1 memory_on=true harness=opencode
+1798736025056668	178540	daemon	invoke	122	kernel.commit	route=11.1 digest=65114ecc2589981b bytes=74157
+1798736025061567	178540	kernel	invoke	123	commit	
+1798736025112522	178540	kernel	complete	123	commit	outcome=committed
+1798736025113492	178540	daemon	complete	122	kernel.commit	outcome=ok
+1798736025115981	178540	daemon	mark	0	route_gone	route=11.1
+1798736025117475	178540	daemon	mark	0	route_bound	route=12.1 memory_on=true harness=opencode
+1798736025128445	178540	daemon	invoke	124	kernel.commit	route=12.1 digest=62f038548ac7a1ca bytes=74158
+1798736025133280	178540	kernel	invoke	125	commit	
+1798736025183195	178540	kernel	complete	125	commit	outcome=committed
+1798736025184086	178540	daemon	complete	124	kernel.commit	outcome=ok
+1798736025186544	178540	daemon	mark	0	route_gone	route=12.1
+1798736025188054	178540	daemon	mark	0	route_bound	route=13.1 memory_on=true harness=opencode
+1798736025199032	178540	daemon	invoke	126	kernel.commit	route=13.1 digest=2db515fbc704bbd8 bytes=74158
+1798736025203867	178540	kernel	invoke	127	commit	
+1798736025267836	178540	kernel	complete	127	commit	outcome=committed
+1798736025268882	178540	daemon	complete	126	kernel.commit	outcome=ok
+1798736025271573	178540	daemon	mark	0	route_gone	route=13.1
+1798736025273131	178540	daemon	mark	0	route_bound	route=14.1 memory_on=true harness=opencode
+1798736025284173	178540	daemon	invoke	128	kernel.commit	route=14.1 digest=97cec2138108f40f bytes=74158
+1798736025289193	178540	kernel	invoke	129	commit	
+1798736025340634	178540	kernel	complete	129	commit	outcome=committed
+1798736025341572	178540	daemon	complete	128	kernel.commit	outcome=ok
+1798736025344040	178540	daemon	mark	0	route_gone	route=14.1
+1798736025345530	178540	daemon	mark	0	route_bound	route=15.1 memory_on=true harness=opencode
+1798736025356558	178540	daemon	invoke	130	kernel.commit	route=15.1 digest=8a97cb252f21c07e bytes=74158
+1798736025361437	178540	kernel	invoke	131	commit	
+1798736025412043	178540	kernel	complete	131	commit	outcome=committed
+1798736025412958	178540	daemon	complete	130	kernel.commit	outcome=ok
+1798736025415423	178540	daemon	mark	0	route_gone	route=15.1
+1798736025416898	178540	daemon	mark	0	route_bound	route=16.1 memory_on=true harness=opencode
+1798736025427895	178540	daemon	invoke	132	kernel.commit	route=16.1 digest=36f741cacd02fd17 bytes=74158
+1798736025432741	178540	kernel	invoke	133	commit	
+1798736025495744	178540	kernel	complete	133	commit	outcome=committed
+1798736025496716	178540	daemon	complete	132	kernel.commit	outcome=ok
+1798736025499242	178540	daemon	mark	0	route_gone	route=16.1
+1798736025500819	178540	daemon	mark	0	route_bound	route=17.1 memory_on=true harness=opencode
+1798736025512202	178540	daemon	invoke	134	kernel.commit	route=17.1 digest=2cca507b008f0aaf bytes=74158
+1798736025517098	178540	kernel	invoke	135	commit	
+1798736025568340	178540	kernel	complete	135	commit	outcome=committed
+1798736025569298	178540	daemon	complete	134	kernel.commit	outcome=ok
+1798736025571814	178540	daemon	mark	0	route_gone	route=17.1
+1798736025573311	178540	daemon	mark	0	route_bound	route=18.1 memory_on=true harness=opencode
+1798736025584290	178540	daemon	invoke	136	kernel.commit	route=18.1 digest=25bb5d0c2b98a8f4 bytes=74158
+1798736025589097	178540	kernel	invoke	137	commit	
+1798736025639715	178540	kernel	complete	137	commit	outcome=committed
+1798736025640644	178540	daemon	complete	136	kernel.commit	outcome=ok
+1798736025643086	178540	daemon	mark	0	route_gone	route=18.1
+1798736025644556	178540	daemon	mark	0	route_bound	route=19.1 memory_on=true harness=opencode
+1798736025655602	178540	daemon	invoke	138	kernel.commit	route=19.1 digest=bea95279ed6d30c0 bytes=74158
+1798736025660404	178540	kernel	invoke	139	commit	
+1798736025723226	178540	kernel	complete	139	commit	outcome=committed
+1798736025724215	178540	daemon	complete	138	kernel.commit	outcome=ok
+1798736025726718	178540	daemon	mark	0	route_gone	route=19.1
+1798736025728251	178540	daemon	mark	0	route_bound	route=20.1 memory_on=true harness=opencode
+1798736025739243	178540	daemon	invoke	140	kernel.commit	route=20.1 digest=ac01ea3735ea0c76 bytes=74158
+1798736025744112	178540	kernel	invoke	141	commit	
+1798736025796056	178540	kernel	complete	141	commit	outcome=committed
+1798736025797002	178540	daemon	complete	140	kernel.commit	outcome=ok
+1798736025799447	178540	daemon	mark	0	route_gone	route=20.1
+1798736025800978	178540	daemon	mark	0	route_bound	route=21.1 memory_on=true harness=opencode
+1798736025811968	178540	daemon	invoke	142	kernel.commit	route=21.1 digest=13f3b441d8db09fb bytes=74158
+1798736025816805	178540	kernel	invoke	143	commit	
+1798736025867332	178540	kernel	complete	143	commit	outcome=committed
+1798736025868309	178540	daemon	complete	142	kernel.commit	outcome=ok
+1798736025870787	178540	daemon	mark	0	route_gone	route=21.1
+1798736025872249	178540	daemon	mark	0	route_bound	route=22.1 memory_on=true harness=opencode
+1798736025883274	178540	daemon	invoke	144	kernel.commit	route=22.1 digest=25285d407e7192a6 bytes=74158
+1798736025888088	178540	kernel	invoke	145	commit	
+1798736025951618	178540	kernel	complete	145	commit	outcome=committed
+1798736025952614	178540	daemon	complete	144	kernel.commit	outcome=ok
+1798736025955136	178540	daemon	mark	0	route_gone	route=22.1
+1798736025956623	178540	daemon	mark	0	route_bound	route=23.1 memory_on=true harness=opencode
+1798736025967621	178540	daemon	invoke	146	kernel.commit	route=23.1 digest=268702c834ec0101 bytes=74158
+1798736025972515	178540	kernel	invoke	147	commit	
+1798736026024862	178540	kernel	complete	147	commit	outcome=committed
+1798736026025793	178540	daemon	complete	146	kernel.commit	outcome=ok
+1798736026028268	178540	daemon	mark	0	route_gone	route=23.1
+1798736026029789	178540	daemon	mark	0	route_bound	route=24.1 memory_on=true harness=opencode
+1798736026040836	178540	daemon	invoke	148	kernel.commit	route=24.1 digest=f3c99131219271c9 bytes=74158
+1798736026045636	178540	kernel	invoke	149	commit	
+1798736026096158	178540	kernel	complete	149	commit	outcome=committed
+1798736026097079	178540	daemon	complete	148	kernel.commit	outcome=ok
+1798736026099505	178540	daemon	mark	0	route_gone	route=24.1
+1798736026101032	178540	daemon	mark	0	route_bound	route=25.1 memory_on=true harness=opencode
+1798736026112016	178540	daemon	invoke	150	kernel.commit	route=25.1 digest=7a3eb8c82a6d8a31 bytes=74158
+1798736026116840	178540	kernel	invoke	151	commit	
+1798736026180242	178540	kernel	complete	151	commit	outcome=committed
+1798736026181245	178540	daemon	complete	150	kernel.commit	outcome=ok
+1798736026183798	178540	daemon	mark	0	route_gone	route=25.1
+1798736026185288	178540	daemon	mark	0	route_bound	route=26.1 memory_on=true harness=opencode
+1798736026196254	178540	daemon	invoke	152	kernel.commit	route=26.1 digest=c65b0e67cd5b9a9c bytes=74158
+1798736026201143	178540	kernel	invoke	153	commit	
+1798736026253136	178540	kernel	complete	153	commit	outcome=committed
+1798736026254066	178540	daemon	complete	152	kernel.commit	outcome=ok
+1798736026256508	178540	daemon	mark	0	route_gone	route=26.1
+1798736026257985	178540	daemon	mark	0	route_bound	route=27.1 memory_on=true harness=opencode
+1798736026269031	178540	daemon	invoke	154	kernel.commit	route=27.1 digest=2b48cd1b3ae59ea0 bytes=74158
+1798736026273892	178540	kernel	invoke	155	commit	
+1798736026325169	178540	kernel	complete	155	commit	outcome=committed
+1798736026326114	178540	daemon	complete	154	kernel.commit	outcome=ok
+1798736026328584	178540	daemon	mark	0	route_gone	route=27.1
+1798736026330099	178540	daemon	mark	0	route_bound	route=28.1 memory_on=true harness=opencode
+1798736026341088	178540	daemon	invoke	156	kernel.commit	route=28.1 digest=db21ff4689835a50 bytes=74158
+1798736026346067	178540	kernel	invoke	157	commit	
+1798736026408851	178540	kernel	complete	157	commit	outcome=committed
+1798736026409849	178540	daemon	complete	156	kernel.commit	outcome=ok
+1798736026412382	178540	daemon	mark	0	route_gone	route=28.1
+1798736026413900	178540	daemon	mark	0	route_bound	route=29.1 memory_on=true harness=opencode
+1798736026424937	178540	daemon	invoke	158	kernel.commit	route=29.1 digest=17fc5c3fdf7f5c83 bytes=74158
+1798736026429833	178540	kernel	invoke	159	commit	
+1798736026481582	178540	kernel	complete	159	commit	outcome=committed
+1798736026482539	178540	daemon	complete	158	kernel.commit	outcome=ok
+1798736026484996	178540	daemon	mark	0	route_gone	route=29.1
+1798736026486482	178540	daemon	mark	0	route_bound	route=30.1 memory_on=true harness=opencode
+1798736026497546	178540	daemon	invoke	160	kernel.commit	route=30.1 digest=1340ed83513296ca bytes=74158
+1798736026502389	178540	kernel	invoke	161	commit	
+1798736026553189	178540	kernel	complete	161	commit	outcome=committed
+1798736026554109	178540	daemon	complete	160	kernel.commit	outcome=ok
+1798736026556581	178540	daemon	mark	0	route_gone	route=30.1
+1798736026558072	178540	daemon	mark	0	route_bound	route=31.1 memory_on=true harness=opencode
+1798736026569072	178540	daemon	invoke	162	kernel.commit	route=31.1 digest=73913f61446e2817 bytes=74158
+1798736026573895	178540	kernel	invoke	163	commit	
+1798736026637820	178540	kernel	complete	163	commit	outcome=committed
+1798736026638813	178540	daemon	complete	162	kernel.commit	outcome=ok
+1798736026641328	178540	daemon	mark	0	route_gone	route=31.1
+1798736026642827	178540	daemon	mark	0	route_bound	route=32.1 memory_on=true harness=opencode
+1798736026653841	178540	daemon	invoke	164	kernel.commit	route=32.1 digest=09b4e234fde621bb bytes=74158
+1798736026658674	178540	kernel	invoke	165	commit	
+1798736026710750	178540	kernel	complete	165	commit	outcome=committed
+1798736026711703	178540	daemon	complete	164	kernel.commit	outcome=ok
+1798736026714132	178540	daemon	mark	0	route_gone	route=32.1
+1798736026715617	178540	daemon	mark	0	route_bound	route=33.1 memory_on=true harness=opencode
+1798736026726607	178540	daemon	invoke	166	kernel.commit	route=33.1 digest=91baaf1145003681 bytes=74158
+1798736026731482	178540	kernel	invoke	167	commit	
+1798736026781984	178540	kernel	complete	167	commit	outcome=committed
+1798736026782943	178540	daemon	complete	166	kernel.commit	outcome=ok
+1798736026785402	178540	daemon	mark	0	route_gone	route=33.1
+1798736026786881	178540	daemon	mark	0	route_bound	route=34.1 memory_on=true harness=opencode
+1798736026797919	178540	daemon	invoke	168	kernel.commit	route=34.1 digest=c5feae1ff2ccd945 bytes=74158
+1798736026802763	178540	kernel	invoke	169	commit	
+1798736026866657	178540	kernel	complete	169	commit	outcome=committed
+1798736026867655	178540	daemon	complete	168	kernel.commit	outcome=ok
+1798736026870236	178540	daemon	mark	0	route_gone	route=34.1
+1798736026871712	178540	daemon	mark	0	route_bound	route=35.1 memory_on=true harness=opencode
+1798736026882703	178540	daemon	invoke	170	kernel.commit	route=35.1 digest=d542b135c29cce08 bytes=74158
+1798736026887565	178540	kernel	invoke	171	commit	
+1798736026939187	178540	kernel	complete	171	commit	outcome=committed
+1798736026940152	178540	daemon	complete	170	kernel.commit	outcome=ok
+1798736026942596	178540	daemon	mark	0	route_gone	route=35.1
+1798736026944084	178540	daemon	mark	0	route_bound	route=36.1 memory_on=true harness=opencode
+1798736026955106	178540	daemon	invoke	172	kernel.commit	route=36.1 digest=a8152ab68f2de8e9 bytes=74158
+1798736026959927	178540	kernel	invoke	173	commit	
+1798736027010454	178540	kernel	complete	173	commit	outcome=committed
+1798736027011385	178540	daemon	complete	172	kernel.commit	outcome=ok
+1798736027013822	178540	daemon	mark	0	route_gone	route=36.1
+1798736027015298	178540	daemon	mark	0	route_bound	route=37.1 memory_on=true harness=opencode
+1798736027026345	178540	daemon	invoke	174	kernel.commit	route=37.1 digest=361216aa3a78497a bytes=74158
+1798736027031175	178540	kernel	invoke	175	commit	
+1798736027094248	178540	kernel	complete	175	commit	outcome=committed
+1798736027095249	178540	daemon	complete	174	kernel.commit	outcome=ok
+1798736027097770	178540	daemon	mark	0	route_gone	route=37.1
+1798736027099270	178540	daemon	mark	0	route_bound	route=38.1 memory_on=true harness=opencode
+1798736027110271	178540	daemon	invoke	176	kernel.commit	route=38.1 digest=c2cdad3e84c9ff80 bytes=74158
+1798736027115132	178540	kernel	invoke	177	commit	
+1798736027167479	178540	kernel	complete	177	commit	outcome=committed
+1798736027168432	178540	daemon	complete	176	kernel.commit	outcome=ok
+1798736027170938	178540	daemon	mark	0	route_gone	route=38.1
+1798736027172539	178540	daemon	mark	0	route_bound	route=39.1 memory_on=true harness=opencode
+1798736027183438	178540	daemon	invoke	178	kernel.commit	route=39.1 digest=a50b95775cd2d705 bytes=74158
+1798736027188297	178540	kernel	invoke	179	commit	
+1798736027239026	178540	kernel	complete	179	commit	outcome=committed
+1798736027239969	178540	daemon	complete	178	kernel.commit	outcome=ok
+1798736027242449	178540	daemon	mark	0	route_gone	route=39.1
+1798736027244169	178540	daemon	mark	0	route_bound	route=40.1 memory_on=true harness=opencode
+1798736027255100	178540	daemon	invoke	180	kernel.commit	route=40.1 digest=e69f3ea7b4eba1fd bytes=74158
+1798736027259924	178540	kernel	invoke	181	commit	
+1798736027323169	178540	kernel	complete	181	commit	outcome=committed
+1798736027324149	178540	daemon	complete	180	kernel.commit	outcome=ok
+1798736027326714	178540	daemon	mark	0	route_gone	route=40.1
+1798736027328318	178540	daemon	mark	0	route_bound	route=41.1 memory_on=true harness=opencode
+1798736027339310	178540	daemon	invoke	182	kernel.commit	route=41.1 digest=0b7fdf8c7de0c497 bytes=74158
+1798736027344226	178540	kernel	invoke	183	commit	
+1798736027396679	178540	kernel	complete	183	commit	outcome=committed
+1798736027397678	178540	daemon	complete	182	kernel.commit	outcome=ok
+1798736027400222	178540	daemon	mark	0	route_gone	route=41.1
+1798736027401860	178540	daemon	mark	0	route_bound	route=42.1 memory_on=true harness=opencode
+1798736027412886	178540	daemon	invoke	184	kernel.commit	route=42.1 digest=65a8160dfebf7653 bytes=75158
+1798736027417864	178540	kernel	invoke	185	commit	
+1798736027469299	178540	kernel	complete	185	commit	outcome=committed
+1798736027470273	178540	daemon	complete	184	kernel.commit	outcome=ok
+1798736027472722	178540	daemon	mark	0	route_gone	route=42.1
+1798736027474301	178540	daemon	mark	0	route_bound	route=43.1 memory_on=true harness=opencode
+1798736027485319	178540	daemon	invoke	186	kernel.commit	route=43.1 digest=89635e4e03dffb7f bytes=75158
+1798736027490156	178540	kernel	invoke	187	commit	
+1798736027554510	178540	kernel	complete	187	commit	outcome=committed
+1798736027555512	178540	daemon	complete	186	kernel.commit	outcome=ok
+1798736027558085	178540	daemon	mark	0	route_gone	route=43.1
+1798736027559692	178540	daemon	mark	0	route_bound	route=44.1 memory_on=true harness=opencode
+1798736027570727	178540	daemon	invoke	188	kernel.commit	route=44.1 digest=be725bff727c5e6d bytes=75158
+1798736027575587	178540	kernel	invoke	189	commit	
+1798736027628090	178540	kernel	complete	189	commit	outcome=committed
+1798736027629041	178540	daemon	complete	188	kernel.commit	outcome=ok
+1798736027631537	178540	daemon	mark	0	route_gone	route=44.1
+1798736027633103	178540	daemon	mark	0	route_bound	route=45.1 memory_on=true harness=opencode
+1798736027644140	178540	daemon	invoke	190	kernel.commit	route=45.1 digest=597601de7b93537b bytes=75158
+1798736027648990	178540	kernel	invoke	191	commit	
+1798736027700091	178540	kernel	complete	191	commit	outcome=committed
+1798736027701034	178540	daemon	complete	190	kernel.commit	outcome=ok
+1798736027703489	178540	daemon	mark	0	route_gone	route=45.1
+1798736027705068	178540	daemon	mark	0	route_bound	route=46.1 memory_on=true harness=opencode
+1798736027716070	178540	daemon	invoke	192	kernel.commit	route=46.1 digest=2b321c0356b3c122 bytes=75158
+1798736027720918	178540	kernel	invoke	193	commit	
+1798736027785078	178540	kernel	complete	193	commit	outcome=committed
+1798736027786071	178540	daemon	complete	192	kernel.commit	outcome=ok
+1798736027788652	178540	daemon	mark	0	route_gone	route=46.1
+1798736027790347	178540	daemon	mark	0	route_bound	route=47.1 memory_on=true harness=opencode
+1798736027801352	178540	daemon	invoke	194	kernel.commit	route=47.1 digest=ef36043c6394e46c bytes=75158
+1798736027806244	178540	kernel	invoke	195	commit	
+1798736027864044	178540	kernel	complete	195	commit	outcome=committed
+1798736027865034	178540	daemon	complete	194	kernel.commit	outcome=ok
+1798736027867540	178540	daemon	mark	0	route_gone	route=47.1
+1798736027869134	178540	daemon	mark	0	route_bound	route=48.1 memory_on=true harness=opencode
+1798736027880223	178540	daemon	invoke	196	kernel.commit	route=48.1 digest=44a7bae91ce839b1 bytes=75158
+1798736027885085	178540	kernel	invoke	197	commit	
+1798736027936512	178540	kernel	complete	197	commit	outcome=committed
+1798736027937464	178540	daemon	complete	196	kernel.commit	outcome=ok
+1798736027939978	178540	daemon	mark	0	route_gone	route=48.1
+1798736027941605	178540	daemon	mark	0	route_bound	route=49.1 memory_on=true harness=opencode
+1798736027952640	178540	daemon	invoke	198	kernel.commit	route=49.1 digest=1b4257508f707f16 bytes=75158
+1798736027957420	178540	kernel	invoke	199	commit	
+1798736028022096	178540	kernel	complete	199	commit	outcome=committed
+1798736028023105	178540	daemon	complete	198	kernel.commit	outcome=ok
+1798736028025641	178540	daemon	mark	0	route_gone	route=49.1
+1798736028027258	178540	daemon	mark	0	route_bound	route=50.1 memory_on=true harness=opencode
+1798736028038246	178540	daemon	invoke	200	kernel.commit	route=50.1 digest=044cfaa68bfb0e97 bytes=75158
+1798736028043141	178540	kernel	invoke	201	commit	
+1798736028096133	178540	kernel	complete	201	commit	outcome=committed
+1798736028097067	178540	daemon	complete	200	kernel.commit	outcome=ok
+1798736028099517	178540	daemon	mark	0	route_gone	route=50.1
+1798736028101030	178540	daemon	mark	0	route_bound	route=51.1 memory_on=true harness=opencode
+1798736028112193	178540	daemon	invoke	202	kernel.commit	route=51.1 digest=451c8c17e7e27a1e bytes=75158
+1798736028117051	178540	kernel	invoke	203	commit	
+1798736028168205	178540	kernel	complete	203	commit	outcome=committed
+1798736028169128	178540	daemon	complete	202	kernel.commit	outcome=ok
+1798736028171614	178540	daemon	mark	0	route_gone	route=51.1
+1798736028173178	178540	daemon	mark	0	route_bound	route=52.1 memory_on=true harness=opencode
+1798736028184183	178540	daemon	invoke	204	kernel.commit	route=52.1 digest=4dd37697ab058058 bytes=75158
+1798736028188978	178540	kernel	invoke	205	commit	
+1798736028253150	178540	kernel	complete	205	commit	outcome=committed
+1798736028254136	178540	daemon	complete	204	kernel.commit	outcome=ok
+1798736028256634	178540	daemon	mark	0	route_gone	route=52.1
+1798736028258212	178540	daemon	mark	0	route_bound	route=53.1 memory_on=true harness=opencode
+1798736028269233	178540	daemon	invoke	206	kernel.commit	route=53.1 digest=c4c5b3857d29a01a bytes=75158
+1798736028274151	178540	kernel	invoke	207	commit	
+1798736028326909	178540	kernel	complete	207	commit	outcome=committed
+1798736028327862	178540	daemon	complete	206	kernel.commit	outcome=ok
+1798736028330370	178540	daemon	mark	0	route_gone	route=53.1
+1798736028331854	178540	daemon	mark	0	route_bound	route=54.1 memory_on=true harness=opencode
+1798736028342976	178540	daemon	invoke	208	kernel.commit	route=54.1 digest=4268e3104b5c5b8c bytes=75158
+1798736028347838	178540	kernel	invoke	209	commit	
+1798736028399165	178540	kernel	complete	209	commit	outcome=committed
+1798736028400111	178540	daemon	complete	208	kernel.commit	outcome=ok
+1798736028402565	178540	daemon	mark	0	route_gone	route=54.1
+1798736028404070	178540	daemon	mark	0	route_bound	route=55.1 memory_on=true harness=opencode
+1798736028415204	178540	daemon	invoke	210	kernel.commit	route=55.1 digest=6a88633dd67d8751 bytes=75158
+1798736028420314	178540	kernel	invoke	211	commit	
+1798736028485654	178540	kernel	complete	211	commit	outcome=committed
+1798736028486652	178540	daemon	complete	210	kernel.commit	outcome=ok
+1798736028489270	178540	daemon	mark	0	route_gone	route=55.1
+1798736028490800	178540	daemon	mark	0	route_bound	route=56.1 memory_on=true harness=opencode
+1798736028501934	178540	daemon	invoke	212	kernel.commit	route=56.1 digest=b72a2e8e0aca48d5 bytes=75158
+1798736028506768	178540	kernel	invoke	213	commit	
+1798736028559316	178540	kernel	complete	213	commit	outcome=committed
+1798736028560286	178540	daemon	complete	212	kernel.commit	outcome=ok
+1798736028562743	178540	daemon	mark	0	route_gone	route=56.1
+1798736028564181	178540	daemon	mark	0	route_bound	route=57.1 memory_on=true harness=opencode
+1798736028575342	178540	daemon	invoke	214	kernel.commit	route=57.1 digest=aebf3609b682aa86 bytes=75158
+1798736028580191	178540	kernel	invoke	215	commit	
+1798736028631277	178540	kernel	complete	215	commit	outcome=committed
+1798736028632234	178540	daemon	complete	214	kernel.commit	outcome=ok
+1798736028634694	178540	daemon	mark	0	route_gone	route=57.1
+1798736028636091	178540	daemon	mark	0	route_bound	route=58.1 memory_on=true harness=opencode
+1798736028647205	178540	daemon	invoke	216	kernel.commit	route=58.1 digest=27e154777ca8e708 bytes=75158
+1798736028652036	178540	kernel	invoke	217	commit	
+1798736028716681	178540	kernel	complete	217	commit	outcome=committed
+1798736028717670	178540	daemon	complete	216	kernel.commit	outcome=ok
+1798736028720208	178540	daemon	mark	0	route_gone	route=58.1
+1798736028721628	178540	daemon	mark	0	route_bound	route=59.1 memory_on=true harness=opencode
+1798736028732708	178540	daemon	invoke	218	kernel.commit	route=59.1 digest=810f354a866c1bff bytes=75158
+1798736028737563	178540	kernel	invoke	219	commit	
+1798736028791358	178540	kernel	complete	219	commit	outcome=committed
+1798736028792291	178540	daemon	complete	218	kernel.commit	outcome=ok
+1798736028794759	178540	daemon	mark	0	route_gone	route=59.1
+1798736028796167	178540	daemon	mark	0	route_bound	route=60.1 memory_on=true harness=opencode
+1798736028807270	178540	daemon	invoke	220	kernel.commit	route=60.1 digest=3f73823f4e622209 bytes=75158
+1798736028812100	178540	kernel	invoke	221	commit	
+1798736028865738	178540	kernel	complete	221	commit	outcome=committed
+1798736028866671	178540	daemon	complete	220	kernel.commit	outcome=ok
+1798736028869158	178540	daemon	mark	0	route_gone	route=60.1
+1798736028870575	178540	daemon	mark	0	route_bound	route=61.1 memory_on=true harness=opencode
+1798736028881664	178540	daemon	invoke	222	kernel.commit	route=61.1 digest=26320594f6f2ec07 bytes=75158
+1798736028886471	178540	kernel	invoke	223	commit	
+1798736028954845	178540	kernel	complete	223	commit	outcome=committed
+1798736028955846	178540	daemon	complete	222	kernel.commit	outcome=ok
+1798736028958409	178540	daemon	mark	0	route_gone	route=61.1
+1798736028959829	178540	daemon	mark	0	route_bound	route=62.1 memory_on=true harness=opencode
+1798736028970941	178540	daemon	invoke	224	kernel.commit	route=62.1 digest=d418554b37e0eac1 bytes=75158
+1798736028975780	178540	kernel	invoke	225	commit	
+1798736029029703	178540	kernel	complete	225	commit	outcome=committed
+1798736029030647	178540	daemon	complete	224	kernel.commit	outcome=ok
+1798736029033135	178540	daemon	mark	0	route_gone	route=62.1
+1798736029034539	178540	daemon	mark	0	route_bound	route=63.1 memory_on=true harness=opencode
+1798736029045653	178540	daemon	invoke	226	kernel.commit	route=63.1 digest=3699ae64b2ac8e81 bytes=75158
+1798736029050525	178540	kernel	invoke	227	commit	
+1798736029101691	178540	kernel	complete	227	commit	outcome=committed
+1798736029102640	178540	daemon	complete	226	kernel.commit	outcome=ok
+1798736029105158	178540	daemon	mark	0	route_gone	route=63.1
+1798736029106581	178540	daemon	mark	0	route_bound	route=64.1 memory_on=true harness=opencode
+1798736029117774	178540	daemon	invoke	228	kernel.commit	route=64.1 digest=550d68695074d307 bytes=75158
+1798736029122632	178540	kernel	invoke	229	commit	
+1798736029186382	178540	kernel	complete	229	commit	outcome=committed
+1798736029187391	178540	daemon	complete	228	kernel.commit	outcome=ok
+1798736029189914	178540	daemon	mark	0	route_gone	route=64.1
+1798736029191350	178540	daemon	mark	0	route_bound	route=65.1 memory_on=true harness=opencode
+1798736029202440	178540	daemon	invoke	230	kernel.commit	route=65.1 digest=e8df0a5dcf9dd7be bytes=75158
+1798736029207347	178540	kernel	invoke	231	commit	
+1798736029259848	178540	kernel	complete	231	commit	outcome=committed
+1798736029260824	178540	daemon	complete	230	kernel.commit	outcome=ok
+1798736029263313	178540	daemon	mark	0	route_gone	route=65.1
+1798736029264726	178540	daemon	mark	0	route_bound	route=66.1 memory_on=true harness=opencode
+1798736029275796	178540	daemon	invoke	232	kernel.commit	route=66.1 digest=ab7200cd8b81ee80 bytes=75158
+1798736029280635	178540	kernel	invoke	233	commit	
+1798736029331770	178540	kernel	complete	233	commit	outcome=committed
+1798736029332706	178540	daemon	complete	232	kernel.commit	outcome=ok
+1798736029335171	178540	daemon	mark	0	route_gone	route=66.1
+1798736029336809	178540	daemon	mark	0	route_bound	route=67.1 memory_on=true harness=opencode
+1798736029347953	178540	daemon	invoke	234	kernel.commit	route=67.1 digest=a72d0a455e498376 bytes=75158
+1798736029352948	178540	kernel	invoke	235	commit	
+1798736029417968	178540	kernel	complete	235	commit	outcome=committed
+1798736029419075	178540	daemon	complete	234	kernel.commit	outcome=ok
+1798736029421702	178540	daemon	mark	0	route_gone	route=67.1
+1798736029423228	178540	daemon	mark	0	route_bound	route=68.1 memory_on=true harness=opencode
+1798736029434297	178540	daemon	invoke	236	kernel.commit	route=68.1 digest=29d6a4a449571f6d bytes=75158
+1798736029439294	178540	kernel	invoke	237	commit	
+1798736029491911	178540	kernel	complete	237	commit	outcome=committed
+1798736029492837	178540	daemon	complete	236	kernel.commit	outcome=ok
+1798736029495311	178540	daemon	mark	0	route_gone	route=68.1
+1798736029496807	178540	daemon	mark	0	route_bound	route=69.1 memory_on=true harness=opencode
+1798736029508024	178540	daemon	invoke	238	kernel.commit	route=69.1 digest=a85e4d2f3af2b1a7 bytes=75158
+1798736029512743	178540	kernel	invoke	239	commit	
+1798736029564041	178540	kernel	complete	239	commit	outcome=committed
+1798736029565008	178540	daemon	complete	238	kernel.commit	outcome=ok
+1798736029567518	178540	daemon	mark	0	route_gone	route=69.1
+1798736029568994	178540	daemon	mark	0	route_bound	route=70.1 memory_on=true harness=opencode
+1798736029580045	178540	daemon	invoke	240	kernel.commit	route=70.1 digest=eb295ade034ca1b1 bytes=75158
+1798736029584723	178540	kernel	invoke	241	commit	
+1798736029649690	178540	kernel	complete	241	commit	outcome=committed
+1798736029650671	178540	daemon	complete	240	kernel.commit	outcome=ok
+1798736029653240	178540	daemon	mark	0	route_gone	route=70.1
+1798736029654728	178540	daemon	mark	0	route_bound	route=71.1 memory_on=true harness=opencode
+1798736029665815	178540	daemon	invoke	242	kernel.commit	route=71.1 digest=8693dccb44e06b6b bytes=75158
+1798736029670584	178540	kernel	invoke	243	commit	
+1798736029722686	178540	kernel	complete	243	commit	outcome=committed
+1798736029723630	178540	daemon	complete	242	kernel.commit	outcome=ok
+1798736029726112	178540	daemon	mark	0	route_gone	route=71.1
+1798736029727668	178540	daemon	mark	0	route_bound	route=72.1 memory_on=true harness=opencode
+1798736029738646	178540	daemon	invoke	244	kernel.commit	route=72.1 digest=2e43b596c63c5c5f bytes=75158
+1798736029743385	178540	kernel	invoke	245	commit	
+1798736029794601	178540	kernel	complete	245	commit	outcome=committed
+1798736029795518	178540	daemon	complete	244	kernel.commit	outcome=ok
+1798736029797971	178540	daemon	mark	0	route_gone	route=72.1
+1798736029799425	178540	daemon	mark	0	route_bound	route=73.1 memory_on=true harness=opencode
+1798736029810430	178540	daemon	invoke	246	kernel.commit	route=73.1 digest=7468510973e01ecd bytes=75158
+1798736029815184	178540	kernel	invoke	247	commit	
+1798736029885908	178540	kernel	complete	247	commit	outcome=committed
+1798736029886924	178540	daemon	complete	246	kernel.commit	outcome=ok
+1798736029889484	178540	daemon	mark	0	route_gone	route=73.1
+1798736029891109	178540	daemon	mark	0	route_bound	route=74.1 memory_on=true harness=opencode
+1798736029902155	178540	daemon	invoke	248	kernel.commit	route=74.1 digest=d6e7b1357bf3c268 bytes=75158
+1798736029906953	178540	kernel	invoke	249	commit	
+1798736029960771	178540	kernel	complete	249	commit	outcome=committed
+1798736029961704	178540	daemon	complete	248	kernel.commit	outcome=ok
+1798736029964141	178540	daemon	mark	0	route_gone	route=74.1
+1798736029965772	178540	daemon	mark	0	route_bound	route=75.1 memory_on=true harness=opencode
+1798736029976751	178540	daemon	invoke	250	kernel.commit	route=75.1 digest=317cae602e3b9e7c bytes=75158
+1798736029981576	178540	kernel	invoke	251	commit	
+1798736030032814	178540	kernel	complete	251	commit	outcome=committed
+1798736030033754	178540	daemon	complete	250	kernel.commit	outcome=ok
+1798736030036215	178540	daemon	mark	0	route_gone	route=75.1
+1798736030037869	178540	daemon	mark	0	route_bound	route=76.1 memory_on=true harness=opencode
+1798736030048854	178540	daemon	invoke	252	kernel.commit	route=76.1 digest=2fcadbafe5ef526d bytes=75158
+1798736030053633	178540	kernel	invoke	253	commit	
+1798736030118228	178540	kernel	complete	253	commit	outcome=committed
+1798736030119206	178540	daemon	complete	252	kernel.commit	outcome=ok
+1798736030121735	178540	daemon	mark	0	route_gone	route=76.1
+1798736030123348	178540	daemon	mark	0	route_bound	route=77.1 memory_on=true harness=opencode
+1798736030134484	178540	daemon	invoke	254	kernel.commit	route=77.1 digest=9045bb7aa61ff79b bytes=75158
+1798736030139305	178540	kernel	invoke	255	commit	
+1798736030191597	178540	kernel	complete	255	commit	outcome=committed
+1798736030192546	178540	daemon	complete	254	kernel.commit	outcome=ok
+1798736030195009	178540	daemon	mark	0	route_gone	route=77.1
+1798736030196584	178540	daemon	mark	0	route_bound	route=78.1 memory_on=true harness=opencode
+1798736030207611	178540	daemon	invoke	256	kernel.commit	route=78.1 digest=3e2a7fb6f338db29 bytes=75158
+1798736030212409	178540	kernel	invoke	257	commit	
+1798736030263701	178540	kernel	complete	257	commit	outcome=committed
+1798736030264638	178540	daemon	complete	256	kernel.commit	outcome=ok
+1798736030267084	178540	daemon	mark	0	route_gone	route=78.1
+1798736030268543	178540	daemon	mark	0	route_bound	route=79.1 memory_on=true harness=opencode
+1798736030279644	178540	daemon	invoke	258	kernel.commit	route=79.1 digest=60cd0c88bf4f2962 bytes=75158
+1798736030284382	178540	kernel	invoke	259	commit	
+1798736030349220	178540	kernel	complete	259	commit	outcome=committed
+1798736030350223	178540	daemon	complete	258	kernel.commit	outcome=ok
+1798736030352754	178540	daemon	mark	0	route_gone	route=79.1
+1798736030354269	178540	daemon	mark	0	route_bound	route=80.1 memory_on=true harness=opencode
+1798736030365296	178540	daemon	invoke	260	kernel.commit	route=80.1 digest=8ec6f2a682ef000f bytes=75158
+1798736030370120	178540	kernel	invoke	261	commit	
+1798736030422487	178540	kernel	complete	261	commit	outcome=committed
+1798736030423565	178540	daemon	complete	260	kernel.commit	outcome=ok
+1798736030426082	178540	daemon	mark	0	route_gone	route=80.1
+1798736030427611	178540	daemon	mark	0	route_bound	route=81.1 memory_on=true harness=opencode
+1798736030438737	178540	daemon	invoke	262	kernel.commit	route=81.1 digest=2976c96feaad8025 bytes=75158
+1798736030443785	178540	kernel	invoke	263	commit	
+1798736030495323	178540	kernel	complete	263	commit	outcome=committed
+1798736030496294	178540	daemon	complete	262	kernel.commit	outcome=ok
+1798736030498669	178527	test	mark	0	filled	notes=20000
+1798736030498753	178540	daemon	mark	0	route_gone	route=81.1
+1798736030507923	178676	gateway	invoke	1	bind	digest=8dc0e70fb75c5187
+1798736030508948	178676	gateway	mark	1	bind	taken_up
+1798736030517033	178540	daemon	mark	0	route_bound	route=82.1 memory_on=true harness=cli
+1798736030517703	178676	gateway	complete	1	bind	outcome=bound written=true
+1798736030517934	178676	gateway	invoke	2	find	digest=ea51434eb2979bb7
+1798736030517981	178676	gateway	mark	2	find	taken_up
+1798736030518023	178676	gateway_op	invoke	3	find	
+1798736030518108	178676	gateway_call	invoke	4	kernel.read	limit_us=4999872
+1798736030518426	178540	daemon	invoke	264	kernel.read	route=82.1 digest=0b498029a67758de bytes=336
+1798736030518711	178540	daemon_work	invoke	265	read_unit	
+1798736030682335	178540	daemon_work	complete	265	read_unit	ran=true stopped_at_its_end=false
+1798736030682630	178540	daemon	complete	264	kernel.read	outcome=ok
+1798736030683399	178676	gateway_call	complete	4	kernel.read	outcome=ok
+1798736030683905	178676	gateway_call	invoke	5	kernel.read	limit_us=4834084
+1798736030684412	178540	daemon	invoke	266	kernel.read	route=82.1 digest=98e2c4356c21989c bytes=375
+1798736030684749	178540	daemon_work	invoke	267	read_unit	
+1798736030774462	178540	daemon_work	complete	267	read_unit	ran=true stopped_at_its_end=false
+1798736030774708	178540	daemon	complete	266	kernel.read	outcome=ok
+1798736030779134	178676	gateway_call	complete	5	kernel.read	outcome=ok
+1798736030787487	178676	gateway_op	complete	3	find	
+1798736030787597	178676	gateway	complete	2	find	outcome=partial written=true
+1798736030787693	178527	test	mark	0	sent	find
+1798736030787795	178676	gateway	invoke	6	find	digest=2f026a5084db3cd4
+1798736030787830	178676	gateway	mark	6	find	taken_up
+1798736030787891	178676	gateway_op	invoke	7	find	
+1798736030787948	178676	gateway_call	invoke	8	kernel.read	limit_us=4999863
+1798736030788505	178540	daemon	invoke	268	kernel.read	route=82.1 digest=16f7b8c3f3651ebc bytes=337
+1798736030788842	178540	daemon_work	invoke	269	read_unit	
+1798736030808907	178527	test	mark	0	kill	after_ms=20
+1798736030810890	178540	daemon	dropped	268	kernel.read	
+1798736030811226	178540	daemon_work	complete	269	read_unit	ran=true stopped_at_its_end=true
+1798736030811452	178540	daemon	mark	0	route_gone	route=82.1
+1798736031810059	178527	test	mark	0	waited	1s
+1798736031820074	178708	gateway	invoke	1	bind	digest=9a77288c25fe4489
+1798736031821071	178708	gateway	mark	1	bind	taken_up
+1798736031828906	178540	daemon	mark	0	route_bound	route=83.1 memory_on=true harness=cli
+1798736031829373	178708	gateway	complete	1	bind	outcome=bound written=true
+1798736031829569	178708	gateway	invoke	2	find	digest=f1d18276dbe3bb99
+1798736031829663	178708	gateway	mark	2	find	taken_up
+1798736031829706	178708	gateway_op	invoke	3	find	
+1798736031829787	178708	gateway_call	invoke	4	kernel.read	limit_us=4999867
+1798736031830081	178540	daemon	invoke	270	kernel.read	route=83.1 digest=0b498029a67758de bytes=336
+1798736031830380	178540	daemon_work	invoke	271	read_unit	
+1798736031935652	178540	daemon_work	complete	271	read_unit	ran=true stopped_at_its_end=false
+1798736031935911	178540	daemon	complete	270	kernel.read	outcome=ok
+1798736031936584	178708	gateway_call	complete	4	kernel.read	outcome=ok
+1798736031937102	178708	gateway_call	invoke	5	kernel.read	limit_us=4892561
+1798736031937570	178540	daemon	invoke	272	kernel.read	route=83.1 digest=98e2c4356c21989c bytes=375
+1798736031937933	178540	daemon_work	invoke	273	read_unit	
+1798736032025947	178540	daemon_work	complete	273	read_unit	ran=true stopped_at_its_end=false
+1798736032026208	178540	daemon	complete	272	kernel.read	outcome=ok
+1798736032030607	178708	gateway_call	complete	5	kernel.read	outcome=ok
+1798736032038811	178708	gateway_op	complete	3	find	
+1798736032038910	178708	gateway	complete	2	find	outcome=partial written=true
+1798736032041153	178540	daemon	mark	0	route_gone	route=83.1
+1798736032045939	178540	daemon	mark	0	route_gone	route=1.1

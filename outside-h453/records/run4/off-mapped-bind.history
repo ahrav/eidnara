@@ -1,0 +1,277 @@
+1798735718955935	166130	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798735718956815	166130	daemon	invoke	1	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718957250	166130	daemon	complete	1	status	outcome=store_unavailable
+1798735718957585	166130	daemon	invoke	2	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718957705	166130	daemon	complete	2	status	outcome=store_unavailable
+1798735718958004	166130	daemon	invoke	3	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718958095	166130	daemon	complete	3	status	outcome=store_unavailable
+1798735718958360	166130	daemon	invoke	4	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718958473	166130	daemon	complete	4	status	outcome=store_unavailable
+1798735718958745	166130	daemon	invoke	5	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718958836	166130	daemon	complete	5	status	outcome=store_unavailable
+1798735718959106	166130	daemon	invoke	6	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718959218	166130	daemon	complete	6	status	outcome=store_unavailable
+1798735718959497	166130	daemon	invoke	7	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718959606	166130	daemon	complete	7	status	outcome=store_unavailable
+1798735718959899	166130	daemon	invoke	8	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718960003	166130	daemon	complete	8	status	outcome=store_unavailable
+1798735718960276	166130	daemon	invoke	9	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718960386	166130	daemon	complete	9	status	outcome=store_unavailable
+1798735718960653	166130	daemon	invoke	10	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718960754	166130	daemon	complete	10	status	outcome=store_unavailable
+1798735718961024	166130	daemon	invoke	11	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718961130	166130	daemon	complete	11	status	outcome=store_unavailable
+1798735718961387	166130	daemon	invoke	12	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718961495	166130	daemon	complete	12	status	outcome=store_unavailable
+1798735718961781	166130	daemon	invoke	13	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718961893	166130	daemon	complete	13	status	outcome=store_unavailable
+1798735718962165	166130	daemon	invoke	14	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718962268	166130	daemon	complete	14	status	outcome=store_unavailable
+1798735718962535	166130	daemon	invoke	15	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718962623	166130	daemon	complete	15	status	outcome=store_unavailable
+1798735718962870	166130	daemon	invoke	16	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718962973	166130	daemon	complete	16	status	outcome=store_unavailable
+1798735718963253	166130	daemon	invoke	17	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718963342	166130	daemon	complete	17	status	outcome=store_unavailable
+1798735718963597	166130	daemon	invoke	18	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718963708	166130	daemon	complete	18	status	outcome=store_unavailable
+1798735718963975	166130	daemon	invoke	19	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718964065	166130	daemon	complete	19	status	outcome=store_unavailable
+1798735718964325	166130	daemon	invoke	20	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718964426	166130	daemon	complete	20	status	outcome=store_unavailable
+1798735718964690	166130	daemon	invoke	21	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718964779	166130	daemon	complete	21	status	outcome=store_unavailable
+1798735718965027	166130	daemon	invoke	22	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718965126	166130	daemon	complete	22	status	outcome=store_unavailable
+1798735718965385	166130	daemon	invoke	23	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718965471	166130	daemon	complete	23	status	outcome=store_unavailable
+1798735718965727	166130	daemon	invoke	24	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718965838	166130	daemon	complete	24	status	outcome=store_unavailable
+1798735718966109	166130	daemon	invoke	25	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718966207	166130	daemon	complete	25	status	outcome=store_unavailable
+1798735718966467	166130	daemon	invoke	26	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718966568	166130	daemon	complete	26	status	outcome=store_unavailable
+1798735718966831	166130	daemon	invoke	27	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718966919	166130	daemon	complete	27	status	outcome=store_unavailable
+1798735718967182	166130	daemon	invoke	28	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718967293	166130	daemon	complete	28	status	outcome=store_unavailable
+1798735718967557	166130	daemon	invoke	29	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718967647	166130	daemon	complete	29	status	outcome=store_unavailable
+1798735718967897	166130	daemon	invoke	30	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718967997	166130	daemon	complete	30	status	outcome=store_unavailable
+1798735718968291	166130	daemon	invoke	31	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718968382	166130	daemon	complete	31	status	outcome=store_unavailable
+1798735718968662	166130	daemon	invoke	32	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718968772	166130	daemon	complete	32	status	outcome=store_unavailable
+1798735718969061	166130	daemon	invoke	33	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718969151	166130	daemon	complete	33	status	outcome=store_unavailable
+1798735718969414	166130	daemon	invoke	34	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718969527	166130	daemon	complete	34	status	outcome=store_unavailable
+1798735718969839	166130	daemon	invoke	35	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718969951	166130	daemon	complete	35	status	outcome=store_unavailable
+1798735718970222	166130	daemon	invoke	36	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718970324	166130	daemon	complete	36	status	outcome=store_unavailable
+1798735718970599	166130	daemon	invoke	37	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718970694	166130	daemon	complete	37	status	outcome=store_unavailable
+1798735718970959	166130	daemon	invoke	38	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718971066	166130	daemon	complete	38	status	outcome=store_unavailable
+1798735718971348	166130	daemon	invoke	39	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718971437	166130	daemon	complete	39	status	outcome=store_unavailable
+1798735718971685	166130	daemon	invoke	40	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718971796	166130	daemon	complete	40	status	outcome=store_unavailable
+1798735718972054	166130	daemon	invoke	41	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718972143	166130	daemon	complete	41	status	outcome=store_unavailable
+1798735718972397	166130	daemon	invoke	42	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718974778	166130	daemon	complete	42	status	outcome=ok
+1798735718975295	166130	daemon	invoke	43	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718975689	166130	daemon	complete	43	status	outcome=ok
+1798735718976077	166130	daemon	invoke	44	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718976564	166130	daemon	complete	44	status	outcome=ok
+1798735718976948	166130	daemon	invoke	45	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718977324	166130	daemon	complete	45	status	outcome=ok
+1798735718977740	166130	daemon	invoke	46	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718978126	166130	daemon	complete	46	status	outcome=ok
+1798735718978518	166130	daemon	invoke	47	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718978866	166130	daemon	complete	47	status	outcome=ok
+1798735718979261	166130	daemon	invoke	48	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718979636	166130	daemon	complete	48	status	outcome=ok
+1798735718980061	166130	daemon	invoke	49	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718980424	166130	daemon	complete	49	status	outcome=ok
+1798735718980869	166130	daemon	invoke	50	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718981233	166130	daemon	complete	50	status	outcome=ok
+1798735718981633	166130	daemon	invoke	51	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718981989	166130	daemon	complete	51	status	outcome=ok
+1798735718982380	166130	daemon	invoke	52	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718982736	166130	daemon	complete	52	status	outcome=ok
+1798735718983134	166130	daemon	invoke	53	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718983491	166130	daemon	complete	53	status	outcome=ok
+1798735718983921	166130	daemon	invoke	54	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718984262	166130	daemon	complete	54	status	outcome=ok
+1798735718984644	166130	daemon	invoke	55	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718984981	166130	daemon	complete	55	status	outcome=ok
+1798735718985365	166130	daemon	invoke	56	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718985710	166130	daemon	complete	56	status	outcome=ok
+1798735718986086	166130	daemon	invoke	57	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718986439	166130	daemon	complete	57	status	outcome=ok
+1798735718986855	166130	daemon	invoke	58	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718987195	166130	daemon	complete	58	status	outcome=ok
+1798735718987232	166130	kernel	mark	0	store_open	log_bytes_left=0
+1798735718987587	166130	daemon	invoke	59	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718987931	166130	daemon	complete	59	status	outcome=ok
+1798735718988320	166130	daemon	invoke	60	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718988672	166130	daemon	complete	60	status	outcome=ok
+1798735718989078	166130	daemon	invoke	61	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718989445	166130	daemon	complete	61	status	outcome=ok
+1798735718989911	166130	daemon	invoke	62	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718990274	166130	daemon	complete	62	status	outcome=ok
+1798735718990681	166130	daemon	invoke	63	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718991045	166130	daemon	complete	63	status	outcome=ok
+1798735718991464	166130	daemon	invoke	64	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718991809	166130	daemon	complete	64	status	outcome=ok
+1798735718992209	166130	daemon	invoke	65	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718992556	166130	daemon	complete	65	status	outcome=ok
+1798735718992954	166130	daemon	invoke	66	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718993327	166130	daemon	complete	66	status	outcome=ok
+1798735718993722	166130	daemon	invoke	67	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718994077	166130	daemon	complete	67	status	outcome=ok
+1798735718994492	166130	daemon	invoke	68	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718994832	166130	daemon	complete	68	status	outcome=ok
+1798735718995218	166130	daemon	invoke	69	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718995560	166130	daemon	complete	69	status	outcome=ok
+1798735718995942	166130	daemon	invoke	70	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718996287	166130	daemon	complete	70	status	outcome=ok
+1798735718996670	166130	daemon	invoke	71	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718997021	166130	daemon	complete	71	status	outcome=ok
+1798735718997429	166130	daemon	invoke	72	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718997760	166130	daemon	complete	72	status	outcome=ok
+1798735718998141	166130	daemon	invoke	73	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718998474	166130	daemon	complete	73	status	outcome=ok
+1798735718998849	166130	daemon	invoke	74	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718999197	166130	daemon	complete	74	status	outcome=ok
+1798735718999601	166130	daemon	invoke	75	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735718999964	166130	daemon	complete	75	status	outcome=ok
+1798735719000410	166130	daemon	invoke	76	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719000754	166130	daemon	complete	76	status	outcome=ok
+1798735719001169	166130	daemon	invoke	77	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719001511	166130	daemon	complete	77	status	outcome=ok
+1798735719001914	166130	daemon	invoke	78	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719002253	166130	daemon	complete	78	status	outcome=ok
+1798735719002743	166130	daemon	invoke	79	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719003102	166130	daemon	complete	79	status	outcome=ok
+1798735719003571	166130	daemon	invoke	80	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719003910	166130	daemon	complete	80	status	outcome=ok
+1798735719004316	166130	daemon	invoke	81	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719004660	166130	daemon	complete	81	status	outcome=ok
+1798735719005055	166130	daemon	invoke	82	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719005392	166130	daemon	complete	82	status	outcome=ok
+1798735719005782	166130	daemon	invoke	83	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719006138	166130	daemon	complete	83	status	outcome=ok
+1798735719006550	166130	daemon	invoke	84	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719006885	166130	daemon	complete	84	status	outcome=ok
+1798735719007280	166130	daemon	invoke	85	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719007613	166130	daemon	complete	85	status	outcome=ok
+1798735719007996	166130	daemon	invoke	86	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719008343	166130	daemon	complete	86	status	outcome=ok
+1798735719008784	166130	daemon	invoke	87	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719009138	166130	daemon	complete	87	status	outcome=ok
+1798735719009562	166130	daemon	invoke	88	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719009979	166130	daemon	complete	88	status	outcome=ok
+1798735719010413	166130	daemon	invoke	89	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719010764	166130	daemon	complete	89	status	outcome=ok
+1798735719011155	166130	daemon	invoke	90	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719011505	166130	daemon	complete	90	status	outcome=ok
+1798735719011906	166130	daemon	invoke	91	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719012257	166130	daemon	complete	91	status	outcome=ok
+1798735719012663	166130	daemon	invoke	92	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719013026	166130	daemon	complete	92	status	outcome=ok
+1798735719013413	166130	daemon	invoke	93	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719013757	166130	daemon	complete	93	status	outcome=ok
+1798735719014135	166130	daemon	invoke	94	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719014477	166130	daemon	complete	94	status	outcome=ok
+1798735719014855	166130	daemon	invoke	95	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719015217	166130	daemon	complete	95	status	outcome=ok
+1798735719015652	166130	daemon	invoke	96	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719015990	166130	daemon	complete	96	status	outcome=ok
+1798735719016386	166130	daemon	invoke	97	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719016718	166130	daemon	complete	97	status	outcome=ok
+1798735719017105	166130	daemon	invoke	98	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719017440	166130	daemon	complete	98	status	outcome=ok
+1798735719017820	166130	daemon	invoke	99	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719018174	166130	daemon	complete	99	status	outcome=ok
+1798735719018592	166130	daemon	invoke	100	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719018927	166130	daemon	complete	100	status	outcome=ok
+1798735719019322	166130	daemon	invoke	101	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719019709	166130	daemon	complete	101	status	outcome=ok
+1798735719020140	166130	daemon	invoke	102	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719020486	166130	daemon	complete	102	status	outcome=ok
+1798735719021059	166130	daemon	invoke	103	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719021845	166130	daemon	complete	103	status	outcome=ok
+1798735719022345	166130	daemon	invoke	104	status	route=1.1 digest=7fc0822dae6d188d bytes=42
+1798735719022801	166130	daemon	complete	104	status	outcome=ok
+1798735719024026	166130	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798735719024682	166130	daemon	invoke	105	kernel.commit	route=2.1 digest=1cbfeb9a0dd201bb bytes=636
+1798735719066016	166130	kernel	invoke	106	commit	
+1798735719072004	166130	kernel	complete	106	commit	outcome=committed
+1798735719072623	166130	daemon	complete	105	kernel.commit	outcome=ok
+1798735719073395	166130	daemon	mark	0	route_gone	route=2.1
+1798735719080051	166130	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=cli
+1798735719080484	166097	gateway_op	invoke	1	find	
+1798735719080575	166097	gateway_call	invoke	2	kernel.read	limit_us=5000000
+1798735719080918	166130	daemon	invoke	107	kernel.read	route=3.1 digest=6865d9e0b8621820 bytes=282
+1798735719081441	166130	daemon_work	invoke	108	read_unit	
+1798735719083929	166130	daemon_work	complete	108	read_unit	ran=true stopped_at_its_end=false
+1798735719084031	166130	daemon	complete	107	kernel.read	outcome=ok
+1798735719084216	166097	gateway_call	complete	2	kernel.read	outcome=ok
+1798735719084469	166097	gateway_call	invoke	3	kernel.chain	limit_us=5000000
+1798735719084668	166130	daemon	invoke	109	kernel.chain	route=3.1 digest=a82bd74b6836f611 bytes=192
+1798735719084796	166130	daemon_work	invoke	110	read_unit	
+1798735719085879	166130	daemon_work	complete	110	read_unit	ran=true stopped_at_its_end=false
+1798735719085945	166130	daemon	complete	109	kernel.chain	outcome=ok
+1798735719086112	166097	gateway_call	complete	3	kernel.chain	outcome=ok
+1798735719086222	166097	gateway_call	invoke	4	kernel.read	limit_us=5000000
+1798735719086399	166130	daemon	invoke	111	kernel.read	route=3.1 digest=615119a773eae572 bytes=240
+1798735719086526	166130	daemon_work	invoke	112	read_unit	
+1798735719087312	166130	daemon_work	complete	112	read_unit	ran=true stopped_at_its_end=false
+1798735719087382	166130	daemon	complete	111	kernel.read	outcome=ok
+1798735719087513	166097	gateway_call	complete	4	kernel.read	outcome=ok
+1798735719087613	166097	gateway_op	complete	1	find	
+1798735719087654	166097	gateway_op	invoke	5	read	
+1798735719087674	166097	gateway_call	invoke	6	kernel.chain	limit_us=5000000
+1798735719087857	166130	daemon	invoke	113	kernel.chain	route=3.1 digest=a82bd74b6836f611 bytes=192
+1798735719087981	166130	daemon_work	invoke	114	read_unit	
+1798735719088708	166130	daemon_work	complete	114	read_unit	ran=true stopped_at_its_end=false
+1798735719088781	166130	daemon	complete	113	kernel.chain	outcome=ok
+1798735719088934	166097	gateway_call	complete	6	kernel.chain	outcome=ok
+1798735719088980	166097	gateway_call	invoke	7	kernel.read	limit_us=5000000
+1798735719089150	166130	daemon	invoke	115	kernel.read	route=3.1 digest=615119a773eae572 bytes=240
+1798735719089277	166130	daemon_work	invoke	116	read_unit	
+1798735719090084	166130	daemon_work	complete	116	read_unit	ran=true stopped_at_its_end=false
+1798735719090169	166130	daemon	complete	115	kernel.read	outcome=ok
+1798735719090308	166097	gateway_call	complete	7	kernel.read	outcome=ok
+1798735719090365	166097	gateway_op	complete	5	read	
+1798735719092986	166130	daemon	mark	0	route_gone	route=3.1
+1798735719098322	166130	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=opencode
+1798735719098722	166130	daemon	invoke	117	unnamed	route=4.1 digest=f2315446d5d3dba8 bytes=54
+1798735719099110	166130	daemon	complete	117	unnamed	outcome=ok
+1798735719099410	166130	daemon	mark	0	route_gone	route=4.1
+1798735719100460	166130	daemon	mark	0	route_bound	route=5.1 memory_on=false harness=opencode
+1798735719100868	166130	daemon	invoke	118	unnamed	route=5.1 digest=f2315446d5d3dba8 bytes=54
+1798735719100922	166130	daemon	complete	118	unnamed	outcome=ok
+1798735719101204	166130	daemon	mark	0	route_gone	route=5.1
+1798735719106728	166130	daemon	mark	0	route_bound	route=6.1 memory_on=false harness=cli
+1798735719107042	166097	gateway_op	invoke	8	find	
+1798735719107083	166097	gateway_call	invoke	9	kernel.read	limit_us=5000000
+1798735719107325	166130	daemon	invoke	119	kernel.read	route=6.1 digest=6865d9e0b8621820 bytes=282
+1798735719107439	166130	daemon	mark	0	memory_off_request	kernel.read
+1798735719107519	166130	daemon	complete	119	kernel.read	outcome=ok
+1798735719107678	166097	gateway_call	complete	9	kernel.read	outcome=ok
+1798735719107734	166097	gateway_op	complete	8	find	
+1798735719107752	166097	gateway_op	invoke	10	read	
+1798735719107768	166097	gateway_call	invoke	11	kernel.chain	limit_us=5000000
+1798735719107940	166130	daemon	invoke	120	kernel.chain	route=6.1 digest=a82bd74b6836f611 bytes=192
+1798735719107987	166130	daemon	mark	0	memory_off_request	kernel.chain
+1798735719108028	166130	daemon	complete	120	kernel.chain	outcome=ok
+1798735719108160	166097	gateway_call	complete	11	kernel.chain	outcome=ok
+1798735719108188	166097	gateway_op	complete	10	read	
+1798735719110703	166130	daemon	mark	0	route_gone	route=6.1
+1798735719118681	166130	daemon	mark	0	route_gone	route=1.1

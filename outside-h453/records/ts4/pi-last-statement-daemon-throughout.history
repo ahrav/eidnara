@@ -1,0 +1,97 @@
+1798735758486749	168138	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798735758488301	168138	daemon	invoke	1	session.status	route=1.1 digest=5a3a4b4398ff0962 bytes=54
+1798735758488785	168138	daemon	complete	1	session.status	outcome=store_unavailable
+1798735758489534	168138	daemon	mark	0	route_gone	route=1.1
+1798735758502851	168138	kernel	mark	0	store_open	log_bytes_left=0
+1798735758594548	168138	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798735758595505	168138	daemon	invoke	2	session.status	route=2.1 digest=5a3a4b4398ff0962 bytes=54
+1798735758597256	168138	daemon	complete	2	session.status	outcome=ok
+1798735758598314	168138	daemon	mark	0	route_gone	route=2.1
+1798735758599250	168138	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
+1798735758599915	168138	daemon	invoke	3	kernel.read	route=3.1 digest=6dbb235ed5b0bd9f bytes=159
+1798735758600349	168138	daemon_work	invoke	4	read_unit	
+1798735758601606	168138	daemon_work	complete	4	read_unit	ran=true stopped_at_its_end=false
+1798735758601704	168138	daemon	complete	3	kernel.read	outcome=ok
+1798735758602096	168138	daemon	mark	0	route_gone	route=3.1
+1798735759427649	168138	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=pi
+1798735759431355	168138	daemon	invoke	5	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759431574	168138	daemon	invoke	6	transform.boundary	route=4.1 digest=4fe3a28bd0b6e97b bytes=83
+1798735759431651	168138	daemon	invoke	7	memory.capture	route=4.1 digest=0e6208fc51416c63 bytes=302
+1798735759432094	168138	daemon	complete	6	transform.boundary	outcome=ok
+1798735759434959	168138	daemon	complete	5	memory.capture.next	outcome=ok
+1798735759438846	168138	daemon	invoke	8	transform	route=4.1 digest=be6c42add59cbf7f bytes=1600
+1798735759482510	168138	daemon	complete	7	memory.capture	outcome=ok
+1798735759495917	168138	daemon	complete	8	transform	outcome=ok
+1798735759574555	168138	daemon	invoke	9	memory.capture	route=4.1 digest=5fbc4ea879114ca7 bytes=276
+1798735759579509	168138	daemon	complete	9	memory.capture	outcome=ok
+1798735759582525	168138	daemon	invoke	10	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759588393	168138	daemon	complete	10	memory.capture.next	outcome=ok
+1798735759596220	168138	daemon	invoke	11	memory.capture.submit	route=4.1 digest=5a3537b2af3bc489 bytes=588
+1798735759602674	168138	kernel	invoke	12	commit	
+1798735759613712	168138	kernel	complete	12	commit	outcome=committed
+1798735759620064	168138	kernel	invoke	13	commit	
+1798735759622691	168138	kernel	complete	13	commit	outcome=committed
+1798735759625842	168138	daemon	complete	11	memory.capture.submit	outcome=ok
+1798735759629419	168138	daemon	invoke	14	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759631550	168138	daemon	complete	14	memory.capture.next	outcome=ok
+1798735759641086	168138	daemon	invoke	15	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759643606	168138	daemon	complete	15	memory.capture.next	outcome=ok
+1798735759649184	168138	daemon	invoke	16	memory.capture	route=4.1 digest=27c07148f306dcdf bytes=312
+1798735759650475	168138	daemon	invoke	17	transform	route=4.1 digest=384dd2a34055ba71 bytes=2658
+1798735759653338	168138	daemon	complete	16	memory.capture	outcome=ok
+1798735759668842	168138	daemon	complete	17	transform	outcome=ok
+1798735759677709	168138	daemon	invoke	18	memory.capture	route=4.1 digest=14145e23758188dd bytes=276
+1798735759681773	168138	daemon	complete	18	memory.capture	outcome=ok
+1798735759683667	168138	daemon	invoke	19	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759689267	168138	daemon	complete	19	memory.capture.next	outcome=ok
+1798735759693914	168138	daemon	invoke	20	memory.capture.submit	route=4.1 digest=fdc1bd26e2eaea02 bytes=628
+1798735759699711	168138	kernel	invoke	21	commit	
+1798735759709880	168138	kernel	complete	21	commit	outcome=committed
+1798735759716525	168138	kernel	invoke	22	commit	
+1798735759719084	168138	kernel	complete	22	commit	outcome=committed
+1798735759722371	168138	daemon	complete	20	memory.capture.submit	outcome=ok
+1798735759724737	168138	daemon	invoke	23	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759726803	168138	daemon	complete	23	memory.capture.next	outcome=ok
+1798735759736998	168138	daemon	invoke	24	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759738620	168138	daemon	complete	24	memory.capture.next	outcome=ok
+1798735759743142	168138	daemon	invoke	25	memory.capture	route=4.1 digest=5e6717169755a494 bytes=312
+1798735759744161	168138	daemon	invoke	26	transform	route=4.1 digest=ee1ad906dd9f4b82 bytes=3465
+1798735759747188	168138	daemon	complete	25	memory.capture	outcome=ok
+1798735759759038	168138	daemon	complete	26	transform	outcome=ok
+1798735759767027	168138	daemon	invoke	27	memory.capture	route=4.1 digest=fa51c4872739db4d bytes=276
+1798735759770955	168138	daemon	complete	27	memory.capture	outcome=ok
+1798735759772783	168138	daemon	invoke	28	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759778425	168138	daemon	complete	28	memory.capture.next	outcome=ok
+1798735759783029	168138	daemon	invoke	29	memory.capture.submit	route=4.1 digest=bd2d84b0d6eaaac8 bytes=628
+1798735759788663	168138	kernel	invoke	30	commit	
+1798735759795758	168138	kernel	complete	30	commit	outcome=committed
+1798735759802131	168138	kernel	invoke	31	commit	
+1798735759804676	168138	kernel	complete	31	commit	outcome=committed
+1798735759807979	168138	daemon	complete	29	memory.capture.submit	outcome=ok
+1798735759810142	168138	daemon	invoke	32	memory.capture.next	route=4.1 digest=3a166c31039978f1 bytes=185
+1798735759812356	168138	daemon	complete	32	memory.capture.next	outcome=ok
+1798735762828808	168138	daemon	mark	0	route_gone	route=4.1
+1798735763667519	168138	daemon	mark	0	route_bound	route=5.1 memory_on=true harness=pi
+1798735763671208	168138	daemon	invoke	33	memory.capture.next	route=5.1 digest=3b7d920335cd628d bytes=185
+1798735763671514	168138	daemon	invoke	34	memory.capture	route=5.1 digest=10f0498352af48fc bytes=304
+1798735763671589	168138	daemon	invoke	35	transform.boundary	route=5.1 digest=782c99bd06161a9f bytes=83
+1798735763672229	168138	daemon	complete	35	transform.boundary	outcome=ok
+1798735763677057	168138	daemon	complete	34	memory.capture	outcome=ok
+1798735763677483	168138	daemon	complete	33	memory.capture.next	outcome=ok
+1798735763678975	168138	daemon	invoke	36	transform	route=5.1 digest=ce51ee92d6a6e95b bytes=1602
+1798735763695539	168138	kernel	invoke	37	commit	
+1798735763695977	168138	daemon	complete	36	transform	outcome=ok
+1798735763698720	168138	kernel	complete	37	commit	outcome=committed
+1798735763770546	168138	daemon	invoke	38	memory.capture	route=5.1 digest=2b157f2a4d046004 bytes=276
+1798735763775410	168138	daemon	complete	38	memory.capture	outcome=ok
+1798735763778520	168138	daemon	invoke	39	memory.capture.next	route=5.1 digest=3b7d920335cd628d bytes=185
+1798735763784898	168138	daemon	complete	39	memory.capture.next	outcome=ok
+1798735763792621	168138	daemon	invoke	40	memory.capture.submit	route=5.1 digest=7b9f72d30328844a bytes=429
+1798735763798209	168138	kernel	invoke	41	commit	
+1798735763800887	168138	kernel	complete	41	commit	outcome=committed
+1798735763807257	168138	kernel	invoke	42	commit	
+1798735763809785	168138	kernel	complete	42	commit	outcome=committed
+1798735763813053	168138	daemon	complete	40	memory.capture.submit	outcome=ok
+1798735763816166	168138	daemon	invoke	43	memory.capture.next	route=5.1 digest=3b7d920335cd628d bytes=185
+1798735763818472	168138	daemon	complete	43	memory.capture.next	outcome=ok
+1798735763833826	168138	daemon	mark	0	route_gone	route=5.1

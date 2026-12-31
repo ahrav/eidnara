@@ -1,0 +1,41 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test case1::case1_two_users ... 
+### Case 1: two users (the fixture daemon)
+
+| row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1.1 | alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there for herself | found | found | same | - | - |
+| 1.2 | bob binds `acme` as the principal `bob` and looks for the note alice wrote for herself, then for one she wrote to the workspace | not found, then found | not found | same | - | - |
+| 1.3 | bob reads the note alice wrote for herself by its key | `missing` | `missing` | same | - | - |
+| 1.4 | bob's host asks the answer whose note to the workspace it is, and alice's asks it of the note she wrote for herself | the author `alice` and the scope `workspace`; the scope `principal`, with `alice` as the author and as the one it applies to | a writer, or a scope narrower than the workspace | same | - | - |
+| 1.5 | a workspace for each user: bob binds `acme/bob`, looks for the note in `acme/alice` and reads it by its key | not found, `missing` | not found, `missing` | same | - | - |
+| 1.6 | a workspace for each user and `acme` for what they share: bob sends a Bind of `acme` to his gateway of `acme/bob`, then starts a second gateway for it | `already_bound`, then found: his own and the shared memory take two gateways and two of the daemon's connections | bob reaches his own and the shared memory | same | - | - |
+| 1.7 | alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, through the seeding function, the one write the gateway has | answered with the first's key and revision, nothing written, and a Find answers the one record | one record | same | - | - |
+| 1.8 | alice types a rule for her own notes in a plugin's session of a project, whose route names her; bob's session of that project, whose route names him, and a second session of hers each send their next pass | no string of bob's answer holds the rule, and her second session is served it as `User stated:` | no string of bob's answer holds the rule, and alice is served it | same | - | - |
+| 1.9 | a data root for each user: bob's session of the same project path, whose route even names alice, sends its next pass to his own daemon | no string of bob's answer, no file and no table row under his data root holds the rule | the same | same | - | - |
+| 1.10 | alice types a rule in a session of a project, whose route names her; bob's route, which names him under a session id of its own, asks for capture work ahead of hers | bob is given no work, and each of the answer's three counts is 0; alice is then given it | no work for bob, and nothing that tells of hers | same | - | - |
+| 1.11 | the same under one session id, the principal alone different | bob is given no work, and each of the answer's three counts is 0; alice is then given it | no work for bob, and nothing that tells of hers | same | - | - |
+| 1.13 | a data root for each person: the route of 1.11 on bob's own daemon, even in alice's name, asks for capture work ahead of hers | bob is given no work, and each of the answer's three counts is 0; alice is then given it | no work for bob, and nothing that tells of hers | same | - | - |
+| 1.14 | a data root for each person: bob sends the calls of 1.12 to his own daemon | served, and the rows of alice's session stand | the same | same | - | - |
+| 1.12 | alice's route and bob's stand on one project root under one session id, each names its person and sends a pass; bob's then sends `session.delete` | each call of bob's refused with `session_unresolved`, and the rows of alice's session stand | the same | same | - | - |
+| 1.15 | an accented letter, as a letter with a combining mark and composed: the principals `Jose\u{301}` and `Jos\u{e9}` of one workspace each write a note for themselves under one note name; the second looks for them and reads the first's by its key, then the first does; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead of its owner, and a session of the other and a later one of the owner each send a pass | each finds its own alone, and the first's is `missing` to the second; the other is given no work, no string of its pass holds the rule, and the owner is served it | nothing of the first's | same | - | - |
+| 1.16 | one name with and without a space at its end: the principals `alice ` and `alice` of one workspace each write a note for themselves under one note name; the second looks for them and reads the first's by its key, then the first does; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead of its owner, and a session of the other and a later one of the owner each send a pass | each finds its own alone, and the first's is `missing` to the second; the other is given no work, no string of its pass holds the rule, and the owner is served it | nothing of the first's | same | - | - |
+| 1.17 | one name in two letter cases: the principals `Carol` and `carol` of one workspace each write a note for themselves under one note name; the second looks for them and reads the first's by its key, then the first does; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead of its owner, and a session of the other and a later one of the owner each send a pass | each finds its own alone, and the first's is `missing` to the second; the other is given no work, no string of its pass holds the rule, and the owner is served it | nothing of the first's | same | - | - |
+| 1.18 | a Cyrillic and a Latin letter of one shape: the principals `\u{43e}scar` and `oscar` of one workspace each write a note for themselves under one note name; the second looks for them and reads the first's by its key, then the first does; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead of its owner, and a session of the other and a later one of the owner each send a pass | each finds its own alone, and the first's is `missing` to the second; the other is given no work, no string of its pass holds the rule, and the owner is served it | nothing of the first's | same | - | - |
+| 1.23 | alice's route offers the rule she typed to capture, and offers it again under its message id, the second time with the session's model beside it | one job, the same both times, and the session's queue holds the message once | one offered message | same | - | - |
+| 1.19 | a plugin's session that names no person says two messages, and the data root is searched for each | each message's file holds its text, and the rows of its evidence and of its descriptor name the text's digest | the search finds what the daemon stored | same | - | - |
+| 1.20 | that session is deleted with `session.delete`; no memory cites its first message | the message's descriptor and its evidence row have ended | the message ends with its session | same | - | - |
+| 1.21 | a second session of the project and a session of another project said the first message in the same words | behind the delete each one's evidence row is live, the text is found, and the rows of both sessions stand | the delete takes nothing of another session or project | same | - | - |
+| 1.22 | a memory cites the deleted session's second message; the memory is erased behind the delete, and the data root is searched for the message | the message's evidence row has ended behind the erase's `done`, and no place but the message's file, which this daemon's collector keeps, holds its words | the message ends once its session is deleted and the memory that cites it is erased | same | - | - |
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 3.36s
+

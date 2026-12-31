@@ -1,0 +1,8 @@
+pi-restart-queued-once	crashes	exit=0	pass=1	fail=0	history_lines=61	seconds=4
+pi-restart-away-for-the-second	crashes	exit=0	pass=1	fail=0	history_lines=121	seconds=11
+pi-last-statement-daemon-throughout	stale-updates	exit=0	pass=1	fail=0	history_lines=97	seconds=6
+cassette-replay-tool-loop	replay	exit=0	pass=1	fail=0	history_lines=29	seconds=63
+cassette-planted-credential	replay	exit=1	pass=0	fail=1	history_lines=9	seconds=8
+opencode-disabled-own-compaction	disabled	exit=0	pass=1	fail=0	history_lines=1	seconds=10
+cassette-replay-file	replay	exit=0	pass=3	fail=0	history_lines=57	seconds=8
+compare-scripted	stale-updates,cancellation,disabled	exit=0	pass=23	fail=0	history_lines=2794	seconds=292
