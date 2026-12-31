@@ -74,6 +74,8 @@ pub use backup::{
     RestoreFault, RestorePhase, owner_is_current_for_test, restore_marker_is_valid_for_test,
     sensitivity_bearing_tables_for_test, verify_backup_with_deadline_for_test,
 };
+/// Seat h418's second prototype switch (research alone): whether a collection looks at each object under one read of the store and takes to the writer only those that the read shows no live row for. `0` is off, `1` is on, and `2`, which stands, takes the word of the variable `H418_LOOK_FIRST` of the environment, where `1` is on and anything else, or no word, is off: the default branch's behaviour.
+pub static H418_LOOK_FIRST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
 pub use cas::ENDED_ARTIFACTS_BYTES_BOUND;
 pub use cas::{
     ARTIFACT_DELETION_SOURCE_KIND, ArtifactDeletionIdentity, ArtifactDeletionKind,

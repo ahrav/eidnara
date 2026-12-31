@@ -513,12 +513,45 @@ impl KernelStore {
         for candidate in reclaim_state {
             candidates.insert(candidate.digest.clone(), candidate);
         }
-        for object in self.scan_objects()? {
+        // h418: with the switch on, an object that one read of the store shows a live row for, and that no reclaim row names, is left out: the writer's step would find the same row and keep it.
+        let look_first = match crate::H418_LOOK_FIRST.load(Ordering::SeqCst) {
+            0 => false,
+            1 => true,
+            _ => std::env::var("H418_LOOK_FIRST").is_ok_and(|word| word == "1"),
+        };
+        let objects = self.scan_objects()?;
+        let reader = if look_first {
+            Some(self.lock_reader()?)
+        } else {
+            None
+        };
+        let mut is_live = match &reader {
+            Some(reader) => Some(
+                reader
+                    .prepare_cached(
+                        "SELECT EXISTS(SELECT 1 FROM evidence_meta
+                                       WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL)",
+                    )
+                    .map_err(crate::map_sqlite_to_io)?,
+            ),
+            None => None,
+        };
+        for object in objects {
+            if let Some(is_live) = &mut is_live
+                && !candidates.contains_key(&object.digest)
+                && is_live
+                    .query_row([&object.digest], |row| row.get::<_, bool>(0))
+                    .map_err(crate::map_sqlite_to_io)?
+            {
+                continue;
+            }
             candidates
                 .entry(object.digest.clone())
                 .and_modify(|candidate| candidate.modified_at = object.modified_at)
                 .or_insert(object);
         }
+        drop(is_live);
+        drop(reader);
         Ok(candidates.into_values().collect())
     }
 

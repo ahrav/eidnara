@@ -401,8 +401,16 @@ fn end_uncited_captures(
     Ok(!receipt?.replayed)
 }
 
+/// Seat h418: a probe's word for the switch below, in milliseconds; `u64::MAX` leaves the environment's standing.
+pub(crate) static H418_DRAIN_OVERRIDE_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(u64::MAX);
+
 /// Seat h418's prototype switch (research alone): the milliseconds for which one pass goes on with a bounded step of [`kernel_slice`] while that step keeps coming up with work. `0`, which stands where `H418_DRAIN_MS` is unset, is the default branch's behaviour: one call of each step a pass.
 fn h418_drain_for() -> Duration {
+    let word = H418_DRAIN_OVERRIDE_MS.load(Ordering::SeqCst);
+    if word != u64::MAX {
+        return Duration::from_millis(word);
+    }
     let millis = std::env::var("H418_DRAIN_MS")
         .ok()
         .and_then(|text| text.parse().ok())
@@ -420,13 +428,21 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
-    // h418: each bounded step is repeated while it comes up full, until the pass has drained for this long.
-    let drain_until = Instant::now() + h418_drain_for();
-    let again = |full: bool| full && !cancelled() && Instant::now() < drain_until;
+    // h418: each bounded step is repeated while it comes up full, for this long a step. The time is the step's own, so that the walk of the artifacts, whose time grows with the store, takes none of it.
+    let drain_for = h418_drain_for();
+    // Between two calls of a step the pass lets go of the store for two milliseconds: a thread that waits for the writer is not woken ahead of a caller that takes it again at once, and a capture beside the first form of this drain waited for as long as the drain went on.
+    let again = |since: Instant, full: bool| {
+        let go = full && !cancelled() && since.elapsed() < drain_for;
+        if go {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        go
+    };
     let full_page = kernel::MAX_EXPIRED_CAPTURES_PER_CALL;
+    let since = Instant::now();
     let mut expiry = kernel.expire_local_file_captures(now_ms)?;
     let mut last = expiry;
-    while again(last.retired + last.retained >= full_page) {
+    while again(since, last.retired + last.retained >= full_page) {
         last = kernel.expire_local_file_captures(now_ms)?;
         expiry.retired += last.retired;
         expiry.retained += last.retained;
@@ -435,10 +451,11 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
+    let since = Instant::now();
     let mut harness = kernel.expire_harness_captures(now_ms)?;
     harness_expiry.set(harness);
     let mut last = harness;
-    while again(last.retired + last.retained >= full_page) {
+    while again(since, last.retired + last.retained >= full_page) {
         last = kernel.expire_harness_captures(now_ms)?;
         harness.retired += last.retired;
         harness.retained += last.retained;
@@ -449,8 +466,9 @@ fn kernel_slice(
         return Ok(None);
     }
     // A failure here is the slice's answer behind the steps below, which need nothing of it.
+    let since = Instant::now();
     let mut ended = end_uncited_captures(kernel, now_ms);
-    while again(matches!(ended, Ok(true))) {
+    while again(since, matches!(ended, Ok(true))) {
         match end_uncited_captures(kernel, now_ms) {
             Ok(true) => {}
             Ok(false) => break,
@@ -464,18 +482,20 @@ fn kernel_slice(
         return Ok(None);
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
+    let since = Instant::now();
     let mut retired = kernel.expire_use_outcomes(now_ms)?.retired;
     advanced |= retired > 0;
-    while again(retired >= kernel::MAX_EXPIRED_USE_OUTCOMES_PER_CALL) {
+    while again(since, retired >= kernel::MAX_EXPIRED_USE_OUTCOMES_PER_CALL) {
         retired = kernel.expire_use_outcomes(now_ms)?.retired;
     }
     let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
     else {
         return Ok(None);
     };
+    let since = Instant::now();
     let (_, mut reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
     let mut went = reclaimed;
-    while again(went > 0) {
+    while again(since, went > 0) {
         went = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?.1;
         reclaimed += went;
     }
