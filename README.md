@@ -1647,22 +1647,24 @@ it exits 1:
   built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
   `record` has the state `current`, and run the same command again. Behind a start of the daemon run no rebuild, also
   where one was `refused`: the daemon builds the search files again by itself. Wait until the status reads `admitted`
-  under `admission` and `current` under `record`, and run the same command again. Where the status keeps saying `did
-  not advance`, it says why; where that says that a file is missing or damaged, this release may have no command that
-  ends the `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for
-  every project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers
-  `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery). Where the
-  status shows the `record` as `disabled`, search is turned off, and `eidnara-host search recover --authorization <word>`
-  alone ends the `pending`: it turns search on again and stores the word, so put no text of the memory in it. Then wait
-  for the status as behind a start, and run the same command again.
+  under `admission` and `current` under `record`, and run the same command again; where it still names this cause, run
+  the rebuild. Where the status keeps saying `did not advance`, it says why; where that says that a file is missing or
+  damaged, this release may have no command that ends the `pending`. The memory's text is replaced in the store all the
+  same. The search files in use are one set for every project on this data root, so the rebuild makes them again for all
+  of these. Where the rebuild answers `not_current` or `unavailable`, see
+  [Disable and recovery](docs/search-projection.md#disable-and-recovery). Where the status shows the `record` as
+  `disabled`, search is turned off, and `eidnara-host search recover --authorization <word>` alone ends the
+  `pending`: it turns search on again and stores the word, so put no text of the memory in it. Then wait for the status
+  as behind a start, and run the erase again.
 - The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its
   work behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may
   still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
   `eidnara-host search status` shows whether search is blocked or was disabled. Where `eidnara daemon status` reads
-  `kernel_ingestion_fail_closed`, the daemon could not write or remove a stored file and does not try again. First put
-  right what stops it, such as the rights of the directories under `eidnara/context/kernel/artifacts` in the data home
-  or a volume that is read-only; then run `eidnara daemon restart` and the same command again. Where the `record` of the
-  search status has the state `disabled` and `deregistered` is `false` and `through` is a number, run
+  `kernel_ingestion_fail_closed`, the daemon could not write or remove a stored file and takes no new one until it is
+  started again. First put right what stops it, such as the rights of the directories under
+  `eidnara/context/kernel/artifacts` in the data home or a volume that is read-only; then run `eidnara daemon restart`
+  and the same command again. Where the `record` of the search status has the state `disabled` and
+  `deregistered` is `false` and `through` is a number, run
   `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put no
   text of the memory in them; where it answers `abandoned`, run the same erase command again. Where memory review is
   turned on, a review can hold such a copy, also a review of another project whose memory had the same words. The erase
