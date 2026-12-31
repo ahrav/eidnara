@@ -35,7 +35,7 @@ each of three words (`zq<person><name>b`, `…f`, `…r`) the files under the da
 and column (`rig/rows.ts`), and the requests that the scripted model received with it, by caller (`rig/peerscan.ts`).
 The plain day has the shell print `b`, a failing shell line print `f` and a file read return `r`, then 24 lines, a
 wrapup, a status and a second session; `H415_STEPS=rig/steps415/<file>` gives another day (`aug`, `question`, `qa`,
-`sg`, `late`, `fc`, `bang`, `reduce`, `rm`, `todo`, `todo2`, `todo0`). `rig/batch.sh`, `batch2.sh`, `batchq.sh` and
+`sg`, `late`, `fc`, `bang`, `reduce`, `rm`, `todo`, `todo2`, `todo0`, `write`). `rig/batch.sh`, `batch2.sh`, `batchq.sh` and
 `batch-todo.sh` hold the person's file of each case. `rig/sum.sh` prints one line a case, `rig/words.sh` counts the
 lines of each surface that name the list, `rig/reqtrace.ts` lists the harness's requests in order with the count of
 each word. The scripts hold this run's scratch directory at their heads.
@@ -65,3 +65,4 @@ each word. The scripts hold this run's scratch directory at their heads.
 | `rq0` … `rq5`, `rv2`, `rv3`, `xqa`, `xqb`, `zqc`, `zqu` | OpenCode's question tool |
 | `wtd`, `ytd`, `ytu`, `yt0`, `xtd`, `ztu` | the to-do list behind a fold |
 | `ypd`, `ypu`, `xpd` | the to-do cases on the prototype's build |
+| `ywl`, `ywu`, `xwl`, `zwu` | a memory and a note written in the answer to a listed result (table 2, row 10), on the prototype's build |

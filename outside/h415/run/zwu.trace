@@ -1,0 +1,6 @@
+  1 09:32:13 zqzwur:0 zqzwub:0 zqzwuf:0 | Good morning. The build listens on port 4242. 
+  2 09:32:23 zqzwur:0 zqzwub:2 zqzwuf:0 | §3§ Run the lookup, then remember what it said and note it. CALL bash 
+  3 09:32:23 zqzwur:0 zqzwub:2 zqzwuf:1 | <tool result> 
+  4 09:32:23 zqzwur:0 zqzwub:4 zqzwuf:1 | <tool result> <tool result> 
+  5 09:32:25 zqzwur:1 zqzwub:4 zqzwuf:1 | §8§ Now, a turn later, remember it. CALL eidnara_memory {"action":"cre
+  6 09:32:25 zqzwur:2 zqzwub:4 zqzwuf:1 | <tool result> 
