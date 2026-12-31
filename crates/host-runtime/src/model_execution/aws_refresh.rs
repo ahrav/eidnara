@@ -300,7 +300,8 @@ impl SourceOwner {
     }
 
     /// How many refreshes stopped waiting for the removal of their helper's crash-ownership
-    /// record. Each removal keeps running, so the registry says whether a record remains.
+    /// record. A removal that has started keeps running and one that has not never runs, so the
+    /// registry says whether a record remains.
     pub fn records_retained(&self) -> usize {
         self.0.read().records_retained
     }

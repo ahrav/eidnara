@@ -647,23 +647,21 @@ pub(super) async fn run_with_child_release(
     });
 
     let handshake_abort = abort_registration.clone();
-    // The registrar runs as a task of its own: tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends.
-    let mut registrar_job = tokio::spawn(registrar);
+    let mut registrar = Box::pin(registrar);
     let mut registrar = tokio::spawn(async move {
-        let ended = handshake_abort.run_until_cancelled(&mut registrar_job);
+        let ended = handshake_abort.run_until_cancelled(&mut registrar);
         let ended = tokio::time::timeout_at(handshake_deadline, ended).await;
         let Some((pid_report_read, _exec_barrier_write, _pid_reported_send)) =
             take_ends(&unstarted_ends)
         else {
-            // A job that has started keeps its ends, and its record is awaited. A job whose submission panicked can still have started on a thread that came later. No handle reaches its record then: the run tears its group down as unregistered, and the record stays for a successor's sweep.
-            let ended = match ended {
+            // A job that has started keeps its ends, and its record is awaited.
+            return match ended {
                 Ok(Some(ended)) => ended,
-                _ => registrar_job.await,
+                _ => registrar.await,
             };
-            return ended.unwrap_or(Ok(None));
         };
         // A registrar that still waits for a slot leaves the queue, so the next free slot goes to a job that has work.
-        registrar_job.abort();
+        drop(registrar);
         // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The read turns ready with the pid's first byte, or when `spawn` returns without one. It needs no slot, no pool thread and no poll or epoll watch, which the system can refuse for as long as the run lasts. An error of its own closes both ends.
         rustix::io::ioctl_fionbio(&pid_report_read, true)?;
         while let Err(Errno::AGAIN | Errno::INTR) = rustix::io::read(&pid_report_read, &mut [0]) {
@@ -1275,8 +1273,8 @@ pub(crate) async fn bounded_cleanup(
     }
 }
 
-/// Blocking filesystem and `/proc` jobs are admitted through this many slots, each held until the job actually returns rather than until its caller stops waiting.
-/// A caller that times out drops only its join handle; without the slot, repeated sends against a stalled filesystem would pile up detached jobs, their captured descriptors, and pool threads without bound.
+/// Blocking filesystem and `/proc` jobs are admitted through this many slots. A job that has started holds its slot until it returns rather than until its caller stops waiting.
+/// A caller that times out leaves a started job running; without the slot, repeated sends against a stalled filesystem would pile up detached jobs, their captured descriptors, and pool threads without bound.
 pub(crate) const BLOCKING_SLOTS: usize = 4 * super::config::MAX_BACKEND_PROCESSES;
 
 fn blocking_slots() -> &'static Arc<tokio::sync::Semaphore> {
@@ -1286,7 +1284,7 @@ fn blocking_slots() -> &'static Arc<tokio::sync::Semaphore> {
 
 /// Whether every blocking filesystem job of this process has returned.
 ///
-/// A waiter that stops waiting for a job leaves it running, and the job keeps its slot until it returns. A private-directory creation or a record publication that a run stopped waiting for is such a job, and its entry reaches the registry when it returns. Free slots therefore mean that every entry this process will write is already on disk.
+/// A waiter that stops waiting for a job that has started leaves it running, and the job keeps its slot until it returns. A private-directory creation or a record publication that a run stopped waiting for is such a job, and its entry reaches the registry when it returns. Free slots therefore mean that every entry this process will write is already on disk.
 ///
 /// A dropped [`PrivateDir`] hands its removal to the cleanup thread, which holds no slot, so the removals that thread still owes are counted beside the slots.
 pub(crate) fn filesystem_jobs_idle() -> bool {
@@ -1359,8 +1357,9 @@ fn count_removal_error(path: &Path) {
 }
 
 /// Runs a synchronous `/proc` or filesystem step on the blocking pool so it never stalls a runtime worker.
-/// A cancelled or panicked blocking task reads as an unknown answer. A submission is no such task: tokio panics in the caller when the system refuses the pool its first thread, and the queued job keeps its slot.
-/// The slot moves into the job, so a stalled job keeps its slot until it returns and callers behind it wait (and time out) instead of adding more.
+/// A cancelled or panicked blocking task reads as an unknown answer, and so does a submission that tokio panics in, as it does when the system refuses the pool its first thread. The submission has a task of its own, which holds that panic.
+/// The slot moves into the job when it starts, so a stalled job keeps its slot until it returns and callers behind it wait (and time out) instead of adding more.
+/// Until then the slot and the work belong to this future. A job that is taken back behind its refusal, or whose caller drops the future first, never runs, and its slot is free again.
 pub(crate) async fn off_runtime<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> io::Result<T> {
@@ -1368,12 +1367,26 @@ pub(crate) async fn off_runtime<T: Send + 'static>(
         .acquire_owned()
         .await
         .map_err(|_| io::Error::other("blocking slots are closed"))?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        work()
+    let (answer, answered) = tokio::sync::oneshot::channel();
+    // The queued job reaches this cell only while the future stands: tokio keeps a refused job in its queue, and reports no `EAGAIN` while the pool has another thread. The slot is dropped last, since the drop of the work can owe a removal that `filesystem_jobs_idle` counts.
+    let unstarted = Arc::new(Mutex::new(Some((work, answer, slot))));
+    let queued = Arc::downgrade(&unstarted);
+    let submission = tokio::spawn(async move {
+        tokio::task::spawn_blocking(move || {
+            let started = queued.upgrade().and_then(|unstarted| take_ends(&unstarted));
+            if let Some((work, answer, _slot)) = started {
+                let _ = answer.send(work());
+            }
+        })
+        .await
+    });
+    let ended = submission.await.flatten();
+    // A job that still stands in the cell was refused, and its answer ends here. One that another thread took first has started, so its answer is waited for.
+    drop(take_ends(&unstarted));
+    answered.await.map_err(|lost| {
+        let err = ended.map_or_else(|err| err.to_string(), |()| lost.to_string());
+        io::Error::other(format!("blocking task failed: {err}"))
     })
-    .await
-    .map_err(|err| io::Error::other(format!("blocking task failed: {err}")))
 }
 
 /// Takes what stands in the cell. Of a job and a waiter that gives up, the one that comes second finds it empty.
@@ -1549,15 +1562,29 @@ async fn terminate_group(
     signalled
 }
 
-/// Ends what `enter_work_dir` began behind a child that is proven gone: empties the shared working directory, where the run had it, and gives its lock back. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup. It is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it, except where the job never started; the next run that enters empties the directory.
+/// Ends what `enter_work_dir` began behind a child that is proven gone: empties the shared working directory, where the run had it, and gives its lock back. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup. It is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it, also where the job never started; the next run that enters empties the directory, and the count stays.
 pub(crate) async fn leave_work_dir(
     held: Option<std::os::fd::OwnedFd>,
     run_dir: PathBuf,
     limits: &SubprocessLimits,
 ) -> Result<(), CleanupFailure> {
     let Some(held) = held else { return Ok(()) };
+    /// Counts an emptying under the run's directory when it is dropped with that directory in it.
+    struct Unproven(Option<PathBuf>);
+    impl Drop for Unproven {
+        fn drop(&mut self) {
+            if let Some(run_dir) = &self.0 {
+                count_removal_error(run_dir);
+            }
+        }
+    }
+    let mut unproven = Unproven(Some(run_dir));
     let emptied = off_runtime(move || {
-        group_registry::empty_dir(&held).inspect_err(|_| count_removal_error(&run_dir))
+        let emptied = group_registry::empty_dir(&held);
+        if emptied.is_ok() {
+            unproven.0.take();
+        }
+        emptied
     });
     let left = tokio::time::timeout(limits.termination_grace, emptied).await;
     let left = left.map_err(|_| cleanup_unproven())?.flatten();
@@ -3396,7 +3423,7 @@ pub mod group_registry {
 
     /// Counts what this process still holds in `root`.
     ///
-    /// A run reports a cleanup or record failure when the bounded wait on its removal ends first. The removal keeps running on the blocking pool or the cleanup thread and usually completes, so the run's verdict can outlive the files it describes. The registry is the record of what such a removal left: once it has returned without an error, the host holds that run's prompt material or coordination state exactly when an entry here still names it. A removal that returned an error or was never attempted is counted apart (`StateRoot::removal_errors`), because its directory may have left its name.
+    /// A run reports a cleanup or record failure when the bounded wait on its removal ends first. A removal that has started keeps running on the blocking pool or the cleanup thread and usually completes, so the run's verdict can outlive the files it describes. The registry is the record of what such a removal left: once it has returned without an error, the host holds that run's prompt material or coordination state exactly when an entry here still names it. A removal that returned an error or was never attempted is counted apart (`StateRoot::removal_errors`), because its directory may have left its name.
     ///
     /// The read removes nothing and signals no process. A published record this host cannot interpret fails the read, as does an entry of the registry that is neither a directory nor a regular file of this user, under any name, so the caller keeps the answer it had. Below `runs/` an entry counts by its name alone, whatever it is.
     ///
@@ -4388,9 +4415,7 @@ mod tests {
         }
 
         /// Polls `run` once, and says whether it has ended.
-        async fn ends_in_a_poll(
-            mut run: std::pin::Pin<&mut impl Future<Output = io::Result<SubprocessResult>>>,
-        ) -> bool {
+        async fn ends_in_a_poll<T>(mut run: std::pin::Pin<&mut impl Future<Output = T>>) -> bool {
             std::future::poll_fn(|context| Poll::Ready(run.as_mut().poll(context).is_ready())).await
         }
 
@@ -4745,7 +4770,7 @@ mod tests {
             }
         }
 
-        /// Rejects a waiter that ends with its registrar's panic: tokio panics where the system refuses the pool its first thread, and the queued job keeps the pipe ends.
+        /// Rejects a waiter that ends with its registrar's panic: tokio panics where the system refuses the pool its first thread, and the child still stands at its barrier.
         #[test]
         fn a_pool_without_a_thread() {
             in_a_child_of("a_pool_without_a_thread", |_, data| {
@@ -4903,7 +4928,286 @@ mod tests {
             });
         }
 
-        /// Rejects a cancellation that frees the child and still answers `TeardownUnconfirmed`, and one that aborts the registrar's task alone: a job queued for a thread keeps the pipe ends.
+        /// Holds this process's soft limit of threads at 1, where the system refuses each new one with `EAGAIN`.
+        struct NoThread(Rlimit);
+
+        impl NoThread {
+            /// `None` where the lowered limit refuses no thread, as for a privileged user: the case then shows nothing, and fails under `CI`.
+            fn left() -> Option<Self> {
+                let threads = getrlimit(Resource::Nproc);
+                let one = Rlimit {
+                    current: Some(1),
+                    ..threads
+                };
+                setrlimit(Resource::Nproc, one).expect("the soft limit lowers");
+                let lowered = Self(threads);
+                if std::thread::Builder::new().spawn(|| {}).is_err() {
+                    return Some(lowered);
+                }
+                let unbound = "the lowered limit refused no thread, so this run shows nothing";
+                assert!(std::env::var_os("CI").is_none(), "{unbound}");
+                eprintln!("{unbound}");
+                None
+            }
+        }
+
+        impl Drop for NoThread {
+            fn drop(&mut self) {
+                setrlimit(Resource::Nproc, self.0).expect("the soft limit rises");
+            }
+        }
+
+        /// A runtime of the daemon's kind. Its workers are threads of the pool, so tokio queues a job whose thread is refused and reports nothing. The runtime of `in_a_child_of` has no thread in its pool until its first job, and tokio panics in the submitter where the system refuses that one.
+        fn two_worker_runtime() -> Runtime {
+            let mut builder = tokio::runtime::Builder::new_multi_thread();
+            let builder = builder.enable_all().worker_threads(2);
+            builder.build().expect("runtime")
+        }
+
+        /// How long a caller waits for a job that no thread takes.
+        const ABANDONED: Duration = Duration::from_millis(100);
+
+        /// Whether the helper's answer is the error of a failed blocking task.
+        fn is_failed_task<T>(answer: &io::Result<T>) -> bool {
+            matches!(answer, Err(refused) if refused.kind() == io::ErrorKind::Other
+                && refused.to_string().starts_with("blocking task failed: "))
+        }
+
+        /// Rejects a teardown that unwinds its run where the pool gets no thread, and one that reads the refused member scan as an empty group.
+        #[test]
+        fn a_pool_thread_refused_during_teardown() {
+            in_a_child_of("a_pool_thread_refused_during_teardown", |_, data| {
+                const POOL: &str = "retiring-pool";
+                let mut builder = tokio::runtime::Builder::new_current_thread();
+                builder.enable_all().max_blocking_threads(1);
+                builder.thread_name(POOL).thread_keep_alive(SHORT);
+                let runtime = builder.build().expect("runtime");
+                let pool_threads = || {
+                    let threads = fs::read_dir("/proc/self/task").expect("the threads");
+                    let named = |thread: &fs::DirEntry| {
+                        let name = fs::read_to_string(thread.path().join("comm"));
+                        name.is_ok_and(|name| name.trim_end() == POOL)
+                    };
+                    threads.flatten().filter(named).count()
+                };
+                // The harness ends when the case drops its end of this pipe.
+                let (awaited, held) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)
+                    .expect("a pipe for the harness");
+                let spec = SubprocessSpec {
+                    executable: "/bin/cat".into(),
+                    args: vec![format!("/dev/fd/{}", awaited.as_raw_fd()).into()],
+                    inherit_fds: vec![awaited.as_raw_fd()],
+                    ..marking(data, data)
+                };
+                let limits = SubprocessLimits {
+                    termination_grace: SHORT * 5,
+                    ..Default::default()
+                };
+                let cancel = CancellationToken::new();
+                let mut run = std::pin::pin!(run_within(spec, limits, &cancel));
+                let retired = || records(data) == 1 && pool_threads() == 0;
+                let retired = until_within(PATIENCE, retired, "the pool keeps its thread");
+                runtime.block_on(until_ahead_of(run.as_mut(), retired));
+                let Some(_lowered) = NoThread::left() else {
+                    return;
+                };
+                drop(held);
+                let ended = std::panic::AssertUnwindSafe(|| runtime.block_on(run));
+                let ended = std::panic::catch_unwind(ended);
+                let ended = ended.expect("the refused thread unwound the run");
+                let result = ended.expect("a started run is a result");
+                assert_eq!(result.end, SubprocessEnd::TeardownUnconfirmed);
+                assert_eq!(records(data), 1, "the unproven run's record is gone");
+            });
+        }
+
+        /// Rejects a helper whose refused jobs keep their slots: as many refusals as there are slots stop it for its own callers. On the runtime of two workers nothing tells the helper of a refusal, and a caller that gives up frees the slot.
+        #[test]
+        fn refused_submissions_give_their_slots_back() {
+            in_a_child_of("refused_submissions_give_their_slots_back", |runtime, _| {
+                for (runtime, told) in [(runtime, BLOCKING_SLOTS), (&two_worker_runtime(), 0)] {
+                    let Some(lowered) = NoThread::left() else {
+                        return;
+                    };
+                    runtime.block_on(async {
+                        let submit = |_| tokio::spawn(timeout(ABANDONED, off_runtime(|| ())));
+                        let callers: Vec<_> = (0..BLOCKING_SLOTS).map(submit).collect();
+                        let (mut refused, mut abandoned) = (0, 0);
+                        for caller in callers {
+                            match caller.await {
+                                Ok(Ok(answer)) => refused += usize::from(is_failed_task(&answer)),
+                                Ok(Err(_)) => abandoned += 1,
+                                Err(_) => {}
+                            }
+                        }
+                        let idle = filesystem_jobs_idle();
+                        drop(lowered);
+                        let answer = timeout(BOUND, off_runtime(|| ())).await;
+                        let answer = answer
+                            .expect("the helper is still unanswered 3 s after the limit rose");
+                        answer.expect("the pool has its thread");
+                        assert!(idle, "a job that never ran keeps its slot");
+                        assert_eq!((refused, abandoned), (told, BLOCKING_SLOTS - told));
+                    });
+                }
+            });
+        }
+
+        /// Submits a job that no thread takes and waits for it for `ABANDONED`. Behind the answer a thread comes. Gives the answer, whether every slot was free ahead of that thread, and whether the job ran.
+        fn refused_ahead_of_a_thread(
+            runtime: &Runtime,
+        ) -> Option<(Option<io::Result<()>>, bool, bool)> {
+            let lowered = NoThread::left()?;
+            let ran = Arc::new(AtomicBool::new(false));
+            let mark = Arc::clone(&ran);
+            let job = off_runtime(move || mark.store(true, Ordering::SeqCst));
+            let (answer, idle) = runtime.block_on(async {
+                let answer = tokio::spawn(timeout(ABANDONED, job)).await;
+                let idle = filesystem_jobs_idle();
+                drop(lowered);
+                // The pool takes its jobs in the order of their submission, so the job has had its turn when this one has.
+                let turn = tokio::task::spawn_blocking(|| ());
+                turn.await.expect("the pool has its thread");
+                (answer.ok().and_then(Result::ok), idle)
+            });
+            Some((answer, idle, ran.load(Ordering::SeqCst)))
+        }
+
+        /// Rejects a refused job that stays queued as it is: it would run behind the answer that it did not.
+        #[test]
+        fn a_refused_job_never_runs() {
+            in_a_child_of("a_refused_job_never_runs", |runtime, _| {
+                let Some((answer, idle, ran)) = refused_ahead_of_a_thread(runtime) else {
+                    return;
+                };
+                assert!(
+                    !ran,
+                    "a job whose submission was refused ran on a thread that came later"
+                );
+                assert!(answer.is_some_and(|answer| is_failed_task(&answer)));
+                assert!(idle, "a job that never ran keeps its slot");
+            });
+        }
+
+        /// Rejects an unstarted job that outlives its caller: a record's removal would happen behind a run that reported the record as retained.
+        #[test]
+        fn an_unstarted_job_whose_caller_stopped_waiting_never_runs() {
+            let test = "an_unstarted_job_whose_caller_stopped_waiting_never_runs";
+            in_a_child_of(test, |_, _| {
+                let refused = refused_ahead_of_a_thread(&two_worker_runtime());
+                let Some((answer, idle, ran)) = refused else {
+                    return;
+                };
+                assert!(
+                    !ran,
+                    "a job ran behind the caller that stopped waiting for it"
+                );
+                assert!(answer.is_none(), "the unstarted job was answered for");
+                assert!(idle, "a job that never ran keeps its slot");
+            });
+        }
+
+        /// Rejects an error for a refused job that a later thread took ahead of its caller's next poll: the job runs, so its caller waits for its answer.
+        #[test]
+        fn a_job_that_started_behind_its_refusal_is_answered_for() {
+            let test = "a_job_that_started_behind_its_refusal_is_answered_for";
+            in_a_child_of(test, |runtime, _| {
+                let Some(lowered) = NoThread::left() else {
+                    return;
+                };
+                runtime.block_on(async {
+                    let ((starts, started), (release, released)) = (channel(), channel::<()>());
+                    let mut job = std::pin::pin!(off_runtime(move || {
+                        let _ = starts.send(());
+                        let _ = released.recv();
+                        7
+                    }));
+                    let early = ends_in_a_poll(job.as_mut()).await;
+                    assert!(!early, "the job was answered for ahead of its refusal");
+                    // The submission is refused in this turn, and the caller is not polled.
+                    a_turn().await;
+                    drop(lowered);
+                    tokio::task::spawn_blocking(|| ());
+                    let started = || started.try_recv().is_ok();
+                    hold_until(started, "no thread takes the refused job");
+                    let early = ends_in_a_poll(job.as_mut()).await;
+                    assert!(!early, "the job was answered for while it runs");
+                    drop(release);
+                    assert_eq!(job.await.expect("the job ran"), 7);
+                });
+            });
+        }
+
+        /// Rejects a helper that keeps the slot in its caller's future while the job runs: jobs that a stalled filesystem holds would then pile up behind callers that gave up. Rejects one that unwinds its caller with a step's own panic, too.
+        #[test]
+        fn a_started_job_keeps_its_slot_behind_its_caller() {
+            let test = "a_started_job_keeps_its_slot_behind_its_caller";
+            in_a_child_of(test, |runtime, _| {
+                runtime.block_on(async {
+                    let (release, released) = channel::<()>();
+                    let (starts, started) = tokio::sync::oneshot::channel();
+                    let job = off_runtime(move || {
+                        let _ = starts.send(());
+                        let _ = released.recv();
+                    });
+                    tokio::select! {
+                        _ = job => panic!("the job is held"),
+                        started = started => started.expect("the job starts"),
+                    }
+                    let taken = BLOCKING_SLOTS - blocking_slots().available_permits();
+                    assert_eq!(taken, 1, "the running job gave its slot back");
+                    drop(release);
+                    until_slots_are_free().await;
+
+                    let panicked = off_runtime(|| -> () { panic!("the step's own") }).await;
+                    assert!(is_failed_task(&panicked));
+                    assert!(filesystem_jobs_idle(), "the panicked job keeps its slot");
+                });
+            });
+        }
+
+        /// Rejects an emptying of the shared working directory that keeps the lock in a job that never starts: no later OpenCode run of the daemon would get the directory. The next run that enters empties it. Rejects one that nothing counts, too: the shutdown would report clean over the run's files.
+        #[test]
+        fn an_emptying_that_never_started_lets_its_lock_go() {
+            let test = "an_emptying_that_never_started_lets_its_lock_go";
+            in_a_child_of(test, |runtime, data| {
+                let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
+                let run_dir = root.run_root().expect("a run root").join("a-run");
+                let left = root.path().join("cwd/left");
+                let limits = SubprocessLimits {
+                    termination_grace: ABANDONED,
+                    ..Default::default()
+                };
+                for (counted, runtime, kind) in [
+                    (1, runtime, io::ErrorKind::Other),
+                    (2, &two_worker_runtime(), io::ErrorKind::TimedOut),
+                ] {
+                    let held = root.enter_work_dir().expect("the way in");
+                    assert!(held.is_some());
+                    fs::write(&left, "made up").expect("a file");
+                    let Some(_lowered) = NoThread::left() else {
+                        return;
+                    };
+                    let emptied = leave_work_dir(held, run_dir.clone(), &limits);
+                    let ended = runtime.block_on(emptied);
+                    assert_eq!(ended, Err(CleanupFailure { kind }));
+                    assert!(left.exists(), "the emptying started");
+                    let backend = Arc::new(crate::model_execution::tests::NoRuns);
+                    let component =
+                        crate::model_execution::ModelExecutionComponent::new(backend, root.clone());
+                    let reported =
+                        runtime.block_on(crate::CompositeComponent::shutdown(&component));
+                    let reported = reported.expect_err("the shutdown reads clean").to_string();
+                    let residue = format!("{counted} run(s) could not remove their private run");
+                    assert!(reported.contains(&residue), "{reported}");
+                    let next = root.enter_work_dir().expect("the way in");
+                    assert!(next.is_some(), "the unstarted emptying keeps the lock");
+                    assert!(!left.exists(), "the next run finds the last one's file");
+                }
+            });
+        }
+
+        /// Rejects a cancellation that frees the child and still answers `TeardownUnconfirmed`, and one that gives up the registrar alone: the pipe ends stand in a cell of their own.
         #[test]
         fn a_run_cancelled_ahead_of_its_registrar() {
             in_a_child_of("a_run_cancelled_ahead_of_its_registrar", |runtime, data| {
