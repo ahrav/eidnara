@@ -25721,9 +25721,8 @@ mod tests {
     /// A descent compares the count that it carries inside its transaction: a first mark, or the first row of another
     /// session, written behind the call, ahead of that transaction, ends it with no row of its target, and so does one that
     /// moves the count at the head of it. With the count of then it writes the row, here with no copy, and moves the count,
-    /// and the replay
-    /// of what is settled compares nothing. It rejects a compare anywhere ahead of the transaction, and one ahead of the
-    /// replay.
+    /// and the replay of what is settled compares nothing and moves no count. It rejects a compare anywhere ahead of the
+    /// transaction, one ahead of the replay, and a replay that counts.
     #[test]
     fn a_descent_that_a_first_mark_overtakes_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -25792,6 +25791,7 @@ mod tests {
         let replayed = descend(Some(asked), settled).unwrap();
         assert_eq!(replayed.disposition, LineageDescentDisposition::Replay);
         assert_eq!(store.load("fork").unwrap().row_version, settled);
+        assert_eq!(store.first_marks(), asked + 2);
     }
 
     /// A session's rows stand for as long as its stored state does. Of two sessions that were idle for 40 days, retention
