@@ -1005,6 +1005,16 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        // The history of the outside seat h453: a Find or a Read of the library, whoever calls it.
+        let span = op_history::enabled().then(|| op_history::invoke("gateway_op", "find", ""));
+        let answer = self.find_untapped(request, received).await;
+        if let Some(span) = span {
+            span.complete("");
+        }
+        answer
+    }
+
+    async fn find_untapped(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
         // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
         let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
@@ -1089,6 +1099,20 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
+        // The history of the outside seat h453: a Find or a Read of the library, whoever calls it.
+        let span = op_history::enabled().then(|| op_history::invoke("gateway_op", "read", ""));
+        let answer = self.read_untapped(request, received).await;
+        if let Some(span) = span {
+            span.complete("");
+        }
+        answer
+    }
+
+    async fn read_untapped(
+        &self,
+        request: &ReadRequest,
+        received: std::time::Instant,
+    ) -> ReadAnswer {
         let source = (self.binding(&request.handle).ok())
             .and_then(|binding| binding.source(&request.source, Operation::Read));
         let outcome = match source {

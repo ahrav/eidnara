@@ -1,0 +1,41 @@
+1798734460562949	57845	gateway	invoke	1	find	digest=8f5f43c516ec9f4b
+1798734460562982	57845	gateway	mark	1	find	taken_up
+1798734460563405	57845	gateway	complete	1	find	outcome=complete written=true
+1798734459312445	57845	gateway	invoke	2	find	digest=beccdb8c64a7c85d
+1798734460563451	57845	gateway	mark	2	find	taken_up
+1798734460563481	57845	gateway	mark	0	shed	waited_us=1251000
+1798734460563505	57845	gateway	complete	2	find	outcome=unavailable written=true
+1798734459312525	57845	gateway	invoke	3	read	digest=8b35b75b9528d0f2
+1798734460563531	57845	gateway	mark	3	read	taken_up
+1798734460563559	57845	gateway	mark	0	shed	waited_us=1251000
+1798734460563580	57845	gateway	complete	3	read	outcome=unavailable written=true
+1798734459312599	57845	gateway	invoke	4	find	digest=2ef9d6313ae03599
+1798734460563605	57845	gateway	mark	4	find	taken_up
+1798734460563628	57845	gateway	mark	0	shed	waited_us=1251000
+1798734460563634	57845	gateway	mark	0	handle_denied	why=handle_of_no_binding_here
+1798734460563653	57845	gateway	complete	4	find	outcome=denied written=true
+1798734459312672	57845	gateway	invoke	5	read	digest=73cedc20d1f60a96
+1798734460563678	57845	gateway	mark	5	read	taken_up
+1798734460563698	57845	gateway	mark	0	shed	waited_us=1251000
+1798734460563704	57845	gateway	mark	0	handle_denied	why=handle_of_no_binding_here
+1798734460563714	57845	gateway	complete	5	read	outcome=denied written=true
+1798734459312734	57845	gateway	invoke	6	bind	digest=0e5aa876b182cec6
+1798734460563740	57845	gateway	mark	6	bind	taken_up
+1798734460563815	57845	gateway	complete	6	bind	outcome=already_bound written=true
+1798734459312835	57845	gateway	invoke	7	find	digest=c87fc9638b1104e7
+1798734460563845	57845	gateway	mark	7	find	taken_up
+1798734460563929	57845	gateway	complete	7	find	outcome=complete written=true
+1798734459312955	57845	gateway	invoke	8	find	digest=b9c73faceccb629c
+1798734460563961	57845	gateway	mark	8	find	taken_up
+1798734460563988	57845	gateway	mark	0	shed	waited_us=1251000
+1798734460564009	57845	gateway	complete	8	find	outcome=unavailable written=true
+1798734459313030	57845	gateway	invoke	9	read	digest=1d919a8f81927ce8
+1798734460564036	57845	gateway	mark	9	read	taken_up
+1798734460564109	57845	gateway	complete	9	read	outcome=missing written=true
+1798734459313131	57845	gateway	invoke	10	find	digest=374e58f6fa7995b9
+1798734460564137	57845	gateway	mark	10	find	taken_up
+1798734460564216	57845	gateway	complete	10	find	outcome=complete written=true
+1798734459303242	57845	gateway	invoke	11	read	digest=632e78b4d43e875c
+1798734460564249	57845	gateway	mark	11	read	taken_up
+1798734460564297	57845	gateway	complete	11	read	outcome=missing written=true
+1798734460564309	57845	gateway	mark	0	input_end_taken_up	path=serve_arrivals

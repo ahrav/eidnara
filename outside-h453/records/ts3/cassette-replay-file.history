@@ -1,0 +1,57 @@
+1798734632396624	108671	kernel	mark	0	store_open	log_bytes_left=0
+1798734638249713	108671	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798734638252785	108671	daemon	invoke	1	transform.boundary	route=1.1 digest=cab8e70b0d35dfcb bytes=77
+1798734638253421	108671	daemon	complete	1	transform.boundary	outcome=ok
+1798734638263222	108671	daemon	invoke	2	transform	route=1.1 digest=79810005e6dded0d bytes=1778
+1798734638347660	108671	daemon	complete	2	transform	outcome=ok
+1798734638747601	108671	daemon	invoke	3	guidance.get	route=1.1 digest=4cf4892de39696f9 bytes=381
+1798734638749135	108671	daemon	complete	3	guidance.get	outcome=ok
+1798734638805281	108671	daemon	invoke	4	transform	route=1.1 digest=74b863a8fea7f041 bytes=3503
+1798734638818732	108671	daemon	complete	4	transform	outcome=ok
+1798734638916863	108671	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798734638917824	108671	daemon	invoke	5	transform.boundary	route=2.1 digest=61267c58e2e9f6bd bytes=77
+1798734638918126	108671	daemon	complete	5	transform.boundary	outcome=ok
+1798734638919691	108671	daemon	invoke	6	transform	route=2.1 digest=5aaee085d44d134d bytes=1778
+1798734638935096	108671	daemon	complete	6	transform	outcome=ok
+1798734638940168	108671	daemon	invoke	7	guidance.get	route=2.1 digest=c57d505d68f1e30f bytes=381
+1798734638940998	108671	daemon	complete	7	guidance.get	outcome=ok
+1798734638972022	108671	daemon	invoke	8	transform	route=2.1 digest=d76958501739c735 bytes=3503
+1798734638984207	108671	daemon	complete	8	transform	outcome=ok
+1798734639032358	108671	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
+1798734639033118	108671	daemon	invoke	9	transform.boundary	route=3.1 digest=4298434e99646409 bytes=77
+1798734639033354	108671	daemon	complete	9	transform.boundary	outcome=ok
+1798734639034841	108671	daemon	invoke	10	transform	route=3.1 digest=cf74f04f699b9479 bytes=1734
+1798734639050243	108671	daemon	complete	10	transform	outcome=ok
+1798734639055197	108671	daemon	invoke	11	guidance.get	route=3.1 digest=7bf6fd87a798e473 bytes=381
+1798734639056047	108671	daemon	complete	11	guidance.get	outcome=ok
+1798734639137566	108671	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=opencode
+1798734639140430	108671	daemon	invoke	12	transform.boundary	route=4.1 digest=ad1b1801a97c4ebb bytes=77
+1798734639140728	108671	daemon	complete	12	transform.boundary	outcome=ok
+1798734639142295	108671	daemon	invoke	13	transform	route=4.1 digest=94c4ed47c10f1d26 bytes=1760
+1798734639159629	108671	daemon	complete	13	transform	outcome=ok
+1798734639164773	108671	daemon	invoke	14	guidance.get	route=4.1 digest=359dec2c506556a1 bytes=381
+1798734639165726	108671	daemon	complete	14	guidance.get	outcome=ok
+1798734639199529	108671	daemon	invoke	15	transform	route=4.1 digest=ae0842a970b63bde bytes=3819
+1798734639213048	108671	daemon	complete	15	transform	outcome=ok
+1798734639283699	108671	daemon	mark	0	route_bound	route=5.1 memory_on=true harness=opencode
+1798734639284528	108671	daemon	invoke	16	transform.boundary	route=5.1 digest=208abe20448db2b5 bytes=77
+1798734639284831	108671	daemon	complete	16	transform.boundary	outcome=ok
+1798734639286199	108671	daemon	invoke	17	transform	route=5.1 digest=849cba97b74f5b78 bytes=1760
+1798734639305980	108671	daemon	complete	17	transform	outcome=ok
+1798734639311217	108671	daemon	invoke	18	guidance.get	route=5.1 digest=5941ab5731cb651f bytes=381
+1798734639312229	108671	daemon	complete	18	guidance.get	outcome=ok
+1798734639335693	108671	daemon	invoke	19	transform	route=5.1 digest=a38bc61e032fb210 bytes=3819
+1798734639348088	108671	daemon	complete	19	transform	outcome=ok
+1798734639422041	108671	daemon	mark	0	route_bound	route=6.1 memory_on=true harness=opencode
+1798734639422838	108671	daemon	invoke	20	transform.boundary	route=6.1 digest=3cdd0b99e67ba0d5 bytes=77
+1798734639423136	108671	daemon	complete	20	transform.boundary	outcome=ok
+1798734639424656	108671	daemon	invoke	21	transform	route=6.1 digest=4053158d5f49b4b8 bytes=1792
+1798734639440626	108671	daemon	complete	21	transform	outcome=ok
+1798734639445385	108671	daemon	invoke	22	guidance.get	route=6.1 digest=cc85d5d023cbf447 bytes=381
+1798734639446344	108671	daemon	complete	22	guidance.get	outcome=ok
+1798734639577835	108671	daemon	mark	0	route_gone	route=4.1
+1798734639577833	108671	daemon	mark	0	route_gone	route=2.1
+1798734639577864	108671	daemon	mark	0	route_gone	route=6.1
+1798734639577966	108671	daemon	mark	0	route_gone	route=1.1
+1798734639578255	108671	daemon	mark	0	route_gone	route=5.1
+1798734639578268	108671	daemon	mark	0	route_gone	route=3.1

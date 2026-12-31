@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test h453::h453_a_correction_lands_while_a_find_is_in_flight ... h453 correction-in-flight, a Find with nothing beside it: {"request_id":"c-1","results":[{"key":"mem_6b75fab21f70e30811918a5d5fd4e8b6","label":"inferred","provenance":{"author":"bob","scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+h453 correction-in-flight, the first revision: Written { object_id: "mem_6b75fab21f70e30811918a5d5fd4e8b6", revision: 1 }; the second: Written { object_id: "mem_071dccf74bf2c94c16ab9249a7f5da95", revision: 2 }
+h453 correction-in-flight, the Find in flight at the correction: {"request_id":"f-1","results":[],"sources":[{"freshness":"current","gap":"read_interrupted","outcome":"partial","source":"memory"}]}
+h453 correction-in-flight, the Find behind it: {"request_id":"f-2","results":[{"key":"mem_6b75fab21f70e30811918a5d5fd4e8b6","label":"inferred","provenance":{"author":"bob","scope":"workspace"},"revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+h453 correction-in-flight, a Read of the first revision: {"key":"mem_6b75fab21f70e30811918a5d5fd4e8b6","outcome":"changed","request_id":"r-1","revision":2}
+h453 correction-in-flight, a Read of the second revision: {"content":{"category":"DECISION","rationale":"","summary":"the zebra crossing stands at the west gate"},"outcome":"content","provenance":{"author":"bob","label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"r-2","revision":2}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 7.17s
+
+
+real	0m7.446s
+user	0m6.600s
+sys	0m0.579s

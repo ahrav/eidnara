@@ -1,0 +1,11 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/cassette-replay.test.ts:
+(pass) agent-loop cassette > records a tool loop, replays it faithfully, and stops at the first miss [3794.51ms]
+(pass) agent-loop cassette > a changed tool result is a ToolResultDrift miss [285.58ms]
+(pass) agent-loop cassette > refuses to persist a planted credential and writes no cassette [112.75ms]
+
+ 3 pass
+ 0 fail
+ 46 expect() calls
+Ran 3 tests across 1 file. [8.30s]

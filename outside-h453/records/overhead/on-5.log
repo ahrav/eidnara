@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test h453::h453_a_deadline_ends_a_find_in_flight ... h453 deadline 1 ms: took_us=2814 results=0 sources=[{"outcome":"unavailable","source":"memory"}]
+h453 deadline 2 ms: took_us=3489 results=0 sources=[{"outcome":"unavailable","source":"memory"}]
+h453 deadline 5 ms: took_us=5561 results=0 sources=[{"outcome":"unavailable","source":"memory"}]
+h453 deadline 10 ms: took_us=11658 results=0 sources=[{"outcome":"unavailable","source":"memory"}]
+h453 deadline 20 ms: took_us=21624 results=0 sources=[{"outcome":"unavailable","source":"memory"}]
+h453 deadline 50 ms: took_us=50948 results=0 sources=[{"outcome":"unavailable","source":"memory"}]
+h453 deadline 100 ms: took_us=101544 results=0 sources=[{"freshness":"current","gap":"deadline","outcome":"partial","source":"memory"}]
+h453 deadline 200 ms: took_us=165094 results=0 sources=[{"freshness":"current","outcome":"complete","source":"memory"}]
+h453 deadline 400 ms: took_us=103020 results=0 sources=[{"freshness":"current","outcome":"complete","source":"memory"}]
+h453 deadline 5000 ms: took_us=102436 results=0 sources=[{"freshness":"current","outcome":"complete","source":"memory"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 7.14s
+

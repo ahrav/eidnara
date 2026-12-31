@@ -125,10 +125,12 @@ async fn h453_a_deadline_ends_a_find_in_flight() {
         .map(|(at, ms)| (format!("d-{at}"), *ms))
     {
         op_history::mark("test", "sent", &format!("find deadline_ms={deadline_ms}"));
+        let asked = std::time::Instant::now();
         let answer: Value =
             his.exchange(&serde_json::from_str(&find(&id, &handle, "zebra", deadline_ms)).unwrap());
+        let took_us = asked.elapsed().as_micros();
         println!(
-            "h453 deadline {deadline_ms} ms: results={} sources={}",
+            "h453 deadline {deadline_ms} ms: took_us={took_us} results={} sources={}",
             answer["results"].as_array().map_or(0, Vec::len),
             answer["sources"]
         );

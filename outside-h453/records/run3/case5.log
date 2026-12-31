@@ -1,0 +1,26 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/portable_isolation.rs (target/debug/deps/portable_isolation-10146008f23f318f)
+
+running 1 test
+test case5::case5_a_revoked_membership ... 
+### Case 5: a revoked membership (the fixture daemon)
+
+| row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5.1 | the host sends bob's gateway a line that ends his binding, `end` with the handle | `ended`, and each later Find and Read is `denied`, as under a handle that no gateway issued | the binding ends | same | - | - |
+| 5.2 | the host revokes by closing the gateway's input behind 3 Finds of bob's in one write, ahead of reading an answer | each Find is answered with the note, in the order sent, and the process exits 0 | the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: "It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken and exits" and "Under version 2 the gateway answers every line written ahead of the close, as the section on End gives" | same | - | - |
+| 5.3 | two members' bindings that wrote nothing have ended, one of them mapped to a directory: every file under the data root is searched for the principal, the host session, the session with the daemon, a term of the query and the handle of the one, and the workspace id, the principal and the directory's name of the other | none in any file | none | same | - | - |
+| 5.4 | bob's handle is sent to alice's gateway of the same workspace | `denied` | `denied` | same | - | - |
+| 5.5 | a host on the data root binds `team-x` as `bob` once more | bound, and the note found | the host's duty in this case, to send no Bind for a former member, since the contract leaves Bind to it: "The host alone sends Bind." | same | - | - |
+| 5.6 | a process of the data root's user that is no gateway, as the former member's own editor plugin is, opens a route at the workspace's root and reads it | served the note: the daemon's key is the one check, and every process of that user can read it in the owner-only `eidnara/run/connection.json` under the data root | every process that runs as the daemon's user can read the daemon's key and with it reach every workspace and every existing project under that root, also where that user runs the daemon of another organization's data root. | same | - | - |
+| 5.7 | the team keeps or drops what a former member wrote: alice's host reads bob's note and asks who wrote it | `content`, and the author `bob` | the writer | same | - | - |
+| 5.8 | the team drops bob's note: its operator erases it with `eidnara-host workspace erase-record`, and the team looks for it again | `done`; no row of the kernel's store and no file under the data root holds the note's text, a Find leaves the note out and a Read answers `missing` | the text is gone | same | - | - |
+| 5.9 | a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's note, and the data root is scanned for a value in the record's key and field and for the digests of the three | the record is found, and no file, name or cell under the data root holds the value or a digest | none | same | - | - |
+| 5.10 | alice's host, on the contract crate's client, maps an alias to team y with one `reach`, reads a note of each team, and takes the alias back with `end`; it then asks the client for what it holds of both notes, at once, behind a Read of the alias's and behind a further Find | `ended`; each time none of the alias's note, whose Read answers `denied`, and the text of her own team's note as before | nothing of the ended alias, and what is held of the binding's own memory unchanged | same | - | - |
+| 5.11 | alice's host, on the contract crate's client, reads two notes of her own team and one of team y's under an alias; another member of her team retires one of the two, and the host ends the alias with a line that it writes beside the client; behind each, it reads the note that went once more and asks the client for what it holds of the three | `missing` for the retired note, and none of its text behind it; `denied` for the alias's, and none of that behind it; each time the text of the other notes as before | nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of other records unchanged | same | - | - |
+| 5.12 | team y corrects a note once, and its operator then erases it by the key of its first revision | `done`; no row of the kernel's store and no file under the data root holds the text of either revision, a Find leaves the note out and a Read of the note's key answers `missing` | the text of each revision is gone | same | - | - |
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 1.32s
+

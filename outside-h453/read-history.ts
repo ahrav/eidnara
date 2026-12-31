@@ -97,7 +97,10 @@ function situations(history: History, from: number, to: number) {
     const gone = marks.filter((mark) => mark.layer === "daemon" && mark.event === "route_gone");
     const goneDuring = gone.filter((mark) => {
         const route = pairs(mark.detail).route;
-        return all.some((other) => other.layer === "daemon" && other.pid === mark.pid && other.detail.route === route && other.invoked <= mark.at && (end(other) ?? Infinity) > mark.at);
+        // In flight at the route's end, or dropped inside the 10 ms ahead of it: the daemon drops a request of a
+        // connection that ended and then ends the route.
+        const cutShort = (other: Span) => (end(other) ?? Infinity) > mark.at || (other.dropped !== undefined && mark.at - other.dropped <= 10_000);
+        return all.some((other) => other.layer === "daemon" && other.pid === mark.pid && other.detail.route === route && other.invoked <= mark.at && cutShort(other));
     });
     // A request whose handler was dropped before it answered, and one with no end although its process wrote later.
     const droppedAtDaemon = served.filter((span) => span.dropped !== undefined);
@@ -117,7 +120,10 @@ function situations(history: History, from: number, to: number) {
     );
     // A commit that the daemon served between the start and the end of a gateway's Find or Read.
     const commits = all.filter((span) => span.layer === "daemon" && span.operation === "kernel.commit");
-    const commitDuring = lines.filter((line) => retrieval(line) && commits.some((commit) => commit.invoked < (line.ended ?? Infinity) && (end(commit) ?? Infinity) > (line.takenUp ?? line.invoked)));
+    // A Find or a Read of the gateway's library, whoever called it, with such a commit between its start and its end.
+    const commitDuring = spans.filter(
+        (span) => span.layer === "gateway_op" && commits.some((commit) => commit.invoked < (end(span) ?? Infinity) && (end(commit) ?? Infinity) > span.invoked),
+    );
     const daemons = new Set(served.map((span) => span.pid));
     // The kernel store: its commits, those it took for a repeat of an earlier one, those in flight when their process
     // wrote its last line, and its opens over a write-ahead log that a writer left.
