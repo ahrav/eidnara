@@ -2811,8 +2811,10 @@ source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
 again. The `<project-memory>` block of a session's m0 holds the live, positive-category facts visible on `auto_inject`
 that are kept for the project and, on a route that names a principal, those kept for that principal alone (Section 7.2),
-selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
+selected newest first until the block's budget is spent and rendered grouped by category,
+and leaves out facts captured from that session's own messages, with one exception. The budget is
+`memory.injection_budget_tokens`; where the request's `geometry` states a `usable_soft` of at least 1,024 and its
+`history_budget_tokens` is less, the budget is that figure, and never less than 500 tokens. Where a pass that Eidnara folds
 composes m0 behind a summary, the block can have a lasting fact of the session's own, unless its message stands in the
 window behind the message that the summary ends on. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
 the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
@@ -3136,7 +3138,7 @@ admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summ
 holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
 read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
 commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
-way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
+way. The element is charged first, to an eighth of the block's budget: it holds the longest leading run of
 the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
 element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
@@ -3161,9 +3163,9 @@ selected first, against the token budget the `NAMED_FILES` element left. The rea
 other facts is refused at those bounds, so the element holds work in progress the read judged before that fact, and the
 eight-page limit above counts every fact the read judges, work in progress past its bounds among them. The element then
 takes the newest live work in progress, in order, until one statement exceeds the element's budget, which is the smaller
-of a quarter of `memory.injection_budget_tokens` and the tokens the other facts left; that statement and every older one
+of a quarter of the block's budget and the tokens the other facts left; that statement and every older one
 are left out, so the element holds one unbroken newest run and older work in progress leaves the block as newer work is
-stated. The share is a quarter for two reasons. The element has to hold a statement of the largest size capture stores,
+stated. The share is a quarter for two reasons. At the default budget the element has to hold a statement of the largest size capture stores,
 2,048 bytes, which is about 700 tokens when the statement is paths and identifiers at three bytes a token, with room for
 a few sentence-sized statements beside it; an eighth of the default 4,000 tokens holds less than that one statement. And
 work in progress is short-lived text that a later session may find finished, so it is held to a minor part of the block
@@ -3172,7 +3174,7 @@ selection that leaves out one of the other facts or live work in progress is mad
 charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
 charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
 rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
-the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
+the element is paid for inside the block's budget. Its `note` states that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
 `further statements of the user` when the second selection left out one of the other facts and the line
 `further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
@@ -4872,8 +4874,9 @@ read. Both plugins send it for `/eidnara-memory-mark list` and for nothing else.
 
 The answer then carries `block_left_out`, an array with the `object_id` of each memory that can enter a block and is
 left out of this one for its room, in the order in which a block takes them and 8,192 at most. The block is fitted for the answer and
-kept nowhere: the read, the order and the token budget are those of a pass, for a session that has stated none of
-the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
+kept nowhere: the read and the order are those of a pass, for a session that has stated none of the memories, and the
+token budget is `memory.injection_budget_tokens`, as for a pass that states no window; under a stated window a block can
+hold less. So a rule that the asking session has stated itself is judged as any other, though its own block
 admits it only by the rule for a session's own facts above. The answer is no word of what a session that is open now was given.
 
 `block_left_out` is absent where `block_room` is not `true`; where memory is off for the route and `user_list` is not `true`; where the
