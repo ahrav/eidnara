@@ -34,7 +34,7 @@ The prototypes, each a commit on this branch:
 | `fdd80b9f45` | the command names the data root that it asked, in the list, in the JSON and in the refusal for an absent connection file |
 | `42a41d4ac8` | the advice for a gone directory says what a checkout inside another checkout needs |
 | `d3e2393104`, `ab9b60d2a7` | `eidnara projects --directory <dir>` prints the line of the project that holds a directory, also where the store keeps no path for it |
-| `ad1de3c47f` | `host.projects` counts the archived memories whose text is kept, as `retired`, apart from the stored ones; the command prints `archived, text kept: N`, and a project that has one stays in the list |
+| `ad1de3c47f`, `278528846d` | `host.projects` counts the memories that were retired with no successor and whose text is kept (an agent's archive leaves one), as `retired`, apart from the stored ones; the command prints `retired, text kept: N` (the first commit's word was `archived, text kept`, which the records of that hour show), and a project that has one stays in the list |
 | `72339df930` | where the list is cut at 256, a project that holds a memory or a waiting message is chosen ahead of a directory with a session root alone |
 | `4ff3d1b73e` | the README's paragraph on the command says what the prototypes changed |
 
