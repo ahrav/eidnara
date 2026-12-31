@@ -1,0 +1,4 @@
+w-arch: lines=3 computed=d758c4384caed876 footer=d758c4384caed876 equal=yes
+w-exp: lines=4 computed=a35e7637286e4185 footer=a35e7637286e4185 equal=yes
+w-corr: lines=4 computed=d1193694f48130aa footer=d1193694f48130aa equal=yes
+w-own: lines=4 computed=f48fb7585c858b46 footer=f48fb7585c858b46 equal=yes

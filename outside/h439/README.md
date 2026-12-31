@@ -26,6 +26,9 @@ erase, a delete, an archive, a move of the folder, a stale mark and a reject. De
   peer). Each ran as a copy in `packages/e2e-tests/scripts/`, from `packages/e2e-tests`, with `TMPDIR` set to a short
   directory and `S` to the scratch directory, and was removed from the tree again.
 - `rig/checks-rust.sh`: the checks of the second prototype.
+- `rig/idle.sh`, with `out/acts-race.log`, `out/acts-time.log` and `out/acts-idle.log`: the wall times of 33 erases and
+  5 deletes on the installed build (a row of twelve at spread starts, a row back to back, four lone ones each behind
+  150 s of quiet). `out/export-digest.log`: the digest of an exported file's last line, computed by hand.
 - `out/`: the first pass and the second part (`acts.log`, `looks.log`, `seed.log`, `map.log`, `expiry.log`; data root
   b with 260 workspaces in `acts-b.log`, `seed-b.log`, `digests-b.txt`; `roads*.log`; the logs of the prototypes'
   checks). `out2/`: the second pass. `x/`: the files that `workspace export` wrote, which hold made-up words alone.
@@ -55,3 +58,6 @@ cp $S/rig/roads.ts packages/e2e-tests/scripts/h439-roads.ts
 ```
 
 The data root's path has 84 bytes at most, and `$S/t` 41 at most for the second part.
+
+The second part's first run installs the pinned Pi under `~/.cache/eidnara/e2e` (the repository's own
+`ensurePiInstall`, 172 MB); the seat removed that directory at its end, since its run had made it.

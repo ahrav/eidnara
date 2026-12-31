@@ -359,3 +359,11 @@ stderr: Projects failed: the daemon connection file is absent; start the daemon 
 Projects failed: the daemon connection file is absent; start the daemon first.
 exit: 0   wall: 263 ms   at: 2026-12-31T13:28:57Z
 
+## S98
+$ eidnara daemon stop | head -1; eidnara daemon status | head -2
+stdout: Daemon stop: stopped (stopped)
+Daemon status: stopped (not_running)
+Data root: $S/a
+stderr: 
+exit: 0   wall: 662 ms   at: 2026-12-31T14:35:57Z
+
