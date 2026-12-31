@@ -48,3 +48,20 @@ tests pass and the daemon's whole in-process run is green.
 ```
 cargo nextest run --profile ci -p daemon --lib --locked outside_h382
 ```
+
+## The runs
+
+`runs/` holds, of each run that a request cites, the lines that say what it did: the summary, each failure with its
+assertion, and each line of a probe. The whole logs stand under `~/research/outside/runs/` on the seat's host.
+
+| file | the run |
+| --- | --- |
+| `nextest-tip.log` | the daemon's whole in-process run on `33bded449b` with the census attributes on |
+| `nextest-h382-2.log` | the seat's three tests on `79d092b482`: two fail |
+| `nextest-h382-3.log` | the prototype with the probe of two rows that say two things: the refusal |
+| `nextest-probe-tip.log` | the same probe on the default branch's code: two names, served |
+| `nextest-h382-4.log`, `nextest-h382-5.log` | the seat's tests on the prototype |
+| `verify-nextest.log`, `verify-clippy.log` | the whole run and clippy on the prototype's tree |
+| `nextest-probe-places-tip.log` | the places of the hashed name behind each of the first four passes, default branch's code |
+| `nextest-probe-renamed.log` | a row stored under a name of the older kind and then named anew by the prototype |
+| `nextest-probe-leaves.log` | a marker in every leaf of a listed tool's part and of its answer, with two controls |

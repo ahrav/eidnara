@@ -3,7 +3,7 @@
 
 use super::transient_tests::{
     AT_MS, SESSION, VAULT, copy_each_retained_publication, found_below, hex, keeping, listed,
-    opencode_row, opencode_turn, settled,
+    opencode_row, opencode_turn, pi_row, pi_turn, settled,
 };
 use super::*;
 use crate::transient::{TRANSIENT_DIGEST, TransientTools};
@@ -114,26 +114,38 @@ async fn played(
     rows: &[Value],
     needles: impl Fn(&str) -> Vec<(String, Vec<u8>)>,
 ) -> (BTreeSet<String>, String) {
+    played_in("opencode", rows, needles).await
+}
+
+/// As [`played`], in the harness `harness`, `pi` or `opencode`.
+async fn played_in(
+    harness: &'static str,
+    rows: &[Value],
+    needles: impl Fn(&str) -> Vec<(String, Vec<u8>)>,
+) -> (BTreeSet<String>, String) {
     let producer = Arc::new(ProducerState::default());
     let unlisted = keeping(TransientTools::default());
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
     let root = project.to_str().unwrap();
-    let mut bound = binding_with_harness(root, "opencode", SESSION);
+    let mut bound = binding_with_harness(root, harness, SESSION);
     bound.config = keeping(listed(&[VAULT]));
     handler.bind_route(test_route(7), bound);
     activate_module_authority(&store, "ctx-made", "git:made", root, "memories");
     (handler.memory_reviewer_status)
         .set_activation(memory_reviewer::lifecycle::ActivationState::Open);
     copy_each_retained_publication(&dir.path().join("data"));
-    let later = opencode_turn().later;
+    let (profile, later) = match harness {
+        "pi" => (SerializerProfile::Pi, pi_turn().later),
+        _ => (SerializerProfile::OpencodeAiSdk, opencode_turn().later),
+    };
     let request = |exchanges: u64, tokens: u64| {
         let window: Vec<Value> = (rows.iter().cloned())
             .chain((1..=exchanges).flat_map(later))
             .collect();
         json!({
             "kind": "transform", "boundary": null, "base_revision": "test-base",
-            "serializer_profile": SerializerProfile::OpencodeAiSdk.wire_id(), "session_id": SESSION,
+            "serializer_profile": profile.wire_id(), "session_id": SESSION,
             "render_config": "cfg0", "tool_present": true,
             "usage": ModuleUsage {
                 current_total_input_tokens: tokens,
@@ -290,5 +302,157 @@ async fn two_unnamed_rows_of_the_model_have_two_names() {
             .filter(|mid| mid.starts_with("opencode-hash-"))
             .collect();
         assert_eq!(names.len(), 2, "{served}");
+    }
+}
+
+/// Sets a marker of its own in the place of each `@@name` of `rows`, and gives each marker under its name.
+fn planted(rows: &mut [Value]) -> Vec<(String, Vec<u8>)> {
+    fn walk(value: &mut Value, markers: &mut Vec<(String, Vec<u8>)>) {
+        match value {
+            Value::Array(items) => items.iter_mut().for_each(|item| walk(item, markers)),
+            Value::Object(fields) => fields.values_mut().for_each(|field| walk(field, markers)),
+            Value::String(text) => {
+                while let Some(at) = text.find("@@") {
+                    let name: String = text[at + 2..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || "._".contains(*c))
+                        .collect();
+                    let marker = format!("h382mark{0:04}made{0:04}up", markers.len());
+                    text.replace_range(at..at + 2 + name.len(), &marker);
+                    markers.push((name, marker.into_bytes()));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut markers = Vec::new();
+    rows.iter_mut().for_each(|row| walk(row, &mut markers));
+    markers
+}
+
+/// The harness's own rows are a second form of the window, and they are cut by the names of the fields that hold a
+/// result (`TransientTools::without_results`) and an answer (`TransientAnswers::cut_from`), while the blocks are
+/// marked by their kind. Here a marker of its own stands in every leaf of a listed tool's part and of the row that
+/// answers it, also under names that no harness writes and that the decoders read or the cuts leave: behind a turn,
+/// a fold and a pass none of them stands below the data home or in a request to the summarizer. The two controls,
+/// what the user typed and the result of the answer's own call, are kept by rule and are found, so the scan sees.
+///
+/// Rejects: a reader of the cut rows that takes a field the cut leaves, and a cut that leaves a field a reader takes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_leaf_of_a_listed_tools_part_or_of_its_answer_stands_below_the_data_home() {
+    let opencode = vec![
+        opencode_row(
+            "u1",
+            "user",
+            AT_MS,
+            json!([{ "type": "text", "text": "count the coins @@control.user.text" }]),
+        ),
+        opencode_row(
+            "a1",
+            "assistant",
+            AT_MS + 1,
+            json!([{ "type": "tool", "callID": "c1", "tool": VAULT,
+                "output": "@@oc.result.part.output", "error": "@@oc.result.part.error",
+                "result": "@@oc.result.part.result", "text": "@@oc.result.part.text",
+                "title": "@@oc.result.part.title", "content": "@@oc.result.part.content",
+                "details": { "x": "@@oc.result.part.details" }, "data": "@@oc.result.part.data",
+                "metadata": { "x": "@@oc.result.part.metadata" },
+                "attachments": [{ "type": "file", "mime": "text/plain", "filename": "@@oc.result.part.attachment.filename",
+                    "url": "data:text/plain;base64,@@oc.result.part.attachment.url" }],
+                "state": {
+                    "status": "completed", "input": { "command": "make coins" },
+                    "time": { "start": AT_MS + 2, "end": AT_MS + 3, "note": "@@oc.result.state.time.note" },
+                    "output": "@@oc.result.state.output", "title": "@@oc.result.state.title",
+                    "metadata": { "output": "@@oc.result.state.metadata.output", "preview": "@@oc.result.state.metadata.preview",
+                        "deep": { "er": ["@@oc.result.state.metadata.deep"] } },
+                    "attachments": [{ "type": "file", "mime": "image/png", "filename": "@@oc.result.state.attachment.filename",
+                        "url": "data:image/png;base64,@@oc.result.state.attachment.url" }],
+                    "raw": "@@oc.result.state.raw", "result": "@@oc.result.state.result",
+                    "stdout": "@@oc.result.state.stdout", "content": "@@oc.result.state.content",
+                    "details": "@@oc.result.state.details", "error": "@@oc.result.state.error",
+                } }]),
+        ),
+        {
+            let mut answer = opencode_row(
+                "a2",
+                "assistant",
+                AT_MS + 10,
+                json!([
+                    { "type": "text", "text": "@@oc.answer.text", "metadata": { "x": "@@oc.answer.text.metadata" } },
+                    { "type": "reasoning", "text": "@@oc.answer.reasoning", "metadata": { "x": "@@oc.answer.reasoning.metadata" } },
+                    { "type": "file", "mime": "text/plain", "filename": "@@oc.answer.file.filename",
+                        "url": "data:text/plain;base64,@@oc.answer.file.url" },
+                    { "type": "patch", "hash": "@@oc.answer.patch.hash", "files": ["@@oc.answer.patch.file"] },
+                    { "type": "made", "note": "@@oc.answer.unknown.note" },
+                    { "type": "tool", "callID": "c2", "tool": "shell",
+                        "input": { "x": "@@oc.answer.call.part.input" }, "args": { "x": "@@oc.answer.call.part.args" },
+                        "state": {
+                            "status": "completed", "input": { "command": "@@oc.answer.call.state.input" },
+                            "raw": "@@oc.answer.call.state.raw", "title": "@@oc.answer.call.state.title",
+                            "metadata": { "description": "@@oc.answer.call.state.metadata" },
+                            "time": { "start": AT_MS + 12, "end": AT_MS + 13 }, "output": "@@control.answer.call.output",
+                        } },
+                ]),
+            );
+            answer["info"]["note"] = json!("@@oc.answer.info.note");
+            answer
+        },
+    ];
+    let pi = vec![
+        pi_row(
+            "u1",
+            json!({ "role": "user", "content": "count the coins @@control.user.text", "timestamp": AT_MS }),
+        ),
+        pi_row(
+            "a1",
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + 1,
+            "content": [{ "type": "toolCall", "id": "c1", "name": VAULT, "arguments": { "command": "make coins" } }] }),
+        ),
+        pi_row(
+            "r1",
+            json!({ "role": "toolResult", "toolCallId": "c1", "toolName": VAULT, "isError": false,
+            "timestamp": AT_MS + 3,
+            "content": [
+                { "type": "text", "text": "@@pi.result.content.text", "note": "@@pi.result.content.text.note" },
+                { "type": "image", "mimeType": "image/png", "data": "@@pi.result.content.image.data" },
+                { "type": "made", "note": "@@pi.result.content.unknown.note" },
+            ],
+            "details": { "x": "@@pi.result.details", "truncation": { "truncated": true, "content": "@@pi.result.details.truncation" } },
+            "output": "@@pi.result.output", "text": "@@pi.result.text", "result": "@@pi.result.result",
+            "summary": "@@pi.result.summary", "error": "@@pi.result.error", "title": "@@pi.result.title",
+            "display": "@@pi.result.display" }),
+        ),
+        pi_row(
+            "a2",
+            json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + 10,
+            "errorMessage": "@@pi.answer.errorMessage", "details": { "x": "@@pi.answer.details" },
+            "content": [
+                { "type": "text", "text": "@@pi.answer.text", "textSignature": "@@pi.answer.textSignature" },
+                { "type": "thinking", "thinking": "@@pi.answer.thinking", "thinkingSignature": "@@pi.answer.thinkingSignature" },
+                { "type": "made", "note": "@@pi.answer.unknown.note" },
+                { "type": "toolCall", "id": "c2", "name": "shell", "arguments": { "command": "@@pi.answer.call.arguments" },
+                    "note": "@@pi.answer.call.note" },
+            ] }),
+        ),
+        pi_row(
+            "r2",
+            json!({ "role": "toolResult", "toolCallId": "c2", "toolName": "shell", "isError": false,
+            "timestamp": AT_MS + 13, "content": [{ "type": "text", "text": "@@control.answer.call.output" }] }),
+        ),
+    ];
+    for (harness, mut rows, planted_count) in [("opencode", opencode, 43), ("pi", pi, 24)] {
+        let markers = planted(&mut rows);
+        assert_eq!(markers.len(), planted_count, "{harness}");
+        let (found, _) = played_in(harness, &rows, move |_| markers.clone()).await;
+        let (kept, withheld): (Vec<_>, Vec<_>) =
+            found.iter().partition(|place| place.contains(": control."));
+        assert_eq!(withheld, Vec::<&String>::new(), "{harness}");
+        for control in ["control.user.text", "control.answer.call.output"] {
+            let places = kept.iter().filter(|place| place.ends_with(control)).count();
+            assert!(
+                places >= 3,
+                "{harness}: {control} stands in {places} places: {kept:#?}"
+            );
+        }
     }
 }

@@ -1,0 +1,7 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 30s
+PROBE exchanges=0 committed=true decision="HARD" names=["opencode-hash-1515084b1ff0ee17ecbc8396"] found={"data/eidnara/context/store.db-wal: the name", "data/eidnara/context/store.db:block_identities.mid: the name", "data/eidnara/context/store.db:cache_state.meta: the name", "data/eidnara/context/store.db:tags.block_id: the name"}
+PROBE exchanges=1 committed=true decision="SOFT+" names=["opencode-hash-1515084b1ff0ee17ecbc8396"] found={"data/eidnara/context/store.db-wal: the name", "data/eidnara/context/store.db:block_identities.mid: the name", "data/eidnara/context/store.db:tags.block_id: the name"}
+PROBE exchanges=2 committed=true decision="SOFT+" names=["opencode-hash-1515084b1ff0ee17ecbc8396"] found={"data/eidnara/context/store.db-wal: the name", "data/eidnara/context/store.db:block_identities.mid: the name", "data/eidnara/context/store.db:tags.block_id: the name"}
+PROBE exchanges=3 committed=true decision="SOFT+" names=["opencode-hash-1515084b1ff0ee17ecbc8396"] found={"data/eidnara/context/store.db-wal: the name", "data/eidnara/context/store.db:block_identities.mid: the name", "data/eidnara/context/store.db:tags.block_id: the name"}
+     Summary [   0.236s] 1 test run: 1 passed, 4887 skipped
+exit=0

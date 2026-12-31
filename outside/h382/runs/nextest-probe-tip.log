@@ -1,0 +1,5 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 29s
+PROBE names=["a1", "opencode-hash-1515084b1ff0ee17ecbc8396", "opencode-hash-b98e3de5d6766a218b9d3125", "u1"] committed=true
+PROBE names=["a1", "opencode-hash-1515084b1ff0ee17ecbc8396", "opencode-hash-b98e3de5d6766a218b9d3125", "u1"] committed=true
+     Summary [   0.206s] 1 test run: 1 passed, 4887 skipped
+exit=0

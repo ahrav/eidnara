@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 54.95s
+PROBE opencode: 43 markers planted; served_empty=false
+PROBE opencode FOUND a request to the summarizer: control.answer.call.output
+PROBE opencode FOUND a request to the summarizer: control.user.text
+PROBE opencode FOUND data/eidnara/context/store.db-wal: control.answer.call.output
+PROBE opencode FOUND data/eidnara/context/store.db-wal: control.user.text
+PROBE opencode FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.answer.call.output
+PROBE opencode FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.user.text
+PROBE opencode FOUND data/eidnara/context/store.db:tags.source_bytes: control.answer.call.output
+PROBE opencode FOUND data/eidnara/context/store.db:tags.source_bytes: control.user.text
+PROBE opencode FOUND kernel/artifacts/objects/a5/a23a580a5955ece481bd21e72a59a3b83972088c07da2d8d2a000dc3295554: control.user.text
+PROBE opencode FOUND kernel/artifacts/objects/b5/0daea535848d2d1f55c7587ee179dd9aa4765549bf67c48d3cf3f2068941f2: control.answer.call.output
+PROBE opencode: 10 places
+PROBE pi: 24 markers planted; served_empty=false
+PROBE pi FOUND a request to the summarizer: control.answer.call.output
+PROBE pi FOUND a request to the summarizer: control.user.text
+PROBE pi FOUND data/eidnara/context/store.db: control.answer.call.output
+PROBE pi FOUND data/eidnara/context/store.db: control.user.text
+PROBE pi FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.answer.call.output
+PROBE pi FOUND data/eidnara/context/store.db:made_copies.payload inflated: control.user.text
+PROBE pi FOUND data/eidnara/context/store.db:tags.source_bytes: control.answer.call.output
+PROBE pi FOUND data/eidnara/context/store.db:tags.source_bytes: control.user.text
+PROBE pi FOUND kernel/artifacts/objects/a5/a23a580a5955ece481bd21e72a59a3b83972088c07da2d8d2a000dc3295554: control.user.text
+PROBE pi FOUND kernel/artifacts/objects/d9/fec63474c189a5e2d883f81a63b3551e81533573bc5b975660d23b528d1ce2: control.answer.call.output
+PROBE pi: 10 places
+     Summary [   1.853s] 1 test run: 1 passed, 4887 skipped
+exit=0

@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 08s
+        FAIL [   0.186s] (1/3) daemon tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer
+    thread 'tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer' (127798) panicked at crates/daemon/src/./outside_h382_tests.rs:83:5:
+    assertion `left == right` failed: the key of a withheld answer's row is a function of what the answer says
+      left: "opencode-hash-1515084b1ff0ee17ecbc8396"
+     right: "opencode-hash-b98e3de5d6766a218b9d3125"
+        FAIL [   2.372s] (3/3) daemon tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home
+    thread 'tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home' (127797) panicked at crates/daemon/src/./outside_h382_tests.rs:230:5:
+    assertion `left == right` failed: without an id
+      left: {"data/eidnara/context/store.db-wal: the hash in the id opencode-hash-30989f86406644d5beeba51a", "data/eidnara/context/store.db:block_identities.mid: the hash in the id opencode-hash-30989f86406644d5beeba51a", "data/eidnara/context/store.db:made_copies.payload inflated: the hash in the id opencode-hash-30989f86406644d5beeba51a", "data/eidnara/context/store.db:tags.block_id: the hash in the id opencode-hash-30989f86406644d5beeba51a"}
+     right: {}
+     Summary [   2.388s] 3 tests run: 1 passed, 2 failed, 4883 skipped
+        FAIL [   0.186s] (1/3) daemon tests::outside_h382_tests::a_message_without_an_id_is_named_by_nothing_of_a_transient_answer
+        FAIL [   2.372s] (3/3) daemon tests::outside_h382_tests::the_name_of_an_unnamed_answer_stands_nowhere_below_the_data_home
+error: test run failed
+exit=100
