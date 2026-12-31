@@ -677,6 +677,65 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    // Rejects the sentence where no summary can come, and its loss where a model is asked.
+    it("says that a session is still summarized while capture is off and a summary can come, in its dialog and in the text", async () => {
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const still =
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const status = { ...DAEMON_STATUS, capture: "off", summary };
+        const module = fakeModuleClient(() => ({ result: status }));
+        for (const [isUnfolded, compactionOff, isSummarized] of [
+            [undefined, undefined, true],
+            [false, undefined, true],
+            [true, undefined, false],
+            // Pi shows no dialog then, and the text answers in its place.
+            [false, "the configuration is refused", false],
+        ] as const) {
+            const { pi, run } = harness();
+            const foldsNothing = isUnfolded === undefined ? undefined : () => isUnfolded;
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(module.client, compactionOff),
+                ...(foldsNothing && { foldsNothing }),
+            });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog
+                    .render(200)
+                    .join(" ")
+                    .replace(/[│\s]+/g, " ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            expect(drawn === "").toBe(compactionOff !== undefined);
+            for (const text of [...(drawn === "" ? [] : [drawn]), entry?.text ?? ""]) {
+                expect(text).toContain(isSummarized ? `${off} ${still}` : off);
+                expect(text.includes(still)).toBe(isSummarized);
+            }
+        }
+    });
+
+    // Rejects a status that takes the word on summaries for the one on what this process hands in.
+    it("says nothing of capture that is off where the daemon says that it is on, whether a summary can come or not", async () => {
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, capture: "on" } }));
+        for (const isUnfolded of [true, false]) {
+            const { pi, run } = harness();
+            const foldsNothing = () => isUnfolded;
+            registerCtxStatusCommand(pi, { ...statusDeps(module.client), foldsNothing });
+            let drawn = "";
+            const { ui } = dialogUi(async (dialog) => {
+                drawn = dialog.render(200).join(" ");
+            });
+            await run("eidnara-status", "", { hasUI: true, ui });
+            const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+            for (const text of [drawn, entry?.text ?? ""]) {
+                expect(text).toContain("42");
+                expect(text).not.toContain("Automatic capture is off");
+            }
+        }
+    });
+
     it("says what the daemon answers of capture in the text, and nothing where this process hands nothing in", async () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],

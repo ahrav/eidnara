@@ -470,6 +470,39 @@ describe("Pi status dialog", () => {
         }
     });
 
+    // Rejects both sentences, and neither.
+    it("says that the plugin reads memory as off unless it says the project's no in its place, which goes by the last answer", async () => {
+        const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        const projectCaptureOff = "Memory is off for this project.";
+        const { ctx, text, reset, refresh, dispose } = renderingContext("ses-no", 120, true);
+        const answers: (() => typeof DAEMON_STATUS)[] = [
+            () => {
+                throw new Error("the daemon is gone");
+            },
+            // An answer without `capture`, as for a session whose keys the daemon does not have.
+            () => DAEMON_STATUS,
+        ];
+        const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
+            const next = answers.shift();
+            if (next === undefined) throw new Error("no further read");
+            return next();
+        });
+        const opened = { ...deps(), memoryOff, projectCaptureOff };
+        await showStatusDialog(fakePi, ctx as never, opened, daemon);
+        const said = () => [text().includes(projectCaptureOff), text().includes(memoryOff)];
+        try {
+            expect(said()).toEqual([true, false]);
+            reset();
+            await refresh();
+            expect(said()).toEqual([true, false]);
+            reset();
+            await refresh();
+            expect(said()).toEqual([false, true]);
+        } finally {
+            dispose();
+        }
+    });
+
     it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
         for (const width of [60, 80, 120]) {
