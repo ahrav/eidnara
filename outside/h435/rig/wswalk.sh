@@ -1,6 +1,6 @@
 #!/bin/bash
 # wswalk.sh: the acts of O2.6 on A through ws.sh, beside a neighbour B that is asked and digested behind each act.
-# usage: wswalk.sh <run-name> <N records of A>
+# usage: wswalk.sh <run-name> <N records of A>      (TEMPLATE=1 in the environment: each root's payload is a clone of a template's)
 . /data/tsw/tmp/h435-fFtx8a/rig/lib.sh
 RUN="$1"; N="$2"
 BASE="$S/w$RUN"; OTHER="$S/o$RUN"
@@ -14,6 +14,7 @@ ask_bw() { bun rig/ask.ts "$RB" ws-b 2 pat "$MB" 50 3 "$1" | jq -c --arg state "
 ask_aw() { bun rig/ask.ts "$1" ws-a 1 sam "$MA" 50 1 "$2" | jq -c --arg state "$2" '. + {state:$state}' >> "$OUT/asks-a.jsonl"; }
 look() { quiet "$RB" "$1"; digest_b "$1"; ask_bw "$1"; quiet "$RB" "$1 asked"; digest_b "$1 asked"; }
 
+[ -n "$TEMPLATE" ] && act "template" "$W" "$BASE" template
 act "create B" "$W" "$BASE" create ws-b || exit 1
 touch "$S/$RB/eidnara/portable-seeding.marker"; seed_b "$RB"
 look "B alone"

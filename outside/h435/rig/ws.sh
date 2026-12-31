@@ -5,6 +5,8 @@
 # workspace is started with XDG_DATA_HOME set to that root, so the workspace has a daemon and stores of its own.
 #
 # usage:
+#   ws.sh <base> template                           a root that is started once and stopped; each later create then clones
+#                                                   its eidnara/lifecycle (the payload's copy) where the file system has clones
 #   ws.sh <base> create <workspace>                 a new root and its daemon; refused where the id has a root already
 #   ws.sh <base> host <workspace> <args...>         eidnara-host <args...> under the workspace's root
 #   ws.sh <base> archive <workspace>                stops the daemon and moves the root to <base>/archived/<name>
@@ -39,8 +41,17 @@ case "$ACT" in
     [ -e "$ARCH" ] && refuse "the workspace is archived"
     mkdir -m 700 "$LIVE" || fail mkdir
     printf '%s\n' "$WS" > "$BASE/index/$NAME"
+    if [ -d "$BASE/template/eidnara/lifecycle" ]; then
+      mkdir -m 700 "$LIVE/eidnara" && cp -a --reflink=always "$BASE/template/eidnara/lifecycle" "$LIVE/eidnara/lifecycle" || fail clone
+    fi
     start "$LIVE" || fail start
     say '"done":true,"state":"live"' ;;
+  template)
+    [ -e "$BASE/template" ] && refuse "the base has a template"
+    mkdir -m 700 "$BASE/template" || fail mkdir
+    start "$BASE/template" || fail start
+    stop "$BASE/template" || fail stop
+    say "\"done\":true,\"bytes\":$(du -sb "$BASE/template" | cut -f1)" ;;
   host)
     [ -d "$LIVE" ] || { echo "ws.sh: the workspace has no live root" >&2; exit 1; }
     host "$LIVE" "${@:4}" ;;

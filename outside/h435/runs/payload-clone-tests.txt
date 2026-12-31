@@ -1,0 +1,49 @@
+payload-clone-tests.txt: the small trials of seat h435 around the payload's copy and the file system, as they were typed
+and what they printed. <S> is the seat's scratch directory /data/tsw/tmp/h435-fFtx8a; <G> is the generation's name
+af5e10ff16ae9ed3b8448543fe65610e89e54c49d90e26e27bfcf75f68cba323; `start` is
+`eidnara-host start --payload-dir <S>/payload --payload-manifest-digest b911c35f...` under the named root.
+
+1. The file system (13:52 UTC)
+$ findmnt -T /data/tsw/tmp -o TARGET,SOURCE,FSTYPE,OPTIONS
+/data/tsw /dev/nvme0n1p1[/data/tsw] xfs    rw,nosuid,nodev,noatime,seclabel,attr2,inode64,logbufs=8,logbsize=32k,sunit=1024,swidth=1024,noquota
+$ df -h /data/tsw
+/dev/nvme0n1p1  300G   50G  251G  17% /data/tsw
+$ cp --reflink=always payload/payload-manifest.json ./reflink-test.json      -> reflink works
+(`df -h /data` names a read-only tmpfs that stands above this mount; the bet's line took that for the file system.)
+
+2. A clone is not in the page cache (13:58 UTC)
+$ cp --reflink=always payload/payload/model/gte-modernbert-base-f32/model.onnx t.onnx; fincore t.onnx <the source>
+   RES  PAGES   SIZE FILE
+    0B      0 568.8M t.onnx
+568.8M 145604 568.8M payload/payload/model/gte-modernbert-base-f32/model.onnx
+$ time cat t.onnx > /dev/null      -> real 0m1.687s   (the first read, from the device)
+$ time cat t.onnx > /dev/null      -> real 0m0.046s   (the second)
+
+3. A generation placed as hard links (12:26 UTC)
+$ mkdir -m 700 h1; mkdir -p h1/eidnara/lifecycle/generations; cp -al tpl/eidnara/lifecycle/generations/<G> h1/eidnara/lifecycle/generations/; start
+eidnara-host: refusing insecure managed namespace directory at <S>/h1/eidnara/lifecycle: wrong type, owner, mode, or link count
+{"schema":"eidnara.daemon/v1","command":"start","ok":false,"state":"wedged","reason":"wedged","remediation":"inspect_daemon_process", ...
+(the directories below h1 stood at mode 755; the template's stand at 700)
+$ the same with `mkdir -m 700` for h1/eidnara, h1/eidnara/lifecycle and h1/eidnara/lifecycle/generations; start
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started", ...      real 0m2.525s
+$ stat -c '%h %n' h1/eidnara/lifecycle/generations/<G>/payload/model/gte-modernbert-base-f32/model.onnx      -> 1
+$ du -scb tpl h1      -> 706750124 tpl, 706919853 h1, 1413669977 total
+
+4. What a root's first start and a copy of a root take of the device (13:53 UTC)
+$ sync; df --output=used -B1 /data/tsw; mkdir -m 700 df1; start; stop; sync; df ...      -> used delta for one fresh root: 709 MB
+$ cp -a df1 df2; sync; df ...                                                        -> used delta for a cp -a of that root: 0 MB
+
+5. A generation placed as a clone, nothing else of eidnara/lifecycle (14:07 UTC)
+$ mkdir -m 700 h2 h2/eidnara h2/eidnara/lifecycle h2/eidnara/lifecycle/generations
+$ cp -a --reflink=always tpl/eidnara/lifecycle/generations/<G> h2/eidnara/lifecycle/generations/; sync; df; start; sync; df
+start of a root with a cloned generation: 2524 ms; device used: 707 MB more
+(link count 1 for the model file in h2 and in tpl, two inodes; a seeding put under h2 printed its object_id)
+
+6. The whole eidnara/lifecycle placed as a clone (14:08 UTC)
+$ mkdir -m 700 h4 h4/eidnara; cp -a --reflink=always tpl/eidnara/lifecycle h4/eidnara/lifecycle; sync; df; start; sync; df
+h4: clone 0 kB of the device; start 3823 ms, 2211 kB more; apparent bytes without the generations 1776626
+h5: clone -4 kB of the device; start 3826 ms, 2179 kB more; apparent bytes without the generations 1776628
+h4 later start: 347 ms
+(`eidnara-host status` answered "ok":true,"state":"running","reason":"healthy" for both; a first trial, h3, read
+"3822 ms; device used: -78 MB more" while the removal of h2 was still being written back; a seeding put under h3
+printed its object_id.)

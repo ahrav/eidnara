@@ -1,0 +1,16 @@
+{"step":"before","device_used_bytes":51271360512}
+{"step":"the template made","device_used_bytes":51978158080}
+{"step":"16 roots created and started","device_used_bytes":52013117440}
+{"step":"150 records a workspace, settled","device_used_bytes":52251918336}
+{"step":"16 roots deleted","device_used_bytes":51984531456}
+{"step":"the template removed","device_used_bytes":51353530368}
+{"workspaces":16,"rss_kb":2236032,"pss_anon_kb":1686412,"threads":136}
+wscost 16 done
+{"step":"before","device_used_bytes":51352637440}
+{"step":"the template made","device_used_bytes":52059439104}
+{"step":"64 roots created and started","device_used_bytes":52108988416}
+{"step":"150 records a workspace, settled","device_used_bytes":53058097152}
+{"step":"64 roots deleted","device_used_bytes":51979751424}
+{"step":"the template removed","device_used_bytes":51353763840}
+{"workspaces":64,"rss_kb":8901580,"pss_anon_kb":6683300,"threads":544}
+wscost 64 done
