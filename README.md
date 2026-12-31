@@ -542,6 +542,11 @@ Build them from the newest [release](https://github.com/ahrav/eidnara/releases):
 tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
 hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
 
+From `eidnara-2026.12.29` on you need not build: the release's page holds the five tarballs and `SHA256SUMS` for Linux
+on x64 with glibc 2.28 or newer. Load them into one directory, see `sha256sum -c SHA256SUMS` print `OK` five times, and
+go on below at "Install the tarballs into a directory of their own", with that directory in the place of
+`dist-tarballs`. That road needs `npm` and Node.js 24.15 or newer, and no clone, no Rust and no Bun.
+
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, and
 `npm`.
 
@@ -1039,7 +1044,8 @@ before they stage a build or stop a running daemon, and answer the reason `unsup
 empty directories and lock files of the product can then stand under the data root. With an older glibc the program does
 not load at all.
 
-From the root of a checkout, check the sum, unpack the build and start it:
+From the root of a checkout, check the sum, unpack the build and start it. The block needs `bash`, `jq`, `sha256sum`,
+`base32` and `tar` with `xz`:
 
 ```bash
 build=release/contract-build-linux-x64-gnu.tar.xz.b32
@@ -1280,7 +1286,15 @@ build the client from a checkout, run `cargo build -p portable-conformance --exa
 
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
-platform it passes without that run. It needs Rust 1.98, which the checkout's `rust-toolchain.toml` selects.
+platform it passes without that run. It needs Rust 1.98, which the checkout's `rust-toolchain.toml` selects. The page
+of that tag's release warns users of Pi and OpenCode of a fault of the product built from it; the contract's parts at
+the tag stand as published, and this check is run there. The run starts a daemon of the pinned build under a data root
+of its own in the temporary directory, `release-data-<process id>-…`, and stops it at its end. So you or root own the
+temporary directory, its group and others cannot write it unless it is sticky, and its path holds at most 46 bytes:
+the data root's 84 bytes hold it and the run's own name, and a run whose root comes out longer fails with
+`data_dir_too_long`. `sh`, `base32`, `sha256sum` and `tar` with `xz` stand on
+the path. A run that a signal ends leaves its daemon running: the paragraph below on such a run says how to stop it,
+with that name in the place of `contract-<process id>-<number>`.
 
 A second repository, with Rust 1.98 or newer, takes both crates at the release's tag and runs the suite against the
 pinned build:
@@ -1324,23 +1338,29 @@ contract has a client read it, so its case may pass or fail: read the list befor
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
-`portable-conformance-<process id>-…`. Another user of that directory can make such names, and a run that still lives
-has them too. Take a name only where `ls -ld` of it, with no slash behind the name, begins with `drwx------` and names
-you as the owner, and where `ps -p <process id>` shows no process of that run; run nothing from any other name and
-remove nothing of it. Where the run was in another container or on another host than your shell, `ps` cannot show its
-process: take its names only once the job itself reads as ended. An unpacked build that still holds `build.base32` or
-`build.tar.xz` may be half unpacked: run nothing from it. Any other unpacked build of that process id serves each data
-root of that process id, since each is the same pinned build. For each data root run
+`portable-conformance-<process id>-…`; with the crates of a later tag or of the default branch the build stands inside
+the data root, under `portable-conformance`. Another user of that directory can make such names, and a run that still
+lives has them too. Take a name only where `ls -ld` of it, with no slash behind the name, begins with `drwx------` and
+names you as the owner, and where `ps -p <process id>` shows no process of that run; run nothing from any other name
+and remove nothing of it. Where the run was in another container or on another host than your shell, `ps` cannot show
+its process: take its names only once the job itself reads as ended. An unpacked build that still holds `build.base32`
+or `build.tar.xz` may be half unpacked: run nothing from it. Any other unpacked build of that process id serves each
+data root of that process id, since each is the same pinned build. For each data root run
 `XDG_DATA_HOME="<the data root>" "<the unpacked build>/build/build/payload/bin/eidnara-host" stop`, both paths as
 `realpath` prints them. A line that holds `"ok":true` says that the daemon is stopped or that none ran: see the same
 command with `status` read `stopped`. A line that holds `lifecycle_busy`, beside whatever state, says that nothing was
-stopped: send the command again for up to 30 seconds, as **Stopping** above says. Behind any other line remove nothing,
+stopped: send the command again for up to 30 seconds, as **Stopping** above says. A line that holds `data_dir_too_long`,
+under a root whose path is the one that the run had, says that the run could start no daemon there: its directories can
+go. Behind any other line remove nothing,
 and go on as **Stopping** and **A daemon that makes no progress** say, with the data root in the place of
 `$contract/data` and this launcher in the place of `host`. Remove the directories of a process id, by the names you
 checked, only once each of its data roots reads `stopped`. Where a provider's drop says on standard error that a daemon
 may still run, its line names the data root and the directory of the unpacked build: the same steps end that daemon.
 
-The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's `not_served` lists. They need a source
+With the crates at the tag `contract-release-1`, which the block above names, the run passes 31 cases, and
+`report.not_served` holds the 6 that the manifest of that tag lists. The crates of a later tag and of the default branch
+hold further cases of version 1, and the manifest of their checkout lists those that the pinned build leaves: with them
+the run passes and leaves more, and the block's last assertion does not hold. The 6 need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
 of your own implements `Provider`. The contract leaves
@@ -1377,6 +1397,9 @@ A client that is a program, in any language, runs through `ThroughProgram`: in t
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
 2's cases too, within the limits that its page lists; at the tag `contract-release-1` it carries version 1 alone.
 `ThroughClient` carries version 1's cases alone: the contract crate's own client has no `write` and no `capture` yet.
+The crate's example `client_filter` is such a program, made of the contract crate's own client of version 1: build it in
+a checkout with `cargo build --locked -p portable-conformance --example client_filter` and give the path of
+`target/debug/examples/client_filter` as the one word of `program`.
 
 ```rust
 let provider = BuildProvider::from_release(repository, &data).unwrap();
@@ -1414,7 +1437,7 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 
 `eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, by its absolute path, since no install puts it on `PATH`. In the directory of your install, with npm's default layout, `realpath node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host` prints that path.
 
-**Before the first launch.** Install as [Install](#install) says. Where neither Pi nor OpenCode uses the data root, start the daemon with `eidnara daemon start`; where one of them does, let it make the first start. `eidnara daemon status` then says `running`. A `warn` with `no_required_consumer` is no fault and no sign of an update, and by itself it leaves the exit status at 0. `<data root>` is the `XDG_DATA_HOME` that the daemon was started with, where that is an absolute path, and else the absolute path of `~/.local/share`. `eidnara doctor` checks a Pi or an OpenCode install and, with no terminal, has one sentence for this one; the check is the launch, which ends with status 3 and names the refusal's word on standard error where it cannot bind.
+**Before the first launch.** Install as [Install](#install) says; a host that uses the gateway alone, with neither Pi nor OpenCode, leaves `@eidnara/pi` and `@eidnara/opencode` out of that `package.json` and keeps `@eidnara/cli` and the two `overrides`. Where neither Pi nor OpenCode uses the data root, start the daemon with `eidnara daemon start`; where one of them does, let it make the first start. With `AWS_PROFILE` in the shell the profile has to resolve, or the start answers `harness_unavailable`: take the variable out for this command. `eidnara daemon status` then says `running`. A `warn` with `no_required_consumer` is no fault and no sign of an update, and by itself it leaves the exit status at 0. `<data root>` is the `XDG_DATA_HOME` that the daemon was started with, where that is an absolute path, and else the absolute path of `~/.local/share`. `eidnara doctor` checks a Pi or an OpenCode install and, with no terminal, has one sentence for this one; the check is the launch, which ends with status 3 and names the refusal's word on standard error where it cannot bind.
 
 ```bash
 eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}'
