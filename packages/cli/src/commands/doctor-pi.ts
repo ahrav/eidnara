@@ -34,6 +34,7 @@ import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { endWithoutFailure } from "../lib/doctor-end";
 import { changedMeanwhile } from "../lib/file-snapshot";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
+import { otherInstall } from "../lib/installed-package";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -50,6 +51,7 @@ import {
     detectPiBinary,
     eidnaraPiPackageEntry,
     getPiVersion,
+    installedPiPackage,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
     type PiBinaryInfo,
@@ -111,6 +113,8 @@ interface DoctorDeps {
     collectDiagnostics: typeof collectDiagnostics;
     detectPiBinary: () => PiBinaryInfo | null;
     getPiVersion: (piPath: string) => string | null;
+    /** The `@eidnara/pi` directory of this install, which the entry that Pi loads is compared with. */
+    installedPiPackage: () => string;
     /** The looks at a Pi for the daemon's own Pi calls. */
     runner: {
         whyNotPinned: typeof whyNotPinned;
@@ -139,6 +143,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     collectDiagnostics,
     detectPiBinary,
     getPiVersion,
+    installedPiPackage,
     runner: { whyNotPinned, root: runnerRoot, fetchedPi },
     selfVersion,
     now: () => new Date(),
@@ -410,6 +415,15 @@ async function runHealthChecks(options: {
             );
             if (loaded) {
                 add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
+                const other = otherInstall(loaded.where, options.deps.installedPiPackage);
+                if (other !== undefined) {
+                    // `pi remove` matches the entry's path as text, so the line names that one and not the real path.
+                    add(
+                        results,
+                        "warn",
+                        `${PI_PACKAGE_NAME} at ${loaded.where} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out with \`pi remove ${loaded.where}\` and run \`eidnara setup --harness pi\``,
+                    );
+                }
             } else if (dead.length === 0 && closed.length === 0) {
                 add(results, "fail", `${PI_PACKAGE_NAME} is missing from packages[]`);
             }

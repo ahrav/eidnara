@@ -5,7 +5,7 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
 import { ensureParentDir } from "../lib/fs-utils";
-import { installedPackageDir } from "../lib/installed-package";
+import { installedPackageDir, otherInstall } from "../lib/installed-package";
 import { readJsoncConfig, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/paths";
@@ -208,6 +208,13 @@ export function devPathPluginRoot(entry: unknown, baseDir: string): string | und
 
 export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
     return devPathPluginRoot(entry, baseDir) !== undefined;
+}
+
+/** `otherInstall` of an entry that names this package from a file in `baseDir`; `undefined` for any other entry. */
+export function otherPluginInstall(entry: unknown, baseDir: string) {
+    const root = devPathPluginRoot(entry, baseDir);
+    const own = () => fileURLToPath(installedPluginEntry());
+    return root === undefined ? undefined : otherInstall(root, own);
 }
 
 /**

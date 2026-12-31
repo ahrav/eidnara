@@ -49,3 +49,13 @@ export function installedPackageDir(name: string, siblings: string[], moduleUrl:
         `${name} is not installed beside ${CLI_PACKAGE_NAME} at ${dir}; install both tarballs into one directory as the README describes`,
     );
 }
+
+/** `registered`, which a harness loads, and this install's `own` by their real paths, where both are there and are two. */
+export function otherInstall(registered: string, own: () => string) {
+    try {
+        const paths = { registered: realpathSync(registered), own: realpathSync(own()) };
+        return paths.registered === paths.own ? undefined : paths;
+    } catch {
+        return undefined;
+    }
+}

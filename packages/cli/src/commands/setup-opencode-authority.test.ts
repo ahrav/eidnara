@@ -1680,6 +1680,86 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(prompts.messages.at(-1)).toBe("outro:Setup stopped: rolled back OpenCode changes.");
     });
 
+    // Rejects a setup that says "added" where it wrote nothing, and one that keeps another install's entry without a word.
+    it("setup_says_what_it_kept_and_what_it_added", async () => {
+        const tuiConfig = join(dirname(opencodeConfig), "tui.jsonc");
+        const own = realpathSync(join(import.meta.dir, "..", "..", "..", "opencode-plugin"));
+        const older = join(realpathSync(root), "older-install");
+        mkdirSync(older);
+        writeFileSync(join(older, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
+        const link = join(root, "link-to-own");
+        symlinkSync(own, link);
+        const run = async (entry: string | undefined) => {
+            for (const file of [opencodeConfig, tuiConfig]) {
+                if (entry === undefined) rmSync(file, { force: true });
+                else writeFileSync(file, JSON.stringify({ plugin: [entry] }));
+            }
+            const prompts = new EnterPrompts();
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            const plugins = [opencodeConfig, tuiConfig].map((file) => readJson(file).plugin);
+            return {
+                sidebar: prompts.messages.filter((line) => line.includes("TUI sidebar")),
+                kept: prompts.messages.filter((line) => line.includes("OpenCode keeps")),
+                plugins: plugins as unknown,
+            };
+        };
+        const url = (path: string) => pathToFileURL(path).href;
+        const added = "success:TUI sidebar plugin added to tui.jsonc";
+        const stood = "success:TUI sidebar plugin is registered in tui.jsonc already";
+
+        expect(await run(undefined)).toEqual({
+            sidebar: [added],
+            kept: [],
+            plugins: [[url(own)], [url(own)]],
+        });
+        expect(await run(url(link))).toEqual({
+            sidebar: [stood],
+            kept: [],
+            plugins: [[url(link)], [url(link)]],
+        });
+        expect(await run(url(older))).toEqual({
+            sidebar: [stood],
+            kept: [opencodeConfig, tuiConfig].map(
+                (file) =>
+                    `warn:OpenCode keeps the plugin entry that names ${older}, which is another install than this one (${own}). To use this one, take the entry out of ${file} and run setup again.`,
+            ),
+            plugins: [[url(older)], [url(older)]],
+        });
+
+        const told = async () => {
+            const prompts = new EnterPrompts();
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            return prompts.messages.filter((line) => /TUI sidebar|OpenCode keeps/.test(line));
+        };
+        // A file without an entry gets one. An entry that stands in a project's file is named with that file.
+        rmSync(opencodeConfig);
+        writeFileSync(tuiConfig, JSON.stringify({ theme: "mine" }));
+        const project = join(realpathSync(process.cwd()), ".opencode", "opencode.json");
+        mkdirSync(dirname(project));
+        writeFileSync(project, JSON.stringify({ plugin: [url(older)] }));
+        const [sidebar, kept, ...rest] = await told();
+        expect(sidebar).toBe(added);
+        expect(kept).toStartWith(`warn:OpenCode keeps the plugin entry that names ${older}, `);
+        expect(kept).toEndWith(`take the entry out of ${project} and run setup again.`);
+        expect(rest).toEqual([]);
+        expect(readJson(opencodeConfig).plugin).toBeUndefined();
+        rmSync(project);
+
+        // A relative entry is resolved beside its file, and not in the directory that setup runs in.
+        symlinkSync(own, join(dirname(opencodeConfig), "plug"));
+        symlinkSync(older, "plug");
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin: ["./plug"] }));
+        expect(await told()).toEqual([stood]);
+
+        // Each entry of a list is looked at, and a file that the variable names as well is looked at once.
+        process.env.OPENCODE_CONFIG = opencodeConfig;
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin: ["./plug", url(older)] }));
+        expect(await told()).toEqual([
+            stood,
+            expect.stringContaining(`OpenCode keeps the plugin entry that names ${older}, `),
+        ]);
+    });
+
     it("a layer that cannot be looked at stops setup before any write", async () => {
         writeFileSync(join(root, "file"), "");
         process.env.OPENCODE_CONFIG = join(root, "file", "opencode.json");
