@@ -7195,6 +7195,34 @@ async fn the_operator_surface_rebuilds_disables_and_recovers_the_projection() {
     daemon.shutdown().await;
 }
 
+/// A disable that closes admission says so. A commit past the consumer's checkpoint leaves the disable's cleanup short of the tip, after the `disabled` record is persisted and admission is closed. The `refused` terminal is the wire's word for a request the owner refused, so an operator and a script read it as a request that changed nothing.
+///
+/// Rejects the handler that maps every error of `SearchLifecycleOwner::disable` to `refused`, also where the record reads `disabled` behind it: `{"kind":"terminal","terminal":"refused","reason":"outbox consumer has not reached the commit-log tip"}` over a record with `deregistered: false`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_disable_that_closed_admission_does_not_answer_refused() {
+    let (daemon, route, _home) = operator_daemon().await;
+    let intent = daemon::kernel_route_fixtures::intent("outrun-the-disable");
+    daemon
+        .store()
+        .commit(intent, |_| Ok(String::new()))
+        .unwrap();
+    let answer = operator_call(
+        &daemon,
+        route,
+        "search.lifecycle.disable",
+        serde_json::json!({}),
+    )
+    .await;
+    let status = operator_status(&daemon, route).await;
+    assert_eq!(status["record"]["state"], "disabled", "{status}");
+    assert_eq!(status["admission"]["state"], "refused", "{status}");
+    assert_ne!(
+        answer["terminal"], "refused",
+        "the disable closed admission and answered that it was refused: {answer}, then {status}"
+    );
+    daemon.shutdown().await;
+}
+
 /// Dropping one status request per blocking-pool thread exposes pool exhaustion if cancelled tip reads keep waiting for held kernel readers.
 #[test]
 fn a_cancelled_status_request_stops_waiting_for_a_kernel_reader() {
