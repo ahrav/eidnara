@@ -1,0 +1,40 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 26s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 30 tests
+test tools::an_option_the_tool_mode_does_not_take_is_a_usage_error ... ok
+test tools::a_call_of_any_other_name_reaches_no_decoder ... ok
+test tools::a_launch_beside_the_reserved_path_does_not_bind ... ok
+test tools::the_listing_is_the_readmes_and_states_the_contracts_bounds ... ok
+test tools::a_failed_read_or_write_ends_the_serving_with_its_error ... ok
+test tools::a_launch_of_version_2_logs_the_retention_classes ... ok
+test tools::a_tool_server_has_a_serving_gateways_huge_page_flag ... ok
+test tools::a_launch_that_maps_an_existing_project_says_so_in_its_log ... ok
+test tools::a_line_handed_over_is_held_to_the_line_bound ... ok
+test tools::each_message_gets_the_reply_of_its_arm ... ok
+test tools::a_path_written_by_the_readmes_rule_maps_its_own_project ... ok
+test tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word ... ok
+test tools::a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3 ... ok
+test tools::the_readmes_mapped_launch_reads_the_projects_memory ... ok
+test tools::a_full_answer_of_stale_records_alone_is_told_that_a_live_one_may_stand_behind ... ok
+test tools::a_refused_call_names_the_rule_and_the_argument ... ok
+test tools::an_answer_that_carries_a_label_carries_the_labels_row ... ok
+test tools::an_answer_without_a_label_is_as_today ... ok
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it ... ok
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer ... ok
+test tools::a_server_keeps_the_memory_switch_its_launch_found ... ok
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids ... ok
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence ... ok
+test tools::a_finds_sentence_goes_by_its_report_and_its_results ... ok
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name ... ok
+test tools::a_call_that_the_launch_withheld_is_denied ... ok
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 ... ok
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it ... ok
+test tools::a_launch_that_allows_host_records_lets_no_call_send_one ... ok
+test tools::an_empty_find_reads_the_same_for_every_cause ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 355 filtered out; finished in 8.81s
+
+exit=0

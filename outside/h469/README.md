@@ -23,6 +23,8 @@ dead versions; and the time of a search grows with them. The default branch stoo
   memories known to be stale in a group of their own and asks the marks behind a crowded merge.
 - "Prototype (outside seat h469): the matching walk reads a scope's live rows through an index of them": two partial
   indexes on `decisions` and the walk's statement over them. One kernel test fails by design, the schema digest's pin.
+- "Prototype (outside seat h469): the tool mode says where a Find's answer is full of records marked stale": the
+  gateway's tool mode gives such an answer a sentence of its own; no ranking changes.
 - "Prototype (outside seat h469): an empty ranking whose lexical lane stopped at its scan bound goes to the stored
   rows": the search tool's share of the ranked route's case; the cause stands with the daemon's lexical lane.
 
@@ -37,12 +39,14 @@ dead versions; and the time of a search grows with them. The default branch stoo
     with the one line of `trial-lane-rank-budget.patch`, which is on no commit.
   - `tip-legacy-stale-a`, `-b`: the search tool's places at the tip; `proto-legacy-stale-a` to `-e`: with the prototype.
   - `tip-generated-a`, `proto-generated-a`: 300 generated stores against a ranking that knows every mark.
+  - `tip-tools-process`, `proto-tools-process`, `proto-tools-unit`, `clippy-gateway`: the tool mode's case of a full
+    answer of stale records, on the default branch's `tools.rs` and with the prototype.
   - `tip-route-tool-a`: the tool's answer to an empty ranking at its scan bound, with the default branch's
     `route-search.ts`; `proto-route-tool-b`: with the prototype.
   - `proto-kernel-all`, `proto-kernel-tests`, `proto-gateway-tests`, `proto-daemon-tests`: the tree's tests on the
     kernel prototype; `ts-*`, `proto-search-tests.log.tail`: the plugin's checks with the search prototype (the long
     logs are kept by their last lines); `clippy-*`, `fmt-check`.
-- `tools/`: `run-find.sh` (one kind of the Find measurement), `batch2.sh` to `batch6.sh` (the orders the runs were
+- `tools/`: `run-find.sh` (one kind of the Find measurement), `batch2.sh` to `batch7.sh` (the orders the runs were
   made in, with the builds between), `table2.awk` (the table rows from a run's lines), `plan.sql` (the walk's
   statement over a table of the same columns, for SQLite's plan).
 - `requests/`: the bet, the findings, the two parts of the table and the result note, as filed.

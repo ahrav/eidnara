@@ -1,0 +1,26 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 25s
+     Running tests/portable_gateway.rs (target/release/deps/portable_gateway-67b17982ab0661e8)
+
+running 1 test
+test tools::a_full_answer_of_stale_records_alone_is_told_that_a_live_one_may_stand_behind ... FAILED
+
+failures:
+
+---- tools::a_full_answer_of_stale_records_alone_is_told_that_a_live_one_may_stand_behind stdout ----
+
+thread 'tools::a_full_answer_of_stale_records_alone_is_told_that_a_live_one_may_stand_behind' (239522) panicked at crates/daemon/tests/portable_gateway/tools.rs:1199:5:
+Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tools::a_full_answer_of_stale_records_alone_is_told_that_a_live_one_may_stand_behind
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 384 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+error: 1 target failed:
+    `-p daemon --test portable_gateway`
+exit=101
