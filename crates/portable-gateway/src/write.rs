@@ -259,7 +259,8 @@ impl<D: Daemon> Sending<'_, D> {
     /// Commits `change` of the record with the head `head`, an object id and what a Read says of its record, whose source
     /// kind, lineage and scope a `correct` keeps. With no head it asks for the receipt alone: the write's own operation goes
     /// with one token at snapshot 0, which the daemon refuses for every id behind its look-up of the receipt. The token names
-    /// the operation key, which no object has as its id, so neither the refusal nor its time depends on the pair. The pair's
+    /// the empty id, which no stored object can have, so neither the refusal nor its time depends on the pair or on what the
+    /// store holds. The pair's
     /// key stands in the head's place and the memory tool's names in the record's, since the digest covers neither.
     async fn commit_change(
         &self,

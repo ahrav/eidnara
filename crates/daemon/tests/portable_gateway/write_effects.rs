@@ -1077,3 +1077,81 @@ async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
     assert_eq!(status, 1, "{log}");
     assert!(log.contains("daemon_lost"), "{log}");
 }
+
+/// The operation key of the write `write_id` by `principal` in `ws-alpha`, worked apart from the gateway: the SHA-256 of
+/// the tag and of each part behind its length as eight big-endian bytes.
+fn operation_key(principal: &str, write_id: &str) -> String {
+    let mut bytes = b"eidnara.portable.write.v1".to_vec();
+    for part in [ALPHA_ROOT, principal, write_id] {
+        bytes.extend((part.len() as u64).to_be_bytes());
+        bytes.extend(part.as_bytes());
+    }
+    daemon::kernel_route_fixtures::sha256_hex(&bytes)
+}
+
+/// The review round's C3. An object of the project holds a write's operation key as its id, live, superseded or retired.
+/// A `correct` and a `retire` under that `write_id` are judged by their own pair: written once, and answered again from
+/// the receipt. A stale pair and an unwritten key, which reach the second look-up, get their own words and write nothing.
+/// A look-up whose token named the key met a conflict at such an object, and each of these answered `unavailable` at
+/// every send.
+#[tokio::test]
+async fn an_object_under_a_writes_operation_key_decides_nothing_of_the_write() {
+    let vector = "b97a31caecaa5294b165e9bb6cf21814d686f92120ae1dbf967bfb1ac713841c";
+    assert_eq!(operation_key("p-1", "lamp"), vector);
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let root = Path::new(ALPHA_ROOT);
+    let plant = async |id: &str, state: &str| {
+        let held = operation_key("p-1", id);
+        let insert = insert_decision(&held, "an unrelated ledger", json!({}));
+        daemon
+            .commit(root, &format!("plant {id}"), vec![insert])
+            .await;
+        let mut later = insert_decision(&format!("later {id}"), "a later ledger", json!({}));
+        later["spec"]["source_revision"] = json!(2);
+        later["op"] = json!("supersede_decision");
+        later["replaced_object_id"] = json!(held);
+        let change = match state {
+            "superseded" => later,
+            "retired" => json!({"op": "retire_decision", "object_id": held}),
+            _ => return,
+        };
+        daemon
+            .commit(root, &format!("change {id}"), vec![change])
+            .await;
+    };
+    for state in ["live", "superseded", "retired"] {
+        for is_retire in [false, true] {
+            let id = format!("{state} {is_retire}");
+            plant(&id, state).await;
+            let first = pair_of(&writer.write(&format!("first {id}"), put(&id)).await);
+            let (form, written) = match is_retire {
+                true => (retire(&first), first.clone()),
+                false => (correct(&first, "a velvet quay"), next(&first)),
+            };
+            let tip = daemon.tip().await;
+            for _ in 0..2 {
+                let answer = writer.write(&id, form.clone()).await;
+                assert_eq!(answer, named("written", &written), "{id}");
+                assert_eq!(daemon.tip().await, tip + 1, "{id}");
+            }
+        }
+    }
+    plant("stale", "live").await;
+    plant("unwritten", "live").await;
+    let first = pair_of(&writer.write("first", put("a velvet harbor")).await);
+    let second = pair_of(
+        &writer
+            .write("second", correct(&first, "a velvet quay"))
+            .await,
+    );
+    let tip = daemon.tip().await;
+    let stale = writer.write("stale", retire(&first)).await;
+    assert_eq!(stale, named("changed", &second));
+    let unwritten = ("never-written".to_owned(), 1);
+    let missing = writer
+        .write("unwritten", correct(&unwritten, "a paper lantern"))
+        .await;
+    assert_eq!(missing, said("missing"));
+    assert_eq!(daemon.tip().await, tip);
+}

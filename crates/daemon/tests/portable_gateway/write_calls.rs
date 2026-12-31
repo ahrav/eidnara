@@ -639,8 +639,8 @@ async fn a_write_built_in_code_is_held_to_the_contracts_bounds() {
 
 /// KTD5, KTD7: what a `put` and the look-ups of two `retire`s send, whole, as a scripted host reads it: the commit goes on
 /// Bind's route with the principal as its actor, and with the time that is left of the write's deadline as its bound, and a
-/// look-up holds one token at snapshot 0, which names its own operation key and so is the same for every pair under one
-/// `write_id`. The key and the digests are worked with `sha256sum`, as the gateway's own test of them says.
+/// look-up holds one token at snapshot 0, which names the empty id, that no object has, and so is the same for every pair
+/// and every `write_id`. The key and the digests are worked with `sha256sum`, as the gateway's own test of them says.
 #[tokio::test]
 async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
     const KEY: &str = "b97a31caecaa5294b165e9bb6cf21814d686f92120ae1dbf967bfb1ac713841c";
@@ -678,7 +678,7 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
         "domain_id": "memory", "decision_kind": "DECISION", "source_id": "eidnara_memory", "source_revision": 1,
         "payload": {"summary": "a velvet harbor", "rationale": "a copper reason"}}});
     let look_up = |digest: &str, (key, _): &Pair, left: u32| {
-        let token = json!([{"object_id": KEY, "known_as_of": 0}]);
+        let token = json!([{"object_id": "", "known_as_of": 0}]);
         let operation = json!({"op": "retire_decision", "object_id": key});
         commit(digest, token, operation, left)
     };

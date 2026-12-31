@@ -310,8 +310,9 @@ pub struct Commit<'a> {
     pub source_kind: &'a str,
     /// One operation of `kernel.commit`, as its body holds it.
     pub operation: Value,
-    /// Whether it asks for the receipt alone. Its one token, at snapshot 0, then names the operation key, which no object has
-    /// as its id, so the daemon refuses such a commit ahead of its operation, and answers it only where its key is spent.
+    /// Whether it asks for the receipt alone. Its one token, at snapshot 0, then names the empty id, which neither a
+    /// decision nor an observation can have, so the daemon refuses such a commit ahead of its operation with
+    /// `invalid:not_found`, whatever the store holds, and answers it only where its key is spent.
     pub is_look_up: bool,
 }
 
@@ -499,7 +500,7 @@ impl Daemon for Wire {
         let mut body = body_of(route, intent, digest, kind, operations);
         body["deadline_ms"] = json!(limit.as_millis() as u64);
         if commit.is_look_up {
-            body["tokens"] = json!([{"object_id": intent.operation_key, "known_as_of": 0}]);
+            body["tokens"] = json!([{"object_id": "", "known_as_of": 0}]);
         }
         route.call(&body, limit).await
     }
