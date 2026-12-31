@@ -38,3 +38,7 @@ each, stayed on the seat's host.
 `thresholds-invented.json` is an invented thresholds file that holds one bound twice, on `stale_answers` and on
 `stale_evidence`, to check that `eval_runner compare-score --thresholds` gives the new score a verdict on the seat's
 records. It proposes no bound.
+
+`plant-daemon-forgets-replaces.patch` is the planted defect of one check, never committed to a tree that builds: a
+daemon that drops the names of the rules that a sentence corrects. On it the default branch's
+`tests/compare-scripted.test.ts` passes and the branch's fails in three tests.

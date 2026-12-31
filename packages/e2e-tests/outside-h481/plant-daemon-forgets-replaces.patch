@@ -1,0 +1,23 @@
+diff --git a/crates/daemon/src/memory_capture.rs b/crates/daemon/src/memory_capture.rs
+index fe5826d245..33fa0b99e4 100644
+--- a/crates/daemon/src/memory_capture.rs
++++ b/crates/daemon/src/memory_capture.rs
+@@ -958,6 +958,18 @@ fn parse_capture_batch(
+         return Err("capture output version is unsupported");
+     }
+     let mut rows = document.decisions;
++    // PLANTED by the outside seat h481 for one check, never committed: the names of the rules that a sentence
++    // corrects are dropped ahead of every reading of the extractor's answer.
++    for row in &mut rows {
++        if let Some(memories) = row.get_mut("memories").and_then(Value::as_array_mut) {
++            for memory in memories {
++                if let Some(object) = memory.as_object_mut() {
++                    object.remove("replaces");
++                    object.remove("also_replaces");
++                }
++            }
++        }
++    }
+     // A reply that answers each source of the batch exactly once is judged
+     // on those answers alone: its further rows for ids the batch never held
+     // are left out unread, before the decision and proposal bounds are
