@@ -1,0 +1,28 @@
+{
+ "tag": "dsp001",
+ "arm": "L",
+ "daemonEnv": "",
+ "resultTokens": 600,
+ "window": 4000000,
+ "commit": "bench6-prototype that writes over every block, steps of 250 tokens",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-proto",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/b2/pi-e2e-1798717196443-z3r1jn/host",
+ "notes": [
+  "[4358 ms] act bench: 4083 ms",
+  "[4358 ms] log lines on transient: daemon: project memory block of session \"01a2cbe6-4b90-77e3-bfd2-408e71c5fd31\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [],
+ "failed": false,
+ "bench": {
+  "steps": 120,
+  "requests": 121,
+  "wallMs": 4080,
+  "daemonCpuTicks": 156,
+  "daemonUserTicks": 124,
+  "hwmKb": 119408,
+  "gapMsMedian": 27,
+  "gapMsP95": 38,
+  "gapMsSum": 3136,
+  "lastRequestBytes": 169156
+ }
+}

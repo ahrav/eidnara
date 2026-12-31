@@ -1,0 +1,28 @@
+{
+ "tag": "dbq002",
+ "arm": "L",
+ "daemonEnv": "",
+ "resultTokens": 600,
+ "window": 4000000,
+ "commit": "bench6-prototype that gives large blocks back, steps of 4000 tokens",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-proto2",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/b3/pi-e2e-1798717251001-1sk8yn/host",
+ "notes": [
+  "[6287 ms] act bench: 6015 ms",
+  "[6288 ms] log lines on transient: daemon: project memory block of session \"01a2cbe7-20a9-778b-b64e-a3d0e66f7963\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [],
+ "failed": false,
+ "bench": {
+  "steps": 120,
+  "requests": 121,
+  "wallMs": 6010,
+  "daemonCpuTicks": 224,
+  "daemonUserTicks": 171,
+  "hwmKb": 137268,
+  "gapMsMedian": 42,
+  "gapMsP95": 65,
+  "gapMsSum": 5047,
+  "lastRequestBytes": 1980676
+ }
+}

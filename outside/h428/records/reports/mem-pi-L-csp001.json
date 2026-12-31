@@ -1,0 +1,28 @@
+{
+ "tag": "csp001",
+ "arm": "L",
+ "daemonEnv": "",
+ "resultTokens": 600,
+ "window": 4000000,
+ "commit": "bench5-prototype, steps of 250 tokens",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-proto",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/b2/pi-e2e-1798716637981-mvuxos/host",
+ "notes": [
+  "[4345 ms] act bench: 4070 ms",
+  "[4346 ms] log lines on transient: daemon: project memory block of session \"01a2cbdd-c612-7339-a816-3ebc084c2051\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [],
+ "failed": false,
+ "bench": {
+  "steps": 120,
+  "requests": 121,
+  "wallMs": 4069,
+  "daemonCpuTicks": 157,
+  "daemonUserTicks": 117,
+  "hwmKb": 124060,
+  "gapMsMedian": 27,
+  "gapMsP95": 37,
+  "gapMsSum": 3129,
+  "lastRequestBytes": 169156
+ }
+}

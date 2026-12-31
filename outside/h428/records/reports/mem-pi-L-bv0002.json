@@ -1,0 +1,28 @@
+{
+ "tag": "bv0002",
+ "arm": "L",
+ "daemonEnv": "",
+ "resultTokens": 600,
+ "window": 4000000,
+ "commit": "bench3-tip",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-tip",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/b1/pi-e2e-1798716035898-4378n7/host",
+ "notes": [
+  "[6224 ms] act bench: 5952 ms",
+  "[6224 ms] log lines on transient: daemon: project memory block of session \"01a2cbd4-9628-70a7-8d4d-c1b83203bc31\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [],
+ "failed": false,
+ "bench": {
+  "steps": 120,
+  "requests": 121,
+  "wallMs": 5947,
+  "daemonCpuTicks": 210,
+  "daemonUserTicks": 169,
+  "hwmKb": 142084,
+  "gapMsMedian": 41,
+  "gapMsP95": 64,
+  "gapMsSum": 4981,
+  "lastRequestBytes": 1980676
+ }
+}

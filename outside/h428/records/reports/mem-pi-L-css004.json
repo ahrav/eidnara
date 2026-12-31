@@ -1,0 +1,28 @@
+{
+ "tag": "css004",
+ "arm": "L",
+ "daemonEnv": "",
+ "resultTokens": 600,
+ "window": 4000000,
+ "commit": "bench5-probe: blocks under 64 KiB cleared, steps of 250 tokens",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-probe-small",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/b3/pi-e2e-1798716740506-c6q8os/host",
+ "notes": [
+  "[4322 ms] act bench: 4047 ms",
+  "[4323 ms] log lines on transient: daemon: project memory block of session \"01a2cbdf-568c-7638-8741-9df4b662e43a\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [],
+ "failed": false,
+ "bench": {
+  "steps": 120,
+  "requests": 121,
+  "wallMs": 4046,
+  "daemonCpuTicks": 155,
+  "daemonUserTicks": 117,
+  "hwmKb": 108664,
+  "gapMsMedian": 27,
+  "gapMsP95": 37,
+  "gapMsSum": 3104,
+  "lastRequestBytes": 169156
+ }
+}

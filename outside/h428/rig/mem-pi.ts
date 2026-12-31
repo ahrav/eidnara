@@ -38,7 +38,7 @@ const caseDir = join(base, "h428-case");
 const extDir = join(base, "h428-ext");
 mkdirSync(caseDir);
 mkdirSync(extDir);
-writeFileSync(join(caseDir, "case.json"), JSON.stringify({ texts: { ...Object.fromEntries(["lr", "ur"].flatMap((family) => [1, 2].map((n) => [`${family}:${n}`, resultText(family, n)]))), big: ballastProse(4_000) } }));
+writeFileSync(join(caseDir, "case.json"), JSON.stringify({ texts: { ...Object.fromEntries(["lr", "ur"].flatMap((family) => [1, 2].map((n) => [`${family}:${n}`, resultText(family, n)]))), big: ballastProse(Number(process.env.H428_BIG_TOKENS ?? 4_000)) } }));
 writeFileSync(join(extDir, "package.json"), JSON.stringify({ name: "h428-ext", type: "module", pi: { extensions: ["./index.js"] } }));
 writeFileSync(
     join(extDir, "index.js"),

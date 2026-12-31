@@ -178,3 +178,55 @@
 
 | instant | family | kind of mapping / in a core | copies |
 |---|---|---|---|
+
+## gateway, build prototype, large blocks discarded, arm G, daemon's environment none: 1 cells (gwd001)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | hc | hk | hq | mq | nv |
+|---|---|---|---|---|---|
+| 0-bound | 0 | 0 | 0 | 0 | 0 |
+| 1-behind-the-find-with-candidates | 0 | 0 | 0 | 0 | 0 |
+| 2-three-finds-of-memory-later | 0 | 0 | 0 | 0 | 0 |
+| 3-idle-15s | 0 | 0 | 0 | 0 | 0 |
+| 4-thirty-finds-with-other-candidates-later | 0 | 0 | 0 | 0 | 0 |
+| 5-gateway-ended | 0 | 0 | 0 | 0 | 0 |
+| 6-another-gateway-thirty-finds | 0 | 0 | 0 | 0 | 0 |
+
+### The gateway's memory: copies of each word (least..most over the cells)
+
+| instant | hc | hk | hq | mq | nv |
+|---|---|---|---|---|---|
+| 0-bound | 0 | 0 | 0 | 0 | 0 |
+| 1-behind-the-find-with-candidates | 0 | 0 | 0 | 0 | 0 |
+| 2-three-finds-of-memory-later | 0 | 0 | 0 | 0 | 0 |
+| 3-idle-15s | 0 | 0 | 0 | 0 | 0 |
+| 4-thirty-finds-with-other-candidates-later | 0 | 0 | 0 | 0 | 0 |
+
+### The second gateway's memory: copies of each word (least..most over the cells)
+
+| instant | hc | hk | hq | mq | nv |
+|---|---|---|---|---|---|
+| 6-another-gateway-thirty-finds | 0 | 0 | 0 | 0 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | hc | hk | hq | mq | nv |
+|---|---|---|---|---|---|
+| 0-bound | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-behind-the-find-with-candidates | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2-three-finds-of-memory-later | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3-idle-15s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 4-thirty-finds-with-other-candidates-later | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 5-gateway-ended | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 6-another-gateway-thirty-finds | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+
+### The gateway: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|

@@ -1,0 +1,28 @@
+{
+ "tag": "br0003",
+ "arm": "L",
+ "daemonEnv": "",
+ "resultTokens": 600,
+ "window": 4000000,
+ "commit": "bench3-probe: frees cleared, reallocations handed on",
+ "fixture": "/data/tsw/tmp/h428.BEYa8h/fixture-probe-realloc",
+ "dataDir": "/data/tsw/tmp/h428.BEYa8h/b3/pi-e2e-1798716068008-fjfbni/host",
+ "notes": [
+  "[6356 ms] act bench: 6080 ms",
+  "[6356 ms] log lines on transient: daemon: project memory block of session \"01a2cbd5-13a0-7114-9257-6a6942a52910\": entries served: 0; left out for room: 0; left out as the session's own statements: 0"
+ ],
+ "scans": [],
+ "failed": false,
+ "bench": {
+  "steps": 120,
+  "requests": 121,
+  "wallMs": 6076,
+  "daemonCpuTicks": 228,
+  "daemonUserTicks": 181,
+  "hwmKb": 152392,
+  "gapMsMedian": 41,
+  "gapMsP95": 66,
+  "gapMsSum": 5106,
+  "lastRequestBytes": 1980676
+ }
+}

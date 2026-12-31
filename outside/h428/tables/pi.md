@@ -1482,6 +1482,850 @@ The daemon's CPU time at the last scan, in clock ticks (user+system): 124, 121; 
 
 The daemon's CPU time at the last scan, in clock ticks (user+system): 133; its peak resident set, kB: 126508
 
+## pi, build prototype, large blocks discarded, arm L, daemon's environment none: 1 cells (aao001)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 3 | 2 | 4 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 3 | 2 | 3 | 3 | 5 | 2 | 13 | 0 | 0 |
+| 3-typed-turn | 3 | 2 | 3 | 3 | 5 | 2 | 8 | 6 | 0 |
+| 4-four-turns-later | 3 | 2 | 3 | 3 | 5 | 2 | 10 | 7 | 0 |
+| 5-behind-fold | 0 | 0 | 0 | 0 | 2 | 0 | 14 | 16 | 0 |
+| 6-three-turns-behind-fold | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 14 | 0 |
+| 7-pi-ended | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 13 | 0 |
+| 8-idle-5s | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 13 | 0 |
+| 8-idle-15s | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 13 | 0 |
+| 9-other-session-three-turns | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 13 | 0 |
+| 9b-other-session-thirty-turns-more | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 13 | 0 |
+
+### The harness's (Pi's) memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 32 | 26 | 31 | 32 | 2 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 50 | 35 | 42 | 37 | 50 | 36 | 97 | 0 | 0 |
+| 3-typed-turn | 53 | 35 | 39 | 37 | 53 | 36 | 101 | 30 | 0 |
+| 4-four-turns-later | 42 | 26 | 44 | 43 | 42 | 26 | 99 | 38 | 0 |
+| 5-behind-fold | 12 | 9 | 14 | 13 | 14 | 11 | 45 | 10 | 0 |
+| 6-three-turns-behind-fold | 10 | 9 | 12 | 11 | 12 | 11 | 39 | 9 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-listed-turn | 3 / 0 / 1 | 2 / 0 / 0 | 4 / 0 / 1 | 3 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2-unlisted-turn | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 5 / 2 / 1 | 2 / 0 / 0 | 13 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3-typed-turn | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 5 / 2 / 1 | 2 / 0 / 0 | 8 / 2 / 2 | 6 / 2 / 1 | 0 / 0 / 0 |
+| 4-four-turns-later | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 5 / 3 / 1 | 2 / 0 / 0 | 9 / 3 / 2 | 6 / 3 / 1 | 0 / 0 / 0 |
+| 5-behind-fold | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 9 / 3 / 0 | 11 / 3 / 0 | 0 / 0 / 0 |
+| 6-three-turns-behind-fold | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 8 / 3 / 0 | 9 / 3 / 0 | 0 / 0 / 0 |
+| 7-pi-ended | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 8-idle-5s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 8-idle-15s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 9-other-session-three-turns | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 9b-other-session-thirty-turns-more | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 3 / 0 | 0 / 0 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+| 1-listed-turn | lr | anon-private/yes | 2 |
+| 1-listed-turn | lr | memfd-file/yes | 1 |
+| 1-listed-turn | ld | anon-private/yes | 1 |
+| 1-listed-turn | ld | memfd-file/yes | 1 |
+| 1-listed-turn | la | anon-private/yes | 2 |
+| 1-listed-turn | la | memfd-file/yes | 2 |
+| 1-listed-turn | lg | anon-private/yes | 2 |
+| 1-listed-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | lr | anon-private/yes | 2 |
+| 2-unlisted-turn | lr | memfd-file/yes | 1 |
+| 2-unlisted-turn | ld | anon-private/yes | 1 |
+| 2-unlisted-turn | ld | memfd-file/yes | 1 |
+| 2-unlisted-turn | la | anon-private/yes | 2 |
+| 2-unlisted-turn | la | memfd-file/yes | 1 |
+| 2-unlisted-turn | lg | anon-private/yes | 2 |
+| 2-unlisted-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | ur | anon-private/yes | 3 |
+| 2-unlisted-turn | ur | heap/yes | 1 |
+| 2-unlisted-turn | ur | memfd-file/yes | 1 |
+| 2-unlisted-turn | ud | anon-private/yes | 1 |
+| 2-unlisted-turn | ud | memfd-file/yes | 1 |
+| 2-unlisted-turn | ua | anon-private/yes | 9 |
+| 2-unlisted-turn | ua | memfd-file/yes | 4 |
+| 3-typed-turn | lr | anon-private/yes | 2 |
+| 3-typed-turn | lr | memfd-file/yes | 1 |
+| 3-typed-turn | ld | anon-private/yes | 1 |
+| 3-typed-turn | ld | memfd-file/yes | 1 |
+| 3-typed-turn | la | anon-private/yes | 2 |
+| 3-typed-turn | la | memfd-file/yes | 1 |
+| 3-typed-turn | lg | anon-private/yes | 2 |
+| 3-typed-turn | lg | memfd-file/yes | 1 |
+| 3-typed-turn | ur | anon-private/yes | 3 |
+| 3-typed-turn | ur | heap/yes | 1 |
+| 3-typed-turn | ur | memfd-file/yes | 1 |
+| 3-typed-turn | ud | anon-private/yes | 1 |
+| 3-typed-turn | ud | memfd-file/yes | 1 |
+| 3-typed-turn | ua | anon-private/yes | 6 |
+| 3-typed-turn | ua | memfd-file/yes | 2 |
+| 3-typed-turn | ty | anon-private/yes | 4 |
+| 3-typed-turn | ty | memfd-file/yes | 2 |
+| 4-four-turns-later | lr | anon-private/yes | 2 |
+| 4-four-turns-later | lr | memfd-file/yes | 1 |
+| 4-four-turns-later | ld | anon-private/yes | 1 |
+| 4-four-turns-later | ld | memfd-file/yes | 1 |
+| 4-four-turns-later | la | anon-private/yes | 2 |
+| 4-four-turns-later | la | memfd-file/yes | 1 |
+| 4-four-turns-later | lg | anon-private/yes | 2 |
+| 4-four-turns-later | lg | memfd-file/yes | 1 |
+| 4-four-turns-later | ur | anon-private/yes | 3 |
+| 4-four-turns-later | ur | heap/yes | 1 |
+| 4-four-turns-later | ur | memfd-file/yes | 1 |
+| 4-four-turns-later | ud | anon-private/yes | 1 |
+| 4-four-turns-later | ud | memfd-file/yes | 1 |
+| 4-four-turns-later | ua | anon-private/yes | 7 |
+| 4-four-turns-later | ua | file-shared/no | 1 |
+| 4-four-turns-later | ua | memfd-file/yes | 2 |
+| 4-four-turns-later | ty | anon-private/yes | 5 |
+| 4-four-turns-later | ty | file-shared/no | 1 |
+| 4-four-turns-later | ty | memfd-file/yes | 1 |
+| 5-behind-fold | ur | anon-private/yes | 1 |
+| 5-behind-fold | ur | file-shared/no | 1 |
+| 5-behind-fold | ua | anon-private/yes | 8 |
+| 5-behind-fold | ua | file-shared/no | 5 |
+| 5-behind-fold | ua | heap/yes | 1 |
+| 5-behind-fold | ty | anon-private/yes | 10 |
+| 5-behind-fold | ty | file-shared/no | 5 |
+| 5-behind-fold | ty | heap/yes | 1 |
+| 6-three-turns-behind-fold | ur | anon-private/yes | 1 |
+| 6-three-turns-behind-fold | ur | file-shared/no | 1 |
+| 6-three-turns-behind-fold | ua | anon-private/yes | 7 |
+| 6-three-turns-behind-fold | ua | file-shared/no | 5 |
+| 6-three-turns-behind-fold | ua | heap/yes | 1 |
+| 6-three-turns-behind-fold | ty | anon-private/yes | 8 |
+| 6-three-turns-behind-fold | ty | file-shared/no | 5 |
+| 6-three-turns-behind-fold | ty | heap/yes | 1 |
+| 7-pi-ended | ur | anon-private/yes | 1 |
+| 7-pi-ended | ur | file-shared/no | 1 |
+| 7-pi-ended | ua | anon-private/yes | 7 |
+| 7-pi-ended | ua | file-shared/no | 5 |
+| 7-pi-ended | ua | heap/yes | 1 |
+| 7-pi-ended | ty | anon-private/yes | 7 |
+| 7-pi-ended | ty | file-shared/no | 5 |
+| 7-pi-ended | ty | heap/yes | 1 |
+| 8-idle-5s | ur | anon-private/yes | 1 |
+| 8-idle-5s | ur | file-shared/no | 1 |
+| 8-idle-5s | ua | anon-private/yes | 7 |
+| 8-idle-5s | ua | file-shared/no | 5 |
+| 8-idle-5s | ua | heap/yes | 1 |
+| 8-idle-5s | ty | anon-private/yes | 7 |
+| 8-idle-5s | ty | file-shared/no | 5 |
+| 8-idle-5s | ty | heap/yes | 1 |
+| 8-idle-15s | ur | anon-private/yes | 1 |
+| 8-idle-15s | ur | file-shared/no | 1 |
+| 8-idle-15s | ua | anon-private/yes | 7 |
+| 8-idle-15s | ua | file-shared/no | 5 |
+| 8-idle-15s | ua | heap/yes | 1 |
+| 8-idle-15s | ty | anon-private/yes | 7 |
+| 8-idle-15s | ty | file-shared/no | 5 |
+| 8-idle-15s | ty | heap/yes | 1 |
+| 9-other-session-three-turns | ur | anon-private/yes | 1 |
+| 9-other-session-three-turns | ur | file-shared/no | 1 |
+| 9-other-session-three-turns | ua | anon-private/yes | 7 |
+| 9-other-session-three-turns | ua | file-shared/no | 5 |
+| 9-other-session-three-turns | ua | heap/yes | 1 |
+| 9-other-session-three-turns | ty | anon-private/yes | 7 |
+| 9-other-session-three-turns | ty | file-shared/no | 5 |
+| 9-other-session-three-turns | ty | heap/yes | 1 |
+| 9b-other-session-thirty-turns-more | ur | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | ur | file-shared/no | 1 |
+| 9b-other-session-thirty-turns-more | ua | anon-private/yes | 7 |
+| 9b-other-session-thirty-turns-more | ua | file-shared/no | 5 |
+| 9b-other-session-thirty-turns-more | ua | heap/yes | 1 |
+| 9b-other-session-thirty-turns-more | ty | anon-private/yes | 7 |
+| 9b-other-session-thirty-turns-more | ty | file-shared/no | 5 |
+| 9b-other-session-thirty-turns-more | ty | heap/yes | 1 |
+
+The daemon's CPU time at the last scan, in clock ticks (user+system): 127; its peak resident set, kB: 102960
+
+## pi, build prototype, large blocks discarded, result of 16000 tokens, arm L, daemon's environment none: 1 cells (aap001)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 4 | 3 | 5 | 4 | 0 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 3 | 2 | 3 | 3 | 6 | 3 | 13 | 0 | 0 |
+| 3-typed-turn | 3 | 2 | 3 | 3 | 6 | 3 | 8 | 6 | 0 |
+| 4-four-turns-later | 3 | 2 | 3 | 3 | 6 | 3 | 10 | 7 | 0 |
+| 5-behind-fold | 0 | 0 | 0 | 0 | 2 | 0 | 18 | 16 | 0 |
+| 6-three-turns-behind-fold | 0 | 0 | 0 | 0 | 2 | 0 | 17 | 15 | 0 |
+| 7-pi-ended | 0 | 0 | 0 | 0 | 2 | 0 | 16 | 14 | 0 |
+| 8-idle-5s | 0 | 0 | 0 | 0 | 2 | 0 | 16 | 14 | 0 |
+| 8-idle-15s | 0 | 0 | 0 | 0 | 2 | 0 | 16 | 14 | 0 |
+| 9-other-session-three-turns | 0 | 0 | 0 | 0 | 2 | 0 | 14 | 13 | 0 |
+| 9b-other-session-thirty-turns-more | 0 | 0 | 0 | 0 | 2 | 0 | 13 | 12 | 0 |
+
+### The harness's (Pi's) memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 31 | 26 | 33 | 34 | 1 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 43 | 30 | 33 | 28 | 46 | 31 | 94 | 0 | 0 |
+| 3-typed-turn | 51 | 30 | 31 | 29 | 43 | 30 | 95 | 29 | 0 |
+| 4-four-turns-later | 44 | 21 | 40 | 39 | 36 | 21 | 89 | 32 | 0 |
+| 5-behind-fold | 12 | 8 | 13 | 14 | 22 | 16 | 74 | 28 | 0 |
+| 6-three-turns-behind-fold | 5 | 1 | 7 | 7 | 7 | 1 | 25 | 14 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-listed-turn | 4 / 0 / 1 | 3 / 0 / 0 | 5 / 0 / 1 | 4 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2-unlisted-turn | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 6 / 2 / 1 | 3 / 0 / 0 | 13 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3-typed-turn | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 6 / 2 / 1 | 3 / 0 / 0 | 8 / 2 / 2 | 6 / 2 / 1 | 0 / 0 / 0 |
+| 4-four-turns-later | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 6 / 3 / 1 | 3 / 0 / 0 | 9 / 3 / 2 | 6 / 3 / 1 | 0 / 0 / 0 |
+| 5-behind-fold | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 12 / 3 / 0 | 10 / 3 / 0 | 0 / 0 / 0 |
+| 6-three-turns-behind-fold | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 11 / 3 / 0 | 9 / 3 / 0 | 0 / 0 / 0 |
+| 7-pi-ended | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 10 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 8-idle-5s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 10 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 8-idle-15s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 10 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 9-other-session-three-turns | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 9 / 3 / 0 | 8 / 3 / 0 | 0 / 0 / 0 |
+| 9b-other-session-thirty-turns-more | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 2 / 0 | 0 / 0 / 0 | 8 / 2 / 0 | 7 / 2 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+| 1-listed-turn | lr | anon-private/yes | 2 |
+| 1-listed-turn | lr | memfd-file/yes | 2 |
+| 1-listed-turn | ld | anon-private/yes | 1 |
+| 1-listed-turn | ld | memfd-file/yes | 2 |
+| 1-listed-turn | la | anon-private/yes | 2 |
+| 1-listed-turn | la | memfd-file/yes | 3 |
+| 1-listed-turn | lg | anon-private/yes | 2 |
+| 1-listed-turn | lg | memfd-file/yes | 2 |
+| 2-unlisted-turn | lr | anon-private/yes | 2 |
+| 2-unlisted-turn | lr | memfd-file/yes | 1 |
+| 2-unlisted-turn | ld | anon-private/yes | 1 |
+| 2-unlisted-turn | ld | memfd-file/yes | 1 |
+| 2-unlisted-turn | la | anon-private/yes | 2 |
+| 2-unlisted-turn | la | memfd-file/yes | 1 |
+| 2-unlisted-turn | lg | anon-private/yes | 2 |
+| 2-unlisted-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | ur | anon-private/yes | 3 |
+| 2-unlisted-turn | ur | heap/yes | 1 |
+| 2-unlisted-turn | ur | memfd-file/yes | 2 |
+| 2-unlisted-turn | ud | anon-private/yes | 1 |
+| 2-unlisted-turn | ud | memfd-file/yes | 2 |
+| 2-unlisted-turn | ua | anon-private/yes | 4 |
+| 2-unlisted-turn | ua | heap/yes | 5 |
+| 2-unlisted-turn | ua | memfd-file/yes | 4 |
+| 3-typed-turn | lr | anon-private/yes | 2 |
+| 3-typed-turn | lr | memfd-file/yes | 1 |
+| 3-typed-turn | ld | anon-private/yes | 1 |
+| 3-typed-turn | ld | memfd-file/yes | 1 |
+| 3-typed-turn | la | anon-private/yes | 2 |
+| 3-typed-turn | la | memfd-file/yes | 1 |
+| 3-typed-turn | lg | anon-private/yes | 2 |
+| 3-typed-turn | lg | memfd-file/yes | 1 |
+| 3-typed-turn | ur | anon-private/yes | 3 |
+| 3-typed-turn | ur | heap/yes | 1 |
+| 3-typed-turn | ur | memfd-file/yes | 2 |
+| 3-typed-turn | ud | anon-private/yes | 1 |
+| 3-typed-turn | ud | memfd-file/yes | 2 |
+| 3-typed-turn | ua | anon-private/yes | 4 |
+| 3-typed-turn | ua | heap/yes | 2 |
+| 3-typed-turn | ua | memfd-file/yes | 2 |
+| 3-typed-turn | ty | anon-private/yes | 2 |
+| 3-typed-turn | ty | heap/yes | 2 |
+| 3-typed-turn | ty | memfd-file/yes | 2 |
+| 4-four-turns-later | lr | anon-private/yes | 2 |
+| 4-four-turns-later | lr | memfd-file/yes | 1 |
+| 4-four-turns-later | ld | anon-private/yes | 1 |
+| 4-four-turns-later | ld | memfd-file/yes | 1 |
+| 4-four-turns-later | la | anon-private/yes | 2 |
+| 4-four-turns-later | la | memfd-file/yes | 1 |
+| 4-four-turns-later | lg | anon-private/yes | 2 |
+| 4-four-turns-later | lg | memfd-file/yes | 1 |
+| 4-four-turns-later | ur | anon-private/yes | 4 |
+| 4-four-turns-later | ur | memfd-file/yes | 2 |
+| 4-four-turns-later | ud | anon-private/yes | 1 |
+| 4-four-turns-later | ud | memfd-file/yes | 2 |
+| 4-four-turns-later | ua | anon-private/yes | 5 |
+| 4-four-turns-later | ua | file-shared/no | 1 |
+| 4-four-turns-later | ua | heap/yes | 2 |
+| 4-four-turns-later | ua | memfd-file/yes | 2 |
+| 4-four-turns-later | ty | anon-private/yes | 3 |
+| 4-four-turns-later | ty | file-shared/no | 1 |
+| 4-four-turns-later | ty | heap/yes | 2 |
+| 4-four-turns-later | ty | memfd-file/yes | 1 |
+| 5-behind-fold | ur | anon-private/yes | 1 |
+| 5-behind-fold | ur | file-shared/no | 1 |
+| 5-behind-fold | ua | anon-private/yes | 6 |
+| 5-behind-fold | ua | file-shared/no | 6 |
+| 5-behind-fold | ua | heap/yes | 5 |
+| 5-behind-fold | ua | memfd-file/yes | 1 |
+| 5-behind-fold | ty | anon-private/yes | 4 |
+| 5-behind-fold | ty | file-shared/no | 6 |
+| 5-behind-fold | ty | heap/yes | 5 |
+| 5-behind-fold | ty | memfd-file/yes | 1 |
+| 6-three-turns-behind-fold | ur | anon-private/yes | 1 |
+| 6-three-turns-behind-fold | ur | file-shared/no | 1 |
+| 6-three-turns-behind-fold | ua | anon-private/yes | 5 |
+| 6-three-turns-behind-fold | ua | file-shared/no | 6 |
+| 6-three-turns-behind-fold | ua | heap/yes | 5 |
+| 6-three-turns-behind-fold | ua | memfd-file/yes | 1 |
+| 6-three-turns-behind-fold | ty | anon-private/yes | 4 |
+| 6-three-turns-behind-fold | ty | file-shared/no | 6 |
+| 6-three-turns-behind-fold | ty | heap/yes | 4 |
+| 6-three-turns-behind-fold | ty | memfd-file/yes | 1 |
+| 7-pi-ended | ur | anon-private/yes | 1 |
+| 7-pi-ended | ur | file-shared/no | 1 |
+| 7-pi-ended | ua | anon-private/yes | 5 |
+| 7-pi-ended | ua | file-shared/no | 6 |
+| 7-pi-ended | ua | heap/yes | 5 |
+| 7-pi-ended | ty | anon-private/yes | 4 |
+| 7-pi-ended | ty | file-shared/no | 6 |
+| 7-pi-ended | ty | heap/yes | 4 |
+| 8-idle-5s | ur | anon-private/yes | 1 |
+| 8-idle-5s | ur | file-shared/no | 1 |
+| 8-idle-5s | ua | anon-private/yes | 5 |
+| 8-idle-5s | ua | file-shared/no | 6 |
+| 8-idle-5s | ua | heap/yes | 5 |
+| 8-idle-5s | ty | anon-private/yes | 4 |
+| 8-idle-5s | ty | file-shared/no | 6 |
+| 8-idle-5s | ty | heap/yes | 4 |
+| 8-idle-15s | ur | anon-private/yes | 1 |
+| 8-idle-15s | ur | file-shared/no | 1 |
+| 8-idle-15s | ua | anon-private/yes | 5 |
+| 8-idle-15s | ua | file-shared/no | 6 |
+| 8-idle-15s | ua | heap/yes | 5 |
+| 8-idle-15s | ty | anon-private/yes | 4 |
+| 8-idle-15s | ty | file-shared/no | 6 |
+| 8-idle-15s | ty | heap/yes | 4 |
+| 9-other-session-three-turns | ur | anon-private/yes | 1 |
+| 9-other-session-three-turns | ur | file-shared/no | 1 |
+| 9-other-session-three-turns | ua | anon-private/yes | 4 |
+| 9-other-session-three-turns | ua | file-shared/no | 5 |
+| 9-other-session-three-turns | ua | heap/yes | 5 |
+| 9-other-session-three-turns | ty | anon-private/yes | 4 |
+| 9-other-session-three-turns | ty | file-shared/no | 5 |
+| 9-other-session-three-turns | ty | heap/yes | 4 |
+| 9b-other-session-thirty-turns-more | ur | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | ur | file-shared/no | 1 |
+| 9b-other-session-thirty-turns-more | ua | anon-private/yes | 3 |
+| 9b-other-session-thirty-turns-more | ua | file-shared/no | 5 |
+| 9b-other-session-thirty-turns-more | ua | heap/yes | 5 |
+| 9b-other-session-thirty-turns-more | ty | anon-private/yes | 3 |
+| 9b-other-session-thirty-turns-more | ty | file-shared/no | 5 |
+| 9b-other-session-thirty-turns-more | ty | heap/yes | 4 |
+
+The daemon's CPU time at the last scan, in clock ticks (user+system): 126; its peak resident set, kB: 104156
+
+## pi, build prototype, large blocks discarded, result of 100000 tokens, arm L, daemon's environment none: 1 cells (aaq001)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 4 | 3 | 4 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 3 | 2 | 3 | 3 | 5 | 3 | 13 | 0 | 0 |
+| 3-typed-turn | 3 | 2 | 3 | 3 | 5 | 3 | 8 | 6 | 0 |
+| 4-four-turns-later | 3 | 2 | 3 | 3 | 6 | 3 | 11 | 8 | 0 |
+| 5-behind-fold | 0 | 0 | 0 | 0 | 3 | 3 | 30 | 29 | 0 |
+| 6-three-turns-behind-fold | 0 | 0 | 0 | 0 | 2 | 3 | 32 | 29 | 0 |
+| 7-pi-ended | 0 | 0 | 0 | 0 | 2 | 0 | 23 | 22 | 0 |
+| 8-idle-5s | 0 | 0 | 0 | 0 | 2 | 0 | 23 | 22 | 0 |
+| 8-idle-15s | 0 | 0 | 0 | 0 | 2 | 0 | 23 | 22 | 0 |
+| 9-other-session-three-turns | 0 | 0 | 0 | 0 | 2 | 0 | 18 | 17 | 0 |
+| 9b-other-session-thirty-turns-more | 0 | 0 | 0 | 0 | 2 | 0 | 14 | 13 | 0 |
+
+### The harness's (Pi's) memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 17 | 16 | 31 | 32 | 0 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 11 | 13 | 26 | 21 | 21 | 20 | 91 | 0 | 0 |
+| 3-typed-turn | 23 | 16 | 24 | 22 | 17 | 20 | 93 | 28 | 0 |
+| 4-four-turns-later | 37 | 13 | 22 | 21 | 18 | 10 | 38 | 20 | 0 |
+| 5-behind-fold | 4 | 4 | 7 | 7 | 22 | 23 | 73 | 36 | 0 |
+| 6-three-turns-behind-fold | 4 | 1 | 4 | 4 | 18 | 15 | 60 | 33 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-listed-turn | 4 / 0 / 1 | 3 / 0 / 0 | 4 / 0 / 1 | 3 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2-unlisted-turn | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 5 / 1 / 1 | 3 / 0 / 0 | 13 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3-typed-turn | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 5 / 1 / 1 | 3 / 0 / 0 | 8 / 2 / 2 | 6 / 2 / 1 | 0 / 0 / 0 |
+| 4-four-turns-later | 3 / 0 / 1 | 2 / 0 / 0 | 3 / 0 / 1 | 3 / 0 / 1 | 5 / 2 / 1 | 3 / 0 / 0 | 9 / 3 / 2 | 6 / 3 / 1 | 0 / 0 / 0 |
+| 5-behind-fold | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 2 / 1 / 0 | 3 / 0 / 0 | 24 / 3 / 1 | 23 / 3 / 1 | 0 / 0 / 0 |
+| 6-three-turns-behind-fold | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 3 / 0 / 0 | 26 / 3 / 1 | 23 / 3 / 1 | 0 / 0 / 0 |
+| 7-pi-ended | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 0 / 0 / 0 | 17 / 3 / 1 | 16 / 3 / 1 | 0 / 0 / 0 |
+| 8-idle-5s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 0 / 0 / 0 | 17 / 3 / 1 | 16 / 3 / 1 | 0 / 0 / 0 |
+| 8-idle-15s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 0 / 0 / 0 | 17 / 3 / 1 | 16 / 3 / 1 | 0 / 0 / 0 |
+| 9-other-session-three-turns | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 0 / 0 / 0 | 12 / 3 / 0 | 11 / 3 / 0 | 0 / 0 / 0 |
+| 9b-other-session-thirty-turns-more | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 1 / 0 | 0 / 0 / 0 | 12 / 2 / 0 | 11 / 2 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+| 1-listed-turn | lr | anon-private/yes | 2 |
+| 1-listed-turn | lr | memfd-file/yes | 2 |
+| 1-listed-turn | ld | anon-private/yes | 1 |
+| 1-listed-turn | ld | memfd-file/yes | 2 |
+| 1-listed-turn | la | anon-private/yes | 2 |
+| 1-listed-turn | la | memfd-file/yes | 2 |
+| 1-listed-turn | lg | anon-private/yes | 2 |
+| 1-listed-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | lr | anon-private/yes | 2 |
+| 2-unlisted-turn | lr | memfd-file/yes | 1 |
+| 2-unlisted-turn | ld | anon-private/yes | 1 |
+| 2-unlisted-turn | ld | memfd-file/yes | 1 |
+| 2-unlisted-turn | la | anon-private/yes | 2 |
+| 2-unlisted-turn | la | memfd-file/yes | 1 |
+| 2-unlisted-turn | lg | anon-private/yes | 2 |
+| 2-unlisted-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | ur | anon-private/yes | 3 |
+| 2-unlisted-turn | ur | memfd-file/yes | 2 |
+| 2-unlisted-turn | ud | anon-private/yes | 1 |
+| 2-unlisted-turn | ud | memfd-file/yes | 2 |
+| 2-unlisted-turn | ua | anon-private/yes | 9 |
+| 2-unlisted-turn | ua | memfd-file/yes | 4 |
+| 3-typed-turn | lr | anon-private/yes | 2 |
+| 3-typed-turn | lr | memfd-file/yes | 1 |
+| 3-typed-turn | ld | anon-private/yes | 1 |
+| 3-typed-turn | ld | memfd-file/yes | 1 |
+| 3-typed-turn | la | anon-private/yes | 2 |
+| 3-typed-turn | la | memfd-file/yes | 1 |
+| 3-typed-turn | lg | anon-private/yes | 2 |
+| 3-typed-turn | lg | memfd-file/yes | 1 |
+| 3-typed-turn | ur | anon-private/yes | 3 |
+| 3-typed-turn | ur | memfd-file/yes | 2 |
+| 3-typed-turn | ud | anon-private/yes | 1 |
+| 3-typed-turn | ud | memfd-file/yes | 2 |
+| 3-typed-turn | ua | anon-private/yes | 6 |
+| 3-typed-turn | ua | memfd-file/yes | 2 |
+| 3-typed-turn | ty | anon-private/yes | 4 |
+| 3-typed-turn | ty | memfd-file/yes | 2 |
+| 4-four-turns-later | lr | anon-private/yes | 2 |
+| 4-four-turns-later | lr | memfd-file/yes | 1 |
+| 4-four-turns-later | ld | anon-private/yes | 1 |
+| 4-four-turns-later | ld | memfd-file/yes | 1 |
+| 4-four-turns-later | la | anon-private/yes | 2 |
+| 4-four-turns-later | la | memfd-file/yes | 1 |
+| 4-four-turns-later | lg | anon-private/yes | 2 |
+| 4-four-turns-later | lg | memfd-file/yes | 1 |
+| 4-four-turns-later | ur | anon-private/yes | 3 |
+| 4-four-turns-later | ur | file-shared/no | 1 |
+| 4-four-turns-later | ur | memfd-file/yes | 2 |
+| 4-four-turns-later | ud | anon-private/yes | 1 |
+| 4-four-turns-later | ud | memfd-file/yes | 2 |
+| 4-four-turns-later | ua | anon-private/yes | 7 |
+| 4-four-turns-later | ua | file-shared/no | 2 |
+| 4-four-turns-later | ua | memfd-file/yes | 2 |
+| 4-four-turns-later | ty | anon-private/yes | 5 |
+| 4-four-turns-later | ty | file-shared/no | 2 |
+| 4-four-turns-later | ty | memfd-file/yes | 1 |
+| 5-behind-fold | ur | anon-private/yes | 1 |
+| 5-behind-fold | ur | file-shared/no | 1 |
+| 5-behind-fold | ur | memfd-file/yes | 1 |
+| 5-behind-fold | ud | memfd-file/yes | 3 |
+| 5-behind-fold | ua | anon-private/yes | 13 |
+| 5-behind-fold | ua | file-shared/no | 6 |
+| 5-behind-fold | ua | heap/yes | 7 |
+| 5-behind-fold | ua | memfd-file/yes | 4 |
+| 5-behind-fold | ty | anon-private/yes | 13 |
+| 5-behind-fold | ty | file-shared/no | 6 |
+| 5-behind-fold | ty | heap/yes | 8 |
+| 5-behind-fold | ty | memfd-file/yes | 2 |
+| 6-three-turns-behind-fold | ur | anon-private/yes | 1 |
+| 6-three-turns-behind-fold | ur | file-shared/no | 1 |
+| 6-three-turns-behind-fold | ud | memfd-file/yes | 3 |
+| 6-three-turns-behind-fold | ua | anon-private/yes | 15 |
+| 6-three-turns-behind-fold | ua | file-shared/no | 6 |
+| 6-three-turns-behind-fold | ua | heap/yes | 7 |
+| 6-three-turns-behind-fold | ua | memfd-file/yes | 4 |
+| 6-three-turns-behind-fold | ty | anon-private/yes | 13 |
+| 6-three-turns-behind-fold | ty | file-shared/no | 6 |
+| 6-three-turns-behind-fold | ty | heap/yes | 8 |
+| 6-three-turns-behind-fold | ty | memfd-file/yes | 2 |
+| 7-pi-ended | ur | anon-private/yes | 1 |
+| 7-pi-ended | ur | file-shared/no | 1 |
+| 7-pi-ended | ua | anon-private/yes | 14 |
+| 7-pi-ended | ua | file-shared/no | 6 |
+| 7-pi-ended | ua | heap/yes | 3 |
+| 7-pi-ended | ty | anon-private/yes | 12 |
+| 7-pi-ended | ty | file-shared/no | 6 |
+| 7-pi-ended | ty | heap/yes | 4 |
+| 8-idle-5s | ur | anon-private/yes | 1 |
+| 8-idle-5s | ur | file-shared/no | 1 |
+| 8-idle-5s | ua | anon-private/yes | 14 |
+| 8-idle-5s | ua | file-shared/no | 6 |
+| 8-idle-5s | ua | heap/yes | 3 |
+| 8-idle-5s | ty | anon-private/yes | 12 |
+| 8-idle-5s | ty | file-shared/no | 6 |
+| 8-idle-5s | ty | heap/yes | 4 |
+| 8-idle-15s | ur | anon-private/yes | 1 |
+| 8-idle-15s | ur | file-shared/no | 1 |
+| 8-idle-15s | ua | anon-private/yes | 14 |
+| 8-idle-15s | ua | file-shared/no | 6 |
+| 8-idle-15s | ua | heap/yes | 3 |
+| 8-idle-15s | ty | anon-private/yes | 12 |
+| 8-idle-15s | ty | file-shared/no | 6 |
+| 8-idle-15s | ty | heap/yes | 4 |
+| 9-other-session-three-turns | ur | anon-private/yes | 1 |
+| 9-other-session-three-turns | ur | file-shared/no | 1 |
+| 9-other-session-three-turns | ua | anon-private/yes | 9 |
+| 9-other-session-three-turns | ua | file-shared/no | 6 |
+| 9-other-session-three-turns | ua | heap/yes | 3 |
+| 9-other-session-three-turns | ty | anon-private/yes | 7 |
+| 9-other-session-three-turns | ty | file-shared/no | 6 |
+| 9-other-session-three-turns | ty | heap/yes | 4 |
+| 9b-other-session-thirty-turns-more | ur | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | ur | file-shared/no | 1 |
+| 9b-other-session-thirty-turns-more | ua | anon-private/yes | 9 |
+| 9b-other-session-thirty-turns-more | ua | file-shared/no | 2 |
+| 9b-other-session-thirty-turns-more | ua | heap/yes | 3 |
+| 9b-other-session-thirty-turns-more | ty | anon-private/yes | 7 |
+| 9b-other-session-thirty-turns-more | ty | file-shared/no | 2 |
+| 9b-other-session-thirty-turns-more | ty | heap/yes | 4 |
+
+The daemon's CPU time at the last scan, in clock ticks (user+system): 141; its peak resident set, kB: 102908
+
+## pi, build 0826bd0a30, result of 100000 tokens, arm L, daemon's environment none: 1 cells (aar001)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 20 | 5 | 12 | 6 | 0 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 28 | 7 | 21 | 13 | 23 | 6 | 41 | 0 | 0 |
+| 3-typed-turn | 24 | 6 | 21 | 11 | 24 | 5 | 37 | 15 | 0 |
+| 4-four-turns-later | 24 | 6 | 19 | 9 | 26 | 5 | 38 | 31 | 0 |
+| 5-behind-fold | 7 | 4 | 6 | 6 | 54 | 8 | 129 | 125 | 0 |
+| 6-three-turns-behind-fold | 7 | 4 | 5 | 5 | 48 | 8 | 126 | 122 | 0 |
+| 7-pi-ended | 7 | 4 | 5 | 5 | 47 | 5 | 116 | 114 | 0 |
+| 8-idle-5s | 7 | 4 | 5 | 5 | 47 | 5 | 116 | 114 | 0 |
+| 8-idle-15s | 6 | 1 | 2 | 2 | 27 | 2 | 109 | 110 | 0 |
+| 9-other-session-three-turns | 6 | 1 | 2 | 2 | 26 | 1 | 98 | 101 | 0 |
+| 9b-other-session-thirty-turns-more | 6 | 1 | 1 | 1 | 26 | 1 | 71 | 62 | 0 |
+
+### The harness's (Pi's) memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 23 | 18 | 31 | 32 | 0 | 0 | 0 | 0 | 0 |
+| 2-unlisted-turn | 21 | 19 | 23 | 21 | 28 | 21 | 72 | 0 | 0 |
+| 3-typed-turn | 32 | 17 | 25 | 23 | 23 | 15 | 70 | 25 | 0 |
+| 4-four-turns-later | 36 | 15 | 23 | 22 | 19 | 13 | 45 | 23 | 0 |
+| 5-behind-fold | 5 | 6 | 10 | 9 | 22 | 22 | 72 | 33 | 0 |
+| 6-three-turns-behind-fold | 5 | 5 | 9 | 8 | 15 | 10 | 48 | 26 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-listed-turn | 20 / 0 / 1 | 5 / 0 / 0 | 12 / 0 / 1 | 6 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 2-unlisted-turn | 28 / 0 / 1 | 7 / 0 / 0 | 21 / 0 / 1 | 13 / 0 / 1 | 23 / 1 / 1 | 6 / 0 / 0 | 41 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 3-typed-turn | 24 / 0 / 1 | 6 / 0 / 0 | 21 / 0 / 1 | 11 / 0 / 1 | 24 / 1 / 1 | 5 / 0 / 0 | 37 / 2 / 2 | 15 / 2 / 1 | 0 / 0 / 0 |
+| 4-four-turns-later | 24 / 0 / 1 | 6 / 0 / 0 | 19 / 0 / 1 | 9 / 0 / 1 | 25 / 2 / 1 | 5 / 0 / 0 | 36 / 3 / 2 | 29 / 3 / 1 | 0 / 0 / 0 |
+| 5-behind-fold | 7 / 0 / 0 | 4 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 | 53 / 1 / 0 | 8 / 0 / 0 | 123 / 3 / 1 | 119 / 3 / 1 | 0 / 0 / 0 |
+| 6-three-turns-behind-fold | 7 / 0 / 0 | 4 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 47 / 1 / 0 | 8 / 0 / 0 | 120 / 3 / 1 | 116 / 3 / 1 | 0 / 0 / 0 |
+| 7-pi-ended | 7 / 0 / 0 | 4 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 46 / 1 / 0 | 5 / 0 / 0 | 110 / 3 / 1 | 108 / 3 / 1 | 0 / 0 / 0 |
+| 8-idle-5s | 7 / 0 / 0 | 4 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 46 / 1 / 0 | 5 / 0 / 0 | 110 / 3 / 1 | 108 / 3 / 1 | 0 / 0 / 0 |
+| 8-idle-15s | 6 / 0 / 0 | 1 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 26 / 1 / 0 | 2 / 0 / 0 | 103 / 3 / 1 | 104 / 3 / 1 | 0 / 0 / 0 |
+| 9-other-session-three-turns | 6 / 0 / 0 | 1 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 25 / 1 / 0 | 1 / 0 / 0 | 92 / 3 / 0 | 95 / 3 / 0 | 0 / 0 / 0 |
+| 9b-other-session-thirty-turns-more | 6 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 25 / 1 / 0 | 1 / 0 / 0 | 69 / 2 / 0 | 60 / 2 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+| 1-listed-turn | lr | anon-private/yes | 18 |
+| 1-listed-turn | lr | memfd-file/yes | 2 |
+| 1-listed-turn | ld | anon-private/yes | 3 |
+| 1-listed-turn | ld | memfd-file/yes | 2 |
+| 1-listed-turn | la | anon-private/yes | 10 |
+| 1-listed-turn | la | memfd-file/yes | 2 |
+| 1-listed-turn | lg | anon-private/yes | 5 |
+| 1-listed-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | lr | anon-private/yes | 27 |
+| 2-unlisted-turn | lr | memfd-file/yes | 1 |
+| 2-unlisted-turn | ld | anon-private/yes | 6 |
+| 2-unlisted-turn | ld | memfd-file/yes | 1 |
+| 2-unlisted-turn | la | anon-private/yes | 20 |
+| 2-unlisted-turn | la | memfd-file/yes | 1 |
+| 2-unlisted-turn | lg | anon-private/yes | 12 |
+| 2-unlisted-turn | lg | memfd-file/yes | 1 |
+| 2-unlisted-turn | ur | anon-private/yes | 21 |
+| 2-unlisted-turn | ur | memfd-file/yes | 2 |
+| 2-unlisted-turn | ud | anon-private/yes | 4 |
+| 2-unlisted-turn | ud | memfd-file/yes | 2 |
+| 2-unlisted-turn | ua | anon-private/yes | 37 |
+| 2-unlisted-turn | ua | memfd-file/yes | 4 |
+| 3-typed-turn | lr | anon-private/yes | 23 |
+| 3-typed-turn | lr | memfd-file/yes | 1 |
+| 3-typed-turn | ld | anon-private/yes | 5 |
+| 3-typed-turn | ld | memfd-file/yes | 1 |
+| 3-typed-turn | la | anon-private/yes | 20 |
+| 3-typed-turn | la | memfd-file/yes | 1 |
+| 3-typed-turn | lg | anon-private/yes | 10 |
+| 3-typed-turn | lg | memfd-file/yes | 1 |
+| 3-typed-turn | ur | anon-private/yes | 22 |
+| 3-typed-turn | ur | memfd-file/yes | 2 |
+| 3-typed-turn | ud | anon-private/yes | 3 |
+| 3-typed-turn | ud | memfd-file/yes | 2 |
+| 3-typed-turn | ua | anon-private/yes | 35 |
+| 3-typed-turn | ua | memfd-file/yes | 2 |
+| 3-typed-turn | ty | anon-private/yes | 13 |
+| 3-typed-turn | ty | memfd-file/yes | 2 |
+| 4-four-turns-later | lr | anon-private/yes | 23 |
+| 4-four-turns-later | lr | memfd-file/yes | 1 |
+| 4-four-turns-later | ld | anon-private/yes | 5 |
+| 4-four-turns-later | ld | memfd-file/yes | 1 |
+| 4-four-turns-later | la | anon-private/yes | 18 |
+| 4-four-turns-later | la | memfd-file/yes | 1 |
+| 4-four-turns-later | lg | anon-private/yes | 8 |
+| 4-four-turns-later | lg | memfd-file/yes | 1 |
+| 4-four-turns-later | ur | anon-private/yes | 23 |
+| 4-four-turns-later | ur | file-shared/no | 1 |
+| 4-four-turns-later | ur | memfd-file/yes | 2 |
+| 4-four-turns-later | ud | anon-private/yes | 3 |
+| 4-four-turns-later | ud | memfd-file/yes | 2 |
+| 4-four-turns-later | ua | anon-private/yes | 34 |
+| 4-four-turns-later | ua | file-shared/no | 2 |
+| 4-four-turns-later | ua | memfd-file/yes | 2 |
+| 4-four-turns-later | ty | anon-private/yes | 28 |
+| 4-four-turns-later | ty | file-shared/no | 2 |
+| 4-four-turns-later | ty | memfd-file/yes | 1 |
+| 5-behind-fold | lr | anon-private/yes | 7 |
+| 5-behind-fold | ld | anon-private/yes | 4 |
+| 5-behind-fold | la | anon-private/yes | 6 |
+| 5-behind-fold | lg | anon-private/yes | 6 |
+| 5-behind-fold | ur | anon-private/yes | 52 |
+| 5-behind-fold | ur | file-shared/no | 1 |
+| 5-behind-fold | ur | memfd-file/yes | 1 |
+| 5-behind-fold | ud | anon-private/yes | 5 |
+| 5-behind-fold | ud | memfd-file/yes | 3 |
+| 5-behind-fold | ua | anon-private/yes | 116 |
+| 5-behind-fold | ua | file-shared/no | 6 |
+| 5-behind-fold | ua | heap/yes | 3 |
+| 5-behind-fold | ua | memfd-file/yes | 4 |
+| 5-behind-fold | ty | anon-private/yes | 114 |
+| 5-behind-fold | ty | file-shared/no | 6 |
+| 5-behind-fold | ty | heap/yes | 3 |
+| 5-behind-fold | ty | memfd-file/yes | 2 |
+| 6-three-turns-behind-fold | lr | anon-private/yes | 7 |
+| 6-three-turns-behind-fold | ld | anon-private/yes | 4 |
+| 6-three-turns-behind-fold | la | anon-private/yes | 5 |
+| 6-three-turns-behind-fold | lg | anon-private/yes | 5 |
+| 6-three-turns-behind-fold | ur | anon-private/yes | 47 |
+| 6-three-turns-behind-fold | ur | file-shared/no | 1 |
+| 6-three-turns-behind-fold | ud | anon-private/yes | 5 |
+| 6-three-turns-behind-fold | ud | memfd-file/yes | 3 |
+| 6-three-turns-behind-fold | ua | anon-private/yes | 115 |
+| 6-three-turns-behind-fold | ua | file-shared/no | 6 |
+| 6-three-turns-behind-fold | ua | heap/yes | 1 |
+| 6-three-turns-behind-fold | ua | memfd-file/yes | 4 |
+| 6-three-turns-behind-fold | ty | anon-private/yes | 113 |
+| 6-three-turns-behind-fold | ty | file-shared/no | 6 |
+| 6-three-turns-behind-fold | ty | heap/yes | 1 |
+| 6-three-turns-behind-fold | ty | memfd-file/yes | 2 |
+| 7-pi-ended | lr | anon-private/yes | 7 |
+| 7-pi-ended | ld | anon-private/yes | 4 |
+| 7-pi-ended | la | anon-private/yes | 5 |
+| 7-pi-ended | lg | anon-private/yes | 5 |
+| 7-pi-ended | ur | anon-private/yes | 46 |
+| 7-pi-ended | ur | file-shared/no | 1 |
+| 7-pi-ended | ud | anon-private/yes | 5 |
+| 7-pi-ended | ua | anon-private/yes | 109 |
+| 7-pi-ended | ua | file-shared/no | 6 |
+| 7-pi-ended | ua | heap/yes | 1 |
+| 7-pi-ended | ty | anon-private/yes | 107 |
+| 7-pi-ended | ty | file-shared/no | 6 |
+| 7-pi-ended | ty | heap/yes | 1 |
+| 8-idle-5s | lr | anon-private/yes | 7 |
+| 8-idle-5s | ld | anon-private/yes | 4 |
+| 8-idle-5s | la | anon-private/yes | 5 |
+| 8-idle-5s | lg | anon-private/yes | 5 |
+| 8-idle-5s | ur | anon-private/yes | 46 |
+| 8-idle-5s | ur | file-shared/no | 1 |
+| 8-idle-5s | ud | anon-private/yes | 5 |
+| 8-idle-5s | ua | anon-private/yes | 109 |
+| 8-idle-5s | ua | file-shared/no | 6 |
+| 8-idle-5s | ua | heap/yes | 1 |
+| 8-idle-5s | ty | anon-private/yes | 107 |
+| 8-idle-5s | ty | file-shared/no | 6 |
+| 8-idle-5s | ty | heap/yes | 1 |
+| 8-idle-15s | lr | anon-private/yes | 6 |
+| 8-idle-15s | ld | anon-private/yes | 1 |
+| 8-idle-15s | la | anon-private/yes | 2 |
+| 8-idle-15s | lg | anon-private/yes | 2 |
+| 8-idle-15s | ur | anon-private/yes | 26 |
+| 8-idle-15s | ur | file-shared/no | 1 |
+| 8-idle-15s | ud | anon-private/yes | 2 |
+| 8-idle-15s | ua | anon-private/yes | 102 |
+| 8-idle-15s | ua | file-shared/no | 6 |
+| 8-idle-15s | ua | heap/yes | 1 |
+| 8-idle-15s | ty | anon-private/yes | 103 |
+| 8-idle-15s | ty | file-shared/no | 6 |
+| 8-idle-15s | ty | heap/yes | 1 |
+| 9-other-session-three-turns | lr | anon-private/yes | 6 |
+| 9-other-session-three-turns | ld | anon-private/yes | 1 |
+| 9-other-session-three-turns | la | anon-private/yes | 2 |
+| 9-other-session-three-turns | lg | anon-private/yes | 2 |
+| 9-other-session-three-turns | ur | anon-private/yes | 25 |
+| 9-other-session-three-turns | ur | file-shared/no | 1 |
+| 9-other-session-three-turns | ud | anon-private/yes | 1 |
+| 9-other-session-three-turns | ua | anon-private/yes | 92 |
+| 9-other-session-three-turns | ua | file-shared/no | 6 |
+| 9-other-session-three-turns | ty | anon-private/yes | 95 |
+| 9-other-session-three-turns | ty | file-shared/no | 6 |
+| 9b-other-session-thirty-turns-more | lr | anon-private/yes | 6 |
+| 9b-other-session-thirty-turns-more | ld | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | la | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | lg | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | ur | anon-private/yes | 25 |
+| 9b-other-session-thirty-turns-more | ur | file-shared/no | 1 |
+| 9b-other-session-thirty-turns-more | ud | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | ua | anon-private/yes | 69 |
+| 9b-other-session-thirty-turns-more | ua | file-shared/no | 2 |
+| 9b-other-session-thirty-turns-more | ty | anon-private/yes | 60 |
+| 9b-other-session-thirty-turns-more | ty | file-shared/no | 2 |
+
+The daemon's CPU time at the last scan, in clock ticks (user+system): 126; its peak resident set, kB: 123424
+
+## pi, build 0826bd0a30, session ended with the result in its window, arm L, daemon's environment none: 2 cells (aas001, aas002)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 15..18 | 5 | 11 | 6 | 0 | 0 | 0 | 0 | 0 |
+| 7-pi-ended | 14..16 | 3 | 9 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 8-idle-5s | 13..14 | 2 | 9 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 8-idle-15s | 13..14 | 2 | 9 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 9-other-session-three-turns | 7..10 | 1 | 3..5 | 0..1 | 0 | 0 | 0 | 0 | 0 |
+| 9b-other-session-thirty-turns-more | 1 | 1 | 1..2 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+### The harness's (Pi's) memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 32 | 26 | 31 | 32 | 2 | 0 | 0 | 0 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-listed-turn | 15..18 / 0 / 1 | 5 / 0 / 0 | 11 / 0 / 1 | 6 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 7-pi-ended | 14..16 / 0 / 1 | 3 / 0 / 0 | 9 / 0 / 1 | 3 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 8-idle-5s | 13..14 / 0 / 1 | 2 / 0 / 0 | 9 / 0 / 1 | 3 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 8-idle-15s | 13..14 / 0 / 1 | 2 / 0 / 0 | 9 / 0 / 1 | 3 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 9-other-session-three-turns | 7..10 / 0 / 0 | 1 / 0 / 0 | 3..5 / 0 / 0 | 0..1 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 9b-other-session-thirty-turns-more | 1 / 0 / 0 | 1 / 0 / 0 | 1..2 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+| 1-listed-turn | lr | anon-private/yes | 31 |
+| 1-listed-turn | lr | memfd-file/yes | 2 |
+| 1-listed-turn | ld | anon-private/yes | 8 |
+| 1-listed-turn | ld | memfd-file/yes | 2 |
+| 1-listed-turn | la | anon-private/yes | 18 |
+| 1-listed-turn | la | memfd-file/yes | 4 |
+| 1-listed-turn | lg | anon-private/yes | 10 |
+| 1-listed-turn | lg | memfd-file/yes | 2 |
+| 7-pi-ended | lr | anon-private/yes | 30 |
+| 7-pi-ended | ld | anon-private/yes | 6 |
+| 7-pi-ended | la | anon-private/yes | 18 |
+| 7-pi-ended | lg | anon-private/yes | 6 |
+| 8-idle-5s | lr | anon-private/yes | 27 |
+| 8-idle-5s | ld | anon-private/yes | 4 |
+| 8-idle-5s | la | anon-private/yes | 18 |
+| 8-idle-5s | lg | anon-private/yes | 6 |
+| 8-idle-15s | lr | anon-private/yes | 27 |
+| 8-idle-15s | ld | anon-private/yes | 4 |
+| 8-idle-15s | la | anon-private/yes | 18 |
+| 8-idle-15s | lg | anon-private/yes | 6 |
+| 9-other-session-three-turns | lr | anon-private/yes | 17 |
+| 9-other-session-three-turns | ld | anon-private/yes | 2 |
+| 9-other-session-three-turns | la | anon-private/yes | 8 |
+| 9-other-session-three-turns | lg | anon-private/yes | 1 |
+| 9b-other-session-thirty-turns-more | lr | anon-private/yes | 2 |
+| 9b-other-session-thirty-turns-more | ld | anon-private/yes | 2 |
+| 9b-other-session-thirty-turns-more | la | anon-private/yes | 3 |
+
+The daemon's CPU time at the last scan, in clock ticks (user+system): 96, 98; its peak resident set, kB: 96220, 99372
+
+## pi, build prototype, session ended with the result in its window, arm L, daemon's environment none: 2 cells (aat001, aat002)
+
+### The daemon's memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 3 | 2 | 4 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 7-pi-ended | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 8-idle-5s | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 8-idle-15s | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 9-other-session-three-turns | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 9b-other-session-thirty-turns-more | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+### The harness's (Pi's) memory: copies of each word (least..most over the cells)
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1-listed-turn | 31..35 | 26..31 | 31..34 | 32..35 | 2 | 0 | 0 | 0 | 0 |
+
+### The daemon: copies in mappings that a core record would hold / files below its data root that hold the word / times the model's last request holds it
+
+| instant | lr | ld | la | lg | ur | ud | ua | ty | nv |
+|---|---|---|---|---|---|---|---|---|---|
+| 0-start | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 1-listed-turn | 3 / 0 / 1 | 2 / 0 / 0 | 4 / 0 / 1 | 3 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 7-pi-ended | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 8-idle-5s | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 8-idle-15s | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 9-other-session-three-turns | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 9b-other-session-thirty-turns-more | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+### The daemon: where the copies stand, by kind of mapping and whether a core record would hold it (summed over the cells)
+
+| instant | family | kind of mapping / in a core | copies |
+|---|---|---|---|
+| 1-listed-turn | lr | anon-private/yes | 4 |
+| 1-listed-turn | lr | memfd-file/yes | 2 |
+| 1-listed-turn | ld | anon-private/yes | 2 |
+| 1-listed-turn | ld | memfd-file/yes | 2 |
+| 1-listed-turn | la | anon-private/yes | 4 |
+| 1-listed-turn | la | memfd-file/yes | 4 |
+| 1-listed-turn | lg | anon-private/yes | 4 |
+| 1-listed-turn | lg | memfd-file/yes | 2 |
+
+The daemon's CPU time at the last scan, in clock ticks (user+system): 99, 100; its peak resident set, kB: 90676, 91692
+
 ## pi, build 0826bd0a30, arm U, daemon's environment none: 2 cells (aab001, aab002)
 
 ### The daemon's memory: copies of each word (least..most over the cells)

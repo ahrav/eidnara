@@ -33,7 +33,8 @@ seat reads the one place none of them read: the memory of Eidnara's own processe
   query (`hq`); then three Finds of `memory` (`mq` in the first query), 15 s, thirty Finds with other candidates, the
   gateway's end and a second gateway. The gateway and the daemon are scanned at each instant.
 - `run-cell.sh`: one cell under `env -i`, with `HOME`, `TMPDIR` and the data root below the cell's own directory,
-  which is removed behind the run. `bench.sh` and `bench2.sh` run the cost's cells one after another.
+  which is removed behind the run. `bench.sh` to `bench6.sh` run the cost's sets, one cell after another;
+  `gateway-durations.ts` reads the gateway's own `duration_us` out of its logs.
 - `table.ts`: the tables over the reports, by harness. `table-bench.ts`: the table of the cost's cells.
 
 One cell again, from the repository's root, after `cargo build --release -p daemon --example direct_host_fixture
@@ -58,10 +59,11 @@ to 12 behind the fold and behind the session's end, in 6 after 120 s idle, and i
 stands in the gateway's memory in 8 copies behind the Find's answer and through 15 s idle. Nearly all of these
 copies are freed blocks that nothing cleared: an allocator that clears what it frees leaves 3 copies while the
 window holds the result and 0 behind the fold, and 2 in the gateway, in two buffers that are kept from line to
-line. The prototype on this branch (the allocator of `eidnara-host` clears what it frees; the gateway's line buffer
+line. The prototype on this branch (the allocator of `eidnara-host` clears what it frees, a block of 64 KiB or more by
+giving its whole pages back to the kernel; the gateway's line buffer
 and its input's buffer are cleared as each line is taken) reads 0 behind the fold, behind the session's end and
-behind a Find's answer, for some 9 percent more of the daemon's CPU time and 2.6 percent more time a step on a
-window that grows to 2 MB.
+behind a Find's answer, for 4 to 10 percent more of the daemon's CPU time and 1 to 3 percent more time a step, with
+a peak resident set 8 to 10 percent below the default branch's (6 runs a build at two windows).
 
 ## What stands here
 
