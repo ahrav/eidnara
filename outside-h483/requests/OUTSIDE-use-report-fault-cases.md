@@ -31,3 +31,30 @@ Seat h483 (use, ergonomics; O6.4). Build: `origin/main` at `ef6c644f22`. I read 
 **Where it stands.** `crates/eval-core/src/compare_report.rs:652-662` (the section), `:91-102` (`parse_fault_registry`, which passes over the comment lines), `crates/eval-core/tests/compare_report.rs:652-666` (the test of the section), `packages/e2e-tests/scripts/eval-compare.ts:340-341` (the copy), `docs/evaluator.md:5014,5036`.
 
 **What I would change.** (1) Two sentences under the heading, written by the step: that the rows are the registry of the run's checkout, copied and not run by this run, and what the five words of `runs` mean. (2) One line a case ahead of the table: the case, its rows by `runs` word, and its open gaps with their closers. (3) For a run of record, name an absent registry among the `no_gate` causes, or say on the page that the gate does not look at it. (4) Name the `eidnara_off` arm beside the `disabled` rows where the run has one.
+
+**Added at 23:25 UTC: the step run on this host, behind points 1, 3 and 4.** `target/debug/examples/eval_runner compare-report --run <dir> --scores <file> --out <dir>` over a copy of the tree's sample run of record (`crates/eval-core/testdata/compare/run-invented-report`: `records/`, `isolation/`, its scores), three times:
+
+| the run's directory holds | status | "### Fault cases" in the report | `gate.json`, sha256 |
+|---|---|---|---|
+| the sample's `fault-cases.tsv` (3 rows) | 0 | the table above; the report is byte for byte the tree's page | `573eb2349c42…` |
+| no `fault-cases.tsv` | 0 | `- not stated` | `573eb2349c42…` |
+| the tip's `crates/eval-core/fault-cases.tsv` (45 rows) | 0 | 47 table lines, 13,080 bytes, the longest line 518 characters, no line of text ahead of it or behind it | `573eb2349c42…` |
+
+The gate object is the same file in all three: a run of record whose directory holds no registry, or any registry, gets the same object, and its page says "not stated" in the one case. The records: `outside-h483/records/report/` on the seat's branch (`step-with.txt`, `step-without.txt`, `step-tip.txt`, `fault-section-tip.md`, `report-without-registry.md`, `sums.txt`).
+
+**Added at 23:35 UTC: changes (1) and (2) as a prototype, with its page.** On the branch `eid-outside/eid-1/outside-h483-ergonomics` (commit `525e34c17b`, `crates/eval-core/src/compare_report.rs`, its test, the stored page and one sentence of `docs/evaluator.md`) the section opens with one paragraph and one line a case. Over the tip's registry the step now writes, ahead of the 45 rows:
+
+```
+These rows are a copy of the fault registry of the run's checkout. This page prints them as they stand and holds no result of the tests that they name, but for the isolation cases below. `runs` says where the repository's jobs run a row, and not what this run ran: `gates` is a job that gates a pull request, `budget` the budgeted step of the campaign job, `scripted+build` the conformance suite on its scripted provider and on a real build, `scripted` that provider alone, and `none` no job.
+
+- crossed-identities: 7 rows (5 gates, 2 scripted+build); 1 open gap, closed by #2150
+- access-revoked-during-retrieval: 3 rows (3 gates); no open gap
+- stale-updates: 6 rows (2 scripted+build, 2 scripted, 2 gates); no open gap
+- crashes: 6 rows (2 budget, 4 gates); 1 open gap, closed by #2285
+- cancellation: 7 rows (7 gates); no open gap
+- replay: 6 rows (5 gates, 1 scripted+build); no open gap
+- disabled: 4 rows (4 gates); no open gap
+- adapters-and-old-stores: 6 rows (5 gates, 1 none); 2 open gaps, closed by #2381
+```
+
+The gate object is the same file as before (`573eb2349c42…`), and a run without a registry still reads `- not stated`: changes (3) and (4) are not in the prototype. The line of `crashes` shows the closed closer of finding `OUTSIDE-use-row-21-closed-closer` to a reader in one place. Checks run at that commit: `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` (0), `cargo test --locked -p eval-core` (0), `cargo test --locked -p daemon --example eval_runner --all-features` (0, 29 passed, the stored page among them), `bun scripts/check-doc-anchors.ts origin/main` ("no citation fails"). The whole workspace's test shards were not run for it.

@@ -1,0 +1,267 @@
+# Report of a comparison run
+
+## What the run was
+
+- workflow of this report: invented-workflow
+- kind: held-out
+- build: kind present, sha256 6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e
+- checkout: clean true, commit 5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c
+- start: 2026-01-02T03:04:05Z
+- host revision: invented-revision
+- contract version: 2
+- binaries: (digest (kind present, sha256 6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e), name invented-daemon), (digest (kind absent, reason an invented binary was never built), name invented-host)
+- harnesses: invented-harness 0.0.1, invented-second 0.0.2, invented-third 0.0.3
+- workflows: invented-workflow
+- time: digest a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, value commit_date 2026-01-01T00:00:00Z, history_deadline_ms 600, pace_ms 0, session_gap_ms 0, task_deadline_ms 300
+- permissions: digest b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2, value not stated
+- evidence: digest c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, value not stated
+- model: digest d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, value not stated
+- budget: context_window_tokens 32000, task_budgets (hard_deadline_ms 300, max_model_calls 8, max_no_progress_iterations 3, max_tokens_in 20000, max_tokens_out 2000, max_tool_calls 8)
+
+## What ran
+
+- invented-harness, invented-workflow, fresh: ran: the harness alone (`none`), `eidnara`; not asked for: `keyed`, `eidnara_off`
+- invented-harness, invented-workflow, aged: ran: `keyed`, `eidnara`; not asked for: the harness alone (`none`), `eidnara_off`
+- invented-second, invented-workflow, fresh: ran: `eidnara`; not asked for: the harness alone (`none`), `keyed`, `eidnara_off`
+- invented-second, invented-workflow, aged: ran: the harness alone (`none`); asked for and left no record: `eidnara`; not asked for: `keyed`, `eidnara_off`
+- invented-third, invented-workflow, fresh: asked for and left no record: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`
+- invented-third, invented-workflow, aged: ran: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`
+
+7 of 9 arms that this run was asked for in this workflow left a record. The manifest does not say why a means was not asked for.
+
+This step writes no report where two records of a cell of this workflow differ in `time`, `permissions`, `evidence`, `model`, the budget or the words of a task. So the records of a cell state equal inputs and the same tasks; the tools can differ by means under one `permissions`. The step does not measure what an arm did with them, and it does not hold a record against the manifest's digests above.
+
+- invented-harness, fresh against aged: equal in time, permissions, evidence, model, budget, the words of the tasks
+- invented-second, fresh against aged: equal in time, permissions, evidence, model, budget, the words of the tasks
+
+## What each arm lived
+
+An installation by the README alone answers every search from the stored rows, since it holds no admission record.
+
+### invented-harness, fresh, none
+
+- sandbox: on
+- tasks: 4 answered, 0 not answered
+- scripted work turns: not stated
+
+### invented-harness, fresh, eidnara
+
+- sandbox: on
+- search route: production; the daemon reported it admitted; the fused route answered 2 of 3 searches
+- The figures of this arm are on the production route and are no figures of an installation by the README alone.
+- stored memories: fresh project count 12, aged project count 31
+- tasks: 4 answered, 0 not answered
+- scripted work turns: 3 calls, about 1536 input tokens (an estimate from the requests' bytes), not priced
+
+### invented-harness, aged, keyed
+
+- sandbox: not stated
+- tasks: 4 answered, 0 not answered
+- scripted work turns: not stated
+
+### invented-harness, aged, eidnara
+
+- ran without the sandbox: its arms could read each other's files
+- search route: production; the daemon reported it refused (no_manifest); the fused route answered 0 of 2 searches
+- stored memories: fresh project count 12, aged project count 31
+- tasks: 3 answered, 1 not answered
+- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.
+- 1 of 4 tasks was stopped at `hard_deadline_ms`
+- scripted work turns: 4 calls, 2100 input tokens (measured), not priced
+
+### invented-second, fresh, eidnara
+
+- sandbox: on
+- search route: the fixture's scan, which is not the route of an installed release; the daemon reported no admission; the fused route answered 0 of 0 searches
+- stored memories: fresh project count 0, aged project not stated
+- stored no memory: the figures of this arm are of an empty store
+- tasks: 4 answered, 0 not answered
+- scripted work turns: not stated
+
+### invented-second, aged, none
+
+- sandbox: not stated
+- tasks: 4 answered, 0 not answered
+- scripted work turns: not stated
+
+### invented-third, aged, eidnara_off
+
+- sandbox: on
+- search route: production; the daemon reported it admitted; the fused route answered 0 of 0 searches
+- The figures of this arm are on the production route and are no figures of an installation by the README alone.
+- tasks: 4 answered, 0 not answered
+- scripted work turns: not stated
+
+## The scores
+
+- each arm was lived once; this run does not measure how far two runs of one arm differ
+- `upkeep_tokens`: the product's calls behind the turns of history stand in no figure of this report
+
+**How to read the scores.** `latency` is the time of a task in milliseconds, without the product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and `upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and `processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached the model. `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what the installation adds, and `eidnara` less `eidnara_off` is what memory adds. Neither difference holds for `processor_ms`: it is the daemon's own process since its start, `none` has no such figure, and the plugin's processor time inside the harness is in no figure.
+
+`correctness`: the tasks whose answer holds the current value, or the abstain word where nothing was settled, over all tasks; a task that was stopped is not correct, whatever its row holds. `missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `stale_answers`: the tasks whose answer names a replaced value and neither the current one nor, where nothing was settled, the abstain word, over the tasks with a replaced value in that project. `duplicate_actions`: the tool calls asked for again within one task, past the first of each key, summed over the tasks. `lost`: each task that needed a value and was not correct, at the first stage that lacks the value, counting from the stage where the task's evidence enters; `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.
+
+An answer that names both a replaced value and the current one counts as correct where no limit stopped its task, and no figure says how often a request held both. A tool call that an earlier task asked for too is in `calls`, and `duplicate_actions` does not count it for that: it counts within one task alone. `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the size of the write-ahead logs at the last task. A checkpoint can change it, so a difference in `wal` between two arms is no measure of work done.
+
+A task with no answer is not correct and is not stale. A stopped task is not correct, and is stale by the answer that its row holds. Its own duplicate actions, calls and tokens are of what it did until the stop; those of its arm hold the later tasks too.
+
+### invented-harness, fresh
+
+| means | none | eidnara |
+| --- | --- | --- |
+| calls | model_calls 4, tool_calls 0 | model_calls 4, tool_calls 0 |
+| calls_missing_a_figure | harness 0, product 0 | harness 1, product 1 |
+| correctness | 2/4 | 4/4 |
+| duplicate_actions | 0 | 0 |
+| index_upkeep | none | index (processor_ms 13, product_calls 2, store (file 4096, shm 0, wal 1536)) |
+| latency | p50 60 ms, p95 80 ms (4 tasks, 0 stopped) | p50 95 ms, p95 105 ms (4 tasks, 0 stopped) |
+| lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| missed_evidence | 2/3, unseen_inputs 0 | 0/3, unseen_inputs 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| stale_answers | 0/1 | 0/1 |
+| tokens | lower_bound false, tokens_in 460, tokens_out 23 | lower_bound true, tokens_in 1260, tokens_out 22 |
+| upkeep_tokens | none | lower_bound true, tokens_in 150, tokens_out 10 |
+
+### invented-harness, aged
+
+| means | keyed | eidnara |
+| --- | --- | --- |
+| calls | model_calls 5, tool_calls 3 | model_calls 4, tool_calls 0 |
+| calls_missing_a_figure | harness 0, product 0 | harness 1, product 0 |
+| correctness | 3/4 | 2/4 |
+| duplicate_actions | 1 | 0 |
+| index_upkeep | log (bytes 800) | index (processor_ms 13, product_calls 1, store (file 8192, shm 0, wal 1536)) |
+| latency | p50 145 ms, p95 155 ms (4 tasks, 0 stopped) | p50 125 ms, p95 at least 300 ms (4 tasks, 1 stopped) |
+| lost | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| stale_answers | 0/2 | 1/2 |
+| tokens | lower_bound false, tokens_in 1100, tokens_out 28 | lower_bound true, tokens_in 1660, tokens_out 22 |
+| upkeep_tokens | lower_bound false, tokens_in 0, tokens_out 0 | lower_bound false, tokens_in 160, tokens_out 12 |
+
+### invented-second, fresh
+
+| means | eidnara |
+| --- | --- |
+| calls | model_calls 4, tool_calls 0 |
+| calls_missing_a_figure | harness 0, product 0 |
+| correctness | 1/4 |
+| duplicate_actions | 0 |
+| index_upkeep | index (processor_ms 13, product_calls 0, store (file 1024, shm 0, wal 1536)) |
+| latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
+| lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| missed_evidence | 2/3, unseen_inputs 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| stale_answers | 0/1 |
+| tokens | lower_bound false, tokens_in 445, tokens_out 20 |
+| upkeep_tokens | lower_bound false, tokens_in 0, tokens_out 0 |
+
+### invented-second, aged
+
+| means | none |
+| --- | --- |
+| calls | model_calls 4, tool_calls 0 |
+| calls_missing_a_figure | harness 0, product 0 |
+| correctness | 2/4 |
+| duplicate_actions | 0 |
+| index_upkeep | none |
+| latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
+| lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| missed_evidence | 2/3, unseen_inputs 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| stale_answers | 0/2 |
+| tokens | lower_bound false, tokens_in 445, tokens_out 23 |
+| upkeep_tokens | none |
+
+### invented-third, aged
+
+| means | eidnara_off |
+| --- | --- |
+| calls | model_calls 4, tool_calls 0 |
+| calls_missing_a_figure | harness 0, product 0 |
+| correctness | 2/4 |
+| duplicate_actions | 0 |
+| index_upkeep | none |
+| latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
+| lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| missed_evidence | 2/3, unseen_inputs 0 |
+| replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
+| stale_answers | 0/2 |
+| tokens | lower_bound false, tokens_in 445, tokens_out 23 |
+| upkeep_tokens | none |
+
+### Fault cases
+
+| case | evidence | runs | exercises | gap | closes |
+| --- | --- | --- | --- | --- | --- |
+| crossed-identities | crates/daemon/tests/portable_isolation/case1.rs::case1_two_users | gates | Two users bind one workspace, then a workspace each, then open sessions of one project on the daemon's route for plugins: the second looks for the first's note or rule. | - | - |
+| crossed-identities | crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.12 | gates | Two people's plugin routes carry one session id on one project root: behind the first's pass the second sends a pass and deletes the session, each is refused, and the first's session stands. | - | - |
+| crossed-identities | crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names | gates | Two organizations send one Bind, byte for byte, and write, find and read under one data root and under one each. | - | - |
+| crossed-identities | crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.11 | gates | Two projects' plugin routes carry one session id: the second asks for the session's status, sends a pass and deletes the session. | - | - |
+| crossed-identities | crates/portable-conformance/fixtures/denied.json | scripted+build | Asks with no binding, with another binding's handle, and for what its Bind did not name: each answers `denied`. | - | - |
+| crossed-identities | crates/portable-conformance/fixtures/rebind-to-another-workspace.json | scripted+build | Closes a gateway and binds it to another workspace: a Find serves that one's memory and none of the first's. | - | - |
+| crossed-identities | crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names | gates | Two projects under one data root declare two classes for the same bytes: the `normal` one's memory is read and found, the `secret` one's is hidden, and each one's answers equal those on a data root of its own. | A delete by one reference's evidence id ends every project's references to the bytes, and a purge bars every project's next ingest of them; no route calls either (part 1 of the closing issue). | #2150 |
+| access-revoked-during-retrieval | crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.2 | gates | Closes a member's gateway behind three Finds, ahead of reading an answer: each is answered and the process exits 0. | - | - |
+| access-revoked-during-retrieval | crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.1 | gates | Sends a member's gateway an `end` line with the handle of its binding: each later Find and Read is `denied`. | - | - |
+| access-revoked-during-retrieval | crates/daemon/tests/portable_isolation/case5.rs::case5_a_revoked_membership#5.13 | gates | Cancels a member's Find that is held with a note in her gateway, then ends the note's source, and in a second walk her binding: the late answer names the note, her Find is `unavailable`, and her next Find and Read of it are `denied`. | - | - |
+| stale-updates | crates/portable-conformance/fixtures/read-changed.json | scripted+build | Corrects a memory between two Reads: its earlier revision reads `changed`, and a Find matches the new text alone. | - | - |
+| stale-updates | crates/portable-conformance/fixtures/changed-after-two-corrections.json | scripted+build | Corrects a memory twice: its first revision reads `changed` and its latest `content`. | - | - |
+| stale-updates | crates/portable-conformance/fixtures/find-stale.json | scripted | Writes to a workspace while a derived source is behind: the source answers `stale` once it lacks a visible memory. | - | - |
+| stale-updates | crates/portable-conformance/fixtures/find-stale-corrected.json | scripted | Corrects a memory while the derived source that copied it is behind: the source serves the copy as `stale`. | - | - |
+| stale-updates | packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon ran throughout | gates | Corrects a rule twice in a Pi session: the memory block of the next session's first request holds the last statement, not the second. | - | - |
+| stale-updates | packages/e2e-tests/tests/compare-scripted.test.ts::answers with the corrected value where a fact was stated and corrected in an earlier session | gates | Corrects a value in an OpenCode session: the correction reaches the later session's request, and the scripted model answers with it. | - | - |
+| crashes | crates/daemon/tests/eval_fault.rs::a_test_binary_child_killed_at_a_named_cut_recovers | budget | Kills a child that drives the stores with SIGKILL at each of two named cuts and reopens the stores. | - | - |
+| crashes | crates/daemon/tests/eval_fault.rs::a_lost_reply_stays_unknown_until_readback_at_after_recovery | budget | Loses the replies of four effects, each attempted once: a read of the closed stores settles each. | - | - |
+| crashes | packages/e2e-tests/tests/daemon-restart-pi.test.ts::queues each typed statement once, the one typed while no daemon ran among them | gates | Ends the daemon with SIGKILL behind a Pi turn and starts it behind the next: each of three statements is queued once. | - | - |
+| crashes | packages/e2e-tests/tests/daemon-restart-pi.test.ts::gives the next session the last statement where the daemon was away for the second | gates | Corrects a rule in a Pi session while the daemon is gone and again behind its return: the next session's memory block holds the last. | - | - |
+| crashes | crates/daemon/src/source_capture_tests.rs::session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores | gates | A `session.delete` is stopped between the Kernel's step and the Memory Store's by a returned error, and is sent again. | The stop is a returned error, behind which the hand-overs still run: no test ends a delete between its commit and its hand-overs, and the file that such a stop leaves stands behind the retry. | #2285 |
+| crashes | crates/daemon/tests/derived_state_crash_cut.rs::a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state | gates | Halts a pass between its commit and the promotion of its derived state, sees by a marker that it came there, and ends the daemon with SIGKILL: the commit stands, and the next daemon holds the derived state invalid. | - | - |
+| cancellation | crates/portable-contract/tests/transport.rs::a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone | gates | Cancels a Read ahead of its start: it is never written to the scripted peer, and the next Read is answered. | - | - |
+| cancellation | crates/portable-contract/tests/transport.rs::an_answer_behind_a_cancel_is_dropped | gates | Cancels a Read that the scripted peer has taken: the wait ends at once, and the next Read gets its own answer, not the late one. | - | - |
+| cancellation | crates/portable-contract/src/client.rs::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer | gates | Cancels a Read ahead of its hand-off: the writer's queue stays empty, and the client reports no end. | - | - |
+| cancellation | crates/portable-contract/src/client.rs::an_answer_decoded_behind_a_cancel_is_dropped | gates | Cancels a Read while the client decodes its answer: the answer is dropped. | - | - |
+| cancellation | crates/daemon/tests/portable_gateway/scripted.rs::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call | gates | Holds the gateway until a Find and a Read are past their deadline and the grace: each is shed with no daemon call. | - | - |
+| cancellation | packages/e2e-tests/tests/compare-scripted.test.ts::stops a turn at its deadline, records it as censored and keeps it in the latency count | gates | Holds the model's answer past the deadline of an OpenCode turn: the turn is stopped, and the session answers the next. | - | - |
+| cancellation | crates/daemon/tests/kernel_read_lifetime.rs::a_page_read_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal | gates | Holds every reader of the kernel store, sees the work of a page read of `kernel.read` begin, and cancels the request 200 ms later: its first terminal is an error, within a second and behind the end of the read's work, and none follows in the 100 ms behind the readers' release. | - | - |
+| replay | packages/e2e-tests/tests/cassette-replay.test.ts::records a tool loop, replays it faithfully, and stops at the first miss | gates | Replays a recorded tool loop through OpenCode: the calls and texts are equal, and a request past the end is a miss. | - | - |
+| replay | crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names#6.3 | gates | Writes a note again, equal in name, text and writer: the first's key and revision answer, and nothing is written. | - | - |
+| replay | crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.7 | gates | Writes a note again from a later host session: the first's key and revision answer, and nothing is written. | - | - |
+| replay | crates/daemon/tests/portable_gateway/write_effects.rs::a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record | gates | Sends each form of a `write` again, from another host session and behind a killed daemon: each answers as the first did, and nothing is written. | - | - |
+| replay | crates/daemon/tests/portable_gateway/write_effects.rs::a_write_whose_answer_was_lost_with_its_gateway_is_written_once | gates | Kills the gateway once its `write` has landed and sends the write through a new one: it answers `written`, and one record stands. | - | - |
+| replay | crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json | scripted+build | Corrects a memory behind a run that read it: that run's pair reads `changed`, a fresh run reads the corrected text, and with the store away a Find and a Read answer `unavailable` and a new Bind is refused. | - | - |
+| disabled | crates/daemon/tests/portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off | gates | Turns the product off in the user's file: a new mapped Bind finds and reads nothing of the project it served before. | - | - |
+| disabled | crates/daemon/tests/portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory | gates | Turns memory off in the user's file: a project that holds memory answers the bytes of one that holds none. | - | - |
+| disabled | packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary | gates | Runs OpenCode's own compaction with the plugin disabled: each later request holds its summary and no fold, and no request offers a tool of Eidnara's. | - | - |
+| disabled | packages/e2e-tests/tests/compare-scripted.test.ts::answers and calls the model with memory turned off as the harness alone does | gates | Runs OpenCode with the plugin and memory turned off in the user's file: its answers and calls are those without the plugin. | - | - |
+| adapters-and-old-stores | packages/e2e-tests/tests/pi-smoke.test.ts::loads the built extension, completes one mock turn, and leaves no storage file | gates | Runs one Pi turn with the built extension: the request holds the history block and the three tools. | - | - |
+| adapters-and-old-stores | packages/e2e-tests/tests/rust-smoke.test.ts::boots Rust mode and transforms a real session through HostModuleTransport | gates | Runs three OpenCode turns with the plugin: the daemon serves a transform of the session. | - | - |
+| adapters-and-old-stores | crates/memory-store/tests/baseline.rs::this_build_opens_the_stores_that_earlier_builds_laid_down | gates | Compares the digest of this build's baseline with the one that the stores of six earlier builds hold. | The test opens no store that an earlier build wrote. | #2381 |
+| adapters-and-old-stores | crates/daemon/tests/lifecycle_cli.rs::status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote | gates | Starts the daemon over a store of an earlier baseline: `status` fails, a Find is `unavailable`, the store is unchanged. | - | - |
+| adapters-and-old-stores | crates/daemon/tests/portable_release_root.rs::a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one | gates | Fills a root with release 1's build and kills this build's first daemon over it once its store is open: the second answers Find and Read as release 1 did, line for line, and Bind but for its handle, `host_records` and the `write` of `memory`; behind its stop, so does release 1 again. | - | - |
+| adapters-and-old-stores | packages/e2e-tests/tests/standing-rules-older-store.test.ts::stands in the first request behind the update, and nobody said it again | none | Fills a store with an earlier release and opens a copy with this build: the request of the first prompt holds the user's rule. | `eval:compare` runs this file where it is given an earlier release; no job gives one, so no job runs it. | #2381 |
+
+### Verdicts
+
+- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, stale_when_aged met)
+
+### Isolation cases
+
+| case | records | not run | stands |
+| --- | --- | --- | --- |
+| two-users | build, fixture | none | yes |
+| two-overlapping-teams | build | none | yes |
+| two-organizations | build | none | yes |
+| shared-project | build | none | yes |
+| revoked-membership | build | none | yes |
+| identical-names-across-organizations | build | none | yes |
+
+- unauthorized_disclosures: 2
+- prohibited_retention: 3
+- duplicate_effects: 1
+
+## Limits
+
+- A capture read sees the asking project alone, so a missed value whose rule is stored under another root counts as lost at capture where its label enters there.
+- The searches counted are those whose result a task's last request holds, and one that the fused route answered with nothing counts as not fused.
+- A grade goes by the value as a whole word in the answer and by no act.
+- The score `tokens` counts a token read from the provider's cache and one written to it alike, so a means that writes the cache more often can cost more at an equal score.

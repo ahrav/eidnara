@@ -21,6 +21,12 @@ Nothing here is a ticket's change, and the branch opens no pull request.
   in `../packages/e2e-tests/README.md`. `records/require-prototype/` holds six files of the registry without the
   addon, with the switch (`-require-1`, each at status 1) and without it (`-require-0`, each at status 0), and the
   three changed files with the addon under the switch (`-present-require-1`, each at status 0).
+- `../crates/eval-core/src/compare_report.rs` with its test, the stored page and one sentence of
+  `../docs/evaluator.md`: a fourth prototype. The section "Fault cases" of a comparison's report opens with a paragraph
+  that says what the table is and one line a case with its rows by `runs` word and its open gaps.
+  `records/report/` holds the step's runs over the tree's sample run: with the sample's registry, with none and with
+  the tip's 45 rows (`step-*.txt`, `sums.txt`: one gate object in all three), the section of the tip's registry before
+  (`fault-section-tip.md`) and under the prototype (`fault-section-tip-prototype.md`).
 - `requests/`: the requests to the campaign's lead as they stood at the seat's end: the bet, the findings, the result
   table and the result note.
 - `records/rows/`: the output of each row run by the command that its own words give, and `results.tsv` with one line
