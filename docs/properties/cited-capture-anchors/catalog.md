@@ -213,12 +213,12 @@ Type: safety
 Reachability: default-production - the fold runs on every `insert_decision` and `insert_observation` that sets `evidence_id`, including review acceptance
 Status: active
 Exercised: yes - Kernel slice and review-acceptance tests cite `Sensitive` evidence from a `Normal` decision
-Guarantee: A decision or observation whose row sets `evidence_id` stores the more restrictive of its asserted class and the live evidence's class.
-Check: `always` - for every live decision with `evidence_id = e`, `rank(decision.sensitivity_class) >= rank(evidence_meta[e].sensitivity_class)`
+Guarantee: A decision or observation whose row sets `evidence_id` stores the strictest of its asserted class, the class of the row that it replaces where a correction writes it, the live evidence's class and, where its scope names one project, each class that this project has given the same bytes, by references live and ended, with those of the rows whose project cannot be read.
+Check: `always` - for every live decision with `evidence_id = e`, when the row was written: `rank(decision.sensitivity_class) >= rank(evidence_meta[e].sensitivity_class)`; where a correction wrote the row, `rank(decision.sensitivity_class)` was no lower than the rank of the class of the row that it replaced; and, where the decision's scope names one project, it was no lower than the rank of each class that this project had given the same bytes, by references live and ended that still named them, and of each class on a row of those bytes whose project cannot be read. A stored class is not rewritten when its evidence is tightened later. The tightening rewrites the class in `evidence_meta` alone; serving reads the class there, and so does the write of a row that cites the evidence (`crates/kernel/src/slice/write.rs#cited_class`).
 Fault/timing angle: none
 Required faults and enabling state: evidence stored `Sensitive` cited by a decision asserted `Normal`
-Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `crates/kernel/src/slice/write.rs#fold_cited_evidence_class`
-Existing check: `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/kernel/tests/kernel_review_acceptance.rs:1006` (unaudited)
+Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `crates/kernel/src/slice/write.rs#cited_class` and, for a correction, `crates/kernel/src/slice/write.rs#correct_decision_inner` and `crates/kernel/src/slice/write.rs#correct_observation_inner`, which hand it the asserted class folded with the class of the row they replace
+Existing check: `crates/kernel/tests/kernel_slice.rs#a_decision_citing_evidence_is_classified_no_lower_than_that_evidence`, `crates/kernel/tests/kernel_slice.rs#a_decision_serves_no_lower_than_its_cited_evidence_reads_today`; `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today`; for the class of the row that a correction replaces, on rows that cite no evidence, `crates/kernel/tests/kernel_slice.rs#a_correction_cannot_relabel_a_predecessor_below_its_class`; for the class that the scope's project gave the same bytes, at an insert and at a correction, `crates/kernel/tests/kernel_admission.rs#a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes` (unaudited)
 Impact: a decision classified below its evidence leaks the evidence's class through reads; for capture, the same fold would hide every row-cited memory from auto-inject (specification K4, OQ2-10)
 Open questions: None.
 
@@ -368,7 +368,7 @@ Guarantee: An `anchors` row and its `object_registry` row are visible together o
 Check: `always` - for every live `anchors` row there is an `object_registry` row of kind `anchor` with the same `object_id` and `created_commit_seq`, and every `decisions.anchor_id` names a row with `created_commit_seq <= decision.created_commit_seq`
 Fault/timing angle: a refusal inside the same envelope after the anchor insert
 Required faults and enabling state: `insert_decision` fails after `insert_anchor` succeeded inside one closure; a duplicate `anchor_id` within one envelope and across two commits
-Confidence: high - [evidence](evidence/p2-new-anchor-and-registry-share-one-envelope.md). Read `insert_anchor_inner` at `crates/kernel/src/anchor_write.rs:410` and `Envelope::guarded` at `crates/kernel/src/envelope.rs:366`
+Confidence: high - [evidence](evidence/p2-new-anchor-and-registry-share-one-envelope.md). Read `insert_anchor_inner` at `crates/kernel/src/anchor_write.rs:410` and `Envelope::guarded` at `crates/kernel/src/envelope.rs#guarded`
 Existing check: `crates/kernel/tests/kernel_anchor_write.rs:434`, `:732`, `:404`; `crates/daemon/tests/claim_sources.rs:1512` (unaudited)
 Impact: an orphan anchor is unreachable and inflates the registry; a decision inserted before its anchor is refused `NotFound` and fails the job
 Open questions: None.

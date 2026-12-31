@@ -223,6 +223,28 @@ pub fn guidance_asset(preset: PromptSurfacePreset, variant: GuidanceVariant) -> 
     }
 }
 
+/// What the guidance on `eidnara_reduce` says of summaries, in both presets. A model that believes it without them drops
+/// output that nothing keeps.
+const SUMMARY_PROMISES: [&str; 3] = [
+    " As the session grows, earlier turns are automatically compacted into `<session-history>`.",
+    " Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or \"let's come back to this later\" is never a reason to take a note — nothing is lost either way.",
+    "- ALL user messages and assistant conversation text — these are cheap and history_segmentalized automatically.\n",
+];
+
+/// A full window alone releases no marked output where no summary of the session stands: the plan of a pass asks for
+/// a fold, and none is there. While a summary that Eidnara made of the session still stands, a full window releases.
+const PRESSURE_PROMISE: &str = ", which stays fully visible until space is actually needed (as soon as the next turn if you're already under pressure, much later if not), so mark";
+const LIGHT_QUEUE: &str = "QUEUES release rather than deleting immediately.";
+const UNTIL_A_PAUSE: &str = "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out. While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request.";
+
+/// `guidance` for a session that Eidnara does not summarize.
+pub(crate) fn without_summaries(guidance: &str) -> String {
+    (SUMMARY_PROMISES.iter())
+        .fold(guidance.to_owned(), |text, said| text.replace(said, ""))
+        .replace(PRESSURE_PROMISE, &format!(". {UNTIL_A_PAUSE} So mark"))
+        .replace(LIGHT_QUEUE, &format!("{LIGHT_QUEUE} {UNTIL_A_PAUSE}"))
+}
+
 pub fn is_known_tool_id(tool_id: &str) -> bool {
     PROMPT_SURFACE_TOOL_IDS.contains(&tool_id)
 }

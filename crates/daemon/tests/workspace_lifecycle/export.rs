@@ -54,7 +54,7 @@ type Ended = (i32, String, String);
 fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     let to = to.to_str().unwrap();
     let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
-    ended(workspace_command(root, "export", &args))
+    ended_under(root, workspace_command(root, "export", &args))
 }
 
 fn export_in(root: &Path, to: &Path) -> Ended {
@@ -451,7 +451,7 @@ async fn an_export_that_fails_leaves_no_file() {
         .unwrap();
     let unprinted = (
         output.status.code().unwrap(),
-        String::from_utf8(output.stderr).unwrap(),
+        without_root(&root, &String::from_utf8(output.stderr).unwrap()),
     );
     let (status, _, line) = refused("export refused with line_not_printed");
     assert_eq!(unprinted, (status, line));
@@ -1386,6 +1386,7 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{stderr}");
+        assert!(!stderr.contains("data root: "), "{stderr}");
     }
     let taken = [
         "--workspace",

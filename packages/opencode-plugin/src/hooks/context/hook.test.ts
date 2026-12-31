@@ -13257,7 +13257,7 @@ describe("eidnara hook", () => {
         for (const [parentID, said] of [
             [
                 undefined,
-                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
+                `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`,
             ],
             ["ses-parent", off],
         ] as const) {
@@ -13602,6 +13602,28 @@ it("sends a serialized body carrier from the live transform hook", async () => {
 });
 
 describe("rust-mode guidance fetch", () => {
+    it.each([
+        true,
+        false,
+    ])("asks for the guidance of the tool that the agent has, without a summarizer and with compaction.edits %s", async (edits) => {
+        useTempDataHome("hook-guidance-edits-");
+        const fake = createFakeModuleClient(({ method }) =>
+            method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+        );
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            compaction: { enabled: true, edits },
+        };
+        const deps = createDeps({ rustModeModuleClient: fake.client, config });
+        const hook = requireHook(createEidnaraHook(deps));
+        const sessionID = `ses-guidance-edits-${edits}`;
+        installOneRawMessage(sessionID);
+        await hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+        const guidance = fake.calls.find((call) => call.method === "guidance.get");
+        expect(guidance?.body).toMatchObject({ tool_present: edits });
+    });
+
     it("sends guidance.get with the transform's prompt-surface fields, a 5 s budget, and appends the bytes", async () => {
         useTempDataHome("hook-guidance-parity-");
         const fake = createFakeModuleClient(({ method, body }) => {
