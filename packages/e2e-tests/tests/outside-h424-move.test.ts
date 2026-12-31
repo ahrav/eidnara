@@ -136,6 +136,17 @@ describe.skipIf(!active)(
                 for (const person of ["alice", "bob", "nobody"]) {
                     expect(after[person], person).toEqual({ found: [ours], read: [ours] });
                 }
+                // What the tool answers an agent that still holds the old id: the move leaves no word of where the note went.
+                const stale = await callAs("alice", "eidnara_memory", {
+                    action: "revise",
+                    objectId: own,
+                    content: "The ferry tents are plain qvx41.",
+                }).catch((error: unknown) => String(error));
+                console.log(
+                    `H424 pi | 2 a revise of the old id behind the move | answer | ${stale}`,
+                );
+                expect(stale).toContain(own);
+                expect(stale).not.toContain(ours);
 
                 // The README's road for a second note, in the tool's own two calls: the words stand twice between them.
                 const words = "The ferry tents are dried at noon qvx42.";
