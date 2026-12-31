@@ -14,6 +14,7 @@ import type { PromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surfa
 import { createPromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import type { EidnaraMemoryAction } from "@eidnara/opencode/tools/eidnara-memory/types";
 import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
+import { untilAPause } from "@eidnara/opencode/tools/light-descriptions";
 import type { PiRustToolBackends } from "../rust-tool-backends";
 import { createEidnaraMemoryTool, type EidnaraMemoryToolDeps } from "./eidnara-memory";
 import { createEidnaraNoteTool } from "./eidnara-note";
@@ -46,6 +47,8 @@ export interface RegisterToolsOptions {
     todowriteCommandEnabled?: boolean;
     /** `compactionOff=true` omits `eidnara_reduce` while leaving the other Pi tools available. */
     compactionOff?: boolean;
+    /** Whether the agent has `eidnara_reduce` without summaries, by the configuration of the start. */
+    editsAlone?: boolean;
     /**
      * Whether Eidnara folds the sessions of a project, asked at each search: a session can move to another project, and a
      * tool is registered once. Without it, each one counts as folded.
@@ -59,6 +62,8 @@ export interface RegisterToolsOptions {
     /** Whether the user's file names a person, which eidnara_memory's description and schema show. */
     namesPerson?: boolean;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
+    /** The loader's member of a project, for `eidnara_search`. */
+    withholdsResults: (projectRoot: string) => boolean;
 }
 
 /** `search`, and no summary for a project in which Eidnara folds no session. */
@@ -81,9 +86,10 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
             warn: (message) => console.warn(`[eidnara][pi] config warning: ${message}`),
         });
     const registration = promptSurfaceRuntime.resolveRegistration(opts.promptSurface);
+    const told = opts.editsAlone ? untilAPause : (text: string) => text;
     const surfaceTool = <T extends { name: string; description: string }>(definition: T): T => ({
         ...definition,
-        description: registration.descriptionFor(definition.name, definition.description),
+        description: told(registration.descriptionFor(definition.name, definition.description)),
     });
 
     pi.registerTool(
@@ -95,6 +101,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     opts.rustToolBackends.summaries,
                     opts.foldsIn ?? (() => true),
                 ),
+                withholdsResults: opts.withholdsResults,
                 hasGet: () => hostKeepsTool(pi, "eidnara_memory"),
             }),
         ),

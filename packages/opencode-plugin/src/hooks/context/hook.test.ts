@@ -5058,6 +5058,67 @@ describe("eidnara hook", () => {
             max_duration_ms: 1000,
         };
 
+        it("goes on with a reading and offers the message where the user stops the turn, and ends no sorting", async () => {
+            useTempDataHome("capture-stopped-turn-");
+            const works: unknown[] = [extractionWork];
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return works.shift() ?? { state: "ready" };
+                return { state: method === "memory.capture.submit" ? "processed" : "accepted" };
+            });
+            const begun = Promise.withResolvers<AbortSignal>();
+            const reading = Promise.withResolvers<{ model: string; text: string }>();
+            const executor = spyOn(nativeCapture, "openCodeMemoryCaptureExecutor").mockReturnValue(
+                (_work, signal) => {
+                    begun.resolve(signal);
+                    return reading.promise;
+                },
+            );
+            try {
+                const { hook } = createCaptureHook(fake, []);
+                const sessionID = SESSION;
+                const idle = () =>
+                    hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                await idle();
+                const signal = await begun.promise;
+
+                await hook["chat.message"](
+                    { sessionID, model: { providerID: "provider", modelID: "model" } },
+                    {
+                        message: { id: "stopped", role: "user", sessionID },
+                        parts: [{ type: "text", text: "Always run the linter." }],
+                    },
+                );
+                const error = { name: "MessageAbortedError", data: { message: "Aborted" } };
+                const time = { created: 1, completed: 2 };
+                const info = { id: "answer", role: "assistant", sessionID, error, time };
+                for (const event of [
+                    { type: "message.updated", properties: { info } },
+                    { type: "session.error", properties: { sessionID, error } },
+                ])
+                    await hook.event({ event });
+                await idle();
+                expect(signal.aborted).toBe(false);
+                expect(capturedMessages(fake)).toEqual([
+                    { id: "stopped", role: "user", text: "Always run the linter." },
+                ]);
+
+                reading.resolve({ model: extractionWork.model, text: "{}" });
+                await hook.memoryCaptureDrain.settle();
+                const submitted = fake.calls.filter(({ method }) => method.endsWith(".submit"));
+                expect(submitted.map(({ body }) => body)).toEqual([
+                    expect.objectContaining({ lease: extractionWork.lease, output: "{}" }),
+                ]);
+                const methods = new Set(fake.calls.map(({ method }) => method));
+                expect([...methods].toSorted()).toEqual([
+                    "memory.capture",
+                    "memory.capture.next",
+                    "memory.capture.submit",
+                ]);
+            } finally {
+                executor.mockRestore();
+            }
+        });
+
         it("tells of failed extractions at the third since the queue was last empty", async () => {
             useTempDataHome("capture-failed-extractions-");
             let next: unknown;
@@ -13257,7 +13318,7 @@ describe("eidnara hook", () => {
         for (const [parentID, said] of [
             [
                 undefined,
-                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
+                `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`,
             ],
             ["ses-parent", off],
         ] as const) {
@@ -13602,6 +13663,28 @@ it("sends a serialized body carrier from the live transform hook", async () => {
 });
 
 describe("rust-mode guidance fetch", () => {
+    it.each([
+        true,
+        false,
+    ])("asks for the guidance of the tool that the agent has, without a summarizer and with compaction.edits %s", async (edits) => {
+        useTempDataHome("hook-guidance-edits-");
+        const fake = createFakeModuleClient(({ method }) =>
+            method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+        );
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            compaction: { enabled: true, edits },
+        };
+        const deps = createDeps({ rustModeModuleClient: fake.client, config });
+        const hook = requireHook(createEidnaraHook(deps));
+        const sessionID = `ses-guidance-edits-${edits}`;
+        installOneRawMessage(sessionID);
+        await hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+        const guidance = fake.calls.find((call) => call.method === "guidance.get");
+        expect(guidance?.body).toMatchObject({ tool_present: edits });
+    });
+
     it("sends guidance.get with the transform's prompt-surface fields, a 5 s budget, and appends the bytes", async () => {
         useTempDataHome("hook-guidance-parity-");
         const fake = createFakeModuleClient(({ method, body }) => {

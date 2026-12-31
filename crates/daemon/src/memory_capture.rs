@@ -63,7 +63,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::served_text::served;
+use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
@@ -5300,9 +5300,9 @@ fn is_terminator(ch: char) -> bool {
     closes_sentence(ch) || OTHER_TERMINATORS.contains(&ch)
 }
 
-/// A character that breaks a line: the line feed and carriage return a
-/// paragraph's lines are joined by, and the other vertical separators.
-fn is_line_break(ch: char) -> bool {
+/// A character that breaks a line, in a paragraph and for the history's guard on
+/// headings (`decay_render`). `as_served` of `eval-core` holds a copy of the set.
+pub(crate) fn is_line_break(ch: char) -> bool {
     matches!(
         ch,
         '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
@@ -6005,6 +6005,13 @@ const BM25_B: f64 = 0.75;
 /// the reads that look alike are ranked alike, whatever secret they hold.
 /// `caps` counts stored bytes, so a longer secret can keep an older row out
 /// of a read.
+///
+/// A row whose id this build's scanner finds a secret in, or cannot read, is left
+/// out of every request, ahead of the ranking. A canonical request shows the id as
+/// stored, and the store refuses a plan that names it, so an answer to a compact one
+/// would lose what it says of the row. An earlier build stored such an id where a
+/// writer chose its own; this build's Kernel takes none, and the daemon's own ids are
+/// hashes.
 fn select_existing_memories(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -6106,8 +6113,10 @@ fn select_existing_memories(
         .filter_map(|row| Some((row, read.decisions.get(&row.object.object_id)?)))
         .chain(older)
         .filter(|(row, decision)| {
+            let id = &row.object.object_id;
             row.object.sensitivity == kernel::Sensitivity::Normal
                 && MEMORY_CATEGORY_ORDER.contains(&decision.decision_kind.as_str())
+                && served_or_none(id).is_some_and(|served| served == id.as_str())
         })
         .map(|(row, decision)| (row, decision, served(&decision.payload.summary)))
         .filter(|(_, _, summary)| summary.len() <= MAX_CAPTURE_MEMORY_BYTES + 32)
@@ -16592,6 +16601,25 @@ mod tests {
             );
             assert_eq!(joined.len(), 1, "{target}");
         }
+
+        let left_out = ExistingCaptureMemory {
+            id: "mem_left_out".into(),
+            ..approved.clone()
+        };
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            Vec::new(),
+            vec![read("ship on Fridays")],
+            [
+                std::slice::from_ref(&approved),
+                std::slice::from_ref(&left_out),
+            ],
+            &[],
+        );
+        assert_eq!(joined.len(), 1);
+        assert_eq!(joined[0].duplicate_of.as_deref(), Some("mem_fridays"));
 
         // A lasting memory that the sentence rule leaves on search, here a
         // clause after a colon, delivers nothing either: the words read

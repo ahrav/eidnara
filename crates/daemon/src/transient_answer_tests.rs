@@ -952,6 +952,16 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
                 for text in shown {
                     assert!(prompts.contains(text), "{case}: {text}: {prompts}");
                 }
+                // The to-do result goes with the call that it repeats, and the shell's is of a tool that is not listed.
+                let (_, todo) = prompts.split_once(shown[3]).unwrap();
+                let behind = todo.trim_start_matches(|size: char| size.is_ascii_digit());
+                assert!(behind.starts_with("; output withheld"), "{case}: {prompts}");
+                let kept = format!("{failed}; output=\"");
+                assert_eq!(
+                    prompts.matches(&failed).count(),
+                    prompts.matches(&kept).count(),
+                    "{case}: {prompts}"
+                );
                 for text in [REASONING, VALUE, REMINDED, TODO, COMMAND, COMMIT] {
                     assert!(!prompts.contains(text), "{case}: {text}: {prompts}");
                 }
@@ -1030,7 +1040,9 @@ async fn an_answer_without_a_text_is_shown_by_its_calls_alone() {
         ] {
             assert!(prompts.contains(text), "{text}: {prompts}");
         }
-        assert!(!prompts.contains("withheld"), "{prompts}");
+        // A listed tool's own line ends in these words, and nothing else in the prompts says that an answer was withheld.
+        let beside_tool_lines = prompts.replace("; output withheld", "");
+        assert!(!beside_tool_lines.contains("withheld"), "{prompts}");
         assert!(!prompts.contains(REASONING), "{prompts}");
         for text in ["[media:", COMMAND] {
             assert_eq!(prompts.contains(text), !is_listed, "{text}: {prompts}");
@@ -1093,6 +1105,8 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
         assert_eq!(prompts.contains(VALUE), !is_listed, "{prompts}");
         let shown = format!("TC: question; completed; bytes={}", output.len());
         assert!(prompts.contains(&shown), "{prompts}");
+        let is_said = prompts.contains(&format!("{shown}; output withheld"));
+        assert_eq!(is_said, is_listed, "{prompts}");
         let found = found_below(dir.path(), &planted);
         assert_eq!(found.is_empty(), is_listed, "{found:#?}");
         let kept = found_below(dir.path(), &reply);
