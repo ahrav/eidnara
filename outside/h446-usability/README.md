@@ -60,6 +60,9 @@ OpenCode 1.19.6 does not list) and `void-pi-F-stall-cell-ended-at-38s` (the scri
 - Cells named `-r2` (from 16:25 UTC): a second run of fourteen cells on the plugins built from the tip's source
   again (`git checkout 0c8b9e4804 -- packages/opencode-plugin/src packages/pi-plugin/src`, built, and the branch's
   source put back behind them). Each has the first run's requests, model by model.
+- Cells named `-twofolds` (from 16:31 UTC, `FOLDS=2`): two folds of one session, on the plugins built with both
+  prototypes. The fold is the daemon's and no prototype touches it; the readings of these cells have the second
+  prototype's second pass.
 
 ## The product commits on this branch
 

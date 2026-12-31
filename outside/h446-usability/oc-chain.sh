@@ -142,6 +142,17 @@ F)
     turn "behind the full window: go on." "$WAIT"
     note "the turn behind the full window: HTTP $(cat "$out/last-code.txt") after $(echo "$(date +%s.%N) - $t0" | bc | cut -c1-6) s; $(jq -c '.info | {tokens, finish, error}' "$out/last-answer.json" 2> /dev/null | cut -c1-300)"
     waitown history_summarizer_fold answered 1 "${FOLDWAIT:-30}"
+    if [ "${FOLDS:-1}" -ge 2 ]; then
+        # A second fold of the same session: which model is asked first once the list's first one has refused a fold?
+        sleep 3
+        for n in 8 9 10 11 12 13; do turn "second filler turn $n: $BALLAST"; done
+        ctl ".harnessTurnInputTokens=27000"
+        turn "the turn that fills the window a second time: $BALLAST"
+        ctl ".harnessTurnInputTokens=500"
+        turn "behind the second full window: go on." "$WAIT"
+        waitown history_summarizer_fold answered 2 "${FOLDWAIT:-30}"
+        note "the folds' requests: $(own | awk -F'\t' '$2 == "history_summarizer_fold"' | cut -f3,5,6,7 | tr '\t' ' ' | tr '\n' '|')"
+    fi
     sleep 5
     ;;
 AC)

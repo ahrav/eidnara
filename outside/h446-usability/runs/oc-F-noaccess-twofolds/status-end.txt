@@ -1,0 +1,45 @@
+Eidnara Status
+
+### Module Cache
+- Usage: 27,000 / 22,500 tokens
+- Boundary: present
+- Coverage ordinal: 10
+- HistorySegments: 4
+- Pending: 0 drops, 33 tags, m1 delta pending (9s)
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: unknown
+- Passes: 17 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybs6uw2r5rq/data/fixture-config/eidnara/eidnara.jsonc; session ses_d330ec47 (last active 10s ago): 4 history_segments, coverage ordinal 10, boundary present, 0 pending drops, 33 tags, pending m1 delta true age_ms=8860, last history_summarizer: published seq 4, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0, amazon-bedrock/us.anthropic.claude-sonnet-4-6) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0, amazon-bedrock/us.anthropic.claude-sonnet-4-6)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybs6uw2r5rq/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybs6uw2r5rq/config/eidnara/eidnara.jsonc
+- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybs6uw2r5rq/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybs6uw2r5rq/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.
+- Context: 27k / 22.5k usable (120.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #4 (pressure path): published, not yet activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated still
+- Publish to activation: max unknown over 0 (none), 1 pending
+- Firings 4, published 2, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×14
+
+### Tail Hygiene
+- Reclaimable / eligible: 75.2% · 3,656 / 4,862 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h446-Mjhon1/t/opencode-e2e-mybs6uw2r5rq/work
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 31, 2026, 4:31 PM
+- Summaries of this session: 4 calls, 56,620 tokens read, 1,324 output tokens, with the model's reasoning. 2 of them reported no usage.
+- Reading of messages for memory, as reported by harnesses, for the whole project: 34 calls, 122,451 tokens read, 628 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.
