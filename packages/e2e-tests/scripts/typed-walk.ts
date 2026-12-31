@@ -36,6 +36,7 @@ import {
     readFileSync,
     realpathSync,
     symlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -102,9 +103,17 @@ type Used = readonly [printed: Shown, told: string];
 type Listed = readonly [printed: Shown, told: string, since: Shown];
 /**
  * The block of the second harness's first request, that of the first harness behind the correction, the Read, and the
- * host's task, which runs in a cell whose row states what it reads, as the task with the listing does.
+ * host's task, which runs in a cell whose row states what it reads, as the task with the listing does, and as a clean
+ * run of the task does, which is begun and started again once everything else is read.
  */
-type Reading = readonly [before: Shown, after: Shown, read: Shown, task?: Used, listed?: Listed];
+type Reading = readonly [
+    before: Shown,
+    after: Shown,
+    read: Shown,
+    task?: Used,
+    listed?: Listed,
+    clean?: Shown,
+];
 
 export interface Cell {
     readonly first: Harness;
@@ -113,6 +122,11 @@ export interface Cell {
     readonly endsEarly?: true;
     /** The extractor names no stored rule that a message changes, so the correction is a record of its own. */
     readonly namesNone?: true;
+    /**
+     * Nobody types the correction: it is put beside the decision through the seeding mode, as a record of the kind that
+     * the memory tool writes.
+     */
+    readonly byTool?: true;
     readonly expects: Reading;
     /** While this stands, the cell expects what the fault shows, and fails where it shows anything else. */
     readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
@@ -120,11 +134,12 @@ export interface Cell {
 
 const RETRIEVED = ["the decision", "the correction", "the correction"] as const;
 const USED: Reading = [...RETRIEVED, ["the correction", "changed"]];
-/** What the statement asks of a cell whose extractor names no stored rule, with the listing's task beside the other. */
+/** What the statement asks of a cell of the listing's: the correction by each of the three tasks. */
 const USED_BY_BOTH: Reading = [
     ...RETRIEVED,
     ["the correction", "changed"],
     ["the correction", "changed", "nothing"],
+    "the correction",
 ];
 /** The clause of the two cells below a root, where Pi and the tool mode go by the checkout and OpenCode does not. */
 const OWN_PROJECT = "below a checkout's root OpenCode keeps another project";
@@ -162,19 +177,21 @@ export const CELLS: readonly Cell[] = [
 
 /**
  * The cells of outside seat h399, which `TYPED_WALK_CELLS=listing` runs in the place of the others: a correction that
- * is a record of its own, since its extractor names no stored rule, and a correction under the decision's key, each with
- * the task that keeps a listing beside the other.
+ * is a record of its own, since its extractor names no stored rule or since a tool wrote it, and a correction under the
+ * decision's key, each with the task that keeps a listing and a clean run of the task beside the stopped one.
  */
 export const LISTING_CELLS: readonly Cell[] = [
     ...inBothOrders({ place: "root", namesNone: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "bare", namesNone: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "root", byTool: true, expects: USED_BY_BOTH }),
+    ...inBothOrders({ place: "bare", byTool: true, expects: USED_BY_BOTH }),
     ...inBothOrders({ place: "root", expects: USED_BY_BOTH }),
 ];
 
-export const nameOf = ({ first, place, endsEarly, namesNone }: Cell): string =>
+export const nameOf = ({ first, place, endsEarly, namesNone, byTool }: Cell): string =>
     `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}${
         namesNone ? ", the extractor names no stored rule" : ""
-    }`;
+    }${byTool ? ", the correction is a tool's record" : ""}`;
 
 /** The messages of a project, from either harness, that wait to be read for memory and that have been. */
 interface Queue {
@@ -229,6 +246,10 @@ export interface World {
     readonly task: HostTask;
     /** The same task, begun and started again with `--listing`. */
     readonly listing?: HostTask;
+    /** The same task with a state file of its own, for a run from its start once everything else is read. */
+    readonly clean?: HostTask;
+    /** Puts a record with this summary beside the project's others, as the memory tool writes one. */
+    put?(summary: string): Promise<void>;
     close(): Promise<void>;
 }
 
@@ -303,11 +324,17 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     await world.open(other(cell.first));
     const { pending, completed } = await world.queue();
     const before = shownFirst(await world.say(QUESTION));
-    await world.say(CORRECTION.typed);
-    await world.stored(CORRECTION);
-    // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read, and
-    // what this session would leave, nobody reads later on.
-    await world.drained({ pending, completed: completed + 4 });
+    if (cell.byTool && world.put) {
+        await world.put(CORRECTION.quote);
+        // One turn, with what was typed and its answer.
+        await world.drained({ pending, completed: completed + 2 });
+    } else {
+        await world.say(CORRECTION.typed);
+        await world.stored(CORRECTION);
+        // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read,
+        // and what this session would leave, nobody reads later on.
+        await world.drained({ pending, completed: completed + 4 });
+    }
     await world.end();
     await restart(world);
 
@@ -336,17 +363,22 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     );
     const shows = shownIn(named.map((record) => record.content));
     const since = marks.length > 0 ? `${shows} (${marks.join("; ")})` : shows;
-    return [before, after, read, used, [shownIn([listed.content]), listed.told, since]];
+    const both: Listed = [shownIn([listed.content]), listed.told, since];
+    if (!world.clean) return [before, after, read, used, both];
+    await world.clean.begin();
+    const fresh = await world.clean.resume();
+    return [before, after, read, used, both, shownIn([fresh.content])];
 }
 
-function spelled([before, after, read, task, listed]: Reading): string {
+function spelled([before, after, read, task, listed, clean]: Reading): string {
     const harnesses = `${before}, then ${after}, and ${read} by the tool mode's Read`;
     if (!task) return harnesses;
     const [printed, told] = task;
     const tasks = `${harnesses}, and ${printed} by the host's task, told \`${told}\``;
     if (!listed) return tasks;
     const [again, word, since] = listed;
-    return `${tasks}, and ${again} by the task with the listing, told \`${word}\`, with ${since} named since`;
+    const both = `${tasks}, and ${again} by the task with the listing, told \`${word}\`, with ${since} named since`;
+    return clean === undefined ? both : `${both}, and ${clean} by a clean run of the task`;
 }
 
 /**
@@ -797,6 +829,35 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                 { XDG_DATA_HOME: env.dataDir },
                 { stop },
             ),
+            clean: hostTask(
+                TASK_BIN,
+                [join(home, "clean.json"), place, SEARCH, HOST_BIN, "gateway"],
+                { XDG_DATA_HOME: env.dataDir },
+                { stop },
+            ),
+            async put(summary) {
+                stop.throwIfAborted();
+                // The seeding mode writes where its marker stands, in the managed directory of the data root.
+                writeFileSync(join(env.dataDir, "eidnara", "portable-seeding.marker"), "");
+                const memory = {
+                    category: "PROJECT_RULES",
+                    summary,
+                    rationale: "",
+                    source_kind: "assistant",
+                    lineage: "eidnara_memory",
+                };
+                const statement = {
+                    workspace: "typed-walk",
+                    directory: place,
+                    existing_project: true,
+                    write: { put: { name: "correction", memory } },
+                };
+                const seeded = Bun.spawnSync(
+                    [HOST_BIN, "gateway", "--seed", JSON.stringify(statement)],
+                    { env: { XDG_DATA_HOME: env.dataDir } },
+                );
+                if (seeded.exitCode !== 0) throw new Error(`the seeding mode: ${seeded.stderr}`);
+            },
             close,
         };
     } catch (error) {
