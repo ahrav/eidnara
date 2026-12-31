@@ -1,5 +1,5 @@
 //! A `session.delete` that is overtaken by the first pass of another project's session of the same id, or of another
-//! person on the same root, and what a served delete drops of this process.
+//! person on the same root or a second one, and what a served delete drops of this process.
 
 use super::super::named_files_tests::{NOTES, observed_use, write as write_named_files};
 use super::super::source_capture_tests::{live, pi_request, settle};
@@ -794,9 +794,8 @@ async fn pass_with_a_source(handler: &Handler) {
 /// root's row is gone and whose mark is left, but for another person's route, which the lineage rule refuses; of one whose
 /// root and mark stand under an earlier spelling
 /// of the directory, also beside another person's mark under today's; and of one whose directory was gone at the route's
-/// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root, for a
-/// comparison by value where the root is proven, for one that passes over the
-/// mark that the lineage rule saw, and for one that looks for her mark under the route's first queue alone.
+/// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root, and for a
+/// comparison by value where the root is proven.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_that_nothing_overtakes_is_served_as_before() {

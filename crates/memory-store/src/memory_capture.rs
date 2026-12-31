@@ -6959,8 +6959,8 @@ mod tests {
     }
 
     /// A root whose stored bytes are no UTF-8 is one root in its own row and in a mark on it, stored as text or as a BLOB,
-    /// and the refused deletion leaves both rows and the message. Fails for a mark that is decoded ahead of its hash: bob's
-    /// mark is then of another root, and alice's deletion takes his session.
+    /// and the refused deletion leaves both rows and the message. Fails for a root's row that is decoded ahead of its hash,
+    /// by which bob's own deletion is refused, and for a read of the marks that takes text alone.
     #[test]
     fn a_mark_on_a_root_that_is_no_utf8_refuses_as_on_any_other() {
         let root = b"/ac\xffme";
