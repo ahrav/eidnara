@@ -21,7 +21,7 @@ fn lifecycle(records: &[kernel::UseOutcomeRecord]) -> Vec<(Option<i64>, Option<i
 }
 
 /// A handler with one recorded serve of `mem-a` for session `ses`, from one HARD fold; the fold's committed pass also touched the record.
-async fn served_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+pub(super) async fn served_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(producer, default_test_config()).await;

@@ -1306,7 +1306,9 @@ of the contract that the run accepted in the answers to its Binds. No contract r
 and its case files still change between commits: note the checkout's commit beside a result that lists 2.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
-`let mut provider` to `provider.stop().unwrap();` become these.
+`let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
+2's cases too, within the limits that its page lists; at the tag `contract-release-1` it carries version 1 alone.
+`ThroughClient` carries version 1's cases alone: the contract crate's own client has no `write` and no `capture` yet.
 
 ```rust
 let provider = BuildProvider::from_release(repository, &data).unwrap();
@@ -1324,16 +1326,16 @@ provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
 the contract does not define, and no other line. At the end of its input it ends its gateway and exits with 0 within 10
-seconds. Where its client has no answer for a Bind, it writes none and ends, and the step fails. A step that fails ends
-the program and its process group, and the gateway's next step starts the program anew. The same program stands in a
-gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the launcher runs a call
-whose first argument is `gateway` and whose second is not `--seed` through the program, with the build's `eidnara-host`
-and the call's arguments behind the program's own, and hands every other call (`start`, `search status`,
-`gateway --seed`, `stop`) to that `eidnara-host` unchanged. There the program ends as a gateway ends, with 0 at the end
-of its input and 1 behind a lost daemon, and the launcher runs with the `env` of its `Launch` and the data root as its
-whole environment. The `start_args` of that `Launch` are what follows `start` in this section's first block:
-`--payload-dir` and `--payload-manifest-digest`, each with its value. A client in Rust that implements `CaseClient` runs
-through `ThroughClient`.
+seconds. Where its client has no answer for a Bind, a `reach` or an `end`, it writes none and ends, and the step fails.
+A step that fails ends the program and its process group, and the gateway's next step starts the program anew. The same
+program stands in a gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the
+launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
+build's `eidnara-host` and the call's arguments behind the program's own, and hands every other call (`start`,
+`search status`, `gateway --seed`, `workspace erase-record`, `workspace delete-memory`, `stop`) to that `eidnara-host`
+unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
+launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
+`Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
+with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
 
 From the root of the `contract-release-1` checkout, not the second repository, run
 `cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.
@@ -1403,7 +1405,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ]
   ```
 
-- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
+- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed; and a revision, an archive and a merge refuse an earlier id and name the newest version while it stands; a revision and a merge say so where that version already reads as they ask.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration. Where your configuration names a `principal`, take the launch that maps the project in which the rules were captured, and write that name as its `principal`, escaped as `<project root>` is, and `"versions":[1,2]`. In a build from this checkout's source it then reads the rules kept under your name in that project and the project's own. The launch is your statement of who you are, as the name in your configuration is: whoever maps that project and writes the same name is served the same rules.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
