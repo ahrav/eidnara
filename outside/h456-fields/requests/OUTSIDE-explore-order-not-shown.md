@@ -91,7 +91,9 @@ first, open it later. The clock is then the repository's history and no host's: 
 commit that a run's manifest names was fixed before that run. The evaluator's older suites already hold a report to
 its pre-registration by digest (`analysis_family_digest`, "recorded before its first outcome", and
 `eval-live-settings/v1`, "so a report cannot be reattached to another preregistration", `docs/evaluator.md`); the
-comparison of record does not. And the command already owns the mechanism that carries it: the start and end digests
+comparison of record does not, though the project's own record already speaks this way: D20 of `docs/DECISIONS.md`
+reads a candidate "under the rule fixed before the grade" and asks for "one held-out look with a margin fixed before
+it". And the command already owns the mechanism that carries it: the start and end digests
 of `binaries`.
 
 **What I would change.** The prototype and its table stand in the request `OUTSIDE-explore-registration-prototype`:
