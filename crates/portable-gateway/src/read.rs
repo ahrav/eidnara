@@ -97,10 +97,11 @@ async fn head_row<D: Daemon>(
     )
     .await
     .ok()??;
+    let is_whole = page.is_whole();
     let mut rows = page.rows.into_iter();
     match (rows.next(), rows.next()) {
         (Some(row), None) if row.object.object_id == head_id => Some(Some(row)),
-        (None, _) if !page.truncated => Some(None),
+        (None, _) if is_whole => Some(None),
         _ => None,
     }
 }

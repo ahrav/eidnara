@@ -122,8 +122,11 @@ pub async fn serve<D: Daemon>(
 /// `write` that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
-/// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
-/// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
+/// so a malformed one, and one that the binding or the form alone denies, answers as it would; it then reads no record,
+/// calls no daemon and answers
+/// `unavailable`, as a request whose budget is spent. A shed `write` therefore asks nothing of the memory switch or of
+/// an archive, and answers `unavailable` also where that question would have denied it. A wait of exactly the deadline
+/// and the grace is not shed, a
 /// Bind, a `reach`, an `end` and a `capture`, which is denied, never are, and every other line is answered
 /// as [`serve`] answers it.
 ///

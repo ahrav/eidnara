@@ -146,10 +146,16 @@ pub(super) fn next((key, revision): &Pair) -> Pair {
     (key.clone(), revision + 1)
 }
 
-/// The kernel's store of the running daemon, for a change beside the kernel's own writes.
+/// The kernel's store of the running daemon, to read what a write left there.
 fn store(daemon: &Daemon) -> rusqlite::Connection {
-    let path = "eidnara/context/kernel/kernel.sqlite";
-    let store = rusqlite::Connection::open(daemon.fixture.root().join(path)).unwrap();
+    let only_reads = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    rusqlite::Connection::open_with_flags(daemon.kernel_file(), only_reads).unwrap()
+}
+
+/// That store for a change beside the kernel's own writes. A store that does not stand there is made by no open.
+fn store_to_change(daemon: &Daemon) -> rusqlite::Connection {
+    let existing = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+    let store = rusqlite::Connection::open_with_flags(daemon.kernel_file(), existing).unwrap();
     // The triggers of `object_registry` take no change of a source kind.
     let triggers = DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
     assert!(!store.set_db_config(triggers, false).unwrap());
@@ -187,14 +193,19 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
 /// Sets a column of the one row of a table that `at` names by the object id `id`.
 fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str) {
     let update = format!("UPDATE {table} SET {column} = ?1 WHERE {at} = ?2");
-    assert_eq!(store(daemon).execute(&update, [value, id]).unwrap(), 1);
+    assert_eq!(
+        store_to_change(daemon)
+            .execute(&update, [value, id])
+            .unwrap(),
+        1
+    );
 }
 
 /// Protects the record of the object `id` as an accepted statement protects one, by the class of its admission.
 pub(super) fn protect(daemon: &Daemon, id: &str) {
     let set = "UPDATE admission_decisions SET source_class = 'explicit_user', taint_class = 'user_explicit' \
                WHERE subject_object_id = ?1";
-    assert_eq!(store(daemon).execute(set, [id]).unwrap(), 1);
+    assert_eq!(store_to_change(daemon).execute(set, [id]).unwrap(), 1);
 }
 
 /// The object id of the one live memory whose summary is `summary`, whoever may read it.
@@ -357,7 +368,8 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
         assert_eq!(daemon.tip().await, tip, "a write sent again wrote");
     }
 
-    daemon = restarted(daemon).await;
+    daemon.fixture.kill();
+    let daemon = Daemon::start_over(daemon._state).await;
     let tip = daemon.tip().await;
     let writer = Writer::bound(&daemon, "p-1", "s-2").await;
     for (write_id, form, pair) in &sends {
@@ -371,20 +383,6 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
     assert_ne!(theirs.0, first.0);
     assert_eq!(writer.found("velvet").await, [&*theirs.0]);
     assert_eq!(daemon.tip().await, tip + 1);
-}
-
-/// Another daemon on the state that a killed one left.
-async fn restarted(daemon: Daemon) -> Daemon {
-    let Daemon {
-        mut fixture,
-        client,
-        _state: state,
-        ..
-    } = daemon;
-    client.close().await.expect("client closes");
-    fixture.kill();
-    drop(fixture);
-    Daemon::start_over(state).await
 }
 
 /// A write that took effect is answered so also once its record is protected, where a new change of the pair is refused
@@ -684,7 +682,8 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
 }
 
 /// A `correct` that the commit could not write as the record's next revision is refused and commits nothing: at the last
-/// revision, of a source kind that the commit does not take, and of a shared record that names whom it applies to. A
+/// revision, of a source kind that the commit does not take, of a shared record that names whom it applies to, and of a
+/// principal's own record that names nobody or another than the binding's principal. A
 /// `retire` of each goes to the daemon. Each source kind that the commit takes is corrected and kept, and so is the scope
 /// of the principal's own record; sent again, each is known again.
 #[tokio::test]
@@ -717,18 +716,22 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
         pair
     };
     // A lineage that opens as a failure's does and is none, which the daemon lets its principal change.
-    let memory = SeedMemory {
-        lineage: "tool_failures",
-        ..SeedMemory::tool("DECISION", "a silk kite")
-    };
-    let note = SeedStatement::Put {
-        name: "own",
-        memory,
-        writer: "p-1",
-    };
     let bind = bind_request("s", &[1], WORKSPACE, "p-1");
-    let own = seed_as(&daemon.config(), &bind, &note, SeedStanding::Own).await;
-    let own = (own.expect("the note is written").object_id, 1);
+    let own_named = async |name: &str| {
+        let memory = SeedMemory {
+            lineage: "tool_failures",
+            ..SeedMemory::tool("DECISION", "a silk kite")
+        };
+        let (name, writer) = (name, "p-1");
+        let note = SeedStatement::Put {
+            name,
+            memory,
+            writer,
+        };
+        let own = seed_as(&daemon.config(), &bind, &note, SeedStanding::Own).await;
+        (own.expect("the note is written").object_id, 1)
+    };
+    let own = own_named("own").await;
     for (kind, scope) in [
         ("assistant", "workspace"),
         ("model", "workspace"),
@@ -746,15 +749,21 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
             correct(&pair, "a wool kite"),
         );
         let written = named("written", &next(&pair));
+        let applies_to = (scope == "principal").then_some("p-1");
+        let before = writer.read(&pair).await["provenance"]["applies_to"].clone();
+        assert_eq!(before, json!(applies_to), "{id}");
         assert_eq!(writer.write(&id, form.clone()).await, written, "{id}");
         let provenance = writer.read(&next(&pair)).await["provenance"].clone();
+        assert_eq!(provenance["applies_to"], json!(applies_to), "{id}");
         let lineage = if scope == "principal" {
             "tool_failures"
         } else {
             "eidnara_memory"
         };
-        let kept = ["source_kind", "scope", "lineage"].map(|member| provenance[member].clone());
-        assert_eq!(kept, [kind, scope, lineage].map(Value::from));
+        // No `write` makes a record approved as the user's own statement: each kept kind is inferred behind a `correct`.
+        let kept = ["source_kind", "scope", "lineage", "label"];
+        let kept = kept.map(|member| provenance[member].clone());
+        assert_eq!(kept, [kind, scope, lineage, "inferred"].map(Value::from));
         // The look-up that knows it again names neither.
         let tip = daemon.tip().await;
         assert_eq!(writer.write(&id, form).await, written, "{id} again");
@@ -764,10 +773,25 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     let names = pair_of(&writer.write("names", put("a wax kite")).await);
     let payload =
         json!({"summary": "a wax kite", "rationale": "", "author": "p-1", "applies_to": "p-2"});
-    let set = "UPDATE decisions SET decision_payload = CAST(?1 AS BLOB) WHERE object_id = ?2";
-    let planted = store(&daemon).execute(set, [&payload.to_string(), &names.0]);
-    assert_eq!(planted.unwrap(), 1);
-    for pair in [("at-the-last".to_owned(), last), kind, names] {
+    super::own::plant(&daemon, &names.0, &payload.to_string());
+    // The review round's C18: a principal's own record that names nobody to apply to, or another than the binding's
+    // principal, whom the commit would write in that name's place.
+    let (nobodys, anothers) = (own_named("nobody's").await, own_named("another's").await);
+    for (pair, applies_to) in [(&nobodys, None), (&anothers, Some("p-2"))] {
+        let mut payload = json!({"summary": "a silk kite", "rationale": "", "author": "p-1"});
+        if let Some(name) = applies_to {
+            payload["applies_to"] = json!(name);
+        }
+        super::own::plant(&daemon, &pair.0, &payload.to_string());
+    }
+    let unkept = [
+        ("at-the-last".to_owned(), last),
+        kind,
+        names,
+        nobodys,
+        anothers,
+    ];
+    for pair in unkept {
         assert_eq!(writer.read(&pair).await["outcome"], "content", "{pair:?}");
         let tip = daemon.tip().await;
         let answer = writer
@@ -861,7 +885,7 @@ async fn a_put_alone_creates_the_memory_of_an_unmapped_workspace() {
     assert_eq!(reader.read(&unwritten).await, said("missing"));
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     for form in [correct(&unwritten, "a velvet quay"), retire(&unwritten)] {
-        assert_ne!(writer.write("new", form).await["outcome"], "written");
+        assert_eq!(writer.write("new", form).await, said("missing"));
     }
     assert_eq!(commits(&daemon), 0);
     let (key, _) = pair_of(&writer.write("new", put("a velvet harbor")).await);
@@ -970,6 +994,7 @@ async fn a_write_whose_answer_was_lost_with_its_gateway_is_written_once() {
     lost.signal(Signal::KILL);
     lost.wait_for_exit("the gateway was killed");
     let moved = daemon.tip().await;
+    assert_eq!(moved, tip + 1, "the first send alone is committed");
 
     let mut again = started(&daemon, &[]).await;
     let handle = gateway_process::handle_of(&again.exchange(&bind), "b-1");
@@ -1076,4 +1101,82 @@ async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
     let (status, _, log) = gateway.finish();
     assert_eq!(status, 1, "{log}");
     assert!(log.contains("daemon_lost"), "{log}");
+}
+
+/// The operation key of the write `write_id` by `principal` in `ws-alpha`, worked apart from the gateway: the SHA-256 of
+/// the tag and of each part behind its length as eight big-endian bytes.
+pub(super) fn operation_key(principal: &str, write_id: &str) -> String {
+    let mut bytes = b"eidnara.portable.write.v1".to_vec();
+    for part in [ALPHA_ROOT, principal, write_id] {
+        bytes.extend((part.len() as u64).to_be_bytes());
+        bytes.extend(part.as_bytes());
+    }
+    daemon::kernel_route_fixtures::sha256_hex(&bytes)
+}
+
+/// The review round's C3. An object of the project holds a write's operation key as its id, live, superseded or retired.
+/// A `correct` and a `retire` under that `write_id` are judged by their own pair: written once, and answered again from
+/// the receipt. A stale pair and an unwritten key, which reach the second look-up, get their own words and write nothing.
+/// A look-up whose token named the key met a conflict at such an object, and each of these answered `unavailable` at
+/// every send.
+#[tokio::test]
+async fn an_object_under_a_writes_operation_key_decides_nothing_of_the_write() {
+    let vector = "b97a31caecaa5294b165e9bb6cf21814d686f92120ae1dbf967bfb1ac713841c";
+    assert_eq!(operation_key("p-1", "lamp"), vector);
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let root = Path::new(ALPHA_ROOT);
+    let plant = async |id: &str, state: &str| {
+        let held = operation_key("p-1", id);
+        let insert = insert_decision(&held, "an unrelated ledger", json!({}));
+        daemon
+            .commit(root, &format!("plant {id}"), vec![insert])
+            .await;
+        let mut later = insert_decision(&format!("later {id}"), "a later ledger", json!({}));
+        later["spec"]["source_revision"] = json!(2);
+        later["op"] = json!("supersede_decision");
+        later["replaced_object_id"] = json!(held);
+        let change = match state {
+            "superseded" => later,
+            "retired" => json!({"op": "retire_decision", "object_id": held}),
+            _ => return,
+        };
+        daemon
+            .commit(root, &format!("change {id}"), vec![change])
+            .await;
+    };
+    for state in ["live", "superseded", "retired"] {
+        for is_retire in [false, true] {
+            let id = format!("{state} {is_retire}");
+            plant(&id, state).await;
+            let first = pair_of(&writer.write(&format!("first {id}"), put(&id)).await);
+            let (form, written) = match is_retire {
+                true => (retire(&first), first.clone()),
+                false => (correct(&first, "a velvet quay"), next(&first)),
+            };
+            let tip = daemon.tip().await;
+            for _ in 0..2 {
+                let answer = writer.write(&id, form.clone()).await;
+                assert_eq!(answer, named("written", &written), "{id}");
+                assert_eq!(daemon.tip().await, tip + 1, "{id}");
+            }
+        }
+    }
+    plant("stale", "live").await;
+    plant("unwritten", "live").await;
+    let first = pair_of(&writer.write("first", put("a velvet harbor")).await);
+    let second = pair_of(
+        &writer
+            .write("second", correct(&first, "a velvet quay"))
+            .await,
+    );
+    let tip = daemon.tip().await;
+    let stale = writer.write("stale", retire(&first)).await;
+    assert_eq!(stale, named("changed", &second));
+    let unwritten = ("never-written".to_owned(), 1);
+    let missing = writer
+        .write("unwritten", correct(&unwritten, "a paper lantern"))
+        .await;
+    assert_eq!(missing, said("missing"));
+    assert_eq!(daemon.tip().await, tip);
 }

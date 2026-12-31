@@ -21,8 +21,8 @@ use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMO
 /// The producer of every seeded commit and of a `write`'s, as the plugins' kernel client writes.
 pub(crate) const PRODUCER: &str = "plugin";
 
-/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, and
-/// of an erase.
+/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, of a
+/// `write`'s `put` and `retire`, of an erase and of an operator's order.
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
@@ -458,12 +458,14 @@ pub(crate) fn body_of(
     body
 }
 
-/// The sequence of the commit that an answer's receipt names, where the receipt is whole: `commit_seq` a `u64`,
+/// The sequence of the commit that an answer's receipt names, where the receipt is whole: `commit_seq` a sequence that
+/// a commit of the Kernel can have, 1 to `i64::MAX`,
 /// `replayed` a boolean, the answer's `known_as_of` that same sequence, and its `tokens` and `merged` arrays, as the
-/// daemon answers a commit and its replay.
+/// daemon answers a commit and its replay. It says that the number can be a commit's, not that the commit happened.
 pub(crate) fn committed(answer: &Value) -> Option<u64> {
     let receipt = &answer["receipt"];
-    let sequence = receipt["commit_seq"].as_u64();
+    let sequence = (receipt["commit_seq"].as_u64())
+        .filter(|sequence| (1..=i64::MAX.unsigned_abs()).contains(sequence));
     let whole = receipt["replayed"].is_boolean()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].is_array()
@@ -530,7 +532,8 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
     }
 }
 
-/// Whether an answer establishes the commit it answers: its state is `available`, `receipt.commit_seq` is a `u64`,
+/// Whether an answer establishes the commit it answers: its state is `available`, `receipt.commit_seq` is a sequence
+/// that a commit can have, 1 to `i64::MAX` ([`committed`]),
 /// `receipt.replayed` a boolean, `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
 /// answers a commit and its replay, and each token's `object_id` a non-blank string, as every token the daemon makes
 /// holds one. It holds at least one token: every result the daemon can read names what it

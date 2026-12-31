@@ -146,12 +146,13 @@ fn is_of_capture(lineage: &str) -> bool {
 }
 
 /// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`: no revision
-/// follows its own, the commit does not take its source kind, or it is shared and names whom it applies to, which a
-/// commit writes on a principal's own record alone.
-fn cannot_keep(revision: u64, provenance: &Provenance) -> bool {
+/// follows its own, the commit does not take its source kind, or it names another to apply to than the commit writes,
+/// which is the binding's `principal` on that principal's own record and nobody on a shared one.
+fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool {
+    let written = (provenance.scope == Scope::Principal).then_some(principal);
     revision >= MAX_REVISION
         || !COMMITTED_KINDS.contains(&&*provenance.source_kind)
-        || provenance.scope == Scope::Workspace && provenance.applies_to.is_some()
+        || provenance.applies_to.as_deref() != written
 }
 
 /// `None` is `unavailable` throughout: a call failed, was not sent for want of time, or answered what does not say
@@ -179,7 +180,8 @@ impl<D: Daemon> Sending<'_, D> {
     /// does not ask of a command-line client's commit, and by no archive of the workspace, which an operator sets and ends
     /// at any time. So each write asks. A read of no object at snapshot 1 answers snapshot 0 where memory
     /// is off. An `unavailable` state, as of a store that is not open or holds no commit, does not say that it is off, so the
-    /// write goes on, and the daemon refuses its commit where an archive stands.
+    /// write goes on, and the daemon refuses its commit where an archive stands. Only the two shapes that the daemon gives
+    /// are a verdict: a whole page of no row, which names no position to read on from, and a state alone with its reason.
     async fn memory_is_on(&self) -> Option<bool> {
         let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
         let rows = Rows::Objects {
@@ -189,11 +191,15 @@ impl<D: Daemon> Sending<'_, D> {
         let source = &self.writer.source;
         let answer = self.daemon.read(source.route, rows, left).await;
         let page: Value = decoded(self.budget, source.is_own, answer, |_| true).ok()??;
-        let is_whole = page["rows"] == json!([]) && page["truncated"] == false;
+        let is_whole =
+            page["rows"] == json!([]) && page["truncated"] == false && page["next"].is_null();
         let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
+        let reason = page["state"]["reason"].as_str().unwrap_or_default();
+        let is_bare = page.as_object().is_some_and(|it| it.len() == 1) && !reason.is_empty();
         match (page["state"]["kind"].as_str(), known_as_of) {
             (Some(AVAILABLE), Some(0)) => Some(false),
-            (Some(AVAILABLE), Some(1)) | (Some("unavailable"), _) => Some(true),
+            (Some(AVAILABLE), Some(1)) => Some(true),
+            (Some("unavailable"), _) if is_bare => Some(true),
             _ => None,
         }
     }
@@ -217,7 +223,8 @@ impl<D: Daemon> Sending<'_, D> {
         let (mut outcome, head) = read().await?;
         let mut is_protected = false;
         if let ReadOutcome::Content { provenance, .. } = &outcome {
-            let is_unkept = change.content.is_some() && cannot_keep(change.revision, provenance);
+            let is_unkept = change.content.is_some()
+                && cannot_keep(change.revision, provenance, self.writer.principal);
             is_protected = is_unkept || is_of_capture(&provenance.lineage);
             if !is_protected {
                 let said = self.commit_change(change, Some((&head, provenance)));
@@ -248,9 +255,12 @@ impl<D: Daemon> Sending<'_, D> {
         Some(WriteBody::Answered(outcome))
     }
 
-    /// The answer where the daemon holds a receipt under this identity, `Some(None)` where it holds none.
+    /// The answer where the daemon holds a receipt under this identity, `Some(None)` where it holds none. A receipt whose
+    /// pair the contract cannot carry, a revision behind the last, is no answer: this build's commit writes none.
     async fn earlier(&self, change: Change<'_>) -> Option<Option<WriteBody>> {
+        use WriteOutcome::Written;
         match self.commit_change(change, None).await? {
+            Ok(WriteBody::Answered(Written { revision, .. })) if revision > MAX_REVISION => None,
             Ok(answer) => Some(Some(answer)),
             Err(reason) => (reason == "invalid:not_found").then_some(None),
         }
@@ -259,7 +269,8 @@ impl<D: Daemon> Sending<'_, D> {
     /// Commits `change` of the record with the head `head`, an object id and what a Read says of its record, whose source
     /// kind, lineage and scope a `correct` keeps. With no head it asks for the receipt alone: the write's own operation goes
     /// with one token at snapshot 0, which the daemon refuses for every id behind its look-up of the receipt. The token names
-    /// the operation key, which no object has as its id, so neither the refusal nor its time depends on the pair. The pair's
+    /// the empty id, which no stored object can have, so neither the refusal nor its time depends on the pair or on what the
+    /// store holds. The pair's
     /// key stands in the head's place and the memory tool's names in the record's, since the digest covers neither.
     async fn commit_change(
         &self,

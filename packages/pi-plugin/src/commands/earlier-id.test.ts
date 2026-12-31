@@ -4,15 +4,19 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { KernelClient } from "@eidnara/opencode/shared/kernel-client";
 import type { FakeKernelTransport } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import {
+    AS_WELL,
     answersAndSent,
     commitsSent,
     type Doors,
     EARLIER,
     EARLIER_ID_ROWS,
+    MARKS,
     NEWEST,
     PROJECT,
+    REPLACED,
     revisedOnce,
     SENTENCE,
+    TYPED,
 } from "@eidnara/opencode/testing/earlier-id-table";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
 import { createEidnaraMemoryTool } from "../tools/eidnara-memory";
@@ -91,19 +95,38 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         expect(answer.split("\n")).toContain(`/eidnara-memory-mark mark_stale ${NEWEST}`);
     });
 
+    it.each(
+        MARKS,
+    )("Pi: %s ID%s, whose rule a typed statement replaced", async (event, evidence) => {
+        const transport = revisedOnce(TYPED);
+        const doors = doorsOf(transport);
+        const line = `${event} ${EARLIER}${evidence} --yes`;
+        const answer = await doors.command(line);
+        // However often it is sent.
+        expect(await doors.command(line)).toBe(answer);
+        expect(commitsSent(transport)).toEqual([true, true]);
+        expect(transport.kernel.receipts.size).toBe(0);
+        expect(answer).toContain(`\n${REPLACED}\n`);
+        expect(answer).toEndWith(
+            `\n${AS_WELL}\n/eidnara-memory-mark ${event} ${NEWEST}${evidence}`,
+        );
+    });
+
     it.each([
-        "tui",
-        "rpc",
-        "json",
-    ] as const)("Pi: the session keeps none of the memory's text: %s", async (mode) => {
+        ["tui", "the tool wrote", {}, SENTENCE],
+        ["rpc", "the tool wrote", {}, SENTENCE],
+        ["json", "the tool wrote", {}, SENTENCE],
+        ["tui", "a person typed", TYPED, REPLACED],
+        ["json", "a person typed", TYPED, REPLACED],
+    ] as const)("Pi: the session keeps none of the memory's text: %s, %s", async (mode, _writer, head, sentence) => {
         const entries: string[] = [];
-        const doors = doorsOf(revisedOnce(), mode, entries);
+        const doors = doorsOf(revisedOnce(head), mode, entries);
         const answer = await doors.command(`mark_stale ${EARLIER}`);
         // The events of the JSON mode are its only output, and each entry is one.
         expect(answer.includes("Run clippy with --locked.")).toBe(mode !== "json");
         expect(entries).toHaveLength(mode === "rpc" ? 0 : 1);
         for (const entry of entries) {
-            expect(entry).toContain(SENTENCE);
+            expect(entry).toContain(sentence);
             expect(entry).toContain(`/eidnara-memory-mark mark_stale ${NEWEST}`);
             expect(entry).not.toContain("clippy");
         }
