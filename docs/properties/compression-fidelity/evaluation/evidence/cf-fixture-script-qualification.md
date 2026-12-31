@@ -43,8 +43,12 @@ receipt consumed by later delivery rows does not.
   script for an answer on a success or block behavior.
   [`summary_text` and `emit_summary`](../../../../../crates/daemon/examples/direct_host_fixture.rs#L271-L308)
   turn a refused answer into a typed failure and hand the receipt to
-  `delivered` only when the sink status is `Accepted`; `fixture-success` is the
-  fallback for a prompt with no presented records.
+  `delivered` only when the sink status is `Accepted`. With no presented
+  records, the fallback is
+  [`fixture-success`](../../../../../crates/daemon/examples/direct_host_fixture.rs#L537)
+  on success and
+  [`fixture-released`](../../../../../crates/daemon/examples/direct_host_fixture.rs#L586-L592)
+  when a blocked request is released.
 - [Control tests](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L133-L409)
   cover readiness, reply validation, permissions, redaction, counters, and
   cleanup. The [script test](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L411-L616)
@@ -62,7 +66,8 @@ receipt consumed by later delivery rows does not.
 - [Fold test](../../../../../packages/e2e-tests/tests/rust-fold-under-pressure.test.ts#L15-L42)
   gates the actual fold scenario and otherwise checks that the flag is false.
   [The flag](../../../../../packages/e2e-tests/src/rust-scenario-support.ts#L12-L18)
-  is `EIDNARA_E2E_FOLD=1`; the live scenario checks nonempty history at lines 82-86.
+  is `EIDNARA_E2E_FOLD=1`. The live scenario checks for
+  [nonempty history](../../../../../packages/e2e-tests/tests/rust-fold-under-pressure.test.ts#L90-L92).
 - [Current CI](../../../../../.github/workflows/ci.yml) runs two fixture
   shards of the `native-addon` job. Both build the fixture and set
   `EIDNARA_E2E_REQUIRE_FIDELITY=1`. The selector takes the qualification
