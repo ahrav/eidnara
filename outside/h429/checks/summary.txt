@@ -1,0 +1,17 @@
+Local checks of the outside seat h429, on the branch eid-outside/eid-1/outside-h429-ergonomics, 31 December 2026 (UTC).
+A check whose log is not kept here printed nothing and ended with status 0.
+
+At 8d727a20ef (the copied id), 10:21 to 10:26:
+  tsc --noEmit in packages/opencode-plugin, packages/pi-plugin, packages/e2e-tests      status 0, no output
+  biome check . in packages/opencode-plugin (opencode-lint.log) and packages/e2e-tests (e2e-lint.log)   status 0, warnings of the tree's own
+  scripts/forbid-comment-markers.sh                                                     status 0, no output
+  bun test in packages/opencode-plugin (opencode-test.log, its last lines)              7,753 tests, 0 fail, 220 s
+  bun test in packages/pi-plugin (pi-test.log, its last lines)                          1,821 tests, 0 fail, 93 s
+At a9f9f15c9f (the checkout's sentence at the three doors), 10:40:
+  tsc --noEmit and biome check . in packages/opencode-plugin                            status 0
+  bun test src/shared/memory-project.test.ts src/hooks/context/ in packages/opencode-plugin   2,728 tests, 0 fail
+At d6c4fe5779 (Pi's doors), 10:53:
+  tsc --noEmit and bun test src/commands/earlier-id.test.ts in packages/pi-plugin       31 tests, 0 fail
+The js-rebuild logs are the builds of the plugins' bundles for the runs: from the prototype's commits for runs 4, 6 and 7,
+and from the tip's sources for runs 5, 8 and 9.
+Not run: the root's check:repo as a whole, the Rust lanes (no Rust file changed), the smoke of OpenCode's bundle.

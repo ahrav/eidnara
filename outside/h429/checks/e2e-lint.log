@@ -1,0 +1,314 @@
+scripts/run-incident-pool.ts:228:24 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    226 │             return scheduledIncidentExitCode(scheduled);
+    227 │         }
+  > 228 │         const report = reports[0]!;
+        │                        ^^^^^^^^^^^
+    229 │         publishIncidentReport(report, args.reportPath);
+    230 │         console.log(
+  
+
+scripts/validate-incident-verifiers.ts:493:52 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    491 │         throw new Error("usage: validate-incident-verifiers.ts --ci | --base <commit>");
+    492 │     }
+  > 493 │     const baseCommit = ci ? trustedCiCommit(git) : args[1]!;
+        │                                                    ^^^^^^^^
+    494 │     const count = validateIncidentVerifiers(baseCommit);
+    495 │     console.log(`validated ${count} bound verifier files against ${baseCommit}`);
+  
+
+scripts/validate-mode-manifest.ts:228:13 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    226 │             throw new Error(`manifest path is not under ${TEST_GLOB}: ${entry.path}`);
+    227 │         }
+  > 228 │         if (seen.get(entry.path)! > 1) {
+        │             ^^^^^^^^^^^^^^^^^^^^^
+    229 │             throw new Error(`duplicate manifest entry: ${entry.path}`);
+    230 │         }
+  
+
+src/bedrock-peer/harness-runtime.ts:136:9 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    134 │     const cache = process.env.XDG_CACHE_HOME;
+    135 │     return join(
+  > 136 │         cache !== undefined && cache.startsWith("/") ? cache : join(homedir(), ".cache"),
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    137 │         "eidnara",
+    138 │         "e2e",
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    134 134 │       const cache = process.env.XDG_CACHE_HOME;
+    135 135 │       return join(
+    136     │ - ········cache·!==·undefined·&&·cache.startsWith("/")·?·cache·:·join(homedir(),·".cache"),
+        136 │ + ········cache?.startsWith("/")·?·cache·:·join(homedir(),·".cache"),
+    137 137 │           "eidnara",
+    138 138 │           "e2e",
+  
+
+src/incident-pool/contract.ts:512:26 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    510 │         state.set(start, 1);
+    511 │         while (path.length > 0) {
+  > 512 │             const next = iterators[iterators.length - 1]!.next();
+        │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    513 │             if (next.done) {
+    514 │                 state.set(path.pop()!, 2);
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    510 510 │           state.set(start, 1);
+    511 511 │           while (path.length > 0) {
+    512     │ - ············const·next·=·iterators[iterators.length·-·1]!.next();
+        512 │ + ············const·next·=·iterators[iterators.length·-·1]?.next();
+    513 513 │               if (next.done) {
+    514 514 │                   state.set(path.pop()!, 2);
+  
+
+src/incident-pool/contract.ts:514:27 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    512 │             const next = iterators[iterators.length - 1]!.next();
+    513 │             if (next.done) {
+  > 514 │                 state.set(path.pop()!, 2);
+        │                           ^^^^^^^^^^^
+    515 │                 iterators.pop();
+    516 │                 continue;
+  
+
+src/incident-pool/evidence.ts:220:53 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    218 │     const fixtures = new Set<string>();
+    219 │     for (const match of source.matchAll(RUST_INCLUDE_RE)) {
+  > 220 │         const included = resolve(dirname(absolute), match[1]!);
+        │                                                     ^^^^^^^^^
+    221 │         // A fixture outside the checkout would freeze runner state instead of accepted bytes.
+    222 │         if (included !== root && !included.startsWith(root + sep)) {
+  
+
+src/incident-pool/evidence.ts:483:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    481 │         );
+    482 │     }
+  > 483 │     return { path: match[1]!, symbol: match[2]! };
+        │                    ^^^^^^^^^
+    484 │ }
+    485 │ 
+  
+
+src/incident-pool/evidence.ts:483:39 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    481 │         );
+    482 │     }
+  > 483 │     return { path: match[1]!, symbol: match[2]! };
+        │                                       ^^^^^^^^^
+    484 │ }
+    485 │ 
+  
+
+src/incident-pool/history.ts:406:24 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    404 │     for (const [index, line] of accepted.adjudicationLines.entries()) {
+    405 │         if (candidate.adjudicationLines[index] === line) continue;
+  > 406 │         const before = acceptedState.events[index]!;
+        │                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    407 │         const after = candidateState.events[index]!;
+    408 │         if (
+  
+
+src/incident-pool/history.ts:407:23 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    405 │         if (candidate.adjudicationLines[index] === line) continue;
+    406 │         const before = acceptedState.events[index]!;
+  > 407 │         const after = candidateState.events[index]!;
+        │                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    408 │         if (
+    409 │             after.event_id !== before.event_id ||
+  
+
+src/incident-pool/runner.ts:656:49 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    654 │     let envelope: CaseEnvelope;
+    655 │     try {
+  > 656 │         envelope = parseCaseEnvelope(JSON.parse(lines[0]!) as unknown);
+        │                                                 ^^^^^^^^^
+    657 │     } catch {
+    658 │         return unhealthyResult(selected, "malformed", "invalid_envelope");
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:577:15 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    575 │     await h.sendPrompt(sessionId, "inspect the reduced history");
+    576 │     return {
+  > 577 │         body: mainRequests(h).at(-1)!.body,
+        │               ^^^^^^^^^^^^^^^^^^^^^^^
+    578 │         dropEmitted: wasDropEmitted(),
+    579 │     };
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     575  575 │       await h.sendPrompt(sessionId, "inspect the reduced history");
+     576  576 │       return {
+     577      │ - ········body:·mainRequests(h).at(-1)!.body,
+          577 │ + ········body:·mainRequests(h).at(-1)?.body,
+     578  578 │           dropEmitted: wasDropEmitted(),
+     579  579 │       };
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:759:9 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    758 │     const pasteTag = tagForText(
+  > 759 │         mainRequests(h).at(-1)!.body,
+        │         ^^^^^^^^^^^^^^^^^^^^^^^
+    760 │         "Here is a log of the failing session:",
+    761 │     );
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     757  757 │   
+     758  758 │       const pasteTag = tagForText(
+     759      │ - ········mainRequests(h).at(-1)!.body,
+          759 │ + ········mainRequests(h).at(-1)?.body,
+     760  760 │           "Here is a log of the failing session:",
+     761  761 │       );
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:777:13 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    775 │     let turnBoundaryPreserved = true;
+    776 │     for (let i = 1; i < messages.length; i++) {
+  > 777 │         if (messages[i - 1]!.role === "assistant" && messages[i]!.role === "assistant") {
+        │             ^^^^^^^^^^^^^^^^
+    778 │             turnBoundaryPreserved = false;
+    779 │         }
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     775  775 │       let turnBoundaryPreserved = true;
+     776  776 │       for (let i = 1; i < messages.length; i++) {
+     777      │ - ········if·(messages[i·-·1]!.role·===·"assistant"·&&·messages[i]!.role·===·"assistant")·{
+          777 │ + ········if·(messages[i·-·1]?.role·===·"assistant"·&&·messages[i]!.role·===·"assistant")·{
+     778  778 │               turnBoundaryPreserved = false;
+     779  779 │           }
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:777:54 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    775 │     let turnBoundaryPreserved = true;
+    776 │     for (let i = 1; i < messages.length; i++) {
+  > 777 │         if (messages[i - 1]!.role === "assistant" && messages[i]!.role === "assistant") {
+        │                                                      ^^^^^^^^^^^^
+    778 │             turnBoundaryPreserved = false;
+    779 │         }
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     775  775 │       let turnBoundaryPreserved = true;
+     776  776 │       for (let i = 1; i < messages.length; i++) {
+     777      │ - ········if·(messages[i·-·1]!.role·===·"assistant"·&&·messages[i]!.role·===·"assistant")·{
+          777 │ + ········if·(messages[i·-·1]!.role·===·"assistant"·&&·messages[i]?.role·===·"assistant")·{
+     778  778 │               turnBoundaryPreserved = false;
+     779  779 │           }
+  
+
+src/incident-pool/scenarios/source-linked-regressions.ts:889:36 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    888 │     // The drop targets only the text block through its public §N§ handle because the image is a sibling content block.
+  > 889 │     const userTextTag = tagForText(mainRequests(h).at(-1)!.body, "see this screenshot for the bug");
+        │                                    ^^^^^^^^^^^^^^^^^^^^^^^
+    890 │     await ageTagBeyondProtectedWindow(h, sessionId);
+    891 │     const reduced = await dropAndMaterialize(h, sessionId, userTextTag);
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     887  887 │   
+     888  888 │       // The drop targets only the text block through its public §N§ handle because the image is a sibling content block.
+     889      │ - ····const·userTextTag·=·tagForText(mainRequests(h).at(-1)!.body,·"see·this·screenshot·for·the·bug");
+          889 │ + ····const·userTextTag·=·tagForText(mainRequests(h).at(-1)?.body,·"see·this·screenshot·for·the·bug");
+     890  890 │       await ageTagBeyondProtectedWindow(h, sessionId);
+     891  891 │       const reduced = await dropAndMaterialize(h, sessionId, userTextTag);
+  
+
+src/pi-harness.ts:34:13 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    32 │     for (let i = messages.length - 1; i >= 0; i--) {
+    33 │         const message = messages[i] as { role?: unknown; content?: unknown } | null;
+  > 34 │         if (!message || message.role !== "assistant") continue;
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    35 │         if (!Array.isArray(message.content)) return "";
+    36 │         return message.content
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     32  32 │       for (let i = messages.length - 1; i >= 0; i--) {
+     33  33 │           const message = messages[i] as { role?: unknown; content?: unknown } | null;
+     34     │ - ········if·(!message·||·message.role·!==·"assistant")·continue;
+         34 │ + ········if·(message?.role·!==·"assistant")·continue;
+     35  35 │           if (!Array.isArray(message.content)) return "";
+     36  36 │           return message.content
+  
+
+src/rust-harness.ts:814:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    812 │ function field(body: string, key: string): string {
+    813 │     const match = body.match(new RegExp(`(?:^|\\s)${key}=([^\\s]+)`));
+  > 814 │     return match ? match[1]! : "";
+        │                    ^^^^^^^^^
+    815 │ }
+    816 │ 
+  
+
+src/rust-harness.ts:819:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    817 │ function stageField(body: string, key: string): string {
+    818 │     const match = body.match(new RegExp(`(?:^|\\s|=)${key}:([^\\s]+)`));
+  > 819 │     return match ? match[1]! : "";
+        │                    ^^^^^^^^^
+    820 │ }
+    821 │ 
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 8.
+Checked 327 files in 169ms. No fixes applied.
+Found 28 warnings.

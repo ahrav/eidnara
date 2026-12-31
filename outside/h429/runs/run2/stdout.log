@@ -1,0 +1,1209 @@
+== Pi first, root
+1 the decision typed and stored | Pi | list | handed none | values zq17 | names no id
+1 the decision typed and stored | Pi | list | handed first | values zq17 | names first
+1 the decision typed and stored | Pi | show | handed first | values zq17 | names first
+1 the decision typed and stored | Pi | mark_stale | handed first | values zq17 | names first
+1 the decision typed and stored | tool mode | memory_find | handed none | values none | names first
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 1 | values zq17 | names no id
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+1 the decision typed and stored | host's task | first start | handed none | values none | names first
+2 behind the restart, in the other harness | OpenCode | list | handed none | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | list | handed first | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | show | handed first | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | mark_stale | handed first | values zq17 | names first
+3 corrected in the other harness | OpenCode | list | handed none | values kw83 | names no id
+3 corrected in the other harness | OpenCode | list | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | show | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | mark_stale | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | list | handed newest | values kw83 | names newest
+3 corrected in the other harness | OpenCode | show | handed newest | values kw83 | names newest
+3 corrected in the other harness | OpenCode | mark_stale | handed newest | values kw83 | names newest
+3 corrected in the other harness | tool mode | memory_find | handed none | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+4 behind the second restart, in the first harness | Pi | list | handed none | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | list | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | show | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | mark_stale | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | list | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | show | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | mark_stale | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | host's task | second start | handed none | values kw83 | names first
+4 behind the second restart, in the first harness | tool mode | memory_find | handed none | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | Pi | list | handed none | values pm29 | names no id
+5 corrected a second time, in the first harness | Pi | list | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | show | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | mark_stale | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | list | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | show | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | list | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | Pi | show | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | Pi | mark_stale | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | tool mode | memory_find | handed none | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 0 | values none | names first
+5 corrected a second time, in the first harness | host's task | second start | handed none | values pm29 | names first
+6 behind a third restart, in the other harness | OpenCode | list | handed none | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | list | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | show | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | list | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | show | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | list | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | show | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed newest | values pm29 | names newest
+7 ids as a person copies them | OpenCode | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | OpenCode | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | Pi | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | Pi | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the message that show named | values none | names no id
+8 from a session two levels below the place | Pi | list | handed none | values pm29 | names newest
+8 from a session two levels below the place | Pi | list | handed first | values pm29 | names first+newest
+8 from a session two levels below the place | Pi | show | handed first | values pm29 | names first+newest
+8 from a session two levels below the place | Pi | mark_stale | handed first | values pm29 | names first+newest
+8 from a session two levels below the place | Pi | list | handed newest | values pm29 | names newest
+8 from a session two levels below the place | Pi | show | handed newest | values pm29 | names newest
+8 from a session two levels below the place | Pi | mark_stale | handed newest | values pm29 | names newest
+8 from a session two levels below the place | OpenCode | list | handed none | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed first | values none | names first
+8 from a session two levels below the place | OpenCode | mark_stale | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed newest | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed newest | values none | names newest
+8 from a session two levels below the place | OpenCode | mark_stale | handed newest | values none | names no id
+8 from a session two levels below the place | tool mode | memory_find | handed none | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 1 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 2 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 3 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 0 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 1 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 2 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 3 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 0 | values none | names first
+9 the newest version marked stale | OpenCode | mark_stale --yes | handed newest | values none | names newest
+9 the newest version marked stale | OpenCode | list | handed none | values pm29 | names newest
+9 the newest version marked stale | OpenCode | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | mark_stale | handed newest | values none | names newest
+9 the newest version marked stale | Pi | list | handed none | values pm29 | names newest
+9 the newest version marked stale | Pi | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | mark_stale | handed newest | values none | names no id
+9 the newest version marked stale | tool mode | memory_find | handed none | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 0 | values none | names first
+9 the newest version marked stale | host's task | second start | handed none | values none | names first
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names no id
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names restated
+10 the decision stated again | OpenCode | list | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | show | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | list | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | show | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | list | handed none | values zq17 | names restated
+10 the decision stated again | Pi | list | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | show | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | list | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | show | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | tool mode | memory_find | handed none | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 0 | values none | names first
+10 the decision stated again | host's task | second start | handed none | values zq17 | names first
+11 the restated decision rejected | OpenCode | explicit_reject --yes | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | list | handed none | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed first | values none | names first
+11 the restated decision rejected | OpenCode | mark_stale | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed newest | values none | names newest
+11 the restated decision rejected | OpenCode | mark_stale | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed middle | values none | names middle
+11 the restated decision rejected | OpenCode | mark_stale | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed restated | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | mark_stale | handed restated | values none | names restated
+11 the restated decision rejected | Pi | list | handed none | values zq17 | names restated
+11 the restated decision rejected | Pi | list | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | show | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | mark_stale | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | list | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | show | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | list | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | show | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | list | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | show | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | mark_stale | handed restated | values none | names no id
+11 the restated decision rejected | tool mode | memory_find | handed none | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 0 | values none | names first
+11 the restated decision rejected | host's task | second start | handed none | values none | names first
+== Pi first, bare
+1 the decision typed and stored | Pi | list | handed none | values zq17 | names no id
+1 the decision typed and stored | Pi | list | handed first | values zq17 | names first
+1 the decision typed and stored | Pi | show | handed first | values zq17 | names first
+1 the decision typed and stored | Pi | mark_stale | handed first | values zq17 | names first
+1 the decision typed and stored | tool mode | memory_find | handed none | values none | names first
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 1 | values zq17 | names no id
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+1 the decision typed and stored | host's task | first start | handed none | values none | names first
+2 behind the restart, in the other harness | OpenCode | list | handed none | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | list | handed first | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | show | handed first | values zq17 | names first
+2 behind the restart, in the other harness | OpenCode | mark_stale | handed first | values zq17 | names first
+3 corrected in the other harness | OpenCode | list | handed none | values kw83 | names no id
+3 corrected in the other harness | OpenCode | list | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | show | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | mark_stale | handed first | values kw83 | names first+newest
+3 corrected in the other harness | OpenCode | list | handed newest | values kw83 | names newest
+3 corrected in the other harness | OpenCode | show | handed newest | values kw83 | names newest
+3 corrected in the other harness | OpenCode | mark_stale | handed newest | values kw83 | names newest
+3 corrected in the other harness | tool mode | memory_find | handed none | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+4 behind the second restart, in the first harness | Pi | list | handed none | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | list | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | show | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | mark_stale | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | Pi | list | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | show | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | Pi | mark_stale | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | host's task | second start | handed none | values kw83 | names first
+4 behind the second restart, in the first harness | tool mode | memory_find | handed none | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | Pi | list | handed none | values pm29 | names no id
+5 corrected a second time, in the first harness | Pi | list | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | show | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | mark_stale | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | Pi | list | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | show | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | Pi | list | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | Pi | show | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | Pi | mark_stale | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | tool mode | memory_find | handed none | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 0 | values none | names first
+5 corrected a second time, in the first harness | host's task | second start | handed none | values pm29 | names first
+6 behind a third restart, in the other harness | OpenCode | list | handed none | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | list | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | show | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | OpenCode | list | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | show | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | OpenCode | list | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | show | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | OpenCode | mark_stale | handed newest | values pm29 | names newest
+7 ids as a person copies them | OpenCode | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | OpenCode | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | Pi | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | Pi | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the message that show named | values none | names no id
+8 from a session two levels below the place | Pi | list | handed none | values none | names no id
+8 from a session two levels below the place | Pi | list | handed first | values none | names no id
+8 from a session two levels below the place | Pi | show | handed first | values none | names first
+8 from a session two levels below the place | Pi | mark_stale | handed first | values none | names no id
+8 from a session two levels below the place | Pi | list | handed newest | values none | names no id
+8 from a session two levels below the place | Pi | show | handed newest | values none | names newest
+8 from a session two levels below the place | Pi | mark_stale | handed newest | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed none | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed first | values none | names first
+8 from a session two levels below the place | OpenCode | mark_stale | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed newest | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed newest | values none | names newest
+8 from a session two levels below the place | OpenCode | mark_stale | handed newest | values none | names no id
+8 from a session two levels below the place | tool mode | memory_find | handed none | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 1 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 2 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 3 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 0 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 1 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 2 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 3 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 0 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 1 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 2 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 3 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 0 | values none | names no id
+9 the newest version marked stale | OpenCode | mark_stale --yes | handed newest | values none | names newest
+9 the newest version marked stale | OpenCode | list | handed none | values pm29 | names newest
+9 the newest version marked stale | OpenCode | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | mark_stale | handed newest | values none | names newest
+9 the newest version marked stale | Pi | list | handed none | values pm29 | names newest
+9 the newest version marked stale | Pi | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | mark_stale | handed newest | values none | names no id
+9 the newest version marked stale | tool mode | memory_find | handed none | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 0 | values none | names first
+9 the newest version marked stale | host's task | second start | handed none | values none | names first
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names no id
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names restated
+10 the decision stated again | OpenCode | list | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | show | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | list | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | show | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | list | handed none | values zq17 | names restated
+10 the decision stated again | Pi | list | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | show | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | list | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | show | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | tool mode | memory_find | handed none | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 0 | values none | names first
+10 the decision stated again | host's task | second start | handed none | values zq17 | names first
+11 the restated decision rejected | OpenCode | explicit_reject --yes | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | list | handed none | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed first | values none | names first
+11 the restated decision rejected | OpenCode | mark_stale | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed newest | values none | names newest
+11 the restated decision rejected | OpenCode | mark_stale | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed middle | values none | names middle
+11 the restated decision rejected | OpenCode | mark_stale | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed restated | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | mark_stale | handed restated | values none | names restated
+11 the restated decision rejected | Pi | list | handed none | values zq17 | names restated
+11 the restated decision rejected | Pi | list | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | show | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | mark_stale | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | list | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | show | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | list | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | show | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | list | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | show | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | mark_stale | handed restated | values none | names no id
+11 the restated decision rejected | tool mode | memory_find | handed none | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 0 | values none | names first
+11 the restated decision rejected | host's task | second start | handed none | values none | names first
+== OpenCode first, root
+1 the decision typed and stored | OpenCode | list | handed none | values zq17 | names no id
+1 the decision typed and stored | OpenCode | list | handed first | values zq17 | names first
+1 the decision typed and stored | OpenCode | show | handed first | values zq17 | names first
+1 the decision typed and stored | OpenCode | mark_stale | handed first | values zq17 | names first
+1 the decision typed and stored | tool mode | memory_find | handed none | values none | names first
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 1 | values zq17 | names no id
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+1 the decision typed and stored | host's task | first start | handed none | values none | names first
+2 behind the restart, in the other harness | Pi | list | handed none | values zq17 | names first
+2 behind the restart, in the other harness | Pi | list | handed first | values zq17 | names first
+2 behind the restart, in the other harness | Pi | show | handed first | values zq17 | names first
+2 behind the restart, in the other harness | Pi | mark_stale | handed first | values zq17 | names first
+3 corrected in the other harness | Pi | list | handed none | values kw83 | names no id
+3 corrected in the other harness | Pi | list | handed first | values kw83 | names first+newest
+3 corrected in the other harness | Pi | show | handed first | values kw83 | names first+newest
+3 corrected in the other harness | Pi | mark_stale | handed first | values kw83 | names first+newest
+3 corrected in the other harness | Pi | list | handed newest | values kw83 | names newest
+3 corrected in the other harness | Pi | show | handed newest | values kw83 | names newest
+3 corrected in the other harness | Pi | mark_stale | handed newest | values kw83 | names newest
+3 corrected in the other harness | tool mode | memory_find | handed none | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+4 behind the second restart, in the first harness | OpenCode | list | handed none | values kw83 | names newest
+4 behind the second restart, in the first harness | OpenCode | list | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | OpenCode | show | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | OpenCode | mark_stale | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | OpenCode | list | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | OpenCode | show | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | OpenCode | mark_stale | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | host's task | second start | handed none | values kw83 | names first
+4 behind the second restart, in the first harness | tool mode | memory_find | handed none | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | OpenCode | list | handed none | values pm29 | names no id
+5 corrected a second time, in the first harness | OpenCode | list | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | OpenCode | show | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | OpenCode | list | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | OpenCode | show | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | OpenCode | list | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | OpenCode | show | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | OpenCode | mark_stale | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | tool mode | memory_find | handed none | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 0 | values none | names first
+5 corrected a second time, in the first harness | host's task | second start | handed none | values pm29 | names first
+6 behind a third restart, in the other harness | Pi | list | handed none | values pm29 | names newest
+6 behind a third restart, in the other harness | Pi | list | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | Pi | show | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | Pi | mark_stale | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | Pi | list | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | Pi | show | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | Pi | list | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | Pi | show | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | Pi | mark_stale | handed newest | values pm29 | names newest
+7 ids as a person copies them | Pi | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | Pi | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | Pi | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | OpenCode | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the message that show named | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed none | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed first | values none | names first
+8 from a session two levels below the place | OpenCode | mark_stale | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed newest | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed newest | values none | names newest
+8 from a session two levels below the place | OpenCode | mark_stale | handed newest | values none | names no id
+8 from a session two levels below the place | Pi | list | handed none | values pm29 | names newest
+8 from a session two levels below the place | Pi | list | handed first | values pm29 | names first+newest
+8 from a session two levels below the place | Pi | show | handed first | values pm29 | names first+newest
+8 from a session two levels below the place | Pi | mark_stale | handed first | values pm29 | names first+newest
+8 from a session two levels below the place | Pi | list | handed newest | values pm29 | names newest
+8 from a session two levels below the place | Pi | show | handed newest | values pm29 | names newest
+8 from a session two levels below the place | Pi | mark_stale | handed newest | values pm29 | names newest
+8 from a session two levels below the place | tool mode | memory_find | handed none | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 1 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 2 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 3 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 0 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 1 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 2 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 3 | values none | names first
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 0 | values none | names first
+9 the newest version marked stale | OpenCode | mark_stale --yes | handed newest | values none | names newest
+9 the newest version marked stale | OpenCode | list | handed none | values pm29 | names newest
+9 the newest version marked stale | OpenCode | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | mark_stale | handed newest | values none | names newest
+9 the newest version marked stale | Pi | list | handed none | values pm29 | names newest
+9 the newest version marked stale | Pi | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | mark_stale | handed newest | values none | names no id
+9 the newest version marked stale | tool mode | memory_find | handed none | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 0 | values none | names first
+9 the newest version marked stale | host's task | second start | handed none | values none | names first
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names no id
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names restated
+10 the decision stated again | OpenCode | list | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | show | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | list | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | show | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | list | handed none | values zq17 | names restated
+10 the decision stated again | Pi | list | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | show | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | list | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | show | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | tool mode | memory_find | handed none | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 0 | values none | names first
+10 the decision stated again | host's task | second start | handed none | values zq17 | names first
+11 the restated decision rejected | OpenCode | explicit_reject --yes | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | list | handed none | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed first | values none | names first
+11 the restated decision rejected | OpenCode | mark_stale | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed newest | values none | names newest
+11 the restated decision rejected | OpenCode | mark_stale | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed middle | values none | names middle
+11 the restated decision rejected | OpenCode | mark_stale | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed restated | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | mark_stale | handed restated | values none | names restated
+11 the restated decision rejected | Pi | list | handed none | values zq17 | names restated
+11 the restated decision rejected | Pi | list | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | show | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | mark_stale | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | list | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | show | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | list | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | show | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | list | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | show | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | mark_stale | handed restated | values none | names no id
+11 the restated decision rejected | tool mode | memory_find | handed none | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 0 | values none | names first
+11 the restated decision rejected | host's task | second start | handed none | values none | names first
+== OpenCode first, bare
+1 the decision typed and stored | OpenCode | list | handed none | values zq17 | names no id
+1 the decision typed and stored | OpenCode | list | handed first | values zq17 | names first
+1 the decision typed and stored | OpenCode | show | handed first | values zq17 | names first
+1 the decision typed and stored | OpenCode | mark_stale | handed first | values zq17 | names first
+1 the decision typed and stored | tool mode | memory_find | handed none | values none | names first
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 1 | values zq17 | names no id
+1 the decision typed and stored | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+1 the decision typed and stored | host's task | first start | handed none | values none | names first
+2 behind the restart, in the other harness | Pi | list | handed none | values zq17 | names first
+2 behind the restart, in the other harness | Pi | list | handed first | values zq17 | names first
+2 behind the restart, in the other harness | Pi | show | handed first | values zq17 | names first
+2 behind the restart, in the other harness | Pi | mark_stale | handed first | values zq17 | names first
+3 corrected in the other harness | Pi | list | handed none | values kw83 | names no id
+3 corrected in the other harness | Pi | list | handed first | values kw83 | names first+newest
+3 corrected in the other harness | Pi | show | handed first | values kw83 | names first+newest
+3 corrected in the other harness | Pi | mark_stale | handed first | values kw83 | names first+newest
+3 corrected in the other harness | Pi | list | handed newest | values kw83 | names newest
+3 corrected in the other harness | Pi | show | handed newest | values kw83 | names newest
+3 corrected in the other harness | Pi | mark_stale | handed newest | values kw83 | names newest
+3 corrected in the other harness | tool mode | memory_find | handed none | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+3 corrected in the other harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+3 corrected in the other harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+4 behind the second restart, in the first harness | OpenCode | list | handed none | values kw83 | names newest
+4 behind the second restart, in the first harness | OpenCode | list | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | OpenCode | show | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | OpenCode | mark_stale | handed first | values kw83 | names first+newest
+4 behind the second restart, in the first harness | OpenCode | list | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | OpenCode | show | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | OpenCode | mark_stale | handed newest | values kw83 | names newest
+4 behind the second restart, in the first harness | host's task | second start | handed none | values kw83 | names first
+4 behind the second restart, in the first harness | tool mode | memory_find | handed none | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values kw83 | names no id
+4 behind the second restart, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+4 behind the second restart, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | OpenCode | list | handed none | values pm29 | names no id
+5 corrected a second time, in the first harness | OpenCode | list | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | OpenCode | show | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+5 corrected a second time, in the first harness | OpenCode | list | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | OpenCode | show | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+5 corrected a second time, in the first harness | OpenCode | list | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | OpenCode | show | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | OpenCode | mark_stale | handed newest | values pm29 | names newest
+5 corrected a second time, in the first harness | tool mode | memory_find | handed none | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+5 corrected a second time, in the first harness | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed newest revision 0 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 1 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 2 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 3 | values none | names first
+5 corrected a second time, in the first harness | tool mode | memory_read | handed middle revision 0 | values none | names first
+5 corrected a second time, in the first harness | host's task | second start | handed none | values pm29 | names first
+6 behind a third restart, in the other harness | Pi | list | handed none | values pm29 | names newest
+6 behind a third restart, in the other harness | Pi | list | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | Pi | show | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | Pi | mark_stale | handed first | values pm29 | names first+newest
+6 behind a third restart, in the other harness | Pi | list | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | Pi | show | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+6 behind a third restart, in the other harness | Pi | list | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | Pi | show | handed newest | values pm29 | names newest
+6 behind a third restart, in the other harness | Pi | mark_stale | handed newest | values pm29 | names newest
+7 ids as a person copies them | Pi | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | Pi | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | Pi | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | Pi | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | Pi | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | Pi | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | Pi | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | Pi | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | Pi | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | Pi | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | Pi | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | Pi | mark_stale | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in the quotes of the task's line | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in the quotes of the task's line | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key with a comma behind it | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key with a comma behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key in backquotes | values none | names first
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in backquotes | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key and its revision | values none | names first
+7 ids as a person copies them | OpenCode | show | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key and its revision | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key in capitals | values pm29 | names first+newest
+7 ids as a person copies them | OpenCode | show | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key in capitals | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the first twelve characters of the key | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the key without mem_ | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | show | handed the newest id with a period behind it | values none | names newest
+7 ids as a person copies them | OpenCode | mark_stale | handed the newest id with a period behind it | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed an id that no memory has | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the session that show named | values none | names no id
+7 ids as a person copies them | OpenCode | list | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | show | handed the message that show named | values none | names no id
+7 ids as a person copies them | OpenCode | mark_stale | handed the message that show named | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed none | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed first | values none | names first
+8 from a session two levels below the place | OpenCode | mark_stale | handed first | values none | names no id
+8 from a session two levels below the place | OpenCode | list | handed newest | values none | names no id
+8 from a session two levels below the place | OpenCode | show | handed newest | values none | names newest
+8 from a session two levels below the place | OpenCode | mark_stale | handed newest | values none | names no id
+8 from a session two levels below the place | Pi | list | handed none | values none | names no id
+8 from a session two levels below the place | Pi | list | handed first | values none | names no id
+8 from a session two levels below the place | Pi | show | handed first | values none | names first
+8 from a session two levels below the place | Pi | mark_stale | handed first | values none | names no id
+8 from a session two levels below the place | Pi | list | handed newest | values none | names no id
+8 from a session two levels below the place | Pi | show | handed newest | values none | names newest
+8 from a session two levels below the place | Pi | mark_stale | handed newest | values none | names no id
+8 from a session two levels below the place | tool mode | memory_find | handed none | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 1 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 2 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 3 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed the Find's key revision 0 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 1 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 2 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 3 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed newest revision 0 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 1 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 2 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 3 | values none | names no id
+8 from a session two levels below the place | tool mode | memory_read | handed middle revision 0 | values none | names no id
+9 the newest version marked stale | OpenCode | mark_stale --yes | handed newest | values none | names newest
+9 the newest version marked stale | OpenCode | list | handed none | values pm29 | names newest
+9 the newest version marked stale | OpenCode | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | OpenCode | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | OpenCode | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | OpenCode | mark_stale | handed newest | values none | names newest
+9 the newest version marked stale | Pi | list | handed none | values pm29 | names newest
+9 the newest version marked stale | Pi | list | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | show | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | mark_stale | handed first | values pm29 | names first+newest
+9 the newest version marked stale | Pi | list | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | show | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | mark_stale | handed middle | values pm29 | names newest+middle
+9 the newest version marked stale | Pi | list | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | show | handed newest | values pm29 | names newest
+9 the newest version marked stale | Pi | mark_stale | handed newest | values none | names no id
+9 the newest version marked stale | tool mode | memory_find | handed none | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 3 | values pm29 | names no id
+9 the newest version marked stale | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed newest revision 0 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 1 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 2 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 3 | values none | names first
+9 the newest version marked stale | tool mode | memory_read | handed middle revision 0 | values none | names first
+9 the newest version marked stale | host's task | second start | handed none | values none | names first
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names no id
+10 the decision stated again | OpenCode | list | handed none | values zq17 | names restated
+10 the decision stated again | OpenCode | list | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | show | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | OpenCode | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | OpenCode | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | OpenCode | list | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | show | handed restated | values zq17 | names restated
+10 the decision stated again | OpenCode | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | list | handed none | values zq17 | names restated
+10 the decision stated again | Pi | list | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | show | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | mark_stale | handed first | values zq17 | names first+restated
+10 the decision stated again | Pi | list | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | show | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+10 the decision stated again | Pi | list | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | show | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+10 the decision stated again | Pi | list | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | show | handed restated | values zq17 | names restated
+10 the decision stated again | Pi | mark_stale | handed restated | values zq17 | names restated
+10 the decision stated again | tool mode | memory_find | handed none | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+10 the decision stated again | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed newest revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed middle revision 0 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 1 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 2 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 3 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 4 | values none | names first
+10 the decision stated again | tool mode | memory_read | handed restated revision 0 | values none | names first
+10 the decision stated again | host's task | second start | handed none | values zq17 | names first
+11 the restated decision rejected | OpenCode | explicit_reject --yes | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | list | handed none | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed first | values none | names first
+11 the restated decision rejected | OpenCode | mark_stale | handed first | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed newest | values none | names newest
+11 the restated decision rejected | OpenCode | mark_stale | handed newest | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed middle | values none | names middle
+11 the restated decision rejected | OpenCode | mark_stale | handed middle | values none | names no id
+11 the restated decision rejected | OpenCode | list | handed restated | values none | names no id
+11 the restated decision rejected | OpenCode | show | handed restated | values none | names restated
+11 the restated decision rejected | OpenCode | mark_stale | handed restated | values none | names restated
+11 the restated decision rejected | Pi | list | handed none | values zq17 | names restated
+11 the restated decision rejected | Pi | list | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | show | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | mark_stale | handed first | values zq17 | names first+restated
+11 the restated decision rejected | Pi | list | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | show | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | mark_stale | handed newest | values zq17 | names newest+restated
+11 the restated decision rejected | Pi | list | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | show | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | mark_stale | handed middle | values zq17 | names middle+restated
+11 the restated decision rejected | Pi | list | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | show | handed restated | values zq17 | names restated
+11 the restated decision rejected | Pi | mark_stale | handed restated | values none | names no id
+11 the restated decision rejected | tool mode | memory_find | handed none | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 4 | values zq17 | names no id
+11 the restated decision rejected | tool mode | memory_read | handed the Find's key revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed newest revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed middle revision 0 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 1 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 2 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 3 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 4 | values none | names first
+11 the restated decision rejected | tool mode | memory_read | handed restated revision 0 | values none | names first
+11 the restated decision rejected | host's task | second start | handed none | values none | names first
+exit=0

@@ -1,0 +1,363 @@
+src/hooks/context/edit-recipe.ts:240:12 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    238 │ function ownDataProperty(record: Record<string, unknown>, key: string): DataProperty | undefined {
+    239 │     const property = Object.getOwnPropertyDescriptor(record, key);
+  > 240 │     return property && property.enumerable && "value" in property
+        │            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    241 │         ? { value: property.value as unknown }
+    242 │         : undefined;
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    238 238 │   function ownDataProperty(record: Record<string, unknown>, key: string): DataProperty | undefined {
+    239 239 │       const property = Object.getOwnPropertyDescriptor(record, key);
+    240     │ - ····return·property·&&·property.enumerable·&&·"value"·in·property
+        240 │ + ····return·property?.enumerable·&&·"value"·in·property
+    241 241 │           ? { value: property.value as unknown }
+    242 242 │           : undefined;
+  
+
+src/hooks/context/transform-capture.ts:188:22 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    186 │     // Indexed loops: `for...of` would read `Array.prototype[Symbol.iterator]` before it is inspected.
+    187 │     for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+  > 188 │         const name = BUILTIN_PROTOTYPES[p]![0];
+        │                      ^^^^^^^^^^^^^^^^^^^^^^
+    189 │         const prototype = BUILTIN_PROTOTYPES[p]![1];
+    190 │         const keys = Reflect.ownKeys(prototype);
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     186  186 │       // Indexed loops: `for...of` would read `Array.prototype[Symbol.iterator]` before it is inspected.
+     187  187 │       for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+     188      │ - ········const·name·=·BUILTIN_PROTOTYPES[p]![0];
+          188 │ + ········const·name·=·BUILTIN_PROTOTYPES[p]?.[0];
+     189  189 │           const prototype = BUILTIN_PROTOTYPES[p]![1];
+     190  190 │           const keys = Reflect.ownKeys(prototype);
+  
+
+src/hooks/context/transform-capture.ts:189:27 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    187 │     for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+    188 │         const name = BUILTIN_PROTOTYPES[p]![0];
+  > 189 │         const prototype = BUILTIN_PROTOTYPES[p]![1];
+        │                           ^^^^^^^^^^^^^^^^^^^^^^
+    190 │         const keys = Reflect.ownKeys(prototype);
+    191 │         for (let k = 0; k < keys.length; k += 1) {
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     187  187 │       for (let p = 0; p < BUILTIN_PROTOTYPES.length; p += 1) {
+     188  188 │           const name = BUILTIN_PROTOTYPES[p]![0];
+     189      │ - ········const·prototype·=·BUILTIN_PROTOTYPES[p]![1];
+          189 │ + ········const·prototype·=·BUILTIN_PROTOTYPES[p]?.[1];
+     190  190 │           const keys = Reflect.ownKeys(prototype);
+     191  191 │           for (let k = 0; k < keys.length; k += 1) {
+  
+
+src/hooks/context/transform-capture.ts:192:25 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    190 │         const keys = Reflect.ownKeys(prototype);
+    191 │         for (let k = 0; k < keys.length; k += 1) {
+  > 192 │             const key = keys[k]!;
+        │                         ^^^^^^^^
+    193 │             const slot = Object.getOwnPropertyDescriptor(prototype, key);
+    194 │             if (key !== "__proto__" && slot && !Object.hasOwn(slot, "value"))
+  
+
+src/shared/conflict-fixer.ts:171:17 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    169 │         for (const candidate of omoConfigCandidatePaths(directory)) {
+    170 │             const document = readConfig(candidate.path);
+  > 171 │             if (!document || !document.editable) {
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    172 │                 continue;
+    173 │             }
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    169 169 │           for (const candidate of omoConfigCandidatePaths(directory)) {
+    170 170 │               const document = readConfig(candidate.path);
+    171     │ - ············if·(!document·||·!document.editable)·{
+        171 │ + ············if·(!document?.editable)·{
+    172 172 │                   continue;
+    173 173 │               }
+  
+
+src/shared/sqlite.ts:175:41 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    173 │         // The callback throws before `super.transaction` commits, so the native wrapper rolls back.
+    174 │         // The `any` parameters match better-sqlite3's generic `transaction(fn)` signature.
+  > 175 │         transaction<F extends (...args: any[]) => any>(fn: F): F {
+        │                                         ^^^
+    176 │             rejectAsyncCallback(fn, "transaction");
+    177 │             const guarded = function (this: ThisParameterType<F>, ...args: Parameters<F>) {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/shared/sqlite.ts:175:51 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    173 │         // The callback throws before `super.transaction` commits, so the native wrapper rolls back.
+    174 │         // The `any` parameters match better-sqlite3's generic `transaction(fn)` signature.
+  > 175 │         transaction<F extends (...args: any[]) => any>(fn: F): F {
+        │                                                   ^^^
+    176 │             rejectAsyncCallback(fn, "transaction");
+    177 │             const guarded = function (this: ThisParameterType<F>, ...args: Parameters<F>) {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/shared/sqlite.ts:223:41 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    222 │         // The `any` parameters match better-sqlite3's generic `transaction(fn)` signature.
+  > 223 │         transaction<F extends (...args: any[]) => any>(fn: F): F {
+        │                                         ^^^
+    224 │             rejectAsyncCallback(fn, "transaction");
+    225 │             const self = this as any;
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/shared/sqlite.ts:223:51 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    222 │         // The `any` parameters match better-sqlite3's generic `transaction(fn)` signature.
+  > 223 │         transaction<F extends (...args: any[]) => any>(fn: F): F {
+        │                                                   ^^^
+    224 │             rejectAsyncCallback(fn, "transaction");
+    225 │             const self = this as any;
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/shared/sqlite.ts:225:34 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    223 │         transaction<F extends (...args: any[]) => any>(fn: F): F {
+    224 │             rejectAsyncCallback(fn, "transaction");
+  > 225 │             const self = this as any;
+        │                                  ^^^
+    226 │             const execute = (
+    227 │                 mode: "" | "DEFERRED" | "IMMEDIATE" | "EXCLUSIVE",
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/tui/slots/sidebar-content.tsx:31:45 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    29 │ } from "../sidebar-values";
+    30 │ 
+  > 31 │ const SINGLE_BORDER = { type: "single" } as any;
+       │                                             ^^^
+    32 │ const REFRESH_DEBOUNCE_MS = 150;
+    33 │ const RUNNING_REFRESH_MS = 5_000;
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+src/tui/slots/sidebar-content.tsx:463:53 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    461 │             {s()?.lastTransformError && (
+    462 │                 <box marginTop={1} width="100%">
+  > 463 │                     <text fg={props.theme.error}>! {s()!.lastTransformError}</text>
+        │                                                     ^^^^
+    464 │                 </box>
+    465 │             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    461 461 │               {s()?.lastTransformError && (
+    462 462 │                   <box marginTop={1} width="100%">
+    463     │ - ····················<text·fg={props.theme.error}>!·{s()!.lastTransformError}</text>
+        463 │ + ····················<text·fg={props.theme.error}>!·{s()?.lastTransformError}</text>
+    464 464 │                   </box>
+    465 465 │               )}
+  
+
+src/tui/slots/sidebar-content.tsx:469:55 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    467 │             {s()?.fold_authority?.label && (
+    468 │                 <box marginTop={1} width="100%">
+  > 469 │                     <text fg={props.theme.warning}>! {s()!.fold_authority!.label}</text>
+        │                                                       ^^^^
+    470 │                 </box>
+    471 │             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    467 467 │               {s()?.fold_authority?.label && (
+    468 468 │                   <box marginTop={1} width="100%">
+    469     │ - ····················<text·fg={props.theme.warning}>!·{s()!.fold_authority!.label}</text>
+        469 │ + ····················<text·fg={props.theme.warning}>!·{s()?.fold_authority!.label}</text>
+    470 470 │                   </box>
+    471 471 │               )}
+  
+
+src/tui/slots/sidebar-content.tsx:469:55 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    467 │             {s()?.fold_authority?.label && (
+    468 │                 <box marginTop={1} width="100%">
+  > 469 │                     <text fg={props.theme.warning}>! {s()!.fold_authority!.label}</text>
+        │                                                       ^^^^^^^^^^^^^^^^^^^^
+    470 │                 </box>
+    471 │             )}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    467 467 │               {s()?.fold_authority?.label && (
+    468 468 │                   <box marginTop={1} width="100%">
+    469     │ - ····················<text·fg={props.theme.warning}>!·{s()!.fold_authority!.label}</text>
+        469 │ + ····················<text·fg={props.theme.warning}>!·{s()!.fold_authority?.label}</text>
+    470 470 │                   </box>
+    471 471 │               )}
+  
+
+src/tui/slots/sidebar-content.tsx:476:28 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    474 │                 <box marginTop={1} width="100%">
+    475 │                     <text fg={props.theme.warning}>
+  > 476 │                         ! {s()!.summarizerNotice!.short}. /eidnara-status says what to do.
+        │                            ^^^^
+    477 │                     </text>
+    478 │                 </box>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    474 474 │                   <box marginTop={1} width="100%">
+    475 475 │                       <text fg={props.theme.warning}>
+    476     │ - ························!·{s()!.summarizerNotice!.short}.·/eidnara-status·says·what·to·do.
+        476 │ + ························!·{s()?.summarizerNotice!.short}.·/eidnara-status·says·what·to·do.
+    477 477 │                       </text>
+    478 478 │                   </box>
+  
+
+src/tui/slots/sidebar-content.tsx:476:28 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    474 │                 <box marginTop={1} width="100%">
+    475 │                     <text fg={props.theme.warning}>
+  > 476 │                         ! {s()!.summarizerNotice!.short}. /eidnara-status says what to do.
+        │                            ^^^^^^^^^^^^^^^^^^^^^^
+    477 │                     </text>
+    478 │                 </box>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    474 474 │                   <box marginTop={1} width="100%">
+    475 475 │                       <text fg={props.theme.warning}>
+    476     │ - ························!·{s()!.summarizerNotice!.short}.·/eidnara-status·says·what·to·do.
+        476 │ + ························!·{s()!.summarizerNotice?.short}.·/eidnara-status·says·what·to·do.
+    477 477 │                       </text>
+    478 478 │                   </box>
+  
+
+src/tui/slots/sidebar-content.tsx:484:21 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    482 │                 3 summary rows stack with no vertical padding for a compact look;
+    483 │                 expanded mode keeps the 1-row gap above the bar. */}
+  > 484 │             {s() && s()!.inputTokens > 0 && (
+        │                     ^^^^
+    485 │                 <box marginTop={collapsed() ? 0 : 1} flexDirection="column">
+    486 │                     {(s()?.contextLimit ?? 0) > 0 && (
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    482 482 │                   3 summary rows stack with no vertical padding for a compact look;
+    483 483 │                   expanded mode keeps the 1-row gap above the bar. */}
+    484     │ - ············{s()·&&·s()!.inputTokens·>·0·&&·(
+        484 │ + ············{s()·&&·s()?.inputTokens·>·0·&&·(
+    485 485 │                   <box marginTop={collapsed() ? 0 : 1} flexDirection="column">
+    486 486 │                       {(s()?.contextLimit ?? 0) > 0 && (
+  
+
+src/tui/slots/sidebar-content.tsx:490:70 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    488 │                             {compactionOff() ? (
+    489 │                                 <text fg={contextSummaryColor()}>
+  > 490 │                                     <b>{nativeCompactionContextLabel(s()!)}</b>
+        │                                                                      ^^^^
+    491 │                                 </text>
+    492 │                             ) : (
+  
+
+src/tui/slots/sidebar-content.tsx:494:41 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    492 │                             ) : (
+    493 │                                 <text fg={contextSummaryColor()}>
+  > 494 │                                     <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+        │                                         ^^^^
+    495 │                                     {formatThresholdPercent(s()!.executeThreshold)}%
+    496 │                                     {s()!.executeThresholdClamped ? "*" : ""}
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    492 492 │                               ) : (
+    493 493 │                                   <text fg={contextSummaryColor()}>
+    494     │ - ····································<b>{s()!.usagePercentage.toFixed(1)}%</b>·/{"·"}
+        494 │ + ····································<b>{s()?.usagePercentage.toFixed(1)}%</b>·/{"·"}
+    495 495 │                                       {formatThresholdPercent(s()!.executeThreshold)}%
+    496 496 │                                       {s()!.executeThresholdClamped ? "*" : ""}
+  
+
+src/tui/slots/sidebar-content.tsx:495:61 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    493 │                                 <text fg={contextSummaryColor()}>
+    494 │                                     <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+  > 495 │                                     {formatThresholdPercent(s()!.executeThreshold)}%
+        │                                                             ^^^^
+    496 │                                     {s()!.executeThresholdClamped ? "*" : ""}
+    497 │                                 </text>
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    493 493 │                                   <text fg={contextSummaryColor()}>
+    494 494 │                                       <b>{s()!.usagePercentage.toFixed(1)}%</b> /{" "}
+    495     │ - ····································{formatThresholdPercent(s()!.executeThreshold)}%
+        495 │ + ····································{formatThresholdPercent(s()?.executeThreshold)}%
+    496 496 │                                       {s()!.executeThresholdClamped ? "*" : ""}
+    497 497 │                                   </text>
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 17.
+Checked 558 files in 488ms. No fixes applied.
+Found 36 warnings.
+Found 1 info.
