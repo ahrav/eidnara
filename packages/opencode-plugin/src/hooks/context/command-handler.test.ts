@@ -2703,6 +2703,35 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        // Outside seat h403. The message is the one that OpenCode 1.19.6 kept for the researcher's child session in the
+        // seat's cell `oc-A-abortown`, behind a client's `POST /session/<child>/abort`: an assistant message with this
+        // error and no part. The README says of the wait's own cancel that "your prompt is then not sent". OpenCode's
+        // cancel is the only one that a client without Eidnara's terminal plugin has, and it must keep the prompt back
+        // as well: a code that sends the prompt behind it starts the turn that the client stopped.
+        it("keeps the prompt back where OpenCode's own cancel ended the researcher's session", async () => {
+            const { run, session } = researcher(async () => undefined);
+            session.messages.mockImplementation(async () => ({
+                data: [
+                    {
+                        info: {
+                            role: "assistant",
+                            time: { created: Date.now() },
+                            error: { name: "MessageAbortedError", data: { message: "Aborted" } },
+                        },
+                        parts: [],
+                    },
+                ] as never,
+            }));
+            const ended = run("eidnara-aug", "ses-aug-aborted", "Ship it.").catch(
+                (error: unknown) => error,
+            );
+            const thrown = await ended;
+            expect(session.promptAsync).not.toHaveBeenCalled();
+            expect(await answerOf(Promise.reject(thrown))).toBe(
+                "/eidnara-aug: Cancelled\n\nYour prompt was not sent. This is what you typed:\n\nShip it.",
+            );
+        });
+
         it("sends the prompt alone when context_researcher returns nothing", async () => {
             const { run, session } = researcher(async () => undefined);
 
