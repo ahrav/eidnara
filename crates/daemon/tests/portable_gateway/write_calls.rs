@@ -18,8 +18,8 @@ use tokio::sync::Notify;
 
 use super::label::disposition;
 use super::write_effects::{
-    Pair, WORKSPACE, Writer, commits, correct, named, next, order, pair_of, protect, put, refused,
-    retire, said, write_request, writing,
+    Pair, WORKSPACE, Writer, classes, classify, commits, correct, named, next, order, pair_of,
+    protect, put, refused, retire, said, write_request, writing,
 };
 use super::{
     ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, decoded, handle_of,
@@ -341,32 +341,58 @@ async fn an_archive_ended_within_a_write_can_hide_its_record_from_that_send_alon
                 stored,
                 "{name}: the send stored something"
             );
+            assert_eq!(other.read(&first).await["outcome"], "content", "{name}");
             pair_of(&other.write(&name, sent).await);
         }
     }
 }
 
-/// A `retire` stands ahead of its commit while a mark hides its record and the same write is sent again: the resend is
-/// `missing`, and the earlier send then takes effect, since a `retire`'s commit asks for no mark. A later send says so. So
-/// `missing` speaks of what the resend read, and not of the earlier send.
+/// A write stands ahead of its commit while its record is hidden or protected and the same write is sent again: the resend
+/// is `missing` or refused with `record_protected` and stores nothing, and the earlier send then takes effect, a `retire`
+/// since its commit asks for no mark, and either form once the protection has ended. A later send says so and stores
+/// nothing. So the two words speak of what the resend read, and not of the earlier send. Rejects a gateway that keeps
+/// either answer under the `write_id`.
 #[tokio::test]
-async fn a_resend_answered_missing_leaves_its_earlier_send_open() {
+async fn a_resend_answered_missing_or_protected_leaves_its_earlier_send_open() {
     let daemon = Daemon::start().await;
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
-    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
-    let resent = async {
-        let hides = vec![disposition(&first.0, "quarantine")];
-        daemon.commit(Path::new(ALPHA_ROOT), "mark", hides).await;
-        let answer = other.write("retire", retire(&first)).await;
-        (answer, daemon.tip().await)
-    };
-    let (earlier, resent) = overtaken(&daemon, COMMIT, ("retire", retire(&first)), resent).await;
-    let (answer, tip) = resent.expect("the earlier send met its commit");
-    assert_eq!(answer, said("missing"));
-    assert_eq!(earlier, named("written", &first));
-    assert_eq!(daemon.tip().await, tip + 1, "the earlier send's commit");
-    assert_eq!(other.write("retire", retire(&first)).await, earlier);
-    assert_eq!(daemon.tip().await, tip + 1, "a later send wrote");
+    for (form, is_hidden) in [(RETIRE, true), (1, false), (RETIRE, false)] {
+        let name = format!("{form} {is_hidden}");
+        let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
+        let (sent, own) = forms(&first, "a velvet harbor")[form].clone();
+        let resent = async {
+            let classes = classes(&daemon, &first.0);
+            if is_hidden {
+                let hides = vec![disposition(&first.0, "quarantine")];
+                daemon.commit(Path::new(ALPHA_ROOT), &name, hides).await;
+            } else {
+                protect(&daemon, &first.0);
+            }
+            let tip = daemon.tip().await;
+            let answer = other.write(&name, sent.clone()).await;
+            if !is_hidden {
+                classify(&daemon, &first.0, &classes);
+            }
+            (answer, tip, daemon.tip().await)
+        };
+        let (earlier, resent) = overtaken(&daemon, COMMIT, (&name, sent.clone()), resent).await;
+        let (answer, tip, behind) = resent.expect("the earlier send met its commit");
+        let expected = if is_hidden {
+            said("missing")
+        } else {
+            refused("record_protected")
+        };
+        assert_eq!(answer, expected, "{name}");
+        assert_eq!(behind, tip, "{name}: the resend wrote");
+        assert_eq!(earlier, named("written", &own.unwrap()), "{name}");
+        assert_eq!(
+            daemon.tip().await,
+            tip + 1,
+            "{name}: the earlier send's commit"
+        );
+        assert_eq!(other.write(&name, sent).await, earlier, "{name}");
+        assert_eq!(daemon.tip().await, tip + 1, "{name}: a later send wrote");
+    }
 }
 
 /// A `correct` or a `retire` stands ahead of each of its calls in turn while another write takes the head and the same write

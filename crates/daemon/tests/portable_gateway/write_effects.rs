@@ -192,9 +192,25 @@ fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str)
 
 /// Protects the record of the object `id` as an accepted statement protects one, by the class of its admission.
 pub(super) fn protect(daemon: &Daemon, id: &str) {
-    let set = "UPDATE admission_decisions SET source_class = 'explicit_user', taint_class = 'user_explicit' \
-               WHERE subject_object_id = ?1";
-    assert_eq!(store(daemon).execute(set, [id]).unwrap(), 1);
+    classify(
+        daemon,
+        id,
+        &["explicit_user", "user_explicit"].map(str::to_owned),
+    );
+}
+
+/// Gives the record of the object `id` the two classes of an admission.
+pub(super) fn classify(daemon: &Daemon, id: &str, [source, taint]: &[String; 2]) {
+    let set = "UPDATE admission_decisions SET source_class = ?2, taint_class = ?3 WHERE subject_object_id = ?1";
+    assert_eq!(store(daemon).execute(set, [id, source, taint]).unwrap(), 1);
+}
+
+/// The two classes of the admission of the object `id`.
+pub(super) fn classes(daemon: &Daemon, id: &str) -> [String; 2] {
+    let of =
+        "SELECT source_class, taint_class FROM admission_decisions WHERE subject_object_id = ?1";
+    let classes = store(daemon).query_one(of, [id], |row| Ok([row.get(0)?, row.get(1)?]));
+    classes.expect("one admission")
 }
 
 /// The object id of the one live memory whose summary is `summary`, whoever may read it.
@@ -374,9 +390,9 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
 }
 
 /// R4: two `write_id`s that read alike and differ in bytes name two writes, and two texts that read alike are two contents
-/// under one `write_id`, in each string of the content and in the key. The same write in a line that holds its members in
-/// another order and spells a letter by its escape is the same write. Rejects a gateway that folds the case, trims or
-/// normalizes, and one that tells a write by its line.
+/// under one `write_id`, in each string of the content and in the key of a `correct` and of a `retire`. The same values in a
+/// line with its members in another order, letters by their escapes, another request id and another deadline are the same
+/// write. Rejects a gateway that folds the case, trims or normalizes, and one that tells a write by its line.
 #[tokio::test]
 async fn a_write_is_told_by_the_bytes_of_its_decoded_values() {
     let daemon = Daemon::start().await;
@@ -397,38 +413,50 @@ async fn a_write_is_told_by_the_bytes_of_its_decoded_values() {
         }
         assert_eq!(daemon.tip().await, tip, "{what}");
     }
-    let kept = pair_of(&writer.write("kept", put("a velvet harbor")).await);
-    pair_of(
-        &writer
-            .write("mended", correct(&kept, "a velvet quay"))
-            .await,
-    );
-    let shouted = (kept.0.to_uppercase(), kept.1);
-    let answer = writer
-        .write("mended", correct(&shouted, "a velvet quay"))
-        .await;
-    assert_eq!(
-        answer,
-        refused("write_id_reused"),
-        "a key in another letter case"
-    );
+    let first = pair_of(&writer.write("kept", put("a velvet harbor")).await);
+    let second = next(&first);
+    let shouted = |pair: &Pair| (pair.0.to_uppercase(), pair.1);
+    for (write_id, form, other) in [
+        (
+            "mend",
+            correct(&first, "a velvet quay"),
+            correct(&shouted(&first), "a velvet quay"),
+        ),
+        ("end", retire(&second), retire(&shouted(&second))),
+    ] {
+        assert_eq!(pair_of(&writer.write(write_id, form).await), second);
+        let tip = daemon.tip().await;
+        let answer = writer.write(write_id, other).await;
+        assert_eq!(
+            answer,
+            refused("write_id_reused"),
+            "{write_id}: a key in another letter case"
+        );
+        assert_eq!(daemon.tip().await, tip, "{write_id}");
+    }
     drop(writer);
 
     let mut gateway = started(&daemon, &[]).await;
     let bind = json!(Request::Bind(writing(WORKSPACE, "p-1", "s-2")));
     let handle = gateway_process::handle_of(&gateway.exchange(&bind), "b-1");
-    let mut written = |content: &str| {
-        let line = format!(
-            r#"{{"write":{{"request_id":"w-1","handle":"{handle}","source":"memory","write_id":"in-order","deadline_ms":5000,"put":{{"content":{{{content}}}}}}}}}"#
-        );
+    let made = gateway.exchange(&line("w-1", &handle, "of a line", put("a lamp")));
+    let (key, _) = pair_of(&made);
+    let mut written = |line: String| {
         gateway.send(line.as_bytes());
         pair_of(&gateway.answer())
     };
-    let first = written(r#""category":"FACT","summary":"a lamp","rationale":"why""#);
-    let again = written(r#""rationale":"w\u0068y","summary":"a l\u0061mp","category":"FACT""#);
+    let first = written(format!(
+        r#"{{"write":{{"request_id":"w-2","handle":"{handle}","source":"memory","write_id":"a-line","deadline_ms":5000,"correct":{{"key":"{key}","revision":1,"content":{{"category":"FACT","summary":"a kite","rationale":"why"}}}}}}}}"#
+    ));
+    let tip = daemon.tip().await;
+    let again = written(format!(
+        r#"{{"write":{{"correct":{{"content":{{"rationale":"w\u0068y","summary":"a k\u0069te","category":"F\u0041CT"}},"revision":1,"key":"{key}"}},"deadline_ms":4000,"write_id":"a-line","source":"memory","handle":"{handle}","request_id":"w-3"}}}}"#
+    ));
+    assert_eq!(again, first, "the same values in another line");
     assert_eq!(
-        again, first,
-        "the members in another order, a letter by its escape"
+        daemon.tip().await,
+        tip,
+        "the same values in another line wrote"
     );
     assert_eq!(gateway.finish().0, 0);
 }

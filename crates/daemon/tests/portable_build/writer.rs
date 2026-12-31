@@ -173,29 +173,36 @@ while read -r line; do echo "$line" >> "$0"; [ $# -gt 0 ] || exit 0; at=$((at + 
 const SERVES_WRITE: &str = r#"["read","write"]"#;
 
 /// A write that is answered `unavailable` is sent again three times and no more, each time with the same members under
-/// another request id. The example says that the outcome is unknown behind the last, behind a `denied` that follows one,
-/// and where the gateway ends with no answer or gives none in time, and ends with 1; behind a `denied` alone it says
-/// nothing. One whose third send is answered `written` ends with 0. Against a build whose capability lists no `write` it
+/// another request id. The example says that the outcome is unknown behind the last, behind a `denied`, a `missing` and a
+/// `record_protected` that follow one, and where the gateway ends with no answer or gives none in time, and ends with 1; behind one of those three
+/// alone it says nothing. One whose third send is answered `written` ends with 0. Against a build whose capability lists no `write` it
 /// sends none. Rejects an example with no bound, one that gives up at the first answer, one that takes a new `write_id`,
 /// one that sends behind a line that has no answer, and one that drops a write that may stand without a word.
 #[test]
 fn the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more() {
     let put = ["put", "a-lamp", "FACT", "a velvet harbor", ""];
+    let retire = ["retire", "a-lamp", "k-1", "1"];
     let unavailable = r#""outcome":"unavailable""#;
     let written = r#""outcome":"written","key":"k-1","revision":1"#;
     let denied = r#""outcome":"denied""#;
+    let missing = r#""outcome":"missing""#;
+    let protected = r#""refusal":"record_protected""#;
     let unknown = "reference_writer: the write's outcome is unknown: it may stand";
     #[rustfmt::skip]
     let rows = [
-        (vec![unavailable; 9], 4, 4, 1, true),
-        (vec![unavailable, unavailable, written], 3, 3, 0, false),
-        (vec![unavailable, denied, written], 2, 2, 1, true),
-        (vec![denied, written], 1, 1, 1, false),
-        (vec![], 1, 0, 1, true),
-        (vec!["", written], 1, 0, 1, true),
+        (&put[..], vec![unavailable; 9], 4, 4, 1, true),
+        (&put, vec![unavailable, unavailable, written], 3, 3, 0, false),
+        (&put, vec![unavailable, denied, written], 2, 2, 1, true),
+        (&put, vec![denied, written], 1, 1, 1, false),
+        (&put, vec![], 1, 0, 1, true),
+        (&put, vec!["", written], 1, 0, 1, true),
+        (&retire, vec![unavailable, missing, written], 2, 2, 1, true),
+        (&retire, vec![missing, written], 1, 1, 1, false),
+        (&retire, vec![unavailable, protected, written], 2, 2, 1, true),
+        (&retire, vec![protected, written], 1, 1, 1, false),
     ];
-    for (answers, sends, prints, code, is_unknown) in rows {
-        let mut played = played(&put, SERVES_WRITE, &answers);
+    for (act, answers, sends, prints, code, is_unknown) in rows {
+        let mut played = played(act, SERVES_WRITE, &answers);
         assert_eq!(
             (played.code, played.sent.len()),
             (code, sends),
@@ -216,8 +223,13 @@ fn the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more
             .collect();
         assert_eq!(ids, ["c2", "c3", "c4", "c5"][..sends]);
         let content = json!({"category": "FACT", "summary": "a velvet harbor", "rationale": ""});
+        let (form, members) = if act == put {
+            ("put", json!({"content": content}))
+        } else {
+            ("retire", json!({"key": "k-1", "revision": 1}))
+        };
         let write = json!({"write": {"request_id": null, "handle": "a-handle", "source": "memory",
-            "write_id": "a-lamp", "deadline_ms": 5000, "put": {"content": content}}});
+            "write_id": "a-lamp", "deadline_ms": 5000, form: members}});
         assert_eq!(played.sent, vec![write; sends]);
     }
     let unserved = played(&put, r#"["find","read"]"#, &[written]);
