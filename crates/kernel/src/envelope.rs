@@ -363,12 +363,17 @@ struct ChangePayload<'a> {
 pub struct Envelope<'tx> {
     pub(super) tx: &'tx Transaction<'tx>,
     pub(super) commit_seq: i64,
+    /// The commit's change events. A write of a column that a served list is made of pushes one, or it moves the
+    /// classification generation: [`KernelStore::changed_since`] states the rule.
     pub(super) changes: Vec<PendingChange>,
     pub(super) admission_ordinal: usize,
     pub(super) admission_latest: HashMap<AdmissionKey, StoredAdmission>,
     pub(super) descriptor_objects: HashMap<String, String>,
     /// The evidence that this envelope's descriptors name.
     pub(super) described_evidence: BTreeSet<String>,
+    /// Whether this envelope overwrote the address of an evidence row, which a served class rests on and no change event
+    /// records. Its commit moves the classification generation.
+    pub(super) forgot_address: bool,
     /// Causality subject to the `claimcauseobj:` row this envelope wrote for it.
     pub(super) causality_objects: HashMap<String, String>,
     /// Capture evidence id to the `localfileobj:` row this envelope wrote for it.
@@ -1391,6 +1396,10 @@ impl Envelope<'_> {
     }
 }
 
+/// Whether a commit behind `?1` appended a change event: a seek on the events' primary key.
+pub(crate) const CHANGED_SINCE_SQL: &str =
+    "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1)";
+
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
     ///
@@ -1600,6 +1609,37 @@ impl KernelStore {
     pub fn tip(&self) -> Result<i64, KernelError> {
         let reader = self.lock_reader()?;
         Self::tip_on(&reader)
+    }
+
+    /// The tip and the classification generation as an egress read of this handle finds them, and whether a list of served
+    /// rows that was read at the commit `after` has ended by then.
+    ///
+    /// A served list is what [`Self::visible_domain_decisions_as_of_in_scope`] answers, with the terms of its rows'
+    /// scopes ([`Self::scope_terms`]); the answer covers no other read. `after` is a commit of the store's present
+    /// history. A list ends where a commit behind `after` appended a change event: each commit that writes a column that
+    /// those two reads take appends one. Two writes of such a column append none: a replayed ingest that tightens the
+    /// class of evidence rows none of which is live, and [`Self::forget_artifact_address`]. Each moves the generation of the
+    /// handle that makes it, so a caller
+    /// compares the generation with the one that its list was read at. A handle that no longer owns the writer's fence
+    /// cannot see another's generation, and for it each list has ended.
+    ///
+    /// The record of a serve and an empty commit end no list. The tests of `changed_since_tests.rs` hold the rule for the
+    /// writes that they make.
+    pub fn changed_since(&self, after: i64) -> Result<(crate::EgressSnapshot, bool), KernelError> {
+        self.egress_read(|tx, _| {
+            if check_fence(tx, self.lease_epoch()).is_err() {
+                return Ok(true);
+            }
+            tx.query_row_cached(CHANGED_SINCE_SQL, [after], |row| row.get(0))
+                .map_err(map_sqlite)
+        })
+    }
+
+    /// The classification generation of this handle now, or `None` inside a classification change; read without a
+    /// connection.
+    pub fn classification_generation(&self) -> Option<u64> {
+        let now = (self.classification_generation).load(std::sync::atomic::Ordering::SeqCst);
+        crate::admission::stable_generation(now, now)
     }
 
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
@@ -2246,6 +2286,7 @@ fn commit_prepared_with_writer(
         admission_latest: HashMap::new(),
         descriptor_objects: HashMap::new(),
         described_evidence: BTreeSet::new(),
+        forgot_address: false,
         causality_objects: HashMap::new(),
         local_file_objects: HashMap::new(),
         accepted_decisions: HashMap::new(),
@@ -2257,6 +2298,8 @@ fn commit_prepared_with_writer(
     if let Some(error) = envelope.poisoned {
         return Err(error);
     }
+    // The window stands until this function returns, behind the commit.
+    let _change = (envelope.forgot_address).then(|| store.begin_classification_change());
     crate::cas::fold_described_evidence(&mut envelope)?;
     envelope.check_descriptor_ownership()?;
     envelope.check_causality_ownership()?;
@@ -3063,6 +3106,7 @@ impl<'tx> Preview<'tx> {
                 admission_latest: HashMap::new(),
                 descriptor_objects: HashMap::new(),
                 described_evidence: BTreeSet::new(),
+                forgot_address: false,
                 causality_objects: HashMap::new(),
                 local_file_objects: HashMap::new(),
                 accepted_decisions: HashMap::new(),
@@ -3509,6 +3553,10 @@ impl KernelStore {
             .map(|(tip, ())| tip)
     }
 }
+
+#[cfg(test)]
+#[path = "changed_since_tests.rs"]
+mod changed_since_tests;
 
 #[cfg(test)]
 mod tests {

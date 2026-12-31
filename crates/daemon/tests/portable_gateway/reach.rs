@@ -1511,8 +1511,9 @@ async fn a_reach_that_meets_or_causes_the_end_of_the_connection_ends_the_gateway
 }
 
 /// The line loop answers each `reach`, and its log names the answer's word, why a well-formed one is malformed and the
-/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the
-/// least report among the sources it searched, an alias's among them, and as `denied` where it searched none.
+/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the least report
+/// among the sources that it asks for and the binding serves, an alias's among them, and as `denied` where the binding
+/// serves none of those.
 #[tokio::test]
 async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
     let double = Workspaces::default();

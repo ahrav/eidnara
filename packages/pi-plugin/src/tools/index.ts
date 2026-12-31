@@ -62,6 +62,8 @@ export interface RegisterToolsOptions {
     /** Whether the user's file names a person, which eidnara_memory's description and schema show. */
     namesPerson?: boolean;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
+    /** The loader's member of a project, for `eidnara_search`. */
+    withholdsResults: (projectRoot: string) => boolean;
 }
 
 /** `search`, and no summary for a project in which Eidnara folds no session. */
@@ -99,6 +101,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     opts.rustToolBackends.summaries,
                     opts.foldsIn ?? (() => true),
                 ),
+                withholdsResults: opts.withholdsResults,
                 hasGet: () => hostKeepsTool(pi, "eidnara_memory"),
             }),
         ),

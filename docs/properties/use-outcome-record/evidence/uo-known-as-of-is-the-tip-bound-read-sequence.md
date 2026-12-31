@@ -20,7 +20,7 @@ revision.
   requested sequence, so a commit after the tip capture is not reflected and
   `known_as_of` stays the captured tip. An erase is the exception: a row that it
   took by the time of the read is left out at every sequence
-  (`crates/daemon/src/canonical_memory.rs#read_other_sessions_noting`).
+  (`crates/daemon/src/canonical_memory.rs#deliver`).
 - Correction: the spec cited assertion lines 159 and 196 inside the integration
   test; they are assertions, not production code.
 
