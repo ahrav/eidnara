@@ -2114,10 +2114,15 @@ says so.
   delete work on it as on any other, and `eidnara-host workspace show` prints the operator's id and the time of the
   archive. `eidnara-host workspace restore` ends the archive; each binding is then served the records that remain under
   its usual Find and Read rules. Neither is an operation of this contract. A transfer is the host's change of who
-  reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
-  are unchanged, and a mapped workspace is reached only while its project keeps its path. After a transfer, a record of
-  scope `principal` is served only to a version 2 binding of its principal that reaches the workspace's memory through
-  `memory` or a mapped alias.
+  reaches the id, a whole data root moved to another place while its daemon is stopped, or one workspace handed to
+  another data root. In each, keys and revisions are unchanged. In the first two, a mapped workspace is reached only
+  while its project keeps its path. After a transfer, a record of scope `principal` is served only to a version 2
+  binding of its principal that reaches the workspace's memory through `memory` or a mapped alias. One workspace is
+  handed to another data root by `eidnara-host workspace export` and `workspace import`, which are not operations of
+  this contract: keys and revisions are unchanged, and a record that one principal alone reads is carried only where the
+  operator names its principal in the target. The receiving data root is another store for a `write` sent again: a
+  hand-over carries no word of which writes took effect, so the same `write` sent there can take effect a second time; a
+  caller settles each write whose outcome it does not know ahead of the archive.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
