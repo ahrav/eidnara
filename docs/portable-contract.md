@@ -151,8 +151,9 @@ turned off.
 A `capture` answers `denied` for an unknown handle, for a `capture` before Bind and where step 4 fails. That answer is
 decided from the binding and the operation alone, before any part, queue or lease is read, and the capture takes no
 effect: it is the same answer, but for the request id, whatever else the request holds and whatever was handed in
-before. The section on Capture gives a further `denied` for capture that is turned off, and an archived workspace gives
-another, as the section on what a build serves describes.
+before. The section on Capture gives two further `denied`: one for capture that is turned off, and one for the `source`
+of a part, which is decided from the binding and the source's name alone. An archived workspace gives another, as the
+section on what a build serves describes.
 
 The refusal echoes the request id when the line yielded one: the line parses as one object with one member,
 whatever its name, that member's value is an object, the member names of both objects are text, and the value
@@ -1082,7 +1083,8 @@ whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes th
 every lease; `system`, a string of at most 65,536 bytes; `prompt`, a string of at most 262,144 bytes;
 `max_output_tokens`, a whole number of at least 1; and `lease_ms`, the milliseconds from this answer behind which the
 lease has ended. It can end sooner, as the form `result` gives. One `offer` can make several pieces, so a host asks
-until `idle`.
+until `idle`. To ask for work on parts it handed in before, a host that comes back binds to the same store, workspace and
+principal with the same `host_session`. Behind `idle`, parts of another host session can still wait.
 
 A provider makes work from the parts that were handed in under the binding's workspace, principal and host session and
 from records of `memory`, the memory of the binding's own workspace, whether or not Bind's `operations` lists `find`
@@ -1092,8 +1094,8 @@ each only by the `result` the host hands back. A host lists `infer` and hands pa
 parts and that memory to that model.
 
 `result` is an object that holds `work_id` and exactly one of `output`, a string of at most 131,072 bytes, and
-`outcome`. It answers `taken` where `work_id` names a lease that stands: the lease is over, and the answer says
-nothing of what was stored or of whether the provider could use the output. It answers `expired` where `work_id` names
+`outcome`. It answers `taken` where it takes the `result` under a lease that stands: the lease is over, and the answer
+says nothing of what was stored or of whether the provider could use the output. It answers `expired` where `work_id` names
 no lease that stands for this workspace, principal and host session, whatever the cause: its time ended, the piece was
 leased again, a result was handed back before, the provider restarted, or no such lease was given out. The result then
 takes no effect. So a result handed back twice takes effect at most once, and once a piece is leased again, no result
@@ -1187,7 +1189,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `written` | `write` | The write took effect, now or when it was first sent. For a `put` and a `correct`, keep the key and the revision, and confirm with Read before relying on the pair as current; for a `retire`, drop the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
-| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding has no capture, capture is turned off, or its workspace is archived; a `reach` changes none of these, and a new Bind does not lift an archive. |
+| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding does not serve capture, capture is turned off, its workspace is archived, or a part names an alias or a `source` that Bind's `sources` does not list or the build does not serve. A `reach` changes none of these, and a new Bind does not lift an archive. |
 | `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
 | an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
@@ -1878,9 +1880,13 @@ says so.
   wait; the user's file can ask for further readings. A lease lasts at most 180 seconds. The build holds one lease at a
   time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon, those of
   the product's integrations among them. It gives a part up at the ninth counted extraction failure; an unusable
-  extraction output counts, and a lease that lapses without a `result` does not. A part that has waited more than seven
-  days for extraction can expire unread. Where the model gives no output to hand back, the host sends no
-  `result` and lets the lease end. The build knows a part that is handed in again for at least 30 days from the first
+  extraction output counts, and so does a `refused` behind an extraction, and a `cancelled`, a `failed` and a lease that
+  lapses without a `result` do not. The wait before a part is handed out again for extraction grows with each time it was
+  handed out, from one second to 128 seconds; behind a counted failure or a `failed` the part can rest for up to six
+  hours. The part can come back alone or beside other parts than before. A part that has waited more than seven
+  days for extraction can expire unread. Where the model gives no output to hand back, the host can hand back the
+  `outcome` that the section on Capture gives for the cause, or hand back no `result` and let the lease end. The build
+  knows a part that is handed in again for at least 30 days from the first
   `offer` that queued it. The tool mode has no tool for a `capture`, whatever its launch lists. The pinned build
   refuses the line with `malformed_request` and the request id the line yields.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
