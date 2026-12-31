@@ -568,24 +568,42 @@ async function look(homes: Homes, reader: Begun, title: string): Promise<void> {
     );
 }
 
-/** Find through the tool mode of `eidnara-host`, one launch a line of `launches`, for every mark. */
+/**
+ * Find through the tool mode of `eidnara-host`, one launch a line of `launches`, for every mark. A launch with `reach`
+ * carries the host's `reach` for those projects of hers (the prototype's `--reach`), and asks every source at once.
+ */
 async function toolMode(
     world: World,
-    launches: { label: string; versions: number[]; principal: string; place: Place }[],
+    launches: {
+        label: string;
+        versions: number[];
+        principal: string;
+        place: Place;
+        reach?: Place[];
+    }[],
 ): Promise<void> {
-    for (const { label, versions, principal, place } of launches) {
+    for (const { label, versions, principal, place, reach = [] } of launches) {
+        const aliases = reach.map((reached) => `mine_${reached}`);
+        const sources = ["memory", ...aliases];
         const bind = {
             request_id: "launch",
             versions,
             workspace: "ws-1",
             principal,
             host_session: "tools-1",
-            sources: ["memory"],
-            operations: ["find", "read"],
+            sources,
+            operations: reach.length > 0 ? ["find", "read", "reach"] : ["find", "read"],
             directory: world.places[place],
             existing_project: true,
         };
-        const server = spawn(HOST_BIN, ["gateway", "--tools", JSON.stringify(bind)], {
+        const entries = reach.map((reached) => ({
+            source: `mine_${reached}`,
+            workspace: `ws-${reached}`,
+            directory: world.places[reached],
+            existing_project: true,
+        }));
+        const more = reach.length > 0 ? ["--reach", JSON.stringify(entries)] : [];
+        const server = spawn(HOST_BIN, ["gateway", "--tools", JSON.stringify(bind), ...more], {
             env: { XDG_DATA_HOME: world.dataDir },
             stdio: ["pipe", "pipe", "pipe"],
             timeout: 120_000,
@@ -597,16 +615,34 @@ async function toolMode(
         });
         server.stdin.on("error", () => undefined);
         await once(server, "spawn");
-        const lines: string[] = [`eidnara-host gateway --tools '${JSON.stringify(bind)}'`];
+        const lines: string[] = [
+            `eidnara-host gateway --tools '${JSON.stringify(bind)}'${more.length > 0 ? ` --reach '${more[1]}'` : ""}`,
+        ];
         const hit: string[] = [];
         try {
             const replies = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
             let id = 0;
+            if (reach.length > 0) {
+                server.stdin.write(
+                    `${JSON.stringify({ jsonrpc: "2.0", id: 0, method: "tools/list" })}\n`,
+                );
+                const { value: line } = await replies.next();
+                const listed = JSON.parse(String(line)) as {
+                    result?: {
+                        tools?: {
+                            inputSchema?: { properties?: { sources?: { description?: string } } };
+                        }[];
+                    };
+                };
+                lines.push(
+                    `tools/list, what memory_find's \`sources\` says: ${listed.result?.tools?.[0]?.inputSchema?.properties?.sources?.description}`,
+                );
+            }
             for (const mark of MARKS) {
                 id += 1;
                 const call = {
                     name: "memory_find",
-                    arguments: { query: mark, sources: ["memory"], limit: 8 },
+                    arguments: { query: mark, sources, limit: 8 },
                 };
                 server.stdin.write(
                     `${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: call })}\n`,
@@ -617,8 +653,12 @@ async function toolMode(
                 };
                 const answer =
                     reply.result?.structuredContent ?? (reply as Record<string, unknown>);
-                const results = (Array.isArray(answer.results) ? answer.results : []) as object[];
-                if (results.length > 0)
+                const results = (Array.isArray(answer.results) ? answer.results : []) as {
+                    source?: string;
+                }[];
+                if (results.length > 0 && reach.length > 0)
+                    hit.push(`${mark}(${results.map(({ source }) => source).join(",")})`);
+                else if (results.length > 0)
                     hit.push(results.length > 1 ? `${mark}x${results.length}` : mark);
                 lines.push(
                     `memory_find {"query":"${mark}"} -> ${results.length} result(s)${results.length === 0 ? `: ${JSON.stringify(answer).slice(0, 240)}` : ""}`,
@@ -630,7 +670,9 @@ async function toolMode(
         } finally {
             await stopChild(server);
         }
-        lines.push(`the launch's line on standard error: ${log.trim().slice(0, 700)}`);
+        lines.push(
+            `the server's exit status: ${server.exitCode ?? server.signalCode}; its lines on standard error: ${log.trim().slice(0, 900)}`,
+        );
         verbatim(`tool mode, ${label}`, lines.join("\n"));
         table.push(
             `| tool mode | ${label} | (no block) | (no request) | (no list) | ${hit.join(" ") || "none"} |`,
@@ -925,6 +967,20 @@ async function walk(world: World, homes: Homes): Promise<void> {
             principal: "tovik",
             place: "a",
         },
+        {
+            label: "a launch with `--reach`: her name, project b, with a and c reached",
+            versions: [1, 2],
+            principal: "mirel",
+            place: "b",
+            reach: ["a", "c"],
+        },
+        {
+            label: "a launch with `--reach`: tovik's name, project b, with a and c reached",
+            versions: [1, 2],
+            principal: "tovik",
+            place: "b",
+            reach: ["a", "c"],
+        },
     ]);
 
     section("6b. A host of its own: one Find over her three projects, by the contract's `reach`");
@@ -981,6 +1037,13 @@ async function walk(world: World, homes: Homes): Promise<void> {
             versions: [1, 2],
             principal: "mirel",
             place: "c",
+        },
+        {
+            label: "behind the correction, a launch with `--reach`: her name, project b, with a and c reached",
+            versions: [1, 2],
+            principal: "mirel",
+            place: "b",
+            reach: ["a", "c"],
         },
     ]);
     await projects("at the end");
