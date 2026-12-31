@@ -25,8 +25,9 @@
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. A record that repeats a key, or whose key,
 //! revision or text is out of the contract's bounds, is not sent, and the word is then `partial` too. Where the service
-//! denies her at any request, the word is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`.
-//! It is asked nothing more then, and the memory is searched without the records, which so leave no gap in the list.
+//! denies her at any request, the word is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`,
+//! and it is asked nothing more. Behind the Find, that alone costs one Find more, without the records, so that they
+//! leave no gap in the list. The line then holds what the second Find gave, which a memory written in between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where the service gives more than
 //! 1,024 records or a line over 8 MiB, or a memory changes at every Read. An end with 1 says what failed on standard
@@ -61,7 +62,6 @@ const EXIT_WAIT: Duration = Duration::from_secs(10);
 
 /// The phrase that says why the run ends with 1.
 type Fault = &'static str;
-
 const UNFOUND: Fault = "the Find was not served; see the gateway's log";
 
 /// What the service gave, or the outcome word for the source where it gave nothing: `denied` or `unavailable`.
