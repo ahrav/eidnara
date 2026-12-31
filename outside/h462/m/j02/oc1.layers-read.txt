@@ -1,0 +1,4 @@
+<W>/h/.config/opencode/config.json
+<W>/h/.config/opencode/opencode.json
+<W>/h/.config/opencode/opencode.jsonc
+<W>/proj/opencode.jsonc

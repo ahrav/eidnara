@@ -56,6 +56,13 @@ case "$id" in
   p09) mkdir -p "$W/h/.opencode" "$W/cfgdir"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/h/.opencode/opencode.json"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/cfgdir/opencode.json"; EXTRA+=("OPENCODE_CONFIG_DIR=$W/cfgdir") ;;
   p10) mkdir -p "$W/h/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/h/.opencode/opencode.json"; EXTRA+=("OPENCODE_DISABLE_PROJECT_CONFIG=1") ;;
   p11) printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/opencode.json"; sub; EXTRA+=("OPENCODE_DISABLE_PROJECT_CONFIG=1") ;;
+  j01) printf "%s\n" "{" "  // my settings" "  \"plugin\": [\"$PLUG\"], /* the memory plugin */" "  \"compaction\": { \"auto\": true, \"prune\": false }," "}" > "$UF" ;;
+  j02) printf "%s\n" "{" "  // the team's settings" "  \"compaction\": { \"auto\": true }, // keep OpenCode's own" "}" > "$W/proj/opencode.jsonc" ;;
+  r01) user_file "{\"plugin\": [\"$PLUG\"],\"compaction\": {\"auto\":true,\"prune\":false}}"; chmod 0444 "$UF" ;;
+  r02) printf "%s\n" "{\"compaction\": {\"auto\": true}}" > "$W/proj/opencode.json"; chmod 0444 "$W/proj/opencode.json"; chmod 0555 "$W/proj" ;;
+  e01) printf "%s\n" "{\"history_summarizer\": {\"model\": \"anthropic/claude-haiku-4-5\"}, \"compaction\": {\"enabled\": false}}" > "$W/h/.config/eidnara/eidnara.jsonc" ;;
+  e02) printf "%s\n" "{\"history_summarizer\": {\"model\": \"anthropic/claude-haiku-4-5\"}, \"compaction\": {\"enabled\": false}}" > "$W/h/.config/eidnara/eidnara.jsonc"; user_file "{\"plugin\": [\"$PLUG\"],\"compaction\": {\"auto\":true,\"prune\":false}}"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/proj/opencode.json"; sub ;;
+  e03) printf "%s\n" "{\"history_summarizer\": {\"model\": \"anthropic/claude-haiku-4-5\"}, \"compaction\": {\"enabled\": false}}" > "$W/h/.config/eidnara/eidnara.jsonc"; user_file "{\"plugin\": [\"$PLUG\"],\"compaction\": {\"auto\":true,\"prune\":false}}"; mkdir -p "$W/h/.opencode"; printf "%s\n" "{\"compaction\": {\"auto\": false}}" > "$W/h/.opencode/opencode.json" ;;
   a16) user_file "{\"plugin\": [\"$PLUG\"],\"compaction\": {\"auto\":true,\"prune\":false}}"; EXTRA+=('OPENCODE_DISABLE_AUTOCOMPACT=1') ;;
   b01) base_user ", \"$DCP\"" ;;
   b02) base_user ", \"$DCP@latest\"" ;;

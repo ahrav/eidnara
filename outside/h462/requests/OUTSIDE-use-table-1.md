@@ -61,3 +61,24 @@ The rows in which a second editor is in effect and the plugin is on, with doctor
 | p11 | proj/opencode.json: auto true; start below; OPENCODE_DISABLE_PROJECT_CONFIG=1 | pass | auto F, prune F, on | nothing | pass | auto F, prune F, on |
 
 A second run of the 33 states a00 to c05 gave the same lines in every record compared (the five outputs and the list of files written; the log's size apart): 33 of 33. The states p01 to p11 and g04 ran once.
+
+**Four further states of the repair itself**, run once, late in the seat, on the build of the branch's prototype (its fixer is the tip's; `m/j01`, `m/j02`, `m/r01`, `m/r02`). They hold:
+
+| state | what stands where | doctor | doctor --force | behind it |
+|---|---|---|---|---|
+| j01 | user's `opencode.jsonc` with a line comment, a block comment and a comma behind the last value; auto true | auto | "Fixed: Disabled auto-compaction"; the one value changed, comments and comma kept | auto false in effect, doctor passes |
+| j02 | the project's `opencode.jsonc` with comments; auto true | auto | the same, in `proj/opencode.jsonc` | auto false in effect, doctor passes |
+| r01 | user's `opencode.jsonc` with mode 0444; auto true | auto | "Fixed: Disabled auto-compaction": the file is replaced, its mode behind it 0444 | auto false in effect, doctor passes |
+| r02 | the project's `opencode.json` in a directory with mode 0555; auto true | auto | "FAIL Conflict repair failed: EACCES: permission denied, open '<W>/proj/opencode.json.<n>.tmp'", "Still unresolved after repair" | auto true, the plugin off, as before |
+
+r02 is the one place in the seat where a repair's line names a path.
+
+**Three states of the mirror**, run once, late in the seat, on the tip's build and on the prototype's (`m/e01`, `m/e02`, `m/e03`, `m/e0n-proto2`). Eidnara's own compaction is off in `eidnara.jsonc` (`"compaction": {"enabled": false}`), so OpenCode's is the one that should compact.
+
+| state | what stands where | in effect | doctor at the tip | `--force` at the tip | doctor with the prototype | `--force` with the prototype |
+|---|---|---|---|---|---|---|
+| e01 (control) | user's `opencode.jsonc`: auto false | auto false | "WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled" | "Fixed: Enabled auto-compaction" in the user's file | the same | the same |
+| e02 | user's file: auto true; `proj/opencode.json`: auto false; start below | auto false | "PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)" | wrote nothing | the warning of e01 | "Fixed: Enabled auto-compaction" in `proj/opencode.json`; auto true in effect |
+| e03 | user's file: auto true; `~/.opencode/opencode.json`: auto false | auto false | the same PASS line | wrote nothing | the warning of e01 | "Fixed: Enabled auto-compaction" in `~/.opencode/opencode.json`; auto true in effect |
+
+In e02 and e03 at the tip neither Eidnara nor OpenCode compacts the session, and the plugin's log says "no conflicts detected, plugin enabled".

@@ -1,0 +1,10 @@
+diff -ru before.files/h/.config/opencode/opencode.jsonc after.files/h/.config/opencode/opencode.jsonc
+--- before.files/h/.config/opencode/opencode.jsonc	2026-12-31 19:35:55.400518122 +0000
++++ after.files/h/.config/opencode/opencode.jsonc	2026-12-31 19:35:56.400520455 +0000
+@@ -2,5 +2,5 @@
+   "$schema": "https://opencode.ai/config.json",
+   // my settings
+   "plugin": ["file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin"], /* the memory plugin */
+-  "compaction": { "auto": true, "prune": false },
++  "compaction": { "auto": false, "prune": false },
+ }

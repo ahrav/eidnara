@@ -39,9 +39,9 @@ Real OpenCode 1.19.6 sessions over the repository's runner (mock provider, fixtu
 | large-12000 | control, above-auto | as above | enabled | 11, 11 | 6, 6 | 0 compaction calls in both: the two arms are equal | 11 of 11 |
 | dcp-path, twice | control | | enabled | 11 | 6 | `<session-history>` part in 11 of 11 | 11 of 11 |
 | | dcp-path | DCP 3.2.2 by `file://` path behind Eidnara (b04) | enabled | 11 | 0 | DCP's `compress` beside Eidnara's tools in 11; `<session-history>` part in 0; from the fold on 6 of 6 requests open with an assistant's message | 11 of 11 |
-| dcp-more | above-dcp | DCP by name in `proj/.opencode/opencode.json`, session below (b14) | enabled | 11 | 0 | the same as dcp-path: 0 with the part, 6 of 6 open with an assistant's message | 10 of 10 |
-| | dcp-first | DCP by path ahead of Eidnara | enabled | 11 | 6 | the part in 11 of 11, DCP's tags and tool beside it | 10 of 10 |
-| prune (200,000 window, 8 tool calls of 48,000 bytes) | control | | enabled | 18 | not counted | 0 tool outputs cleared | 17 of 17 |
+| dcp-more, twice | above-dcp | DCP by name in `proj/.opencode/opencode.json`, session below (b14) | enabled | 11 | 0 | the same as dcp-path: 0 with the part, 6 of 6 open with an assistant's message | 10 of 10 |
+| | dcp-first | DCP by path ahead of Eidnara | enabled | 11 | 6 | the part in 11 of 11, DCP's tags and tool beside it | 10 of 10, 11 of 11 |
+| prune, twice (200,000 window, 8 tool calls of 48,000 bytes) | control | | enabled | 18 | not counted | 0 tool outputs cleared | 17 of 17 |
 | | above-prune | `proj/opencode.json` prune true, session below (a07) | enabled | 18 | not counted | "[Old tool result content cleared]" in 4 requests; 4 of 8 outputs cleared at the end; last request 198,309 bytes against 391,154 | 17 of 17 |
 
 The three cases in which the first half of O5.3 was not met, each with Eidnara's log saying `applied true` for every pass and no line about the other editor: `above-auto` (a fold applied, then the history advanced by OpenCode's compaction one request later), `dcp-path` and `above-dcp` (the fold's removal reached the model, its summary did not, 0 of 6 requests), `above-prune` (four tool outputs that Eidnara served were cleared by OpenCode).
@@ -70,6 +70,8 @@ At the provider with the prototype's plugin: `above-auto` 0 of 14 requests with 
 
 `eidnara doctor --harness pi` in a scratch home whose `settings.json` lists Eidnara's package, a second package of mine that cuts every request to its newest six messages, and Pi's own `"compaction": {"enabled": true}` (`pi/doctor-second-package.txt`): "PASS No conflicting Eidnara entries in Pi packages[]", "INFO Other Pi extensions registered: <W>/pruner", and no line on Pi's own compaction. Doctor has no notion of a second editor in Pi: the one check is for a second entry of Eidnara's own. The README says as much in one sentence ("In Pi an extension that writes into your first prompt is not noticed either") and seat h416 has what such a package does to the report. No session was run here.
 
+`eidnara setup --harness pi --dry-run` in the same home has no line on Pi's own compaction or on the second package either (`pi/setup-dry-run.txt`).
+
 ### E. The sentences of the documents, held against the runs
 
 | sentence | where | runs | verdict |
@@ -79,6 +81,7 @@ At the provider with the prototype's plugin: `above-auto` 0 of 14 requests with 
 | "Read back: ... opencode.jsonc → compaction.auto=false, compaction.prune=false" and "Compaction: OpenCode compaction.auto=false and compaction.prune=false" | setup's screen | s01, s04 | contradicted by `opencode debug config` in the same directory |
 | "PASS No conflicts detected (compaction, DCP, OMO hooks)" | doctor's screen | the 14 rows of part 1 | contradicted by `opencode debug config` |
 | "Fold authority: Eidnara folds" | setup's summary | s07 | contradicted: the plugin's log at the next start says disabled |
+| "PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)" | doctor's screen | e02, e03 | contradicted: `opencode debug config` in the same directory shows `"auto": false`, and nothing compacts the session |
 | "Run 'doctor --force' to repair these conflicts" | doctor's screen | c01, c02, b09, a09 | not kept: `--force` wrote 0 files in 4 of 4 |
 | "A conflict fix that you accept here, with `doctor --force` or in OpenCode's dialog can edit a file in your own directory too" | `packages/cli/README.md` lines 43 to 45 | a04, a05, a08, a11, b10, b13, g04, s06 | holds, and leaves out that it edits the project's file and the file that `OPENCODE_CONFIG` names |
 | "a `@tarquinen/opencode-dcp` plugin entry removed" | README line 1549 | b12, b13, s09 | holds by the letter; the entry in `tui.json(c)` stays |
@@ -88,4 +91,4 @@ At the provider with the prototype's plugin: `above-auto` 0 of 14 requests with 
 | "Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative" | doctor's screen | all | holds; it is printed above "No conflicts detected" in the 14 rows, as information |
 | "none is found once it was removed, as can happen when ... the harness has made a summary of its own" | README, "Context management" | `above-auto` | the cause was seen (the daemon starts the session over); the search itself was not run |
 
-Thirteen sentences: six contradicted or not kept, two that hold and leave out what the run showed, four that hold, and one whose cause was seen and whose effect was not run.
+Fourteen sentences: seven contradicted or not kept, two that hold and leave out what the run showed, four that hold, and one whose cause was seen and whose effect was not run.

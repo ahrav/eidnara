@@ -1,0 +1,58 @@
+$ scripts/forbid-comment-markers.sh && bun run typecheck && bun run lint && bun run test && bun run build && git diff --exit-code -- packages/opencode-plugin/src/tui-compiled && ! git ls-files --other
+$ tsc -p tsconfig.json && bun run --cwd packages/shm-native typecheck && bun run --cwd packages/fs-observer typecheck && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plu
+$ tsc --noEmit
+$ tsc --noEmit
+$ tsc -p tsconfig.build.json
+$ tsc --noEmit && tsc -p tsconfig.scripts.json && tsc -p tsconfig.tui.json
+$ tsc -p ../fs-observer/tsconfig.build.json && tsc --noEmit
+$ tsc --noEmit
+$ tsc --noEmit -p tsconfig.json
+$ bun run --cwd packages/fs-observer lint && bun run --cwd packages/opencode-plugin lint && bun run --cwd packages/pi-plugin lint && bun run --cwd packages/cli lint && bun run --cwd packages/e2e-tests
+$ biome check .
+$ biome check .
+$ biome check .
+$ biome check .
+$ biome check .
+$ bun run --cwd packages/shm-native test && bun run --cwd packages/fs-observer test && bun run --cwd packages/opencode-plugin test && bun run --cwd packages/pi-plugin test && bun run --cwd packages/cl
+$ bun test tests
+ 30 pass
+ 0 fail
+Ran 30 tests across 1 file. [1321.00ms]
+$ bun test
+ 47 pass
+ 0 fail
+Ran 47 tests across 2 files. [2.95s]
+$ bun test
+ 7827 pass
+ 2 skip
+ 0 fail
+Ran 7829 tests across 238 files. [219.73s]
+$ bun test
+ 1835 pass
+ 0 fail
+Ran 1835 tests across 59 files. [93.18s]
+$ bun test
+ 1082 pass
+ 3 skip
+ 0 fail
+Ran 1085 tests across 49 files. [98.84s]
+$ bun run ensure:plugin-dist && bun test scripts src
+$ test -f ../opencode-plugin/dist/index.js || bun run --cwd ../opencode-plugin build
+ 1290 pass
+ 18 skip
+ 0 fail
+Ran 1308 tests across 85 files. [159.75s]
+ 307 pass
+ 0 fail
+Ran 307 tests across 17 files. [17.70s]
+$ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packages/pi-plugin build && bun run --cwd pack
+$ bun build index.ts --outfile index.js --target node --format esm
+$ tsc -p tsconfig.build.json
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite 
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --exter
+$ rm -rf dist
+$ bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format e
+$ rm -rf dist
+check:repo exit=0

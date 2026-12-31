@@ -1,0 +1,192 @@
+{
+ "arm": "control",
+ "pluginSaid": [
+  "[eidnara] no conflicts detected, plugin enabled"
+ ],
+ "notes": [],
+ "toolCalls": 8,
+ "passes": [
+  "HARD/first_render/applied=true/in=1/out=3/row=1",
+  "HARD/epoch_change/applied=true/in=2/out=4/row=3",
+  "SOFT+/none/applied=true/in=4/out=6/row=4",
+  "SOFT+/none/applied=true/in=5/out=7/row=6",
+  "SOFT+/none/applied=true/in=7/out=9/row=7",
+  "SOFT+/none/applied=true/in=8/out=10/row=9",
+  "SOFT+/none/applied=true/in=10/out=12/row=10",
+  "SOFT+/none/applied=true/in=11/out=13/row=12",
+  "SOFT+/none/applied=true/in=13/out=15/row=13",
+  "SOFT+/none/applied=true/in=14/out=16/row=15",
+  "SOFT+/none/applied=true/in=16/out=18/row=16",
+  "SOFT+/none/applied=true/in=17/out=19/row=18",
+  "SOFT+/none/applied=true/in=19/out=21/row=19",
+  "SOFT+/none/applied=true/in=20/out=22/row=21",
+  "SOFT+/none/applied=true/in=22/out=24/row=22",
+  "SOFT+/none/applied=true/in=23/out=25/row=24",
+  "SOFT+/none/applied=true/in=25/out=27/row=26"
+ ],
+ "logLinesNamingPrune": 0,
+ "rows": [
+  {
+   "turn": "run step 1",
+   "counted": 2069,
+   "toolResults": 0,
+   "cleared": 0,
+   "whole": 0,
+   "eidnaraTools": 4,
+   "bytes": 273
+  },
+  {
+   "turn": "run step 1",
+   "counted": 14245,
+   "toolResults": 1,
+   "cleared": 0,
+   "whole": 1,
+   "eidnaraTools": 4,
+   "bytes": 48980
+  },
+  {
+   "turn": "run step 2",
+   "counted": 14279,
+   "toolResults": 1,
+   "cleared": 0,
+   "whole": 1,
+   "eidnaraTools": 4,
+   "bytes": 49113
+  },
+  {
+   "turn": "run step 2",
+   "counted": 26455,
+   "toolResults": 2,
+   "cleared": 0,
+   "whole": 2,
+   "eidnaraTools": 4,
+   "bytes": 97820
+  },
+  {
+   "turn": "run step 3",
+   "counted": 26489,
+   "toolResults": 2,
+   "cleared": 0,
+   "whole": 2,
+   "eidnaraTools": 4,
+   "bytes": 97953
+  },
+  {
+   "turn": "run step 3",
+   "counted": 38665,
+   "toolResults": 3,
+   "cleared": 0,
+   "whole": 3,
+   "eidnaraTools": 4,
+   "bytes": 146660
+  },
+  {
+   "turn": "run step 4",
+   "counted": 38699,
+   "toolResults": 3,
+   "cleared": 0,
+   "whole": 3,
+   "eidnaraTools": 4,
+   "bytes": 146794
+  },
+  {
+   "turn": "run step 4",
+   "counted": 50876,
+   "toolResults": 4,
+   "cleared": 0,
+   "whole": 4,
+   "eidnaraTools": 4,
+   "bytes": 195502
+  },
+  {
+   "turn": "run step 5",
+   "counted": 50910,
+   "toolResults": 4,
+   "cleared": 0,
+   "whole": 4,
+   "eidnaraTools": 4,
+   "bytes": 195637
+  },
+  {
+   "turn": "run step 5",
+   "counted": 63087,
+   "toolResults": 5,
+   "cleared": 0,
+   "whole": 5,
+   "eidnaraTools": 4,
+   "bytes": 244345
+  },
+  {
+   "turn": "run step 6",
+   "counted": 63120,
+   "toolResults": 5,
+   "cleared": 0,
+   "whole": 5,
+   "eidnaraTools": 4,
+   "bytes": 244480
+  },
+  {
+   "turn": "run step 6",
+   "counted": 75297,
+   "toolResults": 6,
+   "cleared": 0,
+   "whole": 6,
+   "eidnaraTools": 4,
+   "bytes": 293188
+  },
+  {
+   "turn": "run step 7",
+   "counted": 75331,
+   "toolResults": 6,
+   "cleared": 0,
+   "whole": 6,
+   "eidnaraTools": 4,
+   "bytes": 293323
+  },
+  {
+   "turn": "run step 7",
+   "counted": 87508,
+   "toolResults": 7,
+   "cleared": 0,
+   "whole": 7,
+   "eidnaraTools": 4,
+   "bytes": 342031
+  },
+  {
+   "turn": "run step 8",
+   "counted": 87542,
+   "toolResults": 7,
+   "cleared": 0,
+   "whole": 7,
+   "eidnaraTools": 4,
+   "bytes": 342166
+  },
+  {
+   "turn": "run step 8",
+   "counted": 99719,
+   "toolResults": 8,
+   "cleared": 0,
+   "whole": 8,
+   "eidnaraTools": 4,
+   "bytes": 390874
+  },
+  {
+   "turn": "a short turn",
+   "counted": 99753,
+   "toolResults": 8,
+   "cleared": 0,
+   "whole": 8,
+   "eidnaraTools": 4,
+   "bytes": 391011
+  },
+  {
+   "turn": "another short turn",
+   "counted": 99789,
+   "toolResults": 8,
+   "cleared": 0,
+   "whole": 8,
+   "eidnaraTools": 4,
+   "bytes": 391154
+  }
+ ]
+}
