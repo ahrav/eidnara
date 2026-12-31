@@ -36,6 +36,7 @@ correction said once more with no name) or `contest` (a trial of the extractor's
 - `typed-walk-at-the-tip/`: one run of the tree's own `typed-walk.ts` at the same tip, as a control.
 - `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 13, 169 records): one line a
   record, counted, as `for f in runs/run*/*.json; do jq -r -f summary.jq $f; done | sort | uniq -c` gives it.
+- `requests/`: the seat's requests as filed, the lead's answer to the bet among them.
 - `resumed-task-checks-its-name.patch`: the two commits of this branch on the example and its tests as one patch against
   the default branch's tip.
 
