@@ -1201,6 +1201,26 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
+/// The sentence of a `partial` Find whose gap is `scan_bound`: the word's row and, on a line behind it, the gap's word
+/// and what it asks of the caller of a tool. That is the mode's own sentence for this build, written by hand here and
+/// held to the words of the gap's row that it keeps.
+fn partial_at_the_scan_bound() -> String {
+    let kept = "Accept the partial results; the same call over the same records meets the same bound, and a query of \
+        fewer or rarer words reaches further. A record that lies past the bound is returned by no such call; \
+        `memory_read` of its key is under no scan bound. A `partial` report with no results does not say that nothing \
+        matched.";
+    let row = action("scan_bound");
+    for words in [
+        "Accept the partial results; ",
+        " meets the same bound, and a ",
+        " is under no scan bound. A ",
+        "`partial` report with no results does not say that nothing matched",
+    ] {
+        assert!(row.contains(words) && kept.contains(words), "{words}");
+    }
+    format!("{}\nscan_bound: {kept}", sentence("partial"))
+}
+
 /// The sentence of a refused call: what was wrong, and the act.
 fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
@@ -1319,7 +1339,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let asks = [
         ("complete", WITH_RESULTS.to_owned(), harbor()),
         ("complete", WITH_RESULTS.to_owned(), of(harbor(), json!(["other", "memory"]))),
-        ("partial", sentence("partial"), find("r", &handle, "lantern")),
+        ("partial", partial_at_the_scan_bound(), find("r", &handle, "lantern")),
         ("denied", sentence("denied"), of(harbor(), json!(["other"]))),
         ("malformed_request", no_source, of(harbor(), json!([]))),
         ("content", sentence("content"), read("r", &handle, &key(&single), 1)),
@@ -1546,9 +1566,9 @@ async fn an_answer_without_a_label_is_as_today() {
 /// O1.5: a Find's sentence goes by its `memory` report and by whether it has a result. Beside `complete` it sends to
 /// `memory_read` where there is one and says that nothing matched where there is none; beside every other report it is
 /// the word's, also where the answer holds no result, as a `partial` one does whose scan stopped behind an expired
-/// record. Another source's report beside it moves nothing. All else is the plain gateway's answer, as [`compared`] has
-/// it. A mode that goes by the word alone fails, and so does one that says that nothing matched wherever the results
-/// are empty.
+/// record; and beside `partial` the gap's line stands behind it. Another source's report beside it moves nothing. All
+/// else is the plain gateway's answer, as [`compared`] has it. A mode that goes by the word alone fails, and so does
+/// one that says that nothing matched wherever the results are empty, and one that leaves the gap unexplained.
 #[tokio::test]
 async fn a_finds_sentence_goes_by_its_report_and_its_results() {
     let mut daemon = Daemon::start().await;
@@ -1574,8 +1594,8 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
     let asks = [
         ("complete", 1, find("r", &handle, "harbor"), WITH_RESULTS.to_owned()),
         ("complete", 0, find("r", &handle, "meadow"), NOTHING_MATCHED.to_owned()),
-        ("partial", 1, find("r", &handle, "lantern"), sentence("partial")),
-        ("partial", 0, find("r", &handle, "ferry"), sentence("partial")),
+        ("partial", 1, find("r", &handle, "lantern"), partial_at_the_scan_bound()),
+        ("partial", 0, find("r", &handle, "ferry"), partial_at_the_scan_bound()),
         ("denied", 0, elsewhere, sentence("denied")),
         ("complete", 0, beside, NOTHING_MATCHED.to_owned()),
         ("unavailable", 0, find("r", &handle, "harbor"), sentence("unavailable")),
