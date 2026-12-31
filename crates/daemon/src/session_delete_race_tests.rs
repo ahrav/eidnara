@@ -809,7 +809,10 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
                 ("the end", native.unanswered_for_test() == 1),
                 ("the repeat", native.held_repeats_for_test() == ["theirs"]),
                 ("what was handed in", checkpoint(&handed_in).is_none()),
-                ("the usage", usage.status(&theirs).is_some()),
+                (
+                    "the usage",
+                    json!(usage.status(&theirs))["session"].is_array(),
+                ),
             ];
             assert_eq!(held, held.map(|(name, _)| (name, stays)), "the other's");
             assert!(stays || native.held_repeats_for_test().is_empty());

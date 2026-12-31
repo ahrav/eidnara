@@ -3,8 +3,9 @@
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
 //! version 2's `reach`, `end`, `write` and `capture`, Find and Read through named gateways. A gateway starts at the first
-//! call that names it, holds at most one binding, and ends at `close`, and may end at a restart of the store; closing a
-//! gateway and binding it again is how a case restarts one.
+//! call that names it, holds at most one binding, and ends at `close`. A provider may end one that was never bound at a
+//! restart of the store, and a bound one may end behind an answer that may have found the store lost. Closing a gateway
+//! and binding it again is how a case restarts one.
 //!
 //! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
@@ -58,9 +59,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// and the scope `workspace` with neither name under version 1. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
 /// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
-/// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
-/// unavailable the run takes no such result of `memory`, nor of a source that a store state put behind, and no report of
-/// either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
+/// those of that copy: the run compares the pairs, and does not see which state the provider searched. While the store
+/// is lost to the gateway the run takes no such result of `memory`, nor of a source that a store state put behind, and
+/// no report of either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
 /// to the memories of the workspace the alias reaches, until an `end` names the alias: then it reaches none.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
@@ -187,7 +188,8 @@ pub trait Provider {
     ) -> Result<ReadAnswer, ProviderError>;
 
     /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
-    /// and no close ended. A restart of the store may have ended it already, and the close then passes.
+    /// and no close ended. Where the provider ended one that was never bound at a restart, or a bound one ended behind an
+    /// answer that may have found the store lost, the close passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
     /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
@@ -348,17 +350,22 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find, Read and allowed `write` or `capture` that would reach it answers
-    /// `unavailable`, a Bind or a `reach` that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
-    /// memory is an error of the provider, which holds no store to write to.
+    /// The store cannot be reached until a [`Restarted`](Self::Restarted) behind it: every Find, Read and allowed `write`
+    /// or `capture` that would reach it answers `unavailable`, a Bind or a `reach` that passes the checks ahead of the
+    /// store is refused with `daemon_unreachable`, and a statement that writes a memory is an error of the provider, which
+    /// holds no store to write to.
     Unavailable,
-    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement, erase, delete
-    /// and part handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease ends
-    /// with it, and the parts of its piece wait again. No binding outlives it: the loader refuses the step where a
-    /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
-    /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
-    /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
-    /// run does not see whether the store stopped, so a provider holds that by a test of its own.
+    /// The store stops and comes back in this one step, or comes back alone where it is
+    /// [`Unavailable`](Self::Unavailable), with every record, pair, caution, hide, retirement, erase, delete and part
+    /// handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease
+    /// ends with it, and the parts of its piece wait again. To a gateway that was bound and is not closed, also behind an
+    /// `end` of its binding, the store stays lost until its `close`: its Finds and Reads answer as behind
+    /// [`Unavailable`](Self::Unavailable), and a Bind on its name is refused with `already_bound`. The loader refuses a
+    /// `reach`, an `end`, a `write` or a `capture` on it, and a Bind behind a Find or a Read that it sent to the lost store,
+    /// at which it may have ended. A Bind on another gateway is answered as at a store that stands. A provider may keep a
+    /// gateway that was never bound across the step or end it there, and a later call on its name and its `close` pass
+    /// either way. The run sees that the store stopped only in what a gateway bound ahead of the step answers behind it, so
+    /// a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired, hidden, erased or

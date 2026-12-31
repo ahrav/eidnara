@@ -292,7 +292,7 @@
         {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
-            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
+            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing; and a note that the agent writes in a session that names a person is served to that person's sessions alone, while one whose call says that it is for the project is served to every session",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -504,6 +504,22 @@
             "path": "tests/command-run-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request; a mark typed in the form that its answer prints reaches the daemon with each of its flags",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "history edits where nobody but Pi summarizes (#2431): the same as history-edits-opencode in the Pi process with the built extension",
             "contract_refs": [
                 "U5-PORT"
             ]

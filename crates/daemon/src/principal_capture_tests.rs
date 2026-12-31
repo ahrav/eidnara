@@ -174,12 +174,20 @@ impl Rig {
     }
 
     /// Writes `text` as the agent does with the memory tool on `route`: `mem-agent`, a memory of the workspace.
-    async fn note(&self, (channel, session, _): Route, text: &str) {
-        let note = json!({"op": "insert_decision", "spec": {
+    async fn note(&self, route: Route, text: &str) {
+        self.note_kept(route, text, false).await;
+    }
+
+    /// The same note, kept for the person of `route` alone where `own` is set.
+    async fn note_kept(&self, (channel, session, _): Route, text: &str, own: bool) {
+        let mut note = json!({"op": "insert_decision", "spec": {
             "decision_id": "dec-agent", "object_id": "mem-agent", "domain_id": "memory",
             "decision_kind": "PROJECT_RULES", "payload": {"summary": text, "rationale": ""},
             "source_id": "eidnara_memory", "source_revision": 1,
         }});
+        if own {
+            note["spec"]["principal_only"] = json!(true);
+        }
         let commit = kernel_route_fixtures::commit_request;
         let request = commit(&self.project, session, "note", vec![note], Vec::new());
         let route = test_route(channel);
@@ -218,6 +226,30 @@ impl Rig {
         let ids: Vec<_> = ids.map(|object| object.object_id).collect();
         let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
         rows.into_iter().map(|row| row.payload.rationale).collect()
+    }
+
+    /// Every column of the rows that hold the memory `id`, of its events, and of the admissions of it and of its lineage.
+    fn bytes_of(&self, id: &str) -> Vec<String> {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let mut held = Vec::new();
+        for of_it in [
+            "object_registry WHERE object_id=?1",
+            "decisions WHERE object_id=?1",
+            "decision_events WHERE decision_id IN (SELECT decision_id FROM decisions WHERE object_id=?1)",
+            "admission_decisions WHERE subject_object_id=?1",
+            "admission_decisions WHERE subject_object_id IS NULL AND (source_kind, source_id) IN
+                (SELECT source_kind, source_id FROM object_registry WHERE object_id=?1)",
+        ] {
+            let sql = format!("SELECT * FROM {of_it} ORDER BY 1, 2");
+            let mut rows = db.prepare(&sql).unwrap();
+            let columns = rows.column_count();
+            let mut rows = rows.query([id]).unwrap();
+            while let Some(row) = rows.next().unwrap() {
+                held.extend((0..columns).map(|at| format!("{:?}", row.get_ref(at).unwrap())));
+            }
+        }
+        held
     }
 
     /// Of each live row that capture wrote with `text` in it: its domain, its scope and what it says of its writer
@@ -752,6 +784,45 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
     }
 }
 
+/// A person's correction that names an agent's note as what it replaces leaves the workspace's note byte for byte, for
+/// every reader, and stands beside it. A note that is her own record goes with her correction. Rejects a replacement
+/// that goes by the note's lineage and not by whom it is kept for, and one that leaves every note. Her own reject of the
+/// workspace's note then takes it off the page that each reader's list and the plugin's own search read, and leaves her
+/// sentence there.
+#[tokio::test]
+async fn a_persons_correction_takes_her_own_note_along_and_leaves_the_workspaces() {
+    const NOTE: &str = "Release branches are cut from main on Thursdays.";
+    for own in [false, true] {
+        let rig = Rig::new().await;
+        rig.note_kept(ALICE, NOTE, own).await;
+        let before = rig.bytes_of("mem-agent");
+        assert!(!before.is_empty());
+        rig.state(ALICE, ("m1", "user", TUESDAY), |existing| {
+            replacing(TUESDAY, &offered_id(existing, NOTE, None))
+        })
+        .await;
+        assert_eq!(rig.bytes_of("mem-agent") == before, !own, "own: {own}");
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let live = kernel.known_as_of(kernel.tip().unwrap()).unwrap().objects;
+        let is_live = live.iter().any(|object| object.object_id == "mem-agent");
+        assert_eq!(is_live, !own, "own: {own}");
+        let pages = async |serves_note: bool| {
+            for (reader, serves_hers) in [(ALICE_LATER, true), (BOB, false), (NOBODY, false)] {
+                let page = rig.page(reader).await;
+                let serves = |said: &str| page.iter().any(|(text, _)| text == said);
+                let served = (serves(NOTE), serves(&stated(TUESDAY)));
+                let expected = (serves_note, serves_hers);
+                assert_eq!(served, expected, "{reader:?}, own: {own}: {page:?}");
+            }
+        };
+        pages(!own).await;
+        if !own {
+            rig.reject(ALICE, NOTE).await;
+            pages(false).await;
+        }
+    }
+}
+
 /// What ends a row of the workspace where nobody is named leaves it on a named route: her word that the workspace's work
 /// is done, and her correction of a statement that names the workspace's note under `restates`. Each of the two rows
 /// stands byte for byte.
@@ -778,24 +849,7 @@ async fn a_persons_word_ends_no_work_and_no_restated_note_of_the_workspace() {
         let sql = "SELECT object_id FROM decisions WHERE object_id GLOB 'mem*'
             AND json_extract(CAST(decision_payload AS TEXT), '$.summary')=?1";
         let work_id: String = (db.query_row(sql, [stated(WORK)], |row| row.get(0))).unwrap();
-        // Every column of the rows that hold a memory, and of those that judge it.
-        let bytes_of = |id: &str| {
-            let mut held = Vec::new();
-            for of_it in [
-                "object_registry WHERE object_id",
-                "decisions WHERE object_id",
-                "admission_decisions WHERE subject_object_id",
-            ] {
-                let mut rows = db.prepare(&format!("SELECT * FROM {of_it}=?1")).unwrap();
-                let columns = rows.column_count();
-                let mut rows = rows.query([id]).unwrap();
-                while let Some(row) = rows.next().unwrap() {
-                    held.extend((0..columns).map(|at| format!("{:?}", row.get_ref(at).unwrap())));
-                }
-            }
-            held
-        };
-        let before = ["mem-agent", &work_id].map(bytes_of);
+        let before = ["mem-agent", &work_id].map(|id| rig.bytes_of(id));
         rig.state(route, ("m3", "user", TUESDAY), |existing| {
             let said = ids_containing(existing, &stated(THURSDAY)).remove(0);
             replacing(TUESDAY, &said)
@@ -806,7 +860,7 @@ async fn a_persons_word_ends_no_work_and_no_restated_note_of_the_workspace() {
             ..classed(DONE, "status")
         })
         .await;
-        let after = ["mem-agent", &work_id].map(bytes_of);
+        let after = ["mem-agent", &work_id].map(|id| rig.bytes_of(id));
         for (after, before) in after.iter().zip(&before) {
             assert_eq!(after == before, stands, "{route:?}: {before:?}");
         }
@@ -1190,8 +1244,8 @@ async fn a_repeat_of_an_old_value_that_changes_a_row_of_her_own_is_stored() {
 }
 
 /// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
-/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
-/// offered no row, and the answer is the same.
+/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the workspace's row,
+/// which she may not replace, leaves the request, and the answer is the same.
 #[tokio::test]
 async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
     for (reads, failures, approved) in [(false, 0, 0), (true, 0, 1), (false, 2, 0), (true, 2, 1)] {
@@ -1245,6 +1299,35 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             "{reads} behind {failures}"
         );
     }
+}
+
+/// Behind two failures her correction is extracted beside her own row, which it
+/// replaces, and without the workspace's, which stays.
+#[tokio::test]
+async fn a_persons_request_behind_two_failures_keeps_her_own_row_and_not_the_workspaces() {
+    const FRIDAY: &str = "Release branches are cut from main every Friday.";
+    let rig = Rig::new().await;
+    for (route, text) in [(NOBODY, THURSDAY), (ALICE, FRIDAY)] {
+        rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+    let (channel, session, _) = ALICE;
+    let messages = [("m2", "user", TUESDAY)];
+    let jobs = enqueue(&rig.handler, channel, session, &messages).await;
+    let key = rig.reader(ALICE).reader_key();
+    let queued = rig.store.capture_row_for_test(&key, &jobs[0]);
+    for _ in 0..2 {
+        let failed = (rig.store).fail_memory_capture(queued, "model_failed", 0, true, now_ms());
+        failed.unwrap();
+    }
+    drain(&rig.handler, channel, session, &messages, |_, rows| {
+        assert_eq!(offered_texts(rows), [stated(FRIDAY)]);
+        assert_eq!(rows[0]["can_replace"], true);
+        vec![replacing(TUESDAY, rows[0]["id"].as_str().unwrap())]
+    })
+    .await;
+    let stored = [THURSDAY, FRIDAY, TUESDAY].map(|text| rig.rows_of(text).len());
+    assert_eq!(stored, [2, 0, 2]);
 }
 
 /// PV2. A row that capture may replace on no route, one written by neither capture nor the memory tool, is no row

@@ -24,7 +24,7 @@ use super::support::kernel_daemon::{
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
-const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it\n";
+const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it\n";
 const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
 const OPEN: &str = "{\"state\":\"open\"}\n";
 const SUBJECT: &str = "workspace-a";
@@ -32,7 +32,7 @@ const SUBJECT: &str = "workspace-a";
 /// Runs `workspace archive` or `workspace restore` as `operator`: its status and both of its streams.
 fn act(root: &Path, act: &str, workspace: &str, operator: &str) -> (i32, String, String) {
     let args = ["--workspace", workspace, "--operator", operator];
-    ended(workspace_command(root, act, &args))
+    ended_under(root, workspace_command(root, act, &args))
 }
 
 pub fn archive(root: &Path, workspace: &str) {
@@ -306,7 +306,7 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
             "--operator",
             OPERATOR,
         ];
-        ended(erase_command(&root, &args))
+        ended_under(&root, erase_command(&root, &args))
     };
     let erased = erase(SUBJECT, "ours-other");
     assert_eq!((erased.0, printed(&erased.1)), (0, done()), "{erased:?}");
@@ -420,7 +420,7 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
     let texts = needles(&root, &["ours-other"]);
-    let show = || ended(show_command(&root, &["--workspace", SUBJECT]));
+    let show = || ended_under(&root, show_command(&root, &["--workspace", SUBJECT]));
     let read = "eidnara-host workspace: read; nothing was written\n";
     let shown = |memories: usize, state: &str| {
         let line = format!("{{\"memories\":{memories},\"kept_for_one_person\":0,{state}}}\n");
@@ -716,7 +716,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     assert_eq!(shown().await, "archived");
     let tip = daemon.tip();
     let mark = json!({"op": "disposition", "object_id": "note", "event": "mark_stale"});
-    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark]);
+    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark.clone()]);
     preview["preview"] = json!(true);
     let refused = daemon.call(preview).await;
     assert_eq!(
@@ -727,6 +727,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     for (key, operation) in [
         ("late", insert("late", "late")),
         ("retire", retire_decision("note")),
+        ("stale", mark),
     ] {
         let refused = daemon.commit(key, vec![operation]).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"), "{key}");
@@ -839,7 +840,7 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
                 .flat_map(|path| ["--directory", path.to_str().unwrap()]),
         );
         let line = format!("eidnara-host workspace: {act} {line}; nothing was written\n");
-        let ended = ended(workspace_command(&root, act, &args));
+        let ended = ended_under(&root, workspace_command(&root, act, &args));
         assert_eq!(ended, (1, String::new(), line));
     };
     for act in ["archive", "restore", "export"] {

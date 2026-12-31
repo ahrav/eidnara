@@ -646,7 +646,7 @@ describe("logger", () => {
                     let calls = 0;
                     const transform = createRustModeTransform({
                         client: { session: { get: async () => ({ data: { directory: process.env.LOGGER_SCENARIO_ROOT } }) } },
-                        contextUsageMap, clearReasoningAge: 50, cacheTtl: "5m", compactionOff: true,
+                        contextUsageMap, clearReasoningAge: 50, cacheTtl: "5m", compactionOff: true, reduceOff: true,
                         directory: process.env.LOGGER_SCENARIO_ROOT, sessionDirectoryBySession: new Map(),
                         isSubagentSession: () => false, systemPromptHashFor: () => "",
                     }, { moduleClient: { call: async ({ method, body }) => {
