@@ -147,16 +147,21 @@ const streamOf = (servers: unknown, messages: object[], last: object = {}) =>
     [{ type: "system", mcp_servers: servers }, ...messages.map((message) => ({ message })), last]
         .map((event) => JSON.stringify(event))
         .join("\n");
-/** A line of the file in which the harness keeps the tool server's log. */
+/** The revision that the tool server serves and the harness negotiates. The scripted client offers another one. */
+const NEGOTIATED = "2025-11-25";
+/** The launch's line, which stands first in the entry where the harness keeps the tool server's log. */
+const BOUND = '{"event":"answered","outcome":"bound"}\n';
+/** That entry with the server's `initialize` line behind it. */
 const logged = (offered: string) =>
-    JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
-/** That file, written ahead of the server's `initialize` line: the launch's line, then an entry of the harness's own. */
-const LAUNCHED = [
-    { error: '{"event":"answered","outcome":"bound"}\n' },
-    { debug: 'Connection established: {"negotiatedProtocolVersion":"2025-11-25"}' },
-]
-    .map((entry) => JSON.stringify(entry))
-    .join("\n");
+    JSON.stringify({
+        error: `${BOUND}{"event":"initialize","offered":${offered},"served":"${NEGOTIATED}"}\n`,
+    });
+/** That entry where it was written ahead of the `initialize` line. */
+const LAUNCHED = JSON.stringify({ error: BOUND });
+/** The whole file then, with an entry of the harness's own. */
+const UNOPENED = `${LAUNCHED}\n${JSON.stringify({
+    debug: `Connection established: {"negotiatedProtocolVersion":"${NEGOTIATED}"}`,
+})}`;
 
 describe("the scripted answers", () => {
     const answer = (tools: string[], ...content: unknown[]) => {
@@ -276,10 +281,11 @@ describe("the event stream of the harness's run", () => {
 });
 
 it("reads the revision a client opened with, and throws where its line names none", () => {
-    expect(offeredRevision(logged('"2025-06-18"'))).toBe("2025-06-18");
-    expect(() => offeredRevision(logged("null"))).toThrow("no revision");
-    expect(offeredRevision(LAUNCHED)).toBeUndefined();
-    expect(offeredRevision("")).toBeUndefined();
+    const [dated, unnamed] = [logged('"2025-06-18"'), logged("null")];
+    expect(offeredRevision(dated)).toBe("2025-06-18");
+    for (const log of [unnamed, `${unnamed}\n${dated}`, `${dated}\n${unnamed}`])
+        expect(() => offeredRevision(log)).toThrow("no revision");
+    for (const log of ["", LAUNCHED, UNOPENED]) expect(offeredRevision(log)).toBeUndefined();
 });
 
 describe("the README's lines", () => {
@@ -398,7 +404,7 @@ describe("the script, run whole in a scripted world", () => {
      * launcher and the reference client. Returns the exit status, all the script said, the programs' starts in order,
      * and what the script left in its temporary directory.
      */
-    const run = (changes: Partial<typeof sound> = {}) => {
+    const run = (changes: Partial<typeof sound>) => {
         const { npm, version, turn, log, seed, stop, servers, harness, reference } = {
             ...sound,
             ...changes,
@@ -488,12 +494,21 @@ esac`,
         }
     };
 
+    /** Each line that says what the harness's log holds. A run that goes on to the reference client prints one. */
+    const logLines = (said: string) =>
+        said.split("\n").filter((line) => /^(protocol revision|the harness's log) /.test(line));
+
     it.each<[string, Partial<typeof sound>, string]>([
-        ["a sound world", {}, "\nprotocol revision the harness opened with: 2025-06-18\n"],
+        ["a sound world", {}, "protocol revision the harness opened with: 2025-06-18"],
         [
-            "a world whose harness logs the launch's line alone",
-            { log: LAUNCHED },
-            "\nthe harness's log holds no `initialize` line of the tool server's\n",
+            "a world whose log also holds the negotiated revision",
+            { log: `${UNOPENED}\n${sound.log}` },
+            "protocol revision the harness opened with: 2025-06-18",
+        ],
+        [
+            "a world whose log holds no `initialize` line",
+            { log: UNOPENED },
+            "the harness's log holds no `initialize` line of the tool server's",
         ],
     ])("exits 0 in %s, starts each program once and in order, and leaves nothing", (_name, changes, says) => {
         const { said, ...seen } = run(changes);
@@ -501,9 +516,9 @@ esac`,
             "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
         );
         expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
-        expect(said).toContain(says);
+        expect(logLines(said)).toEqual([says]);
         expect(said).toContain(KEY);
-        expect(said).not.toContain("2025-11-25");
+        expect(said).not.toContain(NEGOTIATED);
         expect(said).not.toContain(HANDLE);
     });
 
@@ -545,15 +560,19 @@ esac`,
             [],
         ],
         [
-            "a Read of another revision where the harness logs the launch's line alone",
-            { ...other, log: LAUNCHED },
-            "NO: the harness's results",
+            "a Read of another revision in both clients where the log holds no `initialize` line",
+            {
+                harness: other.harness,
+                reference: { ...sound.reference, read: other.harness.read },
+                log: UNOPENED,
+            },
+            "NO: the harness's results are the case's\nyes: the reference client gave",
             WHOLE,
             [],
         ],
         [
             "a client whose `initialize` line names no revision",
-            { log: logged("null") },
+            { log: `${UNOPENED}\n${logged("null")}` },
             "the tool server logged no revision of the client's",
             [...WHOLE.slice(0, 6), stopped],
             [],
@@ -612,6 +631,7 @@ esac`,
     ])("exits 1 for %s", (_name, changes, says, starts, left) => {
         const { said, ...seen } = run(changes);
         expect(seen).toEqual({ exit: 1, starts, left });
+        expect(logLines(said)).toHaveLength(starts === WHOLE ? 1 : 0);
         expect(said).toContain(says);
         expect(said).not.toContain(HANDLE);
     });

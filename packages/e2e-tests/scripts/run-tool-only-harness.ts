@@ -292,11 +292,12 @@ export function readRun(stream: string, find: Call, read: Call) {
 
 /**
  * The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error.
- * `undefined` where no `initialize` line stands there: the harness can write its file ahead of that line.
+ * `undefined` where no `initialize` line stands there: the harness can write its file ahead of that line. Throws where
+ * any such line names no revision.
  */
 export function offeredRevision(log: string): string | undefined {
     const offered = /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
-    if (offered === undefined && log.includes('\\"event\\":\\"initialize\\"'))
+    if (/\\"event\\":\\"initialize\\"(?!,\\"offered\\":\\"[\d-]+\\")/.test(log))
         throw new Error("the tool server logged no revision of the client's");
     return offered;
 }
