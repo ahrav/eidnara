@@ -1196,7 +1196,7 @@ describe("constrainProjectThresholdOverrides", () => {
 
 describe("optOutsBeside", () => {
     // Rejects a filter that keeps an object in a switch's place or one without a `false`, which would lie over the other
-    // tier's value. No loader can show it for the memory switches, since the unread file turns each of them off.
+    // tier's value. No loader can show it for a switch that the unread file turns off itself.
     it("keeps each false of the file beside, and no object that holds none or stands in a switch's place", () => {
         const kept = (memory: unknown) =>
             optOutsBeside({
