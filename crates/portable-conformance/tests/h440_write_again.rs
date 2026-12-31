@@ -1555,8 +1555,9 @@ fn the_published_cases_by_rule() {
         .iter()
         .filter(|(_, result)| *result == CaseResult::Pass)
         .count();
+    let named = log.iter().filter(|seen| seen.predicted.is_some()).count();
     let mut text = format!(
-        "## the published cases through the shadow of the scripted provider\ncases {} | passed {passed} | writes seen {}\n",
+        "## the published cases through the shadow of the scripted provider\ncases {} | passed {passed} | writes seen {} | writes of which the model names an answer {named}\n",
         results.len(),
         log.len()
     );

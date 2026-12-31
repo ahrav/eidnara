@@ -1,5 +1,5 @@
 ## the published cases through the shadow of the scripted provider
-cases 134 | passed 134 | writes seen 240
+cases 134 | passed 134 | writes seen 240 | writes of which the model names an answer 141
 
 ### writes of the cases whose answer parts from the model: count | rules | the section | the provider
 
