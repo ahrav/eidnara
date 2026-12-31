@@ -36,7 +36,8 @@ each. The engineer who operates the host, or who has just written the service fr
 | c21 | gives another key's record at the second reading | repair the service | 21 ms |
 
 Seven of the thirteen (c05 to c08, c26, c28, c30) are a service that is up, answers at once and has one member, one
-type or one byte wrong: the mistakes of the first hour of a person who writes the service from the comment. For that
+type or one byte wrong, each planted by me as a mistake that a person who writes the service from the comment can
+make in his first hour (my own service, written from that comment, answered right at its first run). For that
 person the example says that his service is away, in the same bytes as for a port where nothing listens. The one
 state for which the example does say a line is the bound: `live_question: the service's answer is over 1024 records or
 8 MiB` (c15 with 1,025 records, c15c with an answer of 9,437,387 bytes), so the form for such a line is there.

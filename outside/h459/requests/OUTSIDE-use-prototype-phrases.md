@@ -61,3 +61,12 @@ is wanted (the ticket's test held silence there on purpose, by `"said": []`); wh
 usage error with status 2 (it was status 1 behind a refused Bind); and the 5 s that the new row adds to the test.
 Not in it, since each changes the printed line or the documents: an instant for the memory's report, the live
 records beside a memory that is away, and the README's sentence.
+
+**Added at 17:57 UTC: the two examples side by side.** The example of `d515c65a30` and the prototype's, each built
+from its source into a file of its own, ran one behind the other against the same state of the service and the
+same workspace in 37 states (c01 to c21, c23 to c32 without c22, a04, a05, a07, b02, m08;
+`~/research/outside/ab/base/` and `ab/proto/`). The line on standard output is the same but for `fetched_at_ms`,
+and the status the same, in 37 of 37. Of the 37, the default branch's example says a line of its own in 2 (the
+bound, c15 and c15c) and the prototype's in 17. The 37 runs on the default branch's example are also a second run
+of those states: reports, the service's records shown, status and the count of its own lines equal the first run's
+in 37 of 37 (c32 first ran in a workspace with one memory more).

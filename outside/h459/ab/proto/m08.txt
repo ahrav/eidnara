@@ -1,0 +1,19 @@
+# case m08, at 17:56:13 UTC
+# the service's state:
+{"records":[{"key":"crane-rota","revision":5,"text":"the harbor crane is serviced on friday"},{"key":"tide-table","revision":3,"text":"the harbor tide turns at nine"},{"key":"canteen","revision":1,"text":"the canteen serves soup"}],"readers":{"ada":null,"ben":["tide-table"]},"all":true}
+
+$ XDG_DATA_HOME=/data/tsw/tmp/h459.IC7pb3/tip/data live_question 127.0.0.1:49115 ada ws-stop 'harbor crane' /data/tsw/tmp/h459.IC7pb3/tip/build/payload/bin/eidnara-host gateway --scan-bound 1
+--- standard output (580 bytes)
+{"results":[{"key":"mem_3c2a9a151667bc22d71773f63773ae4e","label":"inferred","revision":1,"source":"memory","text":"the harbor crane lifts forty tonnes","told":"content"},{"key":"crane-rota","revision":5,"source":"host_records","text":"the harbor crane is serviced on friday","told":"content"},{"key":"tide-table","revision":3,"source":"host_records","text":"the harbor tide turns at nine","told":"content"}],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"memory"},{"fetched_at_ms":1798739773769,"outcome":"complete","source":"host_records"}]}
+--- standard error (4 lines)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3363,"wait_us":392,"data_root":"/data/tsw/tmp/h459.IC7pb3/tip/data"}
+{"event":"answered","request_id":"c2","outcome":"partial","duration_us":1389,"wait_us":28}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":556,"wait_us":11}
+{"event":"input_ended"}
+--- status 0, 20 ms from 1798739773764
+--- the service's log
+{"t_ms":1798739773696,"listening":49115}
+{"t_ms":1798739773768,"ask":"access","nth":1,"person":"ada","key":null,"did":"answered","bytes":15}
+{"t_ms":1798739773770,"ask":"records","nth":1,"person":"ada","key":null,"did":"answered","bytes":254}
+{"t_ms":1798739773780,"ask":"record","nth":1,"person":"ada","key":"crane-rota","did":"answered","bytes":92}
+{"t_ms":1798739773780,"ask":"record","nth":2,"person":"ada","key":"tide-table","did":"answered","bytes":83}

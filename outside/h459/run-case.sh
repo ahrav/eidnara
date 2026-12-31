@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 case=$1; state=$2; port=$3; root=$4; gateway=$5; shift 6
 person=$1; workspace=$2; query=$3; shift 3
 record="$OUT/$case.txt"
-example="$S/eid/target/debug/examples/live_question"
+example="${EXAMPLE:-$S/eid/target/debug/examples/live_question}"
 export PATH=/opt/node/line-24/bin:$PATH
 rm -f "$S/svc-$case.log"
 svc=

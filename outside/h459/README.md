@@ -33,3 +33,6 @@ What stands here:
   a stopped daemon, and the contract crate's `rank` over five records beside the gateway's order for the same five.
 - `mutants/`: the new tests' runs against three wrong examples.
 - `table.md`, by `bun table.ts cases`: one row a run, and the counts.
+- `ab/base/` and `ab/proto/`: 37 states run one behind the other on the example of `d515c65a30` and on the
+  prototype's, each built into a file of its own, against the same state of the service and the same workspace.
+- `extra/`: standard output that cannot be written, and the example ended by a signal while it waits.
