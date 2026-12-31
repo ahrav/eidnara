@@ -1073,13 +1073,15 @@ fn row_of_another_session(store: &MemoryStore, root: &Path, at: usize) {
     first_row(store, &format!("another-{at}"), root);
 }
 
-/// The question of the other project's call finds no session, and behind it a call of the first project makes the session's
-/// row. The act is refused, and each row stands as that call left it: for the status and `todo_state.set` with the first
-/// project's root in the process as well, as behind that project's next question, and for the rest in the store alone. The
-/// control: where the row is of another session, the act is served. It rejects the build ahead of #2528, which serves the
-/// first project's state and writes onto its row, a count that moves with a pass or with a person's mark alone, a compare
-/// for a route alone that names a person, one that a proof on any root settles, and a refusal wherever the count has moved.
-/// The delete was refused ahead of #2528 as well, by its look under the capture gate.
+/// The question of the other project's call finds no session, and behind it a call of the first project makes the
+/// session's row. The act is refused, and each row stands as that call left it: for the status and `todo_state.set`
+/// with the first project's root in the process as well, as behind that project's next question, and for the rest in
+/// the store alone. It is so too where the project's root stood without the session's stored state, as an earlier build
+/// leaves it, and the call makes that state anew. The control: where the row is of another session, the act is served.
+/// It rejects the build ahead of #2528, which serves the first project's state and writes onto its row, a count that
+/// moves with a pass or with a person's mark alone, a compare for a route alone that names a person, one that a proof
+/// on any root settles, and a refusal wherever the count has moved. The delete was refused ahead of #2528 as well, by
+/// its look under the capture gate. It rejects a count that goes by the root's row alone, too.
 #[tokio::test(flavor = "current_thread")]
 async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_question() {
     for (step, act) in [
@@ -1089,8 +1091,13 @@ async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_qu
         (FACADE_ASKED, facade_call("eidnara_note", note_write())),
         (ASKED, delete_ses()),
     ] {
-        for made in ["ses", "another"] {
+        for (made, is_kept) in [("ses", false), ("ses", true), ("another", false)] {
             let (handler, store, _dir, root) = two_projects_of_one_id();
+            if is_kept {
+                first_row(&store, made, &root);
+                let lost = "DELETE FROM cache_state WHERE session_id = 'ses'";
+                store.execute_tag_sql_for_test(lost).unwrap();
+            }
             let behind = Arc::new(Mutex::new(None));
             let (looked, stored) = (Arc::clone(&handler), Arc::clone(&store));
             let (saw, at) = (Arc::clone(&behind), root.clone());
