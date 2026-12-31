@@ -1,0 +1,101 @@
+@@ step 0: the second organization's own daemon, started by itself, and a memory of its own
+### [globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [globex] eidnara-host gateway --seed {"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"third","memory":{"category":"FACT","summary":"the ferry of quimbly leaves at noon","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}} 
+--- stdout (66 bytes)
+{"object_id":"mem_bcd6c74759bd18835c28928d3a5b00f8","revision":1}
+--- stderr (0 bytes)
+--- exit 0
+### [globex] tool-mode Find of 'quimbly'
+{"outcome":null,"results":[{"key":"mem_bcd6c74759bd18835c28928d3a5b00f8","summary":null}]}
+pid 15968 serves login/.local/share with HOME=login
+pid 18787 serves acme/data with HOME=acme
+pid 19389 serves globex/data with HOME=globex
+@@ step 1: the first organization turns its own memory off, as the README's Configuration gives it
+wrote /data/tsw/tmp/h480.vCUihk/acme/.config/eidnara/eidnara.jsonc: { "memory": { "enabled": false } }
+@@ step 2: its operator restarts the daemon, with the second organization's root in the variable
+### [acme-as-globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+pid 15968 serves login/.local/share with HOME=login
+pid 18787 serves acme/data with HOME=acme
+pid 19522 serves globex/data with HOME=acme
+@@ step 3: the second organization, by its own launch (its HOME, its root), asks for its own memory
+### [globex] tool-mode Find of 'quimbly'
+{"outcome":null,"results":[]}
+### [globex] eidnara daemon status 
+--- stdout (1099 bytes)
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h480.vCUihk/globex/data
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [globex] eidnara-host workspace show --workspace ws-1 
+--- stdout (54 bytes)
+{"memories":2,"kept_for_one_person":0,"state":"open"}
+--- stderr (100 bytes)
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+@@ the second organization's own configuration file: ls: cannot access '/data/tsw/tmp/h480.vCUihk/globex/.config/eidnara/': No such file or directory
+@@ the last lines of the log under the second organization's root
+2026-12-31T20:44:20Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T20:44:21Z daemon: the user's configuration file /data/tsw/tmp/h480.vCUihk/acme/.config/eidnara/eidnara.jsonc was read whole and turns memory off
+2026-12-31T20:44:21Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T20:44:21Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+@@ step 4: the second organization restarts its own daemon, and asks again
+### [globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+pid 15968 serves login/.local/share with HOME=login
+pid 18787 serves acme/data with HOME=acme
+pid 19681 serves globex/data with HOME=globex
+### [globex] tool-mode Find of 'quimbly'
+{"outcome":null,"results":[{"key":"mem_bcd6c74759bd18835c28928d3a5b00f8","summary":null}]}
+### [acme] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0

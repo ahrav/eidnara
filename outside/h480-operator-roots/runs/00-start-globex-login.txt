@@ -1,0 +1,64 @@
+### [globex] eidnara daemon start 
+--- stdout (358 bytes)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [login] eidnara daemon start 
+--- stdout (358 bytes)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [globex] eidnara daemon status 
+--- stdout (1099 bytes)
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h480.vCUihk/globex/data
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 3 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [login] eidnara daemon status 
+--- stdout (1106 bytes)
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: none unknown
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0

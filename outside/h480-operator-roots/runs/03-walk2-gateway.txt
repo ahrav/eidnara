@@ -1,0 +1,64 @@
+### [acme] timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]} 
+--- stdout (0 bytes)
+--- stderr (267 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3638,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h480.vCUihk/acme/data","capabilities":[{"operations":["find","read","write"],"source":"memory"}],"version":1}
+{"event":"input_ended"}
+--- exit 0
+### [acme] printf '{"bind":{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}}\n' | eidnara-host gateway
+--- stdout (298 bytes)
+{"request_id":"launch","version":1,"handle":"eaf485994ef9dffee0756b8e0fdc7f858104ee62f9058512eb396d3b72255291","capabilities":[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"me"}}
+--- stderr (168 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3274,"wait_us":384,"data_root":"/data/tsw/tmp/h480.vCUihk/acme/data"}
+{"event":"input_ended"}
+--- exit 0
+### [globex] timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]} 
+--- stdout (0 bytes)
+--- stderr (269 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3495,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h480.vCUihk/globex/data","capabilities":[{"operations":["find","read","write"],"source":"memory"}],"version":1}
+{"event":"input_ended"}
+--- exit 0
+### [globex] printf '{"bind":{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}}\n' | eidnara-host gateway
+--- stdout (298 bytes)
+{"request_id":"launch","version":1,"handle":"4c8a8e967b63c2afecfc7cf1b003121969ff5cddee9d3e3c6e0e22a63ea8494f","capabilities":[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"me"}}
+--- stderr (170 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3188,"wait_us":376,"data_root":"/data/tsw/tmp/h480.vCUihk/globex/data"}
+{"event":"input_ended"}
+--- exit 0
+### [acme-as-globex] timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]} 
+--- stdout (0 bytes)
+--- stderr (269 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3053,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h480.vCUihk/globex/data","capabilities":[{"operations":["find","read","write"],"source":"memory"}],"version":1}
+{"event":"input_ended"}
+--- exit 0
+### [acme-as-globex] printf '{"bind":{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}}\n' | eidnara-host gateway
+--- stdout (298 bytes)
+{"request_id":"launch","version":1,"handle":"5606afc39dfcfb3070e35e6fbddb18e617109a6635968bd3a0727b38a9ca7f7b","capabilities":[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"me"}}
+--- stderr (170 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3168,"wait_us":389,"data_root":"/data/tsw/tmp/h480.vCUihk/globex/data"}
+{"event":"input_ended"}
+--- exit 0
+### [acme-noxdg] timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]} 
+--- stdout (0 bytes)
+--- stderr (182 bytes)
+{"event":"answered","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":347,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h480.vCUihk/acme/.local/share"}
+--- exit 3
+### [acme-noxdg] printf '{"bind":{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}}\n' | eidnara-host gateway
+--- stdout (55 bytes)
+{"request_id":"launch","refusal":"daemon_unreachable"}
+--- stderr (157 bytes)
+{"event":"answered","request_id":"launch","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":328,"wait_us":314}
+{"event":"input_ended"}
+--- exit 0
+### [login] timeout 20 eidnara-host gateway --tools {"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]} 
+--- stdout (0 bytes)
+--- stderr (276 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3374,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h480.vCUihk/login/.local/share","capabilities":[{"operations":["find","read","write"],"source":"memory"}],"version":1}
+{"event":"input_ended"}
+--- exit 0
+### [login] printf '{"bind":{"request_id":"launch","versions":[1],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}}\n' | eidnara-host gateway
+--- stdout (298 bytes)
+{"request_id":"launch","version":1,"handle":"1da52d8a01a380657fb93e242d21c3c309b5fac7b374f2536962185bb6c7dc7d","capabilities":[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"me"}}
+--- stderr (177 bytes)
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3009,"wait_us":370,"data_root":"/data/tsw/tmp/h480.vCUihk/login/.local/share"}
+{"event":"input_ended"}
+--- exit 0

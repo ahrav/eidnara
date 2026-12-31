@@ -1,0 +1,119 @@
+@@ before: acme Daemon status: running (healthy); globex Daemon status: running (healthy); login Daemon status: running (healthy)
+@@ step 1: eidnara-host stop with the second organization's root in the variable
+### [acme-as-globex] eidnara-host stop 
+--- stdout (446 bytes)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+@@ behind the slipped eidnara-host stop: acme Daemon status: running (healthy); globex Daemon status: stopped (not_running); login Daemon status: running (healthy)
+### [globex] eidnara daemon start 
+--- stdout (358 bytes)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+@@ step 2: eidnara daemon stop under the slip, then as the organization itself
+### [acme-as-globex] eidnara daemon stop 
+--- stdout (197 bytes)
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+@@ behind the slipped eidnara daemon stop: acme Daemon status: running (healthy); globex Daemon status: stopped (not_running); login Daemon status: running (healthy)
+### [globex] eidnara daemon start 
+--- stdout (358 bytes)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara daemon stop 
+--- stdout (197 bytes)
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara daemon start 
+--- stdout (358 bytes)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+@@ step 3: eidnara daemon restart and eidnara-host restart under the slip
+### [acme-as-globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara-host restart 
+--- stdout (665 bytes)
+{"schema":"eidnara.daemon/v1","command":"restart","ok":true,"state":"running","reason":"started","remediation":null,"effects":{"stop_committed":true,"start_committed":true},"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara-host restart 
+--- stdout (665 bytes)
+{"schema":"eidnara.daemon/v1","command":"restart","ok":true,"state":"running","reason":"started","remediation":null,"effects":{"stop_committed":true,"start_committed":true},"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+@@ behind the restarts: acme Daemon status: running (healthy); globex Daemon status: running (healthy); login Daemon status: running (healthy)
+@@ step 4: search rebuild under the slip and as the organization itself
+### [acme-as-globex] eidnara-host search rebuild 
+--- stdout (45 bytes)
+{"kind":"terminal","terminal":"not_current"}
+--- stderr (0 bytes)
+--- exit 1
+### [acme] eidnara-host search rebuild 
+--- stdout (45 bytes)
+{"kind":"terminal","terminal":"not_current"}
+--- stderr (0 bytes)
+--- exit 1
+@@ step 5: the variable left out under the first organization's HOME: what the status says, and its remedy taken
+### [acme-noxdg] eidnara daemon doctor 
+--- stdout (91 bytes)
+Daemon doctor: stopped (not_running)
+Remediation: run_daemon_start
+Versions: release=0.1.0
+--- stderr (0 bytes)
+--- exit 1
+### [acme-noxdg] eidnara daemon start 
+--- stdout (358 bytes)
+Daemon start: running (started)
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0
+### [acme-noxdg] eidnara-host workspace show --workspace ws-1 
+--- stdout (54 bytes)
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+--- stderr (106 bytes)
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/acme/.local/share
+--- exit 0
+### [acme-noxdg] eidnara projects 
+--- stdout (44 bytes)
+This data root holds memory for no project.
+--- stderr (0 bytes)
+--- exit 0
+### [acme-noxdg] eidnara-host stop 
+--- stdout (446 bytes)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0

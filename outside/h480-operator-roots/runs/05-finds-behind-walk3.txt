@@ -1,0 +1,15 @@
+### [globex] tool-mode Find of 'zorvexa' in ws-1
+{"outcome":null,"results":[{"key":"mem_dce99e97f81a1d38b2e52ef00399bd28","summary":null}]}
+### [globex] tool-mode Find of 'quimbly' in ws-1
+{"outcome":null,"results":[]}
+### [globex] tool-mode Find of 'lighthouse' in ws-1
+{"outcome":null,"results":[{"key":"mem_dce99e97f81a1d38b2e52ef00399bd28","summary":null}]}
+### [acme] tool-mode Find of 'zorvexa' in ws-1
+{"outcome":null,"results":[{"key":"mem_dce99e97f81a1d38b2e52ef00399bd28","summary":null}]}
+### [acme] tool-mode Find of 'lighthouse' in ws-1
+{"outcome":null,"results":[{"key":"mem_dce99e97f81a1d38b2e52ef00399bd28","summary":null}]}
+### [acme] tool-mode Find of 'quimbly' in ws-1
+{"outcome":null,"results":[]}
+### [login] tool-mode Find of 'plorfin' in ws-1
+{"outcome":null,"results":[{"key":"mem_0f636002085af83afb14462a82143fda","summary":null}]}
+{"request_id":"call-1","results":[{"key":"mem_dce99e97f81a1d38b2e52ef00399bd28","label":"inferred","revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}

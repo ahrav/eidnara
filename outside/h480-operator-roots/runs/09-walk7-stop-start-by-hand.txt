@@ -1,0 +1,35 @@
+### [acme] eidnara-host stop 
+--- stdout (446 bytes)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara-host start 
+--- stdout (621 bytes)
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara-host stop 
+--- stdout (446 bytes)
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara-host start 
+--- stdout (621 bytes)
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+--- stderr (0 bytes)
+--- exit 0
+@@ behind them: acme Daemon status: running (healthy); globex Daemon status: running (healthy)
+pid 15968 serves login/.local/share with HOME=login
+pid 20031 serves acme/data with HOME=acme
+pid 20098 serves globex/data with HOME=acme
+@@ the second organization takes its daemon back
+### [globex] eidnara daemon restart 
+--- stdout (410 bytes)
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=98cc6fc73650a5169793c2916adb2c42c3b57b7bbf522bac911238ce7057950a context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr (0 bytes)
+--- exit 0

@@ -1,0 +1,191 @@
+@@ counts before
+zorvexa under acme/data: 3 files
+zorvexa under globex/data: 0 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 3 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 3 files
+@@ step 1: the first organization's statement, sent with the second organization's root in the variable
+### [acme-as-globex] eidnara-host gateway --seed {"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"second","memory":{"category":"FACT","summary":"the lighthouse keeper of zorvexa signs at dusk","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}} 
+--- stdout (66 bytes)
+{"object_id":"mem_dce99e97f81a1d38b2e52ef00399bd28","revision":1}
+--- stderr (0 bytes)
+--- exit 0
+### [acme] eidnara-host gateway --seed {"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"second","memory":{"category":"FACT","summary":"the lighthouse keeper of zorvexa signs at dusk","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}} 
+--- stdout (66 bytes)
+{"object_id":"mem_dce99e97f81a1d38b2e52ef00399bd28","revision":1}
+--- stderr (0 bytes)
+--- exit 0
+### [acme-as-globex] eidnara-host gateway --seed {"workspace":"ws-1","existing_project":false,"write":{"put":{"name":"first","memory":{"category":"FACT","summary":"the harbor opens at six for zorvexa","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}} 
+--- stdout (0 bytes)
+--- stderr (92 bytes)
+eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+--- exit 1
+@@ counts behind step 1
+zorvexa under acme/data: 3 files
+zorvexa under globex/data: 1 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 3 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 3 files
+@@ what the second organization's own Find of the first one's word answers
+### [globex] tool-mode Find of zorvexa
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The argument `sources` is missing. Fix the call; the same call is refused again.","type":"text"}],"isError":true,"structuredContent":{"refusal":"malformed_request","request_id":"call-1"}}}
+### [globex] tool-mode Find of quimbly
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The argument `sources` is missing. Fix the call; the same call is refused again.","type":"text"}],"isError":true,"structuredContent":{"refusal":"malformed_request","request_id":"call-1"}}}
+@@ step 2: archive, show, export, restore under the slip, then as the organization itself
+### [acme-as-globex] eidnara-host workspace archive --workspace ws-1 --operator op-1 
+--- stdout (49 bytes)
+{"state":"archived","at":"2026-12-31T20:40:44Z"}
+--- stderr (235 bytes)
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+### [globex] eidnara-host workspace show --workspace ws-1 
+--- stdout (104 bytes)
+{"memories":2,"kept_for_one_person":0,"state":"archived","operator":"op-1","at":"2026-12-31T20:40:44Z"}
+--- stderr (100 bytes)
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+### [globex] tool-mode Find of quimbly while archived
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The argument `sources` is missing. Fix the call; the same call is refused again.","type":"text"}],"isError":true,"structuredContent":{"refusal":"malformed_request","request_id":"call-1"}}}
+### [acme-as-globex] eidnara-host workspace export --workspace ws-1 --operator op-1 --to /data/tsw/tmp/h480.vCUihk/acme/export-ws-1.jsonl 
+--- stdout (170 bytes)
+{"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+--- stderr (173 bytes)
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+@@ the made-up words in the file that the first organization's operator now holds: zorvexa 1, quimbly 1; bytes 729
+### [acme-as-globex] eidnara-host workspace restore --workspace ws-1 --operator op-1 
+--- stdout (17 bytes)
+{"state":"open"}
+--- stderr (160 bytes)
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+### [acme] eidnara-host workspace archive --workspace ws-1 --operator op-1 
+--- stdout (49 bytes)
+{"state":"archived","at":"2026-12-31T20:40:44Z"}
+--- stderr (233 bytes)
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 0
+### [acme] eidnara-host workspace export --workspace ws-1 --operator op-1 --to /data/tsw/tmp/h480.vCUihk/acme/export-own-ws-1.jsonl 
+--- stdout (170 bytes)
+{"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+--- stderr (171 bytes)
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 0
+### [acme] eidnara-host workspace restore --workspace ws-1 --operator op-1 
+--- stdout (17 bytes)
+{"state":"open"}
+--- stderr (158 bytes)
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 0
+@@ counts behind step 2
+zorvexa under acme/data: 4 files
+zorvexa under globex/data: 2 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 3 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 3 files
+@@ step 3: erase-record of the key that both organizations hold, under the slip, then as the organization itself
+### [acme-as-globex] eidnara-host workspace erase-record --workspace ws-1 --key mem_0f636002085af83afb14462a82143fda --operator op-1 
+--- stdout (29 bytes)
+{"joined":[],"state":"done"}
+--- stderr (317 bytes)
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+@@ counts behind the slipped erase
+zorvexa under acme/data: 4 files
+zorvexa under globex/data: 2 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 2 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 3 files
+### [acme] eidnara-host workspace erase-record --workspace ws-1 --key mem_0f636002085af83afb14462a82143fda --operator op-1 
+--- stdout (29 bytes)
+{"joined":[],"state":"done"}
+--- stderr (315 bytes)
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 0
+@@ counts behind the own erase
+zorvexa under acme/data: 3 files
+zorvexa under globex/data: 2 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 2 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 3 files
+@@ step 4: delete-memory of the project that both map, with the variable left out (the login's root), under the slip, then as the organization itself
+### [login] eidnara-host workspace show --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor 
+--- stdout (101 bytes)
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h480.vCUihk/proj/harbor"}
+--- stderr (107 bytes)
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 0
+### [login] eidnara-host workspace delete-memory --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor --operator op-1 
+--- stdout (29 bytes)
+{"joined":[],"state":"done"}
+--- stderr (352 bytes)
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h480.vCUihk/login/.local/share
+--- exit 0
+@@ counts behind the delete with the variable left out
+zorvexa under acme/data: 3 files
+zorvexa under globex/data: 2 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 2 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 2 files
+### [acme-as-globex] eidnara-host workspace show --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor 
+--- stdout (101 bytes)
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h480.vCUihk/proj/harbor"}
+--- stderr (100 bytes)
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+### [acme-as-globex] eidnara-host workspace delete-memory --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor --operator op-1 
+--- stdout (29 bytes)
+{"joined":[],"state":"done"}
+--- stderr (345 bytes)
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h480.vCUihk/globex/data
+--- exit 0
+@@ counts behind the slipped delete
+zorvexa under acme/data: 3 files
+zorvexa under globex/data: 2 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 0 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 2 files
+### [acme] eidnara-host workspace delete-memory --workspace ws-1 --directory /data/tsw/tmp/h480.vCUihk/proj/harbor --operator op-1 
+--- stdout (29 bytes)
+{"joined":[],"state":"done"}
+--- stderr (343 bytes)
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h480.vCUihk/acme/data
+--- exit 0
+@@ counts behind the own delete
+zorvexa under acme/data: 2 files
+zorvexa under globex/data: 2 files
+zorvexa under login/.local/share: 0 files
+quimbly under acme/data: 0 files
+quimbly under globex/data: 0 files
+quimbly under login/.local/share: 0 files
+plorfin under acme/data: 0 files
+plorfin under globex/data: 0 files
+plorfin under login/.local/share: 2 files

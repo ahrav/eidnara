@@ -1,0 +1,64 @@
+### [acme] eidnara doctor 
+--- stdout (0 bytes)
+--- stderr (355 bytes)
+No supported harness was detected on PATH (opencode, pi), and with no terminal nobody can say which one to diagnose. Nothing was done. Name it with --harness opencode or --harness pi. A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section "The gateway's tool mode" gives the launch.
+--- exit 1
+### [acme] eidnara review list --project /data/tsw/tmp/h480.vCUihk/proj/harbor 
+--- stdout (240 bytes)
+Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding, or memory is off for this project. The daemon does not identify which cause applies.
+--- stderr (0 bytes)
+--- exit 1
+### [acme-as-globex] eidnara doctor 
+--- stdout (0 bytes)
+--- stderr (355 bytes)
+No supported harness was detected on PATH (opencode, pi), and with no terminal nobody can say which one to diagnose. Nothing was done. Name it with --harness opencode or --harness pi. A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section "The gateway's tool mode" gives the launch.
+--- exit 1
+### [acme-as-globex] eidnara review list --project /data/tsw/tmp/h480.vCUihk/proj/harbor 
+--- stdout (240 bytes)
+Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding, or memory is off for this project. The daemon does not identify which cause applies.
+--- stderr (0 bytes)
+--- exit 1
+### [acme-noxdg] eidnara doctor 
+--- stdout (0 bytes)
+--- stderr (355 bytes)
+No supported harness was detected on PATH (opencode, pi), and with no terminal nobody can say which one to diagnose. Nothing was done. Name it with --harness opencode or --harness pi. A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, and the README's section "The gateway's tool mode" gives the launch.
+--- exit 1
+### [acme-noxdg] eidnara review list --project /data/tsw/tmp/h480.vCUihk/proj/harbor 
+--- stdout (0 bytes)
+--- stderr (82 bytes)
+Review list failed: the daemon connection file is absent; start the daemon first.
+--- exit 1
+@@ the process list as the README has the operator read it (ps -u $(id -un) -o pid,stat,args), the lines of eidnara-host
+  15968 Ssl  eidnara-host serve
+  18734 Ssl  eidnara-host serve
+  18787 Ssl  eidnara-host serve
+@@ whose daemon each is, by /proc/<pid>/fd/1 as the README says
+15968 -> /data/tsw/tmp/h480.vCUihk/login/.local/share/.eidnara-coordination/eidnara.log
+18734 -> /data/tsw/tmp/h480.vCUihk/globex/data/.eidnara-coordination/eidnara.log
+18787 -> /data/tsw/tmp/h480.vCUihk/acme/data/.eidnara-coordination/eidnara.log
+@@ the first lines of each daemon's log
+## acme/data/.eidnara-coordination/eidnara.log (9 lines)
+2026-12-31T20:37:53Z daemon: the user's configuration file /data/tsw/tmp/h480.vCUihk/acme/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T20:37:53Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T20:37:53Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T20:42:13Z daemon: the user's configuration file /data/tsw/tmp/h480.vCUihk/acme/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T20:42:13Z daemon: memory_reviewer activation gate closed: no activation record
+lines that name the root's path: 0
+## globex/data/.eidnara-coordination/eidnara.log (15 lines)
+2026-12-31T20:38:09Z daemon: the user's configuration file /data/tsw/tmp/h480.vCUihk/globex/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T20:38:09Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-31T20:38:09Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-31T20:42:11Z daemon: the user's configuration file /data/tsw/tmp/h480.vCUihk/globex/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-31T20:42:11Z daemon: memory_reviewer activation gate closed: no activation record
+lines that name the root's path: 0
+@@ search disable with the variable left out (the login's root)
+### [login] eidnara-host search disable 
+--- stdout (120 bytes)
+{"kind":"terminal","reason":"replacement contract mismatch: search unavailable; no slice has run","terminal":"refused"}
+--- stderr (0 bytes)
+--- exit 1
+### [login] eidnara-host search status 
+--- stdout (273 bytes)
+{"admission":{"reason":"no_manifest","state":"refused"},"kind":"status","progress":{"blocked":"admission closed: runtime-manifest.json is absent","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":9},"record":{"state":"absent"}}
+--- stderr (0 bytes)
+--- exit 0
