@@ -1050,10 +1050,11 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     write(&daemon, "write", operations).await;
     write(&daemon, "erase", vec![erase("other")]).await;
     let elsewhere = tempfile::tempdir().unwrap();
-    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let route = daemon.bind_root(9, &elsewhere).await;
     // The key is spent in both families, since a request of several operations stands in the commits' one.
     for operation in [insert("theirs", "theirs"), delete()] {
-        let spent = commit_request(elsewhere.path(), "spent", "spent", vec![operation]);
+        let spent = commit_request(&elsewhere, "spent", "spent", vec![operation]);
         assert_eq!(state_kind(&daemon.call_on(route, spent).await), "available");
     }
     let tip = daemon.tip();
@@ -1073,7 +1074,7 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
             daemon.bind_another(10, "test").await,
             daemon.project(),
         ),
-        ("spent", route, elsewhere.path()),
+        ("spent", route, &elsewhere),
     ] {
         for operations in &shapes {
             let request = commit_request(root, key, key, operations.clone());
@@ -1888,8 +1889,9 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     projection::rebuild(&daemon).await;
     let texts = needles(daemon.data_home(), &["note"]);
     let elsewhere = tempfile::tempdir().unwrap();
-    let route = daemon.bind_root(9, elsewhere.path()).await;
-    let never = commit_request(elsewhere.path(), "delete", "delete", vec![delete()]);
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let route = daemon.bind_root(9, &elsewhere).await;
+    let never = commit_request(&elsewhere, "delete", "delete", vec![delete()]);
     for _ in 0..2 {
         assert_eq!(erased(&daemon.call_on(route, never.clone()).await), &done());
     }
