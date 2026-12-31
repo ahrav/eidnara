@@ -1,10 +1,23 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { inspectPluginConfig } from "../../config";
+import { dirname, join } from "node:path";
+import * as configuration from "../../config";
+import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
 import {
     clearHookInitFailure,
@@ -17,6 +30,7 @@ import {
 } from "../../features/context/project-identity";
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
 import { HostCallError } from "../../shared/host-client/errors";
@@ -27,9 +41,11 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
-import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
+import { KernelClient } from "../../shared/kernel-client";
+import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -40,6 +56,7 @@ import {
     openCodeCaptureMessages,
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
+import { refreshModelLimitsFromApi } from "../../shared/models-dev-cache";
 import {
     __blankScreenForTest,
     endTurns,
@@ -56,13 +73,22 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { deleteDaemonSession } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
-import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
+import {
+    CAPTURE_OFF_FILES,
+    CAPTURE_IS_OFF as OFF,
+    saidWhileOff,
+    writeCaptureOffFiles,
+} from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
+import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
+import { createEidnaraNoteTools } from "../../tools/eidnara-note/tools";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
+import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
 import { ConnectionTurnoverHarness } from "./__tests__/connection-turnover-harness";
 import { BLOCK_STAYS } from "./command-handler";
 import * as permissionAvailability from "./eidnara-reduce-availability";
@@ -150,9 +176,18 @@ function useTempDataHome(prefix: string): string {
     return dir;
 }
 
+/** Sets the times of the notes, so that a round begins with the "-older" one. Two that a round sets can be the same. */
+function orderNotes(): void {
+    const notes = join(getEidnaraStorageDir(), "deletions");
+    for (const file of readdirSync(notes).map((name) => join(notes, name))) {
+        const at = readFileSync(file, "utf8").includes("-older") ? 1 : 2;
+        utimesSync(file, at, at);
+    }
+}
+
 /** One raw user message stands in for the OpenCode session DB. */
-function installOneRawMessage(sessionId: string): MessageLike[] {
-    const row = { id: "m-1", timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
+function installOneRawMessage(sessionId: string, id = "m-1"): MessageLike[] {
+    const row = { id, timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
     unregisterProviders.push(
         setRawMessageProvider(sessionId, {
             readMessages: () => [row] as unknown as RawMessage[],
@@ -235,7 +270,7 @@ function createFakeModuleClient(
     respond: (call: RecordedCall) => unknown = () => ({ ok: true }),
 ): FakeModuleClient {
     const calls: RecordedCall[] = [];
-    const deleteSession = mock(async () => {});
+    const deleteSession = mock(async (_sessionId: string, _projectRoot: string) => {});
     const closeSession = mock(() => {});
     const client: RustModeModuleClient = {
         call: async ({ sessionId, projectRoot, method, body, signal }) => {
@@ -248,7 +283,8 @@ function createFakeModuleClient(
             calls.push(call);
             return respond(call);
         },
-        deleteSession,
+        // What it asks ahead of its send is no part of the record.
+        deleteSession: (...[sessionId, projectRoot]) => deleteSession(sessionId, projectRoot),
         closeSession,
     };
     return { client, calls, deleteSession, closeSession };
@@ -442,7 +478,7 @@ describe("eidnara hook", () => {
         expect(offered).toContainEqual({
             id: "native-user",
             role: "user",
-            text: "/test crates/upload/src/lib.rs",
+            text: "crates/upload/src/lib.rs",
         });
     });
 
@@ -619,7 +655,7 @@ describe("eidnara hook", () => {
             expect(offered).toContainEqual({
                 id: "native-fix",
                 role: "user",
-                text: "/fix the bug here",
+                text: "the bug here",
             });
         } finally {
             if (original === undefined) delete process.env.OPENCODE_CLIENT;
@@ -810,7 +846,6 @@ describe("eidnara hook", () => {
     describe("a command that runs in a subagent", () => {
         const SESSION = "capture-subtask";
         const ARGUMENTS = "main, and from now on always run clippy";
-        const LINE = `/review ${ARGUMENTS}`;
         const RUN = ["bun", "/$bunfs/root/opencode", "run", "--command", "review", ARGUMENTS];
         /** The one part OpenCode 1.19.6 gives such a command and then stores. */
         const subtask = () => ({
@@ -913,8 +948,8 @@ describe("eidnara hook", () => {
             expect(parts).toEqual([subtask()]);
             const lines = offered();
             expect(lines.map(({ role, text }) => `${role}: ${text}`)).toEqual([
-                `user: ${LINE}`,
-                `user: ${LINE}`,
+                `user: ${ARGUMENTS}`,
+                `user: ${ARGUMENTS}`,
             ]);
             for (const { id, created_at_ms } of lines) {
                 expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
@@ -929,7 +964,7 @@ describe("eidnara hook", () => {
             const { run, offered } = subtaskHook({}, () => new Promise(() => {}));
             await run(ARGUMENTS, [subtask()]);
             await Bun.sleep(0);
-            expect(offered()).toMatchObject([{ role: "user", text: LINE }]);
+            expect(offered()).toMatchObject([{ role: "user", text: ARGUMENTS }]);
         });
 
         it.each<[string, () => unknown[]]>([
@@ -941,7 +976,7 @@ describe("eidnara hook", () => {
             await submit("native-one", ARGUMENTS, parts());
             await idle();
             expect(offered().map(withoutTime)).toEqual([
-                { id: "native-one", role: "user", text: LINE },
+                { id: "native-one", role: "user", text: ARGUMENTS },
             ]);
         });
 
@@ -974,6 +1009,82 @@ describe("eidnara hook", () => {
             await submit("native-one", typed, parts);
             await idle();
             expect(offered()).toEqual([]);
+        });
+
+        it("offers words of 16 KiB whole and longer ones in fragments, the command's name in none of them", async () => {
+            const name = `review-${"of-the-release-".repeat(20)}now`;
+            for (const [length, texts] of [
+                [16_384, [16_384]],
+                [16_385, [16_384, 1]],
+            ] as const) {
+                useTempDataHome("capture-subtask-long-");
+                const { hook, idle, offered } = subtaskHook();
+                const words = "Always tag. "
+                    .repeat(2_000)
+                    .slice(0, length - 1)
+                    .concat("!");
+                await hook["command.execute.before"](
+                    { command: name, sessionID: SESSION, arguments: words },
+                    { parts: [subtask()] },
+                );
+                await idle();
+                const sent = offered();
+                expect(sent.map(({ text }) => text.length)).toEqual([...texts]);
+                expect(sent.map(({ text }) => text).join("")).toBe(words);
+                expect(JSON.stringify(sent)).not.toContain(name);
+                const ids = sent.map(({ id }) => id);
+                if (texts.length === 1) {
+                    expect(ids[0]).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+                    expect(sent[0]).not.toContainAnyKeys(["lead", "tail"]);
+                    continue;
+                }
+                const [source] = (ids[0] ?? "").split(":");
+                expect(source).toMatch(/^[0-9a-f]{64}$/);
+                expect(ids).toEqual([`${source}:0`, `${source}:16384`]);
+                expect(sent).toMatchObject([{ tail: "!" }, { lead: words.slice(0, 16_384) }]);
+            }
+        });
+
+        it("cuts the whole line where the command's name labels a value", async () => {
+            useTempDataHome("capture-subtask-labelled-");
+            const { hook, idle, offered } = subtaskHook();
+            const words = "green".repeat(4_000).slice(0, 16_384);
+            await hook["command.execute.before"](
+                { command: "paint:", sessionID: SESSION, arguments: words },
+                { parts: [subtask()] },
+            );
+            await idle();
+            const sent = offered();
+            expect(sent.map(({ text }) => text).join("")).toBe(`/paint: ${words}`);
+            const [source] = (sent[0]?.id ?? "").split(":");
+            expect(source).toMatch(/^[0-9a-f]{64}$/);
+            expect(sent.map(({ id }) => id)).toEqual([`${source}:0`, `${source}:16384`]);
+        });
+
+        it.each([
+            [32_768, ["queue_full"], [2], `${LOST}queue_full`],
+            [32_769, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],
+        ])("says what became of %d bytes of words where the daemon refuses one request whole", async (length, states, fragments, said) => {
+            useTempDataHome("capture-subtask-halved-");
+            const logSpy = spyOn(logger, "log");
+            const requests: number[] = [];
+            const { run, idle, offered } = subtaskHook({}, ({ method, body }) => {
+                if (method !== "memory.capture") return { state: "ready" };
+                const { messages } = body as { messages: unknown[] };
+                requests.push(messages.length);
+                return { state: states[requests.length - 1], accepted: [] };
+            });
+            const words = "Always tag. "
+                .repeat(3_000)
+                .slice(0, length - 1)
+                .concat("!");
+            await run(words, [subtask()]);
+            await idle();
+            await idle();
+            expect(requests).toEqual(fragments);
+            const texts = offered().map(({ text }) => text);
+            expect(texts.join("")).toBe(words.slice(0, 32_768));
+            expect(aboutLines(logSpy)).toEqual([said]);
         });
 
         it("does not offer a refused line again, and warns once", async () => {
@@ -1063,7 +1174,7 @@ describe("eidnara hook", () => {
                         for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
                         expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
                     }
-                    await submit("native-two", "", [body()]);
+                    await submit("native-two", ARGUMENTS, [body()]);
                     await idle();
                     expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
                     // A checkpoint that found no daemon arms the timer of a further one, which the close ends.
@@ -1093,7 +1204,7 @@ describe("eidnara hook", () => {
             const { client, hook, submit, idle } = subtaskHook({
                 rustModeModuleClient: fake.client,
             });
-            await submit("native-one", "", [body()]);
+            await submit("native-one", ARGUMENTS, [body()]);
             await idle();
             expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
                 [{ body: { message: STARTING } }],
@@ -1151,26 +1262,26 @@ describe("eidnara hook", () => {
             ],
             [
                 "a call that was never sent",
-                fails("not_sent", `no daemon for ${LINE}`),
+                fails("not_sent", `no daemon for ${ARGUMENTS}`),
                 `${LOST}daemon call not_sent`,
                 1,
             ],
             [
                 "an answer that did not come",
-                fails("outcome_unknown", `no answer to ${LINE}`),
+                fails("outcome_unknown", `no answer to ${ARGUMENTS}`),
                 `${UNCONFIRMED}daemon call outcome_unknown`,
                 1,
             ],
             [
                 "an error of the daemon that quotes it",
-                fails("terminal", `cannot take ${LINE}`, LINE),
+                fails("terminal", `cannot take ${ARGUMENTS}`, ARGUMENTS),
                 `${UNCONFIRMED}daemon call terminal`,
                 1,
             ],
             [
                 "an error with no kind and no code",
                 () => {
-                    throw new TypeError(`cannot send ${LINE}`);
+                    throw new TypeError(`cannot send ${ARGUMENTS}`);
                 },
                 `${UNCONFIRMED}TypeError`,
                 1,
@@ -1178,7 +1289,11 @@ describe("eidnara hook", () => {
             [
                 "an error of the daemon whose kind cannot be read",
                 () => {
-                    const error = new HostCallError("terminal", `cannot take ${LINE}`, LINE);
+                    const error = new HostCallError(
+                        "terminal",
+                        `cannot take ${ARGUMENTS}`,
+                        ARGUMENTS,
+                    );
                     throw Object.defineProperty(error, "kind", {
                         get: () => {
                             throw new TypeError("the kind cannot be read");
@@ -1645,11 +1760,11 @@ describe("eidnara hook", () => {
             const idling = idle();
             // The checkpoint waits a few turns behind its event.
             for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            expect(await command("one")).toEqual(["/review one"]);
+            expect(await command("one")).toEqual(["one"]);
             await updated(own());
             await Bun.sleep(20);
             expect(client.session.messages).toHaveBeenCalledTimes(1);
-            expect(await command("two")).toEqual(["/review one", "/review two"]);
+            expect(await command("two")).toEqual(["one", "two"]);
             stored.resolve({ data: [] });
             await idling;
         });
@@ -1915,7 +2030,7 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual(["native-one"]);
         });
 
-        it("offers a subagent command's typed line, and asks for its work at the end of the turn", async () => {
+        it("offers the words of a subagent's command, and asks for its work at the end of the turn", async () => {
             const { hook, client, calls, prompt, idle, offered } = unnamedHook();
             await hook["command.execute.before"](
                 { command: "review", sessionID: SESSION, arguments: "skip the changelog" },
@@ -1940,15 +2055,666 @@ describe("eidnara hook", () => {
         const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
         const deps = createDeps({ client: createClientMock(undefined, "/project") });
         const hook = requireHook(createEidnaraHook({ ...deps, config }));
-        for (const args of ["list", "mark_stale mem_a"]) {
-            const answer = hook["command.execute.before"](
-                { command: "eidnara-memory-mark", sessionID: "ses-off", arguments: args },
-                { parts: [] },
-            );
-            expect(await answerOf(answer)).toContain(
-                `(memory.enabled = false in the project's file ${file})`,
-            );
+        const kernel = new FakeKernel();
+        kernel.memoryOff = true;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        const reaches = spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(
+            true,
+        );
+        const cause = `memory.enabled = false in the project's file ${file}`;
+        const dispute = `mark_disputed mem_a --path src/a.ts@${"b".repeat(40)}`;
+        try {
+            for (const [args, says] of [
+                ["list", `Eidnara Memory\n\nMemory is off for this project: ${cause}.\n`],
+                ["show mem_a", `(${cause})`],
+                [dispute, `(${cause})`],
+            ] as const) {
+                const answer = hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: "ses-off", arguments: args },
+                    { parts: [] },
+                );
+                expect(await answerOf(answer)).toContain(says);
+            }
+            const sent = call.mock.calls.map(([{ method, body }]) => [
+                method,
+                (body as Record<string, unknown>).user_list,
+            ]);
+            expect(sent).toEqual([["kernel.read", true]]);
+        } finally {
+            reaches.mockRestore();
+            call.mockRestore();
         }
+    });
+
+    describe("a project's capture switch while the server runs", () => {
+        const SESSION = "capture-switch";
+        const LINE = { memory: { auto_capture: false } };
+        const ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const configHome = process.env.XDG_CONFIG_HOME;
+        const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+        afterEach(() => {
+            if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        });
+
+        /** The hook as the plugin loads it in a folder of a checkout, over the file at its root and the `memory` of the
+         * user's own, with `beside` beside it. `named` is the folder that OpenCode names for the session, `null` for none,
+         * `answer.capture` what the daemon's status says, `answer.take` its answer to an offer, and `answer.claim` its
+         * answer to a drain that asks for what waits. */
+        function loadedOver(
+            project: unknown,
+            options: {
+                user?: unknown;
+                beside?: Record<string, unknown>;
+                named?: string | null;
+                parentID?: string;
+                created?: number;
+            } = {},
+        ) {
+            const { user = {}, beside, named = "project/lib", parentID, created = 1 } = options;
+            const root = useTempDataHome("hook-capture-switch-");
+            process.env.XDG_CONFIG_HOME = join(root, "config");
+            const directory = join(root, "project", "app");
+            for (const made of ["project/.git", "project/app", "project/lib", "other"])
+                mkdirSync(join(root, made), { recursive: true });
+            symlinkSync(directory, join(root, "linked"));
+            /** Leaves the file with `settings`, a string as it stands, or takes it out where there are none. */
+            const write = (file: string, settings: unknown) => {
+                rmSync(file, { force: true });
+                if (settings === undefined) return;
+                mkdirSync(dirname(file), { recursive: true });
+                const text = typeof settings === "string" ? settings : JSON.stringify(settings);
+                writeFileSync(file, text);
+            };
+            const writeProject = (settings: unknown) =>
+                write(join(root, "project", ".eidnara", "eidnara.jsonc"), settings);
+            const writeUser = (memory: unknown, beside: Record<string, unknown> = {}) =>
+                write(join(root, "config", "eidnara", "eidnara.jsonc"), {
+                    history_summarizer: { model: "provider/summarizer" },
+                    ...beside,
+                    memory,
+                });
+            writeUser(user, beside);
+            writeProject(project);
+            const answer: { capture?: string; take: () => unknown; claim: () => unknown } = {
+                capture: "on",
+                take: () => ({ state: "accepted" }),
+                claim: () => ({ state: "ready" }),
+            };
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "session.status") return { result: { capture: answer.capture } };
+                return method === "memory.capture" ? answer.take() : answer.claim();
+            });
+            const client = createClientMock();
+            const session = hostSession(SESSION, join(root, named ?? ""), {
+                parentID,
+                time: { created, updated: created },
+            });
+            client.session.get = mock(async () => {
+                if (named === null) throw new Error("the session is not named");
+                return { data: session };
+            }) as never;
+            const transcript: unknown[] = [];
+            client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
+            Object.assign(client, { command: { list: mock(async () => ({ data: [] })) } });
+            const open = () => {
+                const config = buildEidnaraHookConfig(loadSessionConfigDetailed(directory).config);
+                const launch = { client, config, directory, rustModeModuleClient: fake.client };
+                return requireHook(createEidnaraHook(createDeps(launch)));
+            };
+            let hook = open();
+            /** A new start of the server over the files as they stand, with the session in its store. */
+            const restart = () => {
+                hook = open();
+            };
+            const event = (type: string, properties: Record<string, unknown>) =>
+                hook.event({ event: { type, properties } });
+            /** What OpenCode sends as it creates the session, ahead of its first message. */
+            const start = () => event("session.created", { sessionID: SESSION, info: session });
+            /** What OpenCode sends behind a prompt that it has stored: the session with its folder, and no opening. */
+            const update = () => event("session.updated", { sessionID: SESSION, info: session });
+            /** What a terminal's hello asks as it opens the session again. It names no folder for the session. */
+            const opened = async () => {
+                hook.drainForOpening(SESSION);
+                await settled();
+            };
+            /** A message in the store, with no hook ahead of it. */
+            const stored = (
+                id: string,
+                created = Date.now(),
+                text = "Always indent with tabs.",
+            ) => {
+                const parts = [{ type: "text", text }];
+                const info = { id, role: "user", sessionID: SESSION, time: { created } };
+                transcript.push({ info, parts });
+                return { message: { id, role: "user" }, parts };
+            };
+            const settled = async () => {
+                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            };
+            const say = async (id: string, text?: string) => {
+                await hook["chat.message"]({ sessionID: SESSION }, stored(id, undefined, text));
+                await settled();
+            };
+            /** A command that runs in a subagent. Its line is in no transcript. */
+            const command = async () => {
+                await hook["command.execute.before"](
+                    { command: "review", sessionID: SESSION, arguments: "skip the changelog" },
+                    { parts: [{ type: "subtask", agent: "general", prompt: "Review." }] },
+                );
+                await settled();
+            };
+            /** The user's answer to OpenCode's question, in the message `msg_question`. */
+            const reply = async (id: string) => {
+                const state = {
+                    status: "completed",
+                    input: { questions: [{ question: "Which?", options: [{ label: "jest" }] }] },
+                    metadata: { answers: [["vitest, always"]] },
+                    output: 'User has answered your questions: "Which?"="vitest, always". You can now continue with the user\'s answers in mind.',
+                    time: { start: Date.now(), end: Date.now() },
+                };
+                const asked = {
+                    id,
+                    sessionID: SESSION,
+                    messageID: "msg_question",
+                    callID: "call_1",
+                };
+                const part = { ...asked, type: "tool", tool: "question", state };
+                await event("message.part.updated", { part });
+                await settled();
+                return part;
+            };
+            const endTurn = async () => {
+                await event("session.idle", { sessionID: SESSION });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const offered = () =>
+                fake.calls
+                    .filter(({ method }) => method === "memory.capture")
+                    .flatMap(({ body }) => (body as { messages: CaptureMessage[] }).messages)
+                    .map(({ id }) => id);
+            /** What `/eidnara-status` says of memory. */
+            const status = async () => {
+                const input = { command: "eidnara-status", sessionID: SESSION, arguments: "" };
+                const parts = [{ type: "text", text: "" }];
+                const text = await answerOf(hook["command.execute.before"](input, { parts }));
+                // One that failed says nothing of memory either.
+                expect(text).toStartWith("Eidnara Status\n\n");
+                return text.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
+            };
+            /** A session's first message and the end of its turn: what was offered, and what the status says. */
+            const firstTurn = async () => {
+                if (named !== null) await start();
+                await say("native-one");
+                await endTurn();
+                return { offered: offered(), memory: await status() };
+            };
+            /** How often the session asked the daemon for what waits to be read. */
+            const drained = () =>
+                fake.calls.filter(({ method }) => method === "memory.capture.next").length;
+            const files = { writeProject, writeUser };
+            const says = { start, update, opened, stored, say, endTurn, command, reply, settled };
+            const store = { client, transcript, restart, drained };
+            return { ...files, ...says, ...store, offered, status, firstTurn, answer };
+        }
+
+        it.each([
+            ["is gone", undefined],
+            ["holds no such line", { memory: {} }],
+        ])("captures a session that starts once the project's file %s", async (_, file) => {
+            const { writeProject, start, say, offered, status } = loadedOver(LINE);
+            writeProject(file);
+            await start();
+            await say("native-one");
+            const memory = await status();
+            expect({ offered: offered(), memory }).toEqual({ offered: ["native-one"], memory: ON });
+            // The files are read at each offer, so the line that stands again keeps the next message out.
+            writeProject(LINE);
+            await say("native-two");
+            expect([offered(), await status()]).toEqual([["native-one"], OFF]);
+        });
+
+        it.each([
+            ["an event names behind it", true],
+            ["no event names", false],
+        ])("offers the message of a session that %s at the end of the turn", async (_, byEvent) => {
+            const { writeProject, start, say, endTurn, offered } = loadedOver(LINE);
+            writeProject(undefined);
+            await say("native-one");
+            expect(offered()).toEqual([]);
+            if (byEvent) await start();
+            await endTurn();
+            expect(offered()).toEqual(["native-one"]);
+        });
+
+        it("tries on without a further turn for a session that waited for the daemon as the line stood", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            loaded.stored("native-one");
+            jest.useFakeTimers();
+            const pass = async (ms: number) => {
+                jest.advanceTimersByTime(ms);
+                for (let turn = 0; turn < 200; turn++) await Promise.resolve();
+            };
+            answer.take = () => {
+                throw Object.assign(new Error("no daemon"), { code: "lifecycle_busy" });
+            };
+            await loaded.endTurn();
+            expect(offered()).toEqual(["native-one"]);
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            await pass(5_000);
+            expect(offered()).toEqual(["native-one"]);
+            writeProject(undefined);
+            for (let minute = 0; minute < 2; minute++) await pass(60_000);
+            expect(offered()).toEqual(["native-one", "native-one"]);
+        });
+
+        for (const key of ["auto_capture", "auto_promote", "enabled"])
+            it.each([
+                ["as the server starts, with the project's line there", true, true, LINE],
+                ["as the server starts, with the project's line out", true, true, undefined],
+                ["as the server starts, with both out since", true, false, undefined],
+                ["later, with the project's line there", false, true, LINE],
+                ["later, with the project's line out", false, true, undefined],
+            ])(`keeps the user's own no to memory.${key}, written %s`, async (_, atLoad, now, file) => {
+                const no = { [key]: false };
+                const loaded = loadedOver(LINE, { user: atLoad ? no : {} });
+                loaded.writeUser(now ? no : {});
+                loaded.writeProject(file);
+                // The load read memory as off by the user's file, which stands until the server is started anew.
+                const ahead =
+                    key === "enabled" && atLoad
+                        ? "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. "
+                        : "";
+                expect(await loaded.firstTurn()).toEqual({ offered: [], memory: ahead + OFF });
+            });
+
+        // As the server starts, a no there leaves no hook to ask.
+        it("keeps the user's own no at the top of their file, written later, with the project's line out", async () => {
+            const loaded = loadedOver(LINE);
+            loaded.writeUser({}, { enabled: false });
+            loaded.writeProject(undefined);
+            expect(await loaded.firstTurn()).toEqual({ offered: [], memory: OFF });
+        });
+
+        it("goes by the file for an answer to a question and for a subagent command's line too", async () => {
+            const { writeProject, start, reply, command, offered } = loadedOver(LINE);
+            await start();
+            await reply("prt_under");
+            await command();
+            expect(offered()).toEqual([]);
+            writeProject(undefined);
+            await reply("prt_out");
+            await command();
+            expect(offered()).toEqual([
+                "opencode-question-answer#prt_out#0#0",
+                expect.stringMatching(/^opencode-command-/),
+            ]);
+        });
+
+        it("holds back what waits to be sent once the line is written again, and offers it once it is out", async () => {
+            const log = spyOn(logger, "log");
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            const first = Promise.withResolvers<unknown>();
+            answer.take = () => first.promise;
+            // An offer to the daemon holds 64 KiB, so this message takes two, and the others wait behind it.
+            await loaded.say("native-long", "Always indent with tabs. ".repeat(4_000));
+            await loaded.say("native-two");
+            await loaded.reply("prt_waits");
+            await loaded.command();
+            const sent = offered();
+            expect(sent.length).toBeGreaterThan(0);
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            first.resolve({ state: "accepted" });
+            await loaded.settled();
+            await loaded.endTurn();
+            expect(offered()).toEqual(sent);
+            const lost =
+                "memory capture lost a command's line: capture is off for its session here";
+            expect(log.mock.calls.map(([text]) => text)).toContain(lost);
+            writeProject(undefined);
+            await loaded.endTurn();
+            const later = offered().slice(sent.length);
+            expect(later.length).toBeGreaterThan(1);
+            expect(later.at(-1)).toBe("native-two");
+            expect(sent.filter((id) => later.includes(id))).toEqual([]);
+        });
+
+        it.each([
+            ["was given under the line", false],
+            ["waited to be sent as the line was written again", true],
+        ])("reads again an answer that %s, though the session had been read past its question", async (_, waits) => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, transcript, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            const parts: unknown[] = [];
+            const time = { created: Date.now(), completed: Date.now() };
+            const question = { id: "msg_question", role: "assistant", sessionID: SESSION, time };
+            transcript.push({ info: question, parts });
+            await loaded.say("native-later");
+            await loaded.endTurn();
+            const first = Promise.withResolvers<unknown>();
+            answer.take = () => first.promise;
+            await loaded.say("native-last");
+            if (!waits) writeProject(LINE);
+            parts.push(await loaded.reply("prt_answer"));
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            first.resolve({ state: "accepted" });
+            await loaded.settled();
+            await loaded.endTurn();
+            expect(offered()).toEqual(["native-later", "native-last"]);
+            writeProject(undefined);
+            await loaded.endTurn();
+            await loaded.endTurn();
+            const reply = "opencode-question-answer#prt_answer#0#0";
+            expect(offered()).toEqual(["native-later", "native-last", reply]);
+        });
+
+        it.each([
+            ["offers", "of the checkout", "project/lib", false, 1],
+            ["offers nothing of", "of another root", "other", false, 0],
+            ["offers nothing of", "whose read fails", "project/lib", true, 0],
+        ])("%s a subagent command's line of a session %s that no event named", async (_, _whose, named, fails, count) => {
+            const { writeProject, client, command, offered } = loadedOver(LINE, { named });
+            if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await command();
+            writeProject(undefined);
+            expect(offered()).toEqual([]);
+            await command();
+            expect(offered()).toHaveLength(count);
+        });
+
+        it.each([
+            ["offers", "the same folder", "project/app", ["native-one"], ON],
+            ["offers", "a link to that folder", "linked", ["native-one"], ON],
+            ["keeps the no for", "another folder of the checkout", "project/lib", [], OFF],
+        ])("%s a session on the launch's route that OpenCode names in %s later", async (_, _where, named, expected, memory) => {
+            const loaded = loadedOver(LINE, { named });
+            loaded.writeProject(undefined);
+            loaded.client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            // The read that fails leaves the session on the route of the folder in which OpenCode was started.
+            expect(await loaded.status()).toBe(OFF);
+            expect(await loaded.firstTurn()).toEqual({ offered: expected, memory });
+        });
+
+        it.each([
+            ["asks", "in the checkout", "project/lib", false, 1],
+            ["does not ask", "in another root", "other", false, 0],
+            ["does not ask", "nowhere, since the read fails", "project/lib", true, 0],
+        ])("%s for what waits to be read, and for the transcript, at the end of a turn whose session OpenCode then names %s", async (_, _where, named, fails, count) => {
+            const { writeProject, client, endTurn, drained } = loadedOver(LINE, { named });
+            writeProject(undefined);
+            if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await endTurn();
+            expect(drained()).toBe(count);
+            // A read that fails would warn of a session that nothing is taken from.
+            expect(client.session.messages).toHaveBeenCalledTimes(count);
+        });
+
+        it.each([
+            ["asks once", "a summarizer model", {}, 1],
+            ["does not ask", "none", { history_summarizer: undefined }, 0],
+        ])("%s for what waits as a session opens once the line is out, with %s, and not under the line", async (_, _model, beside, count) => {
+            const { writeProject, start, settled, drained } = loadedOver(LINE, { beside });
+            await start();
+            await settled();
+            expect(drained()).toBe(0);
+            writeProject(undefined);
+            for (let hello = 0; hello < 2; hello++) await start();
+            await settled();
+            expect(drained()).toBe(count);
+        });
+
+        it.each([
+            ["asks", "in the checkout", "project/lib", false, 1],
+            ["does not ask", "in another root", "other", false, 0],
+            ["does not ask", "nowhere, since the read fails", "project/lib", true, 0],
+        ])("%s for what waits as a terminal opens a session that OpenCode then names %s", async (_, _where, named, fails, count) => {
+            const { writeProject, client, opened, drained } = loadedOver(LINE, { named });
+            writeProject(undefined);
+            if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await opened();
+            expect(drained()).toBe(count);
+        });
+
+        it("asks at the next hello of a session that OpenCode had not named as a terminal opened it, once an event names it in the launch's folder", async () => {
+            const named = "project/app";
+            const { writeProject, client, update, opened, drained } = loadedOver(LINE, { named });
+            writeProject(undefined);
+            client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await opened();
+            expect(drained()).toBe(0);
+            await update();
+            for (let hello = 0; hello < 2; hello++) await opened();
+            expect(drained()).toBe(1);
+        });
+
+        it("asks at the next hello of a session whose opening waited behind a drain as the line was written again, once it is out", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, opened, drained, answer } = loaded;
+            writeProject(undefined);
+            const first = Promise.withResolvers<unknown>();
+            answer.claim = () => first.promise;
+            const turn = loaded.endTurn();
+            await loaded.settled();
+            expect(drained()).toBe(1);
+            await opened();
+            writeProject(LINE);
+            answer.claim = () => ({ state: "ready" });
+            first.resolve({ state: "ready" });
+            await turn;
+            expect(drained()).toBe(1);
+            writeProject(undefined);
+            for (let hello = 0; hello < 2; hello++) await opened();
+            expect(drained()).toBe(2);
+        });
+
+        it("reads no file where the host's flag or the session's kind decides", async () => {
+            const { writeProject, start, say, reply } = loadedOver(LINE, {
+                parentID: "ses-parent",
+            });
+            writeProject(undefined);
+            await start();
+            const reads = spyOn(configuration, "inspectPluginConfig");
+            await say("native-one");
+            await reply("prt_child");
+            expect(reads).not.toHaveBeenCalled();
+            const own = loadedOver(LINE);
+            own.writeProject(undefined);
+            await own.start();
+            reads.mockClear();
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            await own.say("native-one");
+            expect(reads).not.toHaveBeenCalled();
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            await own.say("native-two");
+            expect(reads).toHaveBeenCalled();
+        });
+
+        it("stops no open session for a line that is written once the server runs, nor goes by the user's file", async () => {
+            const { writeProject, writeUser, start, say, offered, status } = loadedOver(undefined);
+            await start();
+            await say("native-one");
+            writeProject(LINE);
+            // The daemon turns an offer away by the user's own file, and the plugin does not go by it.
+            writeUser({ auto_capture: false });
+            await say("native-two");
+            expect(offered()).toEqual(["native-one", "native-two"]);
+            expect(await status()).toBe(ON);
+        });
+
+        const BOTH = { memory: { auto_capture: false, auto_promote: false } };
+        const WRONG_ENABLED = { memory: { auto_capture: false, enabled: "no" } };
+        it.each<[string, "project/lib" | "other" | null, unknown, unknown]>([
+            ["the file gives no object", "project/lib", LINE, "[]"],
+            ["the file holds an unknown key", "project/lib", LINE, { no_such_key: 1 }],
+            ["memory.enabled stands", "project/lib", LINE, { memory: { enabled: false } }],
+            ["auto_promote stands", "project/lib", LINE, { memory: { auto_promote: false } }],
+            ["a wrong form stands", "project/lib", LINE, { memory: { auto_capture: "off" } }],
+            ["the session is of another root", "other", LINE, undefined],
+            ["OpenCode names no folder for the session", null, LINE, undefined],
+            ["the load's no was memory.enabled", "project/lib", { memory: { enabled: false } }, {}],
+            ["the load could not read the file", "project/lib", "[]", undefined],
+            [
+                "auto_capture alone is taken out from beside auto_promote",
+                "project/lib",
+                BOTH,
+                { memory: { auto_promote: false } },
+            ],
+            [
+                "auto_promote was the load's no too, and both are out",
+                "project/lib",
+                BOTH,
+                undefined,
+            ],
+            [
+                "memory.enabled was a no in a wrong form too, and both are out",
+                "project/lib",
+                WRONG_ENABLED,
+                undefined,
+            ],
+            [
+                "the line was in a wrong form",
+                "project/lib",
+                { memory: { auto_capture: "off" } },
+                {},
+            ],
+        ])("keeps the no where %s", async (_, named, before, after) => {
+            const loaded = loadedOver(before, { named });
+            loaded.writeProject(after);
+            const { offered, memory } = await loaded.firstTurn();
+            expect(offered).toEqual([]);
+            // A file that the load could not read, or that turned memory off, has a sentence of its own ahead.
+            const cause =
+                before === "[]"
+                    ? "Eidnara cannot read the project's file eidnara.jsonc; `eidnara doctor` says why"
+                    : JSON.stringify(before) === '{"memory":{"enabled":false}}' &&
+                      "memory.enabled = false in the project's file eidnara.jsonc";
+            const ahead = cause
+                ? `Memory is off (${cause}), and nothing you say in this session is stored as a memory while it is off. `
+                : "";
+            expect(memory).toBe(`${ahead}${OFF}`);
+        });
+
+        const UNANSWERED =
+            "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+        const PROJECT_OFF =
+            "Automatic capture is off for this project (eidnara.jsonc). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
+        it.each<[string, string | undefined, string | undefined, string | undefined]>([
+            // The daemon's answer, and the status where the plugin hands in and where it does not.
+            ["the user's own", "on", ON, OFF],
+            ["the user's own", "unanswered", UNANSWERED, OFF],
+            ["the user's own", "off", PROJECT_OFF, PROJECT_OFF],
+            ["the user's own", undefined, undefined, undefined],
+            ["a subagent's", "on", undefined, undefined],
+            ["a subagent's", "unanswered", undefined, undefined],
+        ])("/eidnara-status in a session of %s where the daemon says %s", async (whose, capture, on, off) => {
+            const parentID = whose === "a subagent's" ? "ses-parent" : undefined;
+            const { writeProject, start, say, offered, status, answer } = loadedOver(LINE, {
+                parentID,
+            });
+            answer.capture = capture;
+            await start();
+            expect(await status()).toBe(off);
+            writeProject(undefined);
+            expect(await status()).toBe(on);
+            // Under the host's flag the plugin hands nothing in, whatever the files say.
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            await say("native-one");
+            expect([offered(), await status()]).toEqual([[], off]);
+        });
+
+        it.each([
+            ["of the project", "project/lib"],
+            ["of another root, whose capture stays off,", "other"],
+        ])("says that no summarizer model reads what is said only where capture is on again: a session %s", async (_, named) => {
+            const beside = { history_summarizer: undefined };
+            const { writeProject, start, status } = loadedOver(LINE, { beside, named });
+            await start();
+            expect(await status()).toBe(OFF);
+            writeProject(undefined);
+            const on = `${ON} ${MEMORY_EXTRACTION_WAITS_NOTICE}`;
+            expect(await status()).toBe(named === "other" ? OFF : on);
+        });
+
+        it("offers what was said under the line once it is out and the session goes on, of the last 48 hours", async () => {
+            const { writeProject, start, stored, say, endTurn, offered } = loadedOver(LINE);
+            await start();
+            stored("native-old", Date.now() - CAPTURE_MAX_AGE_MS - 1);
+            await say("native-under");
+            await endTurn();
+            expect(offered()).toEqual([]);
+            writeProject(undefined);
+            await say("native-next");
+            await endTurn();
+            expect(offered().sort()).toEqual(["native-next", "native-under"]);
+        });
+
+        const DAY = 24 * 60 * 60 * 1000;
+        it.each([
+            ["that began under the line", 0, []],
+            [
+                "of an earlier day, which the server opened under the line",
+                2 * DAY,
+                ["native-earlier"],
+            ],
+        ])("offers what was said under the line again behind a new start, in a session %s", async (_, age, earlier) => {
+            const loaded = loadedOver(LINE, { created: Date.now() - age });
+            const { writeProject, offered, answer } = loaded;
+            for (const id of earlier) loaded.stored(id, Date.now() - DAY);
+            // The daemon answers so on a route that was bound with capture off, for as long as the route stands.
+            answer.take = () => ({ state: "disabled" });
+            await loaded.start();
+            await loaded.say("native-under");
+            writeProject(undefined);
+            await loaded.endTurn();
+            await loaded.endTurn();
+            // Each end of a turn tries it once more, and the daemon takes nothing.
+            const said = [...earlier, "native-under"];
+            expect(offered()).toEqual([...said, ...said]);
+            loaded.restart();
+            answer.take = () => ({ state: "accepted" });
+            await loaded.start();
+            await loaded.endTurn();
+            await loaded.endTurn();
+            expect(offered().slice(2 * said.length)).toEqual(said);
+        });
+
+        it("offers the rest of a transcript later where the line is written between two of its batches", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            // An offer to the daemon holds 32 messages.
+            const ids = Array.from({ length: 40 }, (_, at) => `native-${at}`);
+            for (const id of ids) loaded.stored(id);
+            const first = Promise.withResolvers<unknown>();
+            answer.take = () => first.promise;
+            const turn = loaded.endTurn();
+            await loaded.settled();
+            expect(offered()).toEqual(ids.slice(0, 32));
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            first.resolve({ state: "accepted" });
+            await turn;
+            expect(offered()).toEqual(ids.slice(0, 32));
+            writeProject(undefined);
+            await loaded.endTurn();
+            expect(offered()).toEqual(ids);
+        });
     });
 
     describe("answers to OpenCode's question tool", () => {
@@ -2344,6 +3110,7 @@ describe("eidnara hook", () => {
         ): {
             hook: NonNullable<ReturnType<typeof createEidnaraHook>>;
             client: EidnaraDeps["client"];
+            liveSessionState: ReturnType<typeof createLiveSessionState>;
         } {
             const client = createClientMock(undefined, "/project");
             client.session.messages = mock(async () => ({ data: transcript })) as never;
@@ -2366,7 +3133,7 @@ describe("eidnara hook", () => {
                     }),
                 ),
             );
-            return { hook, client };
+            return { hook, client, liveSessionState };
         }
 
         function capturedMessages(fake: FakeModuleClient): CaptureMessage[] {
@@ -2424,7 +3191,7 @@ describe("eidnara hook", () => {
             expect(showToast).toHaveBeenCalledTimes(2);
         });
 
-        it("offers a command's typed line, not its body, when a new hook reads the stored transcript", async () => {
+        it("offers the words behind a command's name, not its body, when a new hook reads the stored transcript", async () => {
             useTempDataHome("capture-command-record-");
             const body = "Cut the release branch from main on Tuesday.";
             const writer = requireHook(
@@ -2435,7 +3202,7 @@ describe("eidnara hook", () => {
                 { type: "text", text: "Reminder from a plugin.", synthetic: true },
             ];
             await writer["command.execute.before"](
-                { command: "git/release", sessionID: SESSION, arguments: "  " },
+                { command: "git/release", sessionID: SESSION, arguments: "v2" },
                 { parts } as never,
             );
             expect(parts[1]).not.toHaveProperty("metadata");
@@ -2480,7 +3247,7 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             expect(list).toHaveBeenCalledTimes(2);
             expect(capturedMessages(fake)).toEqual([
-                { id: "native-command", role: "user", text: "/git/release" },
+                { id: "native-command", role: "user", text: "v2" },
                 { id: "native-plain", role: "user", text: body },
             ]);
         });
@@ -2577,7 +3344,7 @@ describe("eidnara hook", () => {
             return list;
         }
 
-        function typedLineOffers(fake: FakeModuleClient, line = "/release v2"): number {
+        function typedLineOffers(fake: FakeModuleClient, line = "v2"): number {
             const texts = capturedMessages(fake).map(({ text }) => text);
             expect(texts).not.toContain(COMMAND_BODY);
             return texts.filter((text) => text === line).length;
@@ -2612,7 +3379,7 @@ describe("eidnara hook", () => {
                 2,
                 ["native-plain", "elsewhere-m", "native-command"],
             ],
-        ])("offers each stored command's typed line once where the listing answers at the next checkpoint and %s", async (name, transcript, whole, offered) => {
+        ])("offers each stored command's words once where the listing answers at the next checkpoint and %s", async (name, transcript, whole, offered) => {
             useTempDataHome("capture-command-late-listing-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
@@ -2680,6 +3447,276 @@ describe("eidnara hook", () => {
                     Array.from({ length: 40 }, (_, index) => `${session}-${index}`),
                 ),
             );
+        });
+
+        it.each([
+            16_385, 65_537, 70_000,
+        ])("cuts a stored command's %d bytes of words by their own offsets", async (length) => {
+            useTempDataHome("capture-command-long-words-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const words = "Always tag. "
+                .repeat(6_000)
+                .slice(0, length - 1)
+                .concat("!");
+            const transcript = [commandMessage("native-command", `/release ${words}`)];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            listing(client, 0);
+            await hook.event(idleOf(SESSION));
+            await hook.memoryCaptureDrain.settle();
+            const source = createHash("sha256").update("native-command").digest("hex");
+            const starts = Array.from(
+                { length: Math.ceil(length / 16_384) },
+                (_, at) => at * 16_384,
+            );
+            expect(capturedMessages(fake)).toEqual(
+                starts.map((start) => ({
+                    id: `${source}:${start}`,
+                    role: "user",
+                    text: words.slice(start, start + 16_384),
+                })),
+            );
+            expect(JSON.stringify(fake.calls)).not.toContain("/release");
+        });
+
+        describe("a typed line whose command is no longer listed", () => {
+            const RULE = "Never push on a Friday.";
+            const told = (name: string) =>
+                `A line you typed behind /${name} may not have been read for memory: that command is no longer listed. Type the rule as a message of its own to keep it.`;
+            const NOTHING = { toasts: [], lines: [], counted: [] };
+            const ONE = {
+                toasts: [told("ship")],
+                lines: [told("ship")],
+                counted: ["1 typed line was passed over: its command is no longer listed."],
+            };
+            const TWO = {
+                ...ONE,
+                counted: ["2 typed lines were passed over: their commands are no longer listed."],
+            };
+
+            /** `failures` checkpoints get no listing, and each later one a listing that names `other` alone. */
+            function unlisted({
+                failures = 0,
+                line = `/ship it ${RULE}`,
+                respond = ({ method }: RecordedCall): unknown => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }),
+                processArgv = undefined as string[] | undefined,
+            } = {}) {
+                useTempDataHome("capture-command-unlisted-");
+                const fake = createFakeModuleClient(respond);
+                const transcript = [
+                    commandMessage("native-command", line),
+                    plainMessage("native-plain"),
+                ];
+                const made = createCaptureHook(fake, transcript, { processArgv });
+                const { hook, client } = made;
+                const reads = storedTranscripts(client, { [SESSION]: transcript });
+                listing(client, failures, ["other"]);
+                const logged = spyOn(logger, "sessionLog");
+                logged.mockClear();
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                const about = (said: unknown[]) =>
+                    said.map(String).filter((text) => text.startsWith("A line you typed"));
+                /** What the user was shown, what the log has and what the status says. */
+                const said = async () => {
+                    await Bun.sleep(0);
+                    const toasts = showToast.mock.calls.map(([toast]) => toast.body.message);
+                    const lines = logged.mock.calls.map(([, text]) => text);
+                    const status = await answerOf(
+                        hook["command.execute.before"](
+                            { command: "eidnara-status", sessionID: SESSION, arguments: "" },
+                            { parts: [{ type: "text", text: "" }] },
+                        ),
+                    );
+                    const counted = status.match(/\d+ typed lines? w[^.]*\./g) ?? [];
+                    // The mark is no word for the line, whose text goes nowhere.
+                    expect(JSON.stringify([fake.calls, toasts, lines, status])).not.toContain(RULE);
+                    return { toasts: about(toasts), lines: about(lines), counted };
+                };
+                const checkpoint = async () => {
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    return said();
+                };
+                return { ...made, transcript, reads, checkpoint };
+            }
+
+            it("is told once in the session, and counted once for each message, also where one is read again", async () => {
+                const { hook, liveSessionState, transcript, reads, checkpoint } = unlisted();
+                expect(await checkpoint()).toEqual(ONE);
+                // The status dialog counts what stands here.
+                const passed = liveSessionState.unreadCommandLines.get(SESSION);
+                expect([...(passed?.keys() ?? [])]).toEqual(["native-command"]);
+                for (let index = 0; index < 40; index += 1)
+                    transcript.push(plainMessage(`later-${index}`));
+                expect(await checkpoint()).toEqual(ONE);
+                expect(reads[SESSION]).toBe(2);
+                transcript.push(commandMessage("native-second", `/drop ${RULE}`));
+                expect(await checkpoint()).toEqual(TWO);
+                const beside = hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-beside", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                );
+                expect(await answerOf(beside)).not.toContain("typed line");
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+                });
+                expect(liveSessionState.unreadCommandLines.get(SESSION)).toBeUndefined();
+            });
+
+            it("is counted for each of two messages that one checkpoint passes", async () => {
+                const { transcript, checkpoint } = unlisted();
+                transcript.push(commandMessage("native-second", `/drop ${RULE}`));
+                expect(await checkpoint()).toEqual(TWO);
+            });
+
+            it("is held behind a listing that failed, and told once one has answered", async () => {
+                const { checkpoint } = unlisted({ failures: 2 });
+                expect(await checkpoint()).toEqual(NOTHING);
+                expect(await checkpoint()).toEqual(NOTHING);
+                expect(await checkpoint()).toEqual(ONE);
+            });
+
+            it("is passed with no word where no listing ever answers", async () => {
+                const { checkpoint } = unlisted({ failures: 1000 });
+                for (let turn = 0; turn < 4; turn += 1) expect(await checkpoint()).toEqual(NOTHING);
+            });
+
+            it("is told by the log and the status where no terminal is there to see a notice", async () => {
+                const processArgv = ["bun", "/$bunfs/root/opencode", "serve"];
+                const { checkpoint } = unlisted({ processArgv });
+                expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
+                expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
+            });
+
+            it("is told in a terminal that shows the session, and in none that shows another", async () => {
+                const processArgv = ["bun", "/$bunfs/root/opencode", "serve"];
+                const { hook, client, checkpoint } = unlisted({ processArgv });
+                __resetNotificationStateForTests();
+                const connect = (sessionId: string) => {
+                    const said: unknown[] = [];
+                    const send = ({ payload }: { payload: Record<string, unknown> }) => {
+                        said.push(payload.message);
+                    };
+                    const end = registerNotificationSink({ sessionId, protocol: 2, send });
+                    return { said, end };
+                };
+                const beside = connect("ses-beside");
+                try {
+                    expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
+                    const own = connect(SESSION);
+                    for (const _turn of [1, 2]) {
+                        await hook.event(idleOf(SESSION));
+                        await hook.memoryCaptureDrain.settle();
+                        await Bun.sleep(0);
+                    }
+                    own.end();
+                    expect(own.said).toEqual([told("ship")]);
+                    expect(beside.said).toEqual([]);
+                    expect(client.tui.showToast).not.toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            body: expect.objectContaining({ message: told("ship") }),
+                        }),
+                    );
+                } finally {
+                    beside.end();
+                    __resetNotificationStateForTests();
+                }
+            });
+
+            it("is counted at the checkpoint that passes it, not at one that leaves what is in hand to the next", async () => {
+                const slow = Promise.withResolvers<unknown>();
+                const { hook, client, transcript, checkpoint } = unlisted({
+                    respond: ({ method, body }) => {
+                        if (method === "memory.capture.next") return { state: "ready" };
+                        const [first] = (body as { messages: CaptureMessage[] }).messages;
+                        return first?.id === "native-slow" ? slow.promise : { state: "accepted" };
+                    },
+                });
+                const read = client.session.messages;
+                client.session.messages = mock(async (request: never) => {
+                    const { info, parts } = plainMessage("native-slow") as never;
+                    void hook["chat.message"]({ sessionID: SESSION }, { message: info, parts });
+                    await Bun.sleep(0);
+                    return read(request);
+                }) as never;
+                expect(await checkpoint()).toEqual(NOTHING);
+                slow.resolve({ state: "accepted" });
+                client.session.messages = read;
+                transcript.push(plainMessage("native-slow"));
+                await Bun.sleep(0);
+                expect(await checkpoint()).toEqual(ONE);
+            });
+
+            it("is held also where it is bare, so that a comment beside it is not lost", async () => {
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const bare = commandMessage("native-command", "/ship") as { parts: unknown[] };
+                const metadata = { opencodeComment: { comment: "Rename this." } };
+                bare.parts.push({ id: "prt_c", type: "text", text: "Said.", metadata });
+                const { hook, client } = createCaptureHook(fake, [bare]);
+                listing(client, 1, ["ship"]);
+                await hook.event(idleOf(SESSION));
+                expect(capturedMessages(fake)).toEqual([]);
+                await hook.event(idleOf(SESSION));
+                await hook.memoryCaptureDrain.settle();
+                expect(capturedMessages(fake).map(({ text }) => text)).toEqual(["Rename this."]);
+            });
+
+            it("is told at the next checkpoint where OpenCode refused the notice", async () => {
+                const { client, checkpoint } = unlisted();
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                showToast.mockImplementationOnce(async () => ({ error: { name: "BadRequest" } }));
+                expect(await checkpoint()).toEqual(ONE);
+                const again = { ...ONE, toasts: [told("ship"), told("ship")] };
+                expect(await checkpoint()).toEqual(again);
+                expect(await checkpoint()).toEqual(again);
+            });
+
+            it("is none where nothing was typed behind the name, which takes no other line's notice", async () => {
+                const { transcript, checkpoint } = unlisted({ line: "/ship" });
+                expect(await checkpoint()).toEqual(NOTHING);
+                transcript.push(commandMessage("native-second", `/drop ${RULE}`));
+                expect(await checkpoint()).toEqual({
+                    ...ONE,
+                    toasts: [told("drop")],
+                    lines: [told("drop")],
+                });
+            });
+
+            it("is not told of in a session deleted while the daemon's answer was out", async () => {
+                const accepted = Promise.withResolvers<unknown>();
+                const { hook, client, liveSessionState } = unlisted({
+                    respond: ({ method }) =>
+                        method === "memory.capture" ? accepted.promise : { state: "ready" },
+                });
+                const idle = hook.event(idleOf(SESSION));
+                await Bun.sleep(0);
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+                });
+                accepted.resolve({ state: "accepted" });
+                await idle;
+                await Bun.sleep(0);
+                expect(client.tui.showToast).not.toHaveBeenCalled();
+                expect(liveSessionState.unreadCommandLines.get(SESSION)).toBeUndefined();
+            });
+
+            it("may have been read by an earlier process, which nothing tells this one", async () => {
+                const { transcript, checkpoint } = unlisted();
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const { hook, client } = createCaptureHook(fake, transcript);
+                listing(client, 0, ["ship"]);
+                await hook.event(idleOf(SESSION));
+                await hook.memoryCaptureDrain.settle();
+                expect(typedLineOffers(fake, `it ${RULE}`)).toBe(1);
+                expect(await checkpoint()).toEqual(ONE);
+            });
         });
 
         it.each([
@@ -3781,6 +4818,129 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).not.toHaveBeenCalled();
         });
 
+        const [REPLACED, STANDS] = ["b", "c"].map((digit) => `mem_${digit.repeat(32)}`);
+        const CORRECTED = { state: "ready", replaced: [REPLACED], not_replaced: [STANDS] };
+        const CORRECTION_NOTICE = [
+            "Memory replaced this rule with what you said:",
+            REPLACED,
+            "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+            STANDS,
+        ].join("\n");
+        const ELSEWHERE = [
+            "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+            "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
+        ];
+
+        // Rejects a toast that covers the other member's, an unseen notice that comes behind a later one, which can say that
+        // the same rule was replaced since, and a fallback that names a memory to every terminal.
+        it("tells the session's terminal of its corrections in one toast, and the others without an id", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-corrected-");
+            const later = `mem_${"d".repeat(32)}`;
+            const nexts: unknown[] = [CORRECTED, { state: "ready", replaced: [later] }];
+            const fake = createFakeModuleClient(({ method }) => nextOf(nexts[0])(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const { said, leave, move } = screenHeld(client);
+            const logged = everyLogCall(spyOn);
+            const idle = async () => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            try {
+                await idle();
+                await leave();
+                await move(ANSWER_WAIT_MS);
+                nexts.shift();
+                await idle();
+                for (let turn = 0; turn < 4; turn++) await move(30_000);
+            } finally {
+                logged.restore();
+            }
+            const notices = [
+                CORRECTION_NOTICE,
+                `Memory replaced this rule with what you said:\n${later}`,
+            ];
+            const waiting = __waitingAnswersForTests(SESSION);
+            expect(waiting.map(({ type, payload }) => [type, payload.message])).toEqual([
+                ["toast", notices[1]],
+            ]);
+            // No terminal is connected, so OpenCode's own toast tells of them and names no memory. Both sentences take
+            // longer to read than its toast of no stated time stands.
+            expect(said()).toEqual([ELSEWHERE.join(" "), ELSEWHERE[0]]);
+            const { calls } = (client.tui.showToast as unknown as ReturnType<typeof mock>).mock;
+            expect(calls.map(([{ body }]) => body.duration)).toEqual([20_000, 20_000]);
+            expect(said().join()).not.toContain("mem_");
+            for (const notice of notices) expect(logged.calls).toContainEqual([SESSION, notice]);
+            for (const send of [client.session.prompt, client.session.promptAsync])
+                expect(send).not.toHaveBeenCalled();
+            __resetNotificationStateForTests();
+        });
+
+        it("tells of no correction in a session that is deleted while the notice waits for its turn", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-corrected-deleted-");
+            const fake = createFakeModuleClient(({ method }) => nextOf(CORRECTED)(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const { said, leave, move } = screenHeld(client);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            await hook.event({
+                event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+            });
+            await leave();
+            await move(ANSWER_WAIT_MS);
+            expect(__waitingAnswersForTests(SESSION)).toEqual([]);
+            expect(said()).toEqual([]);
+            __resetNotificationStateForTests();
+        });
+
+        it.each([
+            ["a session deleted while its drain was out", true, undefined],
+            ["a run that nobody sees", false, "acp"],
+        ])("writes a correction to the log alone in %s", async (_, isDeleted, host) => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-corrected-unseen-");
+            const next = Promise.withResolvers<unknown>();
+            const fake = createFakeModuleClient(({ method }) => nextOf(next.promise)(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const original = process.env.OPENCODE_CLIENT;
+            if (host !== undefined) process.env.OPENCODE_CLIENT = host;
+            const logged = everyLogCall(spyOn);
+            try {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                if (isDeleted)
+                    await hook.event({
+                        event: {
+                            type: "session.deleted",
+                            properties: { info: { id: SESSION } },
+                        },
+                    });
+                next.resolve(CORRECTED);
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+            } finally {
+                logged.restore();
+                if (original === undefined) delete process.env.OPENCODE_CLIENT;
+                else process.env.OPENCODE_CLIENT = original;
+            }
+            expect(logged.calls).toContainEqual([SESSION, CORRECTION_NOTICE]);
+            expect(__waitingAnswersForTests(SESSION)).toEqual([]);
+            expect(client.tui.showToast).not.toHaveBeenCalled();
+            __resetNotificationStateForTests();
+        });
+
         it("isolates a toast that throws synchronously from the idle lifecycle hook", async () => {
             useTempDataHome("capture-toast-throws-");
             const fake = createFakeModuleClient(() => ({ state: "store_failed" }));
@@ -3912,6 +5072,67 @@ describe("eidnara hook", () => {
             max_output_bytes: 1000,
             max_duration_ms: 1000,
         };
+
+        it("goes on with a reading and offers the message where the user stops the turn, and ends no sorting", async () => {
+            useTempDataHome("capture-stopped-turn-");
+            const works: unknown[] = [extractionWork];
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return works.shift() ?? { state: "ready" };
+                return { state: method === "memory.capture.submit" ? "processed" : "accepted" };
+            });
+            const begun = Promise.withResolvers<AbortSignal>();
+            const reading = Promise.withResolvers<{ model: string; text: string }>();
+            const executor = spyOn(nativeCapture, "openCodeMemoryCaptureExecutor").mockReturnValue(
+                (_work, signal) => {
+                    begun.resolve(signal);
+                    return reading.promise;
+                },
+            );
+            try {
+                const { hook } = createCaptureHook(fake, []);
+                const sessionID = SESSION;
+                const idle = () =>
+                    hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                await idle();
+                const signal = await begun.promise;
+
+                await hook["chat.message"](
+                    { sessionID, model: { providerID: "provider", modelID: "model" } },
+                    {
+                        message: { id: "stopped", role: "user", sessionID },
+                        parts: [{ type: "text", text: "Always run the linter." }],
+                    },
+                );
+                const error = { name: "MessageAbortedError", data: { message: "Aborted" } };
+                const time = { created: 1, completed: 2 };
+                const info = { id: "answer", role: "assistant", sessionID, error, time };
+                for (const event of [
+                    { type: "message.updated", properties: { info } },
+                    { type: "session.error", properties: { sessionID, error } },
+                ])
+                    await hook.event({ event });
+                await idle();
+                expect(signal.aborted).toBe(false);
+                expect(capturedMessages(fake)).toEqual([
+                    { id: "stopped", role: "user", text: "Always run the linter." },
+                ]);
+
+                reading.resolve({ model: extractionWork.model, text: "{}" });
+                await hook.memoryCaptureDrain.settle();
+                const submitted = fake.calls.filter(({ method }) => method.endsWith(".submit"));
+                expect(submitted.map(({ body }) => body)).toEqual([
+                    expect.objectContaining({ lease: extractionWork.lease, output: "{}" }),
+                ]);
+                const methods = new Set(fake.calls.map(({ method }) => method));
+                expect([...methods].toSorted()).toEqual([
+                    "memory.capture",
+                    "memory.capture.next",
+                    "memory.capture.submit",
+                ]);
+            } finally {
+                executor.mockRestore();
+            }
+        });
 
         it("tells of failed extractions at the third since the queue was last empty", async () => {
             useTempDataHome("capture-failed-extractions-");
@@ -4510,6 +5731,10 @@ describe("eidnara hook", () => {
 
         const UNLISTED_TOLD = Symbol.for("eidnara.unlisted-models-told");
         const TOLD = "A message of yours was to be read for memory by ";
+        // Its tests alone in this file run the executor of the extractions.
+        afterEach(() => {
+            nativeCapture.__nativeCaptureTest.state.sweep = undefined;
+        });
         /** An instance whose OpenCode lists the model `provider/listed` alone, which answers. `turn` gives how often a toast
          * told of another one so far, and which one the status names behind it. */
         function unlisting({
@@ -4719,6 +5944,7 @@ describe("eidnara hook", () => {
                     processArgv?: string[];
                     claim?: () => Promise<unknown>;
                     submitted?: unknown;
+                    store?: string;
                 } = {},
             ) {
                 useTempDataHome("capture-opening-");
@@ -4734,10 +5960,11 @@ describe("eidnara hook", () => {
                 client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
                     data: hostSession(path.id, "/project", options.session),
                 })) as never;
-                const { processArgv } = options;
+                const { processArgv, store } = options;
                 const deps = createDeps({
                     client,
-                    rustModeModuleClient: fake.client,
+                    rustModeModuleClient:
+                        store === undefined ? fake.client : { ...fake.client, store },
                     ...(processArgv === undefined ? {} : { processArgv }),
                 });
                 const hook = requireHook(
@@ -4841,6 +6068,36 @@ describe("eidnara hook", () => {
                     await hook.memoryCaptureDrain.settle();
                     expect(sent("memory.capture.next").at(-1)?.model).toBe("provider/model");
                     expect(client.tui.showToast).not.toHaveBeenCalled();
+                } finally {
+                    executor.mockRestore();
+                }
+            });
+
+            // Rejects a hook that wraps the executor and keeps what it reports, which still compiles.
+            it("hands the daemon what OpenCode says an extraction took", async () => {
+                const usage = { input: 31, output: 17, cache_read: 5, cache_write: 2 };
+                const executor = spyOn(
+                    nativeCapture,
+                    "openCodeMemoryCaptureExecutor",
+                ).mockReturnValue(async ({ model }, _signal, reportUsage) => {
+                    reportUsage?.(usage);
+                    return { model, text: "{}" };
+                });
+                const answers: unknown[] = [extractionWork];
+                try {
+                    const { hook, fake } = openingHook({
+                        claim: async () => answers.shift() ?? { state: "ready" },
+                        submitted: { state: "processed" },
+                    });
+                    hook.memoryCaptureDrain.schedule({
+                        sessionId: SESSION,
+                        projectRoot: "/project",
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                    const submitted = fake.calls.filter(
+                        ({ method }) => method === "memory.capture.submit",
+                    );
+                    expect(submitted).toMatchObject([{ body: { output: "{}", usage } }]);
                 } finally {
                     executor.mockRestore();
                 }
@@ -5082,6 +6339,110 @@ describe("eidnara hook", () => {
                 expect((await claims()).at(-1)).toMatchObject({ sessionId: SESSION });
                 expect(await claims()).toHaveLength(before + 1);
             });
+
+            it.each([
+                { name: "a.json", asked: 0, sent: ["ses-gone"] },
+                { name: "b.json", asked: 1, sent: [] },
+            ])("leaves what waits for a deletion noted for its own store alone ($name)", async ({
+                name,
+                asked,
+                sent,
+            }) => {
+                const home = realpathSync(useTempDataHome("capture-stores-"));
+                const [noted, store] = ["a.json", name].map((file) => join(home, file));
+                // The file of the client's own store stands, which tells the two apart.
+                writeFileSync(store, "");
+                const { hook, fake, created, claims } = openingHook({ store });
+                const deleteSession = mock(async () => {
+                    throw new Error("storage_unavailable");
+                });
+                const deletion = { deleteSession, store: noted };
+                await expect(deleteDaemonSession(deletion, "ses-gone", "/project")).rejects.toThrow(
+                    "storage_unavailable",
+                );
+                fake.deleteSession.mockImplementation(deleteSession);
+                await created();
+                expect(await claims()).toHaveLength(asked);
+                expect(fake.deleteSession.mock.calls.map(([id]) => id)).toEqual(sent);
+                const notes = join(getEidnaraStorageDir(), "deletions");
+                const stores = () =>
+                    readdirSync(notes).map(
+                        (name) => JSON.parse(readFileSync(join(notes, name), "utf8")).store,
+                    );
+                expect(stores()).toEqual([noted]);
+                // One that OpenCode reports is noted for the store of the hook's client.
+                const info = hostSession("ses-here", "/project");
+                await hook.event({ event: { type: "session.created", properties: { info } } });
+                await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                expect(stores().sort()).toEqual([noted, store]);
+            });
+
+            it("sends a deletion ahead of the drain that was noted by another name of its connection file, which is gone", async () => {
+                const { hook, fake, created, claims } = openingHook({ store: "managed-default" });
+                // A data home below a link can be refused, and then has no connection file.
+                const home = realpathSync(process.env.XDG_DATA_HOME as string);
+                process.env.XDG_DATA_HOME = home;
+                mkdirSync(join(home, "eidnara/run"), { recursive: true });
+                symlinkSync(home, join(home, "link"));
+                const refuse = async () => {
+                    throw new Error("storage_unavailable");
+                };
+                const store = join(home, "link/eidnara/run/connection.json");
+                const deletion = { deleteSession: refuse, store };
+                await expect(deleteDaemonSession(deletion, "ses-gone", "/project")).rejects.toThrow(
+                    "storage_unavailable",
+                );
+                fake.deleteSession.mockImplementation(refuse);
+                await created();
+                await Bun.sleep(0);
+                expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", "/project"]]);
+                expect(await claims()).toHaveLength(0);
+                const ahead: string[] = [];
+                fake.deleteSession.mockImplementation(async () => {
+                    ahead.push(...fake.calls.map(({ method }) => method));
+                });
+                hook.drainForOpening(SESSION);
+                await Bun.sleep(0);
+                expect(await claims()).toHaveLength(1);
+                expect(fake.deleteSession).toHaveBeenCalledTimes(2);
+                expect(ahead).toEqual([]);
+            });
+
+            // A mode stops no lookup of root's.
+            it.if(process.getuid?.() !== 0)(
+                "asks nothing while the noted deletions cannot be looked up, also behind a drain, and asks at the next hello",
+                async () => {
+                    const { hook, fake, created, claims, answer } = openingHook();
+                    await created("capture-first");
+                    await created("capture-queued");
+                    expect(await claims()).toHaveLength(1);
+                    const deleteSession = async () => {
+                        throw new Error("storage_unavailable");
+                    };
+                    await expect(
+                        deleteDaemonSession({ deleteSession }, "ses-gone", "/project"),
+                    ).rejects.toThrow("storage_unavailable");
+                    const notes = join(getEidnaraStorageDir(), "deletions");
+                    chmodSync(notes, 0o400);
+                    try {
+                        answer();
+                        await hook.memoryCaptureDrain.settle();
+                        await created();
+                        await Bun.sleep(0);
+                        expect(await claims()).toHaveLength(1);
+                    } finally {
+                        chmodSync(notes, 0o700);
+                    }
+                    for (const id of [SESSION, "capture-queued"]) {
+                        hook.drainForOpening(id);
+                        await Bun.sleep(0);
+                        await hook.memoryCaptureDrain.settle();
+                        expect((await claims()).at(-1)).toMatchObject({ sessionId: id });
+                    }
+                    expect(await claims()).toHaveLength(3);
+                    expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", "/project"]]);
+                },
+            );
 
             it("drops an opening behind a drain where a deletion of the project is noted while it waits, and asks at the next hello", async () => {
                 const { hook, fake, created, claims, answer } = openingHook();
@@ -5567,7 +6928,7 @@ describe("eidnara hook", () => {
                 });
                 fake.client.hasSessionRoute = () => answer !== undefined;
                 const transcript = rules.map(typed);
-                const { hook, client } = createCaptureHook(fake, []);
+                const { hook, client, liveSessionState } = createCaptureHook(fake, []);
                 client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
                 const offers = () =>
                     fake.calls
@@ -5589,7 +6950,18 @@ describe("eidnara hook", () => {
                 const serve = (said: () => unknown = () => ({ state: "accepted" })) => {
                     answer = said;
                 };
-                return { hook, fake, client, transcript, offers, idle, pass, serve };
+                const { unreadCommandLines } = liveSessionState;
+                return {
+                    hook,
+                    fake,
+                    client,
+                    unreadCommandLines,
+                    transcript,
+                    offers,
+                    idle,
+                    pass,
+                    serve,
+                };
             }
 
             it.each([
@@ -5935,6 +7307,20 @@ describe("eidnara hook", () => {
                 expect(offers()).toEqual([[RULES[2]], [RULES[0], RULES[1]]] as string[][]);
             });
 
+            it("counts no unlisted command at a further checkpoint, which passes no message", async () => {
+                const { hook, client, unreadCommandLines, transcript, idle, serve } = lateHook([0]);
+                transcript.push(
+                    commandMessage("native-command", "/ship Never push on a Friday.") as never,
+                );
+                Object.assign(client, { command: { list: async () => ({ data: [] }) } });
+                await idle();
+                serve();
+                await hook.checkpointWaitingSessions();
+                expect(unreadCommandLines.get(SESSION)).toBeUndefined();
+                await idle();
+                expect(unreadCommandLines.get(SESSION)?.size).toBe(1);
+            });
+
             it("keeps a session waiting whose checkpoint left out a prompt in hand", async () => {
                 const { hook, client, transcript, offers, idle, pass, serve } = lateHook();
                 await idle();
@@ -5999,7 +7385,7 @@ describe("eidnara hook", () => {
                     command: { list: async () => ({ data: [{ name: "release" }] }) },
                 });
                 await pass(5_000);
-                expect(offers()).toEqual([["/release v2"]]);
+                expect(offers()).toEqual([["v2"]]);
             });
 
             it("charges a command that no listing has named no wait for a further checkpoint that fails", async () => {
@@ -6029,7 +7415,7 @@ describe("eidnara hook", () => {
                     command: { list: async () => ({ data: [{ name: "release" }] }) },
                 });
                 await idle();
-                expect(offers()).toEqual([["/release v2"]]);
+                expect(offers()).toEqual([["v2"]]);
             });
 
             it("keeps a session waiting behind an empty listing, and lets a listing that fails make none wait", async () => {
@@ -6248,6 +7634,38 @@ describe("eidnara hook", () => {
                 answered.resolve();
                 await round;
                 expect(order).toEqual(["session.delete", "memory.capture"]);
+            });
+
+            // Rejects a drain behind such a checkpoint, and a round that ends at the refused deletion.
+            it("starts no drain behind a further checkpoint while a deletion of its project is not confirmed", async () => {
+                const { hook, fake, idle, serve } = lateHook();
+                const refused = "source_retirement_failed";
+                const failing = new Map<string, Error>([
+                    ["ses-older", new HostCallError("terminal", "refused", refused)],
+                    ["ses-newer", starting()],
+                ]);
+                const order: string[] = [];
+                fake.client.deleteSession = async (sessionId) => {
+                    order.push(sessionId);
+                    const failure = failing.get(sessionId);
+                    if (failure) throw failure;
+                };
+                for (const id of failing.keys()) {
+                    const info = hostSession(id);
+                    await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                }
+                await idle();
+                orderNotes();
+                order.length = 0;
+                fake.calls.length = 0;
+                serve();
+                await hook.checkpointWaitingSessions();
+                await settle();
+                expect(fake.calls.map(({ method }) => method)).toEqual(["memory.capture"]);
+                expect(order).toEqual(["ses-older", "ses-newer"]);
+                failing.clear();
+                await idle();
+                expect(fake.calls.map(({ method }) => method)).toContain("memory.capture.next");
             });
 
             it("keeps a session waiting whose next checkpoint failed while an earlier one was out", async () => {
@@ -10767,6 +12185,57 @@ describe("eidnara hook", () => {
         expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
     });
 
+    it("shows one toast in each session that the daemon refuses on this root, and none for another failure", async () => {
+        useTempDataHome("hook-session-unresolved-");
+        let code: string | undefined = "transform_failed";
+        const fake = createFakeModuleClient(({ body }) => {
+            if (code) throw new HostCallError("terminal", "start anew.", code);
+            const { native_messages } = body as { native_messages: unknown[] };
+            return recipeResponse(body, native_messages);
+        });
+        const client = createClientMock();
+        const answers = [() => ({ error: "no TUI" })];
+        client.tui.showToast = mock(async () => answers.shift()?.() ?? { data: true }) as never;
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.subagentSessions.add("ses-child");
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
+            ),
+        );
+        const pass = async (sessionId: string, id?: string): Promise<number> => {
+            const messages = installOneRawMessage(sessionId, id);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            return client.tui.showToast.mock.calls.length;
+        };
+        expect(await pass("ses-a")).toBe(0);
+        code = "session_unresolved";
+        // The host refuses the first toast, so the session's next pass sends it again.
+        expect([await pass("ses-a"), await pass("ses-a"), await pass("ses-a")]).toEqual([1, 2, 2]);
+        const message = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: { title: "Eidnara memory", message, variant: "warning", duration: 20_000 },
+        });
+        const stands = () => liveSessionState.standingNotices.get("ses-a");
+        expect(stands()).toBe(message);
+        // A pass that is applied in between ends the standing notice, and the next refused one brings back that alone. Its
+        // message has another id, so the answer that was applied does not go out again.
+        code = undefined;
+        expect([await pass("ses-a"), stands()]).toEqual([2, undefined]);
+        code = "session_unresolved";
+        expect([await pass("ses-a", "m-2"), stands()]).toEqual([2, message]);
+        // The notice for another refusal of the same session is due all the same.
+        code = "session_state_unsupported";
+        const other = SESSION_STATE_UNSUPPORTED_NOTICE;
+        expect([await pass("ses-a", "m-2"), stands()]).toEqual([3, other]);
+        code = "session_unresolved";
+        expect([await pass("ses-b"), await pass("ses-b")]).toEqual([4, 4]);
+        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([4, 4]);
+        for (let more = 0; more < MAX_LIVE_USAGE_SESSIONS; more += 1) await pass(`ses-${more}`);
+        expect(await pass("ses-a", "m-2")).toBe(4 + MAX_LIVE_USAGE_SESSIONS);
+    });
+
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
         useTempDataHome("hook-refused-");
         const client = createClientMock();
@@ -11690,16 +13159,17 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        // The sign of memory that a `false` turned off is Pi's alone.
+        // The project's file counts for a session of its project, and OpenCode names no directory for this one.
         [
-            "holds no sign of its own for memory that a file turned off",
+            "names the switch and the user's own file, with no directory, for memory that the file turned off",
             {
                 memory: { enabled: false, injection_budget_tokens: 4_000 },
                 memoryOffSources: [
+                    { tier: "user", shownPath: "/home/u/eidnara.jsonc" },
                     { tier: "project", shownPath: "/project/.eidnara/eidnara.jsonc" },
                 ],
             },
-            undefined,
+            "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing",
             NO_SUMMARIZER_CAUSE,
         ],
         [
@@ -11757,9 +13227,82 @@ describe("eidnara hook", () => {
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes("**Memory:**")).toBe(notice !== undefined);
         if (notice !== undefined) expect(answer).toContain(`**Memory:** ${notice}`);
+        expect(answer.split("Memory is off (")).toHaveLength(
+            notice?.startsWith("Memory is off (") ? 2 : 1,
+        );
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);
+    });
+
+    // Rejects a status or a toast that tells a session of the file of another project that could not be read, and one that
+    // loses such a file, or the user's own, in a session that it counts for.
+    it("/eidnara-status goes by the unread file of the session's own project, also in the toast of a start", async () => {
+        const root = useTempDataHome("hook-status-unread-");
+        const [project, other] = [join(root, "project"), join(root, "other")];
+        const below = join(project, "below");
+        for (const made of [join(project, ".git"), below, other])
+            mkdirSync(made, { recursive: true });
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const loaded = { tier: "project", shownPath: join(project, "project.jsonc") } as const;
+        const unread = { unread: true } as const;
+        const ofUser = "memory.enabled = false in your own file eidnara.jsonc";
+        const ofProject =
+            "Eidnara cannot read the project's file project.jsonc; `eidnara doctor` says why";
+        const unreadUser =
+            "Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why";
+        for (const [memoryOffSources, at, cause] of [
+            [[user, { ...loaded, ...unread }], project, `${ofProject}, and ${ofUser}`],
+            [[user, { ...loaded, ...unread }], below, `${ofProject}, and ${ofUser}`],
+            [[user, { ...loaded, ...unread }], other, ofUser],
+            [[user, { ...loaded, ...unread }], undefined, ofUser],
+            [[{ ...loaded, ...unread }], project, ofProject],
+            [[{ ...loaded, ...unread }], other, undefined],
+            [[{ ...user, ...unread }], project, unreadUser],
+            [[{ ...user, ...unread }, loaded], other, unreadUser],
+            [[{ ...user, ...unread }], undefined, unreadUser],
+        ] as const) {
+            for (const isUp of [true, false]) {
+                const fake = createFakeModuleClient(() => {
+                    if (isUp) return { result: {} };
+                    throw new WaiterDetachedError("deadline");
+                });
+                const hook = requireHook(
+                    createEidnaraHook(
+                        createDeps({
+                            client: createClientMock(undefined, at),
+                            directory: project,
+                            rustModeModuleClient: { ...fake.client, hasSessionRoute: () => isUp },
+                            config: {
+                                protected_tags: 3,
+                                cache_ttl: "5m",
+                                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                                memoryOffSources,
+                            },
+                        }),
+                    ),
+                );
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID: "ses-unread", arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                const place = [at, isUp];
+                if (isUp) {
+                    const said = [...answer.matchAll(/Memory is off \((.*?)\), and nothing/g)];
+                    expect([...place, said.map(([, named]) => named)]).toEqual([
+                        ...place,
+                        cause === undefined ? [] : [cause],
+                    ]);
+                } else {
+                    expect([
+                        ...place,
+                        answer.includes("a settings file could not be read"),
+                    ]).toEqual([...place, cause?.includes("cannot read") === true]);
+                }
+            }
+        }
     });
 
     it.each(
@@ -11778,17 +13321,20 @@ describe("eidnara hook", () => {
             // A checkout, whose root holds the file, and two directories below it.
             const [below, beside] = ["below", "beside"].map((name) => join(project, name));
             for (const made of [join(project, ".git"), below, beside]) mkdirSync(made);
-            const own = "Automatic capture is off: it takes nothing";
+            const own =
+                "Automatic capture is off: it takes nothing from what you say in this session now.";
+            const user = "eidnara.jsonc";
+            const both = { user, project: "eidnara.jsonc" };
             for (const [directory, parentID, said, launched = project] of [
                 // The answer can stand in a log, so the file has no directory in it.
-                [project, undefined, files.said("eidnara.jsonc")],
+                [project, undefined, saidWhileOff(files, files.said("eidnara.jsonc"), both)],
                 // An instance that was started below the root loaded the root's file, and so did the session beside it.
-                [beside, undefined, files.said("eidnara.jsonc"), below],
-                // The settings are not those of another project, nor of one that OpenCode did not name, and a subagent's
-                // words are never taken.
-                [other, undefined, own],
-                [undefined, undefined, own],
-                [project, "ses-parent", own],
+                [beside, undefined, saidWhileOff(files, files.said("eidnara.jsonc"), both), below],
+                // The project's settings are not those of another project, nor of one that OpenCode did not name.
+                [other, undefined, saidWhileOff(files, own, { user })],
+                [undefined, undefined, saidWhileOff(files, own, { user })],
+                // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
+                [project, "ses-parent", saidWhileOff(files, own, both)],
             ] as const) {
                 const client = createClientMock();
                 client.session.get = mock(async () => {
@@ -11806,12 +13352,227 @@ describe("eidnara hook", () => {
                 // The capture that is off is that of the session's own directory, or of the launch's where none is named.
                 expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? launched);
                 const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
-                expect(said === own ? memory?.slice(0, own.length) : memory).toBe(said);
+                expect(memory).toBe(said);
             }
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
         }
+    });
+
+    it("/eidnara-status says that a session is still summarized while capture is off, and not of a subagent's", async () => {
+        useTempDataHome("hook-status-summarized-");
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const fake = createFakeModuleClient(() => ({ result: { capture: "off", summary } }));
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        for (const [parentID, said] of [
+            [
+                undefined,
+                `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`,
+            ],
+            ["ses-parent", off],
+        ] as const) {
+            const client = createClientMock();
+            client.session.get = mock(async () => ({
+                data: { ...hostSession("ses-summarized", "/tmp"), parentID },
+            })) as never;
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-summarized", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            expect(answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1]).toBe(said);
+        }
+    });
+
+    describe("a model whose window OpenCode states under 16,000 tokens", () => {
+        const NOTICE =
+            "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
+            "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
+            "When the model refuses a request as too long, type /compact to have OpenCode make one.";
+        const LINE =
+            "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+        const under = { limit: { context: 12_000 } };
+
+        async function opened(models: Record<string, object>, failure?: Error) {
+            useTempDataHome("hook-no-window-");
+            const client = createClientMock();
+            const liveSessionState = createLiveSessionState();
+            const list = (listed: Record<string, object>) =>
+                refreshModelLimitsFromApi(liveSessionState.modelLimits, {
+                    config: {
+                        providers: async () => ({
+                            data: { providers: [{ id: "local", models: listed }] },
+                        }),
+                    },
+                });
+            await list(models);
+            const fake = createFakeModuleClient(({ method, body }) => {
+                if (method !== "transform") return { result: {} };
+                if (failure) throw failure;
+                return recipeResponse(
+                    body,
+                    (body as { native_messages: unknown[] }).native_messages,
+                );
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                ),
+            );
+            const chooses = (sessionID: string, modelID: string) =>
+                hook["chat.message"]({ sessionID, model: { providerID: "local", modelID } });
+            const pass = async (sessionId: string, modelID: string) => {
+                await chooses(sessionId, modelID);
+                const messages = installOneRawMessage(sessionId);
+                const before = fake.calls.length;
+                await hook["experimental.chat.messages.transform"]({}, { messages });
+                await Bun.sleep(0);
+                const sent = fake.calls.slice(before).map((call) => call.method);
+                expect(sent).toContain("transform");
+            };
+            const toasts = () =>
+                (
+                    client.tui.showToast as unknown as ReturnType<
+                        typeof mock<(toast: { body: TuiToast }) => unknown>
+                    >
+                ).mock.calls
+                    .map(([{ body }]) => body.message)
+                    // Each status that no terminal takes has a toast of its own.
+                    .filter((message) => !message.includes("/eidnara-status was answered"));
+            const status = (sessionID: string) =>
+                answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID, arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+            return { client, liveSessionState, list, chooses, pass, toasts, status };
+        }
+
+        it("is said once in a session, with the figure, and stands in its status", async () => {
+            // The row under the floor is the only one, as with one local model.
+            const { client, pass, toasts, status } = await opened({ under });
+            for (let turn = 0; turn < 4; turn += 1) await pass("ses-under", "under");
+            expect(toasts()).toEqual([NOTICE]);
+            expect(client.tui.showToast).toHaveBeenLastCalledWith({
+                body: {
+                    title: "Eidnara memory",
+                    message: NOTICE,
+                    variant: "warning",
+                    duration: 20_000,
+                },
+            });
+            expect(
+                (await status("ses-under")).split("\n").filter((l) => l.includes("window")),
+            ).toEqual([`- ${LINE}`]);
+            // Another session is told as well.
+            await pass("ses-under-2", "under");
+            expect(toasts()).toEqual([NOTICE, NOTICE]);
+        });
+
+        it("is said where the daemon declines the pass as well", async () => {
+            const refused = new HostCallError("terminal", "refused", "store_load_failed");
+            const { pass, toasts } = await opened({ under }, refused);
+            await pass("ses-declined", "under");
+            expect(toasts()).toEqual([NOTICE]);
+        });
+
+        it("goes by the row of the model itself, whatever a row without its tag states", async () => {
+            const { pass, toasts, status } = await opened({
+                big: { limit: { context: 200_000 } },
+                "big:small": under,
+                tiny: under,
+                "tiny:none": { limit: { context: 0 } },
+            });
+            await pass("ses-none", "tiny:none");
+            expect(toasts()).toEqual([]);
+            expect(await status("ses-none")).not.toContain("- Context:");
+            await pass("ses-small", "big:small");
+            expect(toasts()).toEqual([NOTICE]);
+            const said = await status("ses-small");
+            expect([said.includes(LINE), said.includes("usable")]).toEqual([true, false]);
+        });
+
+        it("is not said of a window that is read, of none, or in a subagent's session", async () => {
+            const { liveSessionState, pass, toasts, status } = await opened({
+                under,
+                floor: { limit: { context: 16_000 } },
+                capped: { limit: { context: 12_000, input: 8_000 } },
+                zero: { limit: { context: 0, output: 0 } },
+                none: {},
+            });
+            for (const [model, line] of [
+                ["floor", "/ 16k usable (0.0%)"],
+                // Its cap on the prompt is what Eidnara counts against, and folds by.
+                ["capped", "/ 8k usable (0.0%)"],
+                ["zero", undefined],
+                ["none", undefined],
+                ["unlisted", undefined],
+            ] as const) {
+                for (let turn = 0; turn < 2; turn += 1) await pass(`ses-${model}`, model);
+                const said = await status(`ses-${model}`);
+                expect([model, said.includes("no window")]).toEqual([model, false]);
+                expect([model, said.includes("- Context:")]).toEqual([model, line !== undefined]);
+                if (line) expect(said).toContain(line);
+            }
+            liveSessionState.subagentSessions.add("ses-child");
+            await pass("ses-child", "under");
+            expect(toasts()).toEqual([]);
+            // The same hook says it where it is due.
+            await pass("ses-under", "under");
+            expect(toasts()).toEqual([NOTICE]);
+        });
+
+        it("is said once where an open session changes into it, and its status follows the model", async () => {
+            const { pass, toasts, status } = await opened({
+                under,
+                small: { limit: { context: 8_192 } },
+                large: { limit: { context: 200_000 } },
+            });
+            await pass("ses-changes", "large");
+            expect(toasts()).toEqual([]);
+            expect(await status("ses-changes")).toContain("/ 200k usable");
+            for (const model of ["under", "large", "small"]) await pass("ses-changes", model);
+            expect(await status("ses-changes")).toContain("(8,192 tokens stated;");
+            await pass("ses-changes", "under");
+            expect(toasts()).toEqual([NOTICE]);
+            expect(await status("ses-changes")).toContain(LINE);
+            // Another session is told the figure of its own model.
+            await pass("ses-small", "small");
+            expect(toasts()).toEqual([NOTICE, NOTICE.replace("12,000", "8,192")]);
+            await pass("ses-changes", "large");
+            const back = await status("ses-changes");
+            expect([back.includes("/ 200k usable"), back.includes("no window")]).toEqual([
+                true,
+                false,
+            ]);
+        });
+
+        it("goes by OpenCode's newest answer, and waits for a turn at which it still holds", async () => {
+            const { client, list, chooses, pass, status } = await opened({ under });
+            const first = screenHeld(client);
+            await pass("ses-waits", "under");
+            await list({ under: { limit: { context: 32_000 } } });
+            expect(await first.leave()).toEqual([0, 0]);
+            expect(await status("ses-waits")).toContain("/ 32k usable");
+            // The user lowers the one model that there is.
+            await list({ under });
+            const second = screenHeld(client);
+            await pass("ses-waits", "under");
+            await chooses("ses-waits", "another");
+            expect(await second.leave()).toEqual([0, 0]);
+            const third = screenHeld(client);
+            await pass("ses-waits", "under");
+            expect(await third.leave()).toEqual([0, 1]);
+            expect(third.said()).toEqual([NOTICE]);
+            expect(await status("ses-waits")).toContain(LINE);
+        });
     });
 
     // In a web page, the desktop and an editor no toast says it.
@@ -11953,6 +13714,28 @@ it("sends a serialized body carrier from the live transform hook", async () => {
 });
 
 describe("rust-mode guidance fetch", () => {
+    it.each([
+        true,
+        false,
+    ])("asks for the guidance of the tool that the agent has, without a summarizer and with compaction.edits %s", async (edits) => {
+        useTempDataHome("hook-guidance-edits-");
+        const fake = createFakeModuleClient(({ method }) =>
+            method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+        );
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            compaction: { enabled: true, edits },
+        };
+        const deps = createDeps({ rustModeModuleClient: fake.client, config });
+        const hook = requireHook(createEidnaraHook(deps));
+        const sessionID = `ses-guidance-edits-${edits}`;
+        installOneRawMessage(sessionID);
+        await hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+        const guidance = fake.calls.find((call) => call.method === "guidance.get");
+        expect(guidance?.body).toMatchObject({ tool_present: edits });
+    });
+
     it("sends guidance.get with the transform's prompt-surface fields, a 5 s budget, and appends the bytes", async () => {
         useTempDataHome("hook-guidance-parity-");
         const fake = createFakeModuleClient(({ method, body }) => {
@@ -12079,6 +13862,774 @@ describe("rust-mode guidance fetch", () => {
             await hook.memoryCaptureDrain.settle();
             expect(order[0]).toBe("session.delete");
             expect(order).toContain("memory.capture.next");
+        });
+
+        describe("and noted until the daemon confirms it", () => {
+            const REFUSED = "source_retirement_failed";
+            /** Another one in each test, since a process tells each session once. */
+            let BACK = "";
+            let sessions = 0;
+            beforeEach(() => {
+                BACK = `ses-back-${sessions++}`;
+            });
+            const HELD =
+                "Eidnara holds nothing of this session yet: an earlier deletion of it has not been confirmed by the daemon. Memory and context management start for it once the daemon has confirmed that deletion; a new session works at once.";
+            const elsewhere = (file: string) =>
+                `A deleted session of this project may still stand in another Eidnara store, which is not running: ${file}. It is deleted once OpenCode uses that store again.`;
+            const off = () => new Error("the daemon is off");
+
+            /** A process whose daemon confirms each deletion but those in `failing`, over notes that an earlier one left. */
+            function laterProcess(
+                client: {
+                    store?: string;
+                    status?: (call: RecordedCall) => void;
+                    home?: string;
+                    processArgv?: string[];
+                    /** What the instances of one process share. */
+                    live?: ReturnType<typeof createLiveSessionState>;
+                } = {},
+            ) {
+                const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
+                process.env.XDG_DATA_HOME = home;
+                const project = join(home, "repo");
+                const failing = new Map<string, Error>();
+                const daemon = { answers: Promise.resolve(), claimed: Promise.resolve() };
+                /** What reached the daemon, each with its session. */
+                const sent: string[] = [];
+                const fake = createFakeModuleClient((call) => {
+                    const { method, sessionId } = call;
+                    sent.push(`${method} ${sessionId}`);
+                    // No daemon answers within the call.
+                    if (method === "session.status")
+                        return Promise.resolve().then(() => client.status?.(call));
+                    if (method === "eidnara_note") return { result: "Noted." };
+                    if (method !== "memory.capture.next") return { state: "accepted" };
+                    return daemon.claimed.then(() => ({ state: "ready" }));
+                });
+                fake.client.deleteSession = async (sessionId) => {
+                    sent.push(`session.delete ${sessionId}`);
+                    await daemon.answers;
+                    const failure = failing.get(sessionId);
+                    if (failure) throw failure;
+                };
+                const { store, processArgv, live } = client;
+                const host = createClientMock(undefined, project);
+                host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
+                    const time = { created: Date.now() };
+                    const info = { id: "native-rule", role: "user", sessionID: path.id, time };
+                    return { data: [{ info, parts: [{ type: "text", text: "Run clippy." }] }] };
+                }) as never;
+                const rustModeModuleClient =
+                    store === undefined ? fake.client : { ...fake.client, store };
+                const hook = requireHook(
+                    createEidnaraHook(
+                        createDeps({
+                            client: host,
+                            directory: project,
+                            rustModeModuleClient,
+                            ...(processArgv && { processArgv }),
+                            ...(live && { liveSessionState: live }),
+                        }),
+                    ),
+                );
+                const showToast = host.tui.showToast as unknown as ReturnType<typeof mock>;
+                const { eidnara_note } = createEidnaraNoteTools(hook);
+                const notes = () => join(getEidnaraStorageDir(), "deletions");
+                return {
+                    hook,
+                    home,
+                    failing,
+                    daemon,
+                    /** What was sent since it was asked last. */
+                    sent: () => sent.splice(0),
+                    told: () => showToast.mock.calls.map(([{ body }]) => body.message),
+                    noted: () => readdirSync(notes()).length,
+                    closed: () => fake.closeSession.mock.calls.flat() as unknown[],
+                    /** The projects of the notes. */
+                    roots: () =>
+                        readdirSync(notes()).map(
+                            (name) =>
+                                JSON.parse(readFileSync(join(notes(), name), "utf8")).projectRoot,
+                        ),
+                    /** Notes a deletion that no daemon took, for `store`. */
+                    async note(sessionId: string, store?: string, of = project) {
+                        const deleteSession = () => Promise.reject(off());
+                        const deletion = { deleteSession, store };
+                        await expect(deleteDaemonSession(deletion, sessionId, of)).rejects.toThrow(
+                            "off",
+                        );
+                        orderNotes();
+                    },
+                    async turnEnds(sessionID: string) {
+                        const properties = { sessionID };
+                        await hook.event({ event: { type: "session.idle", properties } });
+                        await hook.memoryCaptureDrain.settle();
+                    },
+                    async opens(sessionId: string) {
+                        hook.drainForOpening(sessionId);
+                        for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+                        await hook.memoryCaptureDrain.settle();
+                    },
+                    prompts: (sessionID: string) =>
+                        hook["chat.message"](
+                            { sessionID },
+                            {
+                                message: { id: "native-rule", role: "user", sessionID },
+                                parts: [{ type: "text", text: "Run clippy." }],
+                            },
+                        ),
+                    answers: (sessionID: string) => {
+                        const state = {
+                            status: "completed",
+                            input: { questions: [{ question: "Which?", options: [] }] },
+                            metadata: { answers: [["Run clippy."]] },
+                            time: { start: Date.now(), end: Date.now() },
+                        };
+                        const ids = { id: "prt", messageID: "native-asked", callID: "call" };
+                        const part = { ...ids, sessionID, type: "tool", tool: "question", state };
+                        const properties = { part };
+                        return hook.event({ event: { type: "message.part.updated", properties } });
+                    },
+                    lists: (sessionID: string) =>
+                        hook["tool.execute.after"]({
+                            tool: "todowrite",
+                            sessionID,
+                            args: {
+                                todos: [{ content: "One", status: "pending", priority: "low" }],
+                            },
+                        }),
+                    async requests(sessionId: string) {
+                        const messages = [...installOneRawMessage(sessionId)];
+                        await hook["experimental.chat.messages.transform"]({}, { messages });
+                    },
+                    /** What the command answers. */
+                    commands: (sessionID: string, command = "eidnara-flush") =>
+                        answerOf(
+                            hook["command.execute.before"](
+                                { command, sessionID, arguments: "" },
+                                { parts: [] },
+                            ),
+                        ),
+                    writes: (sessionID: string, action = "write") =>
+                        eidnara_note?.execute(
+                            { action, content: "A made-up note.", note_id: 1 } as never,
+                            { sessionID, callID: `call-${action}` } as never,
+                        ),
+                };
+            }
+
+            // Rejects a round that ends at the refused one, and a turn's end that drains behind any of the two.
+            it("starts no drain of its project at a turn's end, also where the daemon refuses an older one", async () => {
+                const { failing, note, turnEnds, sent } = laterProcess();
+                await note("ses-older");
+                await note("ses-newer");
+                failing.set("ses-older", new HostCallError("terminal", "refused", REFUSED));
+                failing.set("ses-newer", off());
+                await turnEnds("ses-next");
+                const both = ["session.delete ses-older", "session.delete ses-newer"];
+                expect(sent()).toEqual([...both, "memory.capture ses-next"]);
+                failing.delete("ses-older");
+                orderNotes();
+                await turnEnds("ses-next");
+                expect(sent()).toEqual(both);
+                failing.clear();
+                await turnEnds("ses-next");
+                expect(sent()).toEqual([
+                    "session.delete ses-newer",
+                    "memory.capture.next ses-next",
+                ]);
+            });
+
+            // Rejects a queued drain that asks for no deletion at its turn, and one that takes its session's opening with it.
+            it("starts no drain that waits behind another as it is noted, and asks again as the session opens", async () => {
+                const { hook, daemon, failing, note, opens, sent } = laterProcess();
+                const claim = Promise.withResolvers<void>();
+                daemon.claimed = claim.promise;
+                const idle = (sessionID: string) =>
+                    hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                await idle("ses-one");
+                hook.drainForOpening("ses-two");
+                await idle("ses-two");
+                failing.set("ses-gone", off());
+                await note("ses-gone");
+                claim.resolve();
+                await hook.memoryCaptureDrain.settle();
+                const claims = () => sent().filter((call) => call.includes("capture.next"));
+                expect(claims()).toEqual(["memory.capture.next ses-one"]);
+                failing.clear();
+                await opens("ses-two");
+                expect(claims()).toEqual(["memory.capture.next ses-two"]);
+            });
+
+            // A mode stops no read of root's. Rejects one unreadable file that stops each project's memory.
+            it.if(process.getuid?.() !== 0)(
+                "leaves a turn's end its drain where a note cannot be read",
+                async () => {
+                    const { note, turnEnds, sent } = laterProcess();
+                    await note("ses-gone");
+                    const notes = join(getEidnaraStorageDir(), "deletions");
+                    for (const name of readdirSync(notes)) chmodSync(join(notes, name), 0);
+                    await turnEnds("ses-next");
+                    expect(sent()).toEqual([
+                        "memory.capture ses-next",
+                        "memory.capture.next ses-next",
+                    ]);
+                },
+            );
+
+            // Rejects a deletion behind any first request of its session, one sent again, and one that an older one holds up.
+            it.each([
+                "prompts",
+                "commands",
+                "answers",
+                "lists",
+                "requests",
+                "writes",
+                "turnEnds",
+                "opens",
+            ] as const)("goes ahead of all else of a session that came back and %s first, and ahead of nothing later", async (first) => {
+                const session = laterProcess();
+                const { note, sent, noted, told } = session;
+                // It is asked for by its id alone, so also where it was another project's.
+                const earlier = join(session.home, "earlier");
+                await note("ses-older", undefined, earlier);
+                const failure = new HostCallError("terminal", "failed", "store_write_failed");
+                session.failing.set("ses-older", failure);
+                await note(BACK, undefined, earlier);
+                await session[first](BACK);
+                await Bun.sleep(0);
+                const firstSent = sent();
+                expect(firstSent[0]).toBe(`session.delete ${BACK}`);
+                await session.prompts(BACK);
+                await session.requests(BACK);
+                await session.turnEnds(BACK);
+                expect(await session.writes(BACK)).toBe("Noted.");
+                await session.turnEnds(BACK);
+                const behind = [...firstSent.slice(1), ...sent()];
+                for (const method of ["memory.capture", "transform", "eidnara_note"])
+                    expect(behind).toContain(`${method} ${BACK}`);
+                expect(behind).not.toContain(`session.delete ${BACK}`);
+                expect([noted(), told().includes(HELD)]).toEqual([1, false]);
+            });
+
+            // Rejects a prompt that is lost to a deletion under way, and a second one beside that.
+            it("has a prompt wait for the deletion that the opening of its session has sent", async () => {
+                const { daemon, note, opens, prompts, sent } = laterProcess();
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                await opens(BACK);
+                const prompt = prompts(BACK);
+                await Bun.sleep(0);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
+                answer.resolve();
+                await prompt;
+                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+                // The opening goes on behind it too.
+                expect(sent().sort()).toEqual([
+                    `memory.capture ${BACK}`,
+                    `memory.capture.next ${BACK}`,
+                ]);
+            });
+
+            // Rejects a second request beside the one of another session's turn, and a hold that outlasts the answer to that.
+            it("has a session wait for its deletion that another one's turn has sent, and go with the round of its own turn", async () => {
+                const { hook, daemon, failing, note, prompts, turnEnds, sent, told } =
+                    laterProcess();
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                const properties = { sessionID: "ses-next" };
+                const turn = hook.event({ event: { type: "session.idle", properties } });
+                await Bun.sleep(0);
+                const prompt = prompts(BACK);
+                await Bun.sleep(0);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
+                answer.resolve();
+                await Promise.all([turn, prompt]);
+                await Bun.sleep(0);
+                const behind = sent();
+                expect(behind).toContain(`memory.capture ${BACK}`);
+                expect(behind).not.toContain(`session.delete ${BACK}`);
+                expect(told()).toEqual([]);
+                const later = `${BACK}-later`;
+                await note(later);
+                // The session's own try fails, and the round behind it does not.
+                failing.set(later, off());
+                const taken = failing.get.bind(failing);
+                failing.get = (id) => {
+                    const failure = taken(id);
+                    failing.delete(id);
+                    return failure;
+                };
+                await turnEnds(later);
+                const once = `session.delete ${later}`;
+                expect(sent().slice(0, 3)).toEqual([once, once, `memory.capture ${later}`]);
+            });
+
+            // Rejects a session that is let go, or never held, while another one's turn has a request of its deletion out.
+            it("holds a session while a request of its deletion can still arrive, though its note is gone", async () => {
+                const { hook, daemon, note, prompts, writes, sent, told } = laterProcess();
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                const properties = { sessionID: "ses-next" };
+                const turn = hook.event({ event: { type: "session.idle", properties } });
+                await Bun.sleep(0);
+                rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
+                const prompt = prompts(BACK);
+                await Bun.sleep(0);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
+                answer.resolve();
+                await Promise.all([turn, prompt]);
+                expect([await writes(BACK), told()]).toEqual(["Noted.", []]);
+                expect(sent()).not.toContain(`session.delete ${BACK}`);
+            });
+
+            // Rejects a wait that begins anew at each request, and a release while a request can still arrive.
+            it("has the requests of its session wait for one round's time in all where no answer comes", async () => {
+                const { daemon, note, prompts, requests, turnEnds, sent } = laterProcess();
+                await note(BACK);
+                daemon.answers = new Promise(() => {});
+                jest.useFakeTimers();
+                try {
+                    const ended: string[] = [];
+                    const settle = async () => {
+                        for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+                    };
+                    void prompts(BACK).then(() => ended.push("prompt"));
+                    void requests(BACK).then(() => ended.push("request"));
+                    await settle();
+                    jest.advanceTimersByTime(1_999);
+                    await settle();
+                    expect(ended).toEqual(["request"]);
+                    jest.advanceTimersByTime(1);
+                    await settle();
+                    expect(ended).toEqual(["request", "prompt"]);
+                    // Another process has it confirmed, while this one's request can still arrive.
+                    rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
+                    void turnEnds(BACK).then(() => ended.push("turn"));
+                    await settle();
+                    expect(ended.at(-1)).toBe("turn");
+                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                } finally {
+                    jest.useRealTimers();
+                }
+            });
+
+            // Rejects capture that goes on, a note that is dropped with no answer, and a notice at every turn.
+            it.each([
+                ["is unreachable", off()],
+                ["refuses it", new HostCallError("terminal", "refused", REFUSED)],
+            ])("holds a session that came back while the daemon %s, and says so once", async (_state, failure) => {
+                const { failing, note, noted, sent, told, ...session } = laterProcess();
+                const saysSo = () => told().filter((text) => text === HELD).length;
+                await note(BACK);
+                failing.set(BACK, failure);
+                for (let turn = 0; turn < 3; turn++) {
+                    await session.opens(BACK);
+                    await session.prompts(BACK);
+                    await session.answers(BACK);
+                    await session.lists(BACK);
+                    await session.requests(BACK);
+                    expect(await session.writes(BACK)).toBe(
+                        "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; the note was not written.",
+                    );
+                    await session.turnEnds(BACK);
+                }
+                // A try goes with a prompt, and none with each request and tool call of its turn.
+                const before = sent();
+                await session.requests(BACK);
+                await session.writes(BACK);
+                expect(sent()).toEqual([]);
+                expect(await session.writes(BACK, "dismiss")).toBe(
+                    "Error: Session was deleted before eidnara_note could run; the note was not dismissed.",
+                );
+                for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
+                    expect(await session.commands(BACK, command)).toBe(
+                        `/${command}: Unavailable\n\n${HELD}`,
+                    );
+                // Each opening, prompt and command tries once, and a turn's end by itself and in its round.
+                const tries = Array(3 * (1 + 1 + 2) + 3).fill(`session.delete ${BACK}`);
+                expect([...before, ...sent()]).toEqual(tries);
+                expect([noted(), saysSo()]).toEqual([1, 1]);
+                const beside = laterProcess({ home: session.home });
+                beside.failing.set(BACK, failure);
+                await beside.prompts(BACK);
+                expect(beside.told()).toEqual([]);
+                failing.clear();
+                await session.turnEnds(BACK);
+                expect(sent().slice(0, 2)).toEqual([
+                    `session.delete ${BACK}`,
+                    `memory.capture ${BACK}`,
+                ]);
+                expect([noted(), saysSo()]).toEqual([0, 1]);
+            });
+
+            const MEMORY = `mem_${"a".repeat(32)}`;
+            const ELSEWHERE = `mem_${"b".repeat(32)}`;
+            /** The two tools of the memories as the process registers them, called `from` a directory, over a kernel that holds
+             * one memory of the project of the notes and one of another. */
+            function memoryTools({ hook, home }: ReturnType<typeof laterProcess>, from = "repo") {
+                const transport = new FakeKernelTransport();
+                const seeded = { object_id: MEMORY, decision_kind: "ARCHITECTURE" };
+                const own = { ...seeded, projectRoot: join(home, "repo") };
+                transport.kernel.seedDecision({ ...own, summary: "Parquet is the format." });
+                const other = {
+                    ...seeded,
+                    object_id: ELSEWHERE,
+                    projectRoot: join(home, "elsewhere"),
+                };
+                transport.kernel.seedDecision({ ...other, summary: "Parquet is ruled out." });
+                const deps = {
+                    kernelClient: (scope: { sessionId: string; projectRoot: string }) =>
+                        new KernelClient({ transport, enabled: true, ...scope }),
+                    resolveProjectPath: () => "git:repo",
+                    resolveSessionDirectory: hook.resolveSessionDirectory,
+                };
+                const { summaries } = hook.rustToolBackends ?? {};
+                const { eidnara_search } = createEidnaraSearchTools({ ...deps, summaries });
+                const { eidnara_memory } = createEidnaraMemoryTools(deps);
+                const context = (sessionID: string) =>
+                    ({ sessionID, directory: join(home, from), callID: "call" }) as never;
+                return {
+                    /** How many calls reached the kernel. */
+                    asked: () => transport.calls.length,
+                    searches: (sessionID: string) =>
+                        eidnara_search?.execute({ query: "parquet" }, context(sessionID)),
+                    remembers: (sessionID: string, args: object) =>
+                        eidnara_memory?.execute(args as never, context(sessionID)),
+                };
+            }
+
+            // Rejects a search that fails for a held session as for a deleted one, and one that asks the daemon for what it
+            // holds of the session.
+            it("answers a held session's search from the project's memories, and asks for nothing of the session", async () => {
+                const session = laterProcess();
+                const { searches } = memoryTools(session);
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const answer = await searches(BACK);
+                expect(answer).toContain(`id=${MEMORY}`);
+                expect(answer).not.toContain("deleted");
+                expect(session.sent()).toEqual([`session.delete ${BACK}`]);
+            });
+
+            // Rejects a tool that fails for a held session as for a deleted one, a write that reaches the kernel, and a
+            // refusal that outlasts the hold.
+            it("answers a held session's read of a memory, and refuses its write until the deletion is confirmed", async () => {
+                const session = laterProcess();
+                const { remembers, asked } = memoryTools(session);
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const read = await remembers(BACK, { action: "get", objectIds: [MEMORY] });
+                expect(read).toContain("Parquet is the format.");
+                const reads = asked();
+                const write = { action: "create", category: "ARCHITECTURE", content: "Arrow." };
+                expect(await remembers(BACK, write)).toBe(
+                    "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; nothing was written.",
+                );
+                expect(asked()).toBe(reads);
+                session.failing.clear();
+                await session.prompts(BACK);
+                expect(JSON.parse(String(await remembers(BACK, write)))).toMatchObject({
+                    outcome: "applied",
+                });
+            });
+
+            // Rejects a read that goes by the directory of the tool call, which can lie in another project than the session's,
+            // one by the note's project where a root is pinned, and an answer to a session that is deleted.
+            it("answers a held session's search and read by the project that its note names, whatever directory calls", async () => {
+                const live = createLiveSessionState();
+                const session = laterProcess({ live });
+                const { searches, remembers } = memoryTools(session, "elsewhere");
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const get = { action: "get", objectIds: [MEMORY] };
+                const found = String(await searches(BACK));
+                const read = String(await remembers(BACK, get));
+                expect(found).toContain(`id=${MEMORY}`);
+                expect(read).toContain("Parquet is the format.");
+                expect(found + read).not.toContain("ruled out");
+                expect(found).not.toContain(ELSEWHERE);
+                // Another instance of the process can have pinned a root for the session, which answers as it did.
+                live.sessionDirectoryBySession.set(BACK, join(session.home, "elsewhere"));
+                expect(String(await searches(BACK))).toContain(`id=${ELSEWHERE}`);
+                const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
+                await session.hook.event({ event: { type: "session.deleted", properties } });
+                const gone = "Session was deleted before the Rust tool could run.";
+                await expect(searches(BACK)).rejects.toThrow(gone);
+                await expect(remembers(BACK, get)).rejects.toThrow(gone);
+            });
+
+            // Rejects a notice that counts as told where nobody could see it, or where another session's terminal took it.
+            it("leaves both notices untold where no terminal is there, or one that shows another session", async () => {
+                const serve = ["bun", "/$bunfs/root/opencode", "serve"];
+                const unseen = laterProcess({ store: "managed-default", processArgv: serve });
+                const run = join(unseen.home, "eidnara/run");
+                mkdirSync(run, { recursive: true });
+                writeFileSync(join(run, "connection.json"), "");
+                const other = join(unseen.home, "other/connection.json");
+                await unseen.note("ses-elsewhere", other);
+                await unseen.note(BACK);
+                unseen.failing.set(BACK, off());
+                await unseen.prompts(BACK);
+                await unseen.turnEnds("ses-next");
+                expect(unseen.told()).toEqual([]);
+                const seen = laterProcess({ store: "managed-default", home: unseen.home });
+                seen.failing.set(BACK, off());
+                const send = mock(() => true);
+                const elsewhereShown = { sessionId: "ses-another", protocol: 2, send } as const;
+                const disconnect = registerNotificationSink(elsewhereShown);
+                try {
+                    await seen.prompts(BACK);
+                    await Bun.sleep(0);
+                } finally {
+                    disconnect();
+                }
+                expect([seen.told(), send.mock.calls]).toEqual([[], []]);
+                await seen.prompts(BACK);
+                await seen.turnEnds("ses-next");
+                expect(seen.told()).toEqual([HELD, elsewhere(other)]);
+            });
+
+            // Rejects a hold that ends by the answer to its own request alone.
+            it("lets go of a held session once another process has its deletion confirmed", async () => {
+                const { failing, note, prompts, writes, sent } = laterProcess();
+                await note(BACK);
+                failing.set(BACK, off());
+                await prompts(BACK);
+                rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
+                sent();
+                // Ahead of any prompt too.
+                expect(await writes(BACK)).toBe("Noted.");
+                await prompts(BACK);
+                await Bun.sleep(0);
+                expect(sent()).toEqual([`eidnara_note ${BACK}`, `memory.capture ${BACK}`]);
+            });
+
+            // A mode stops no read of root's. Rejects a note that cannot be read for a look taken for one that is gone.
+            it.if(process.getuid?.() !== 0)(
+                "holds a session on while its note cannot be read, and sends the deletion once it can",
+                async () => {
+                    const { failing, note, prompts, writes, sent } = laterProcess();
+                    await note(BACK);
+                    failing.set(BACK, off());
+                    await prompts(BACK);
+                    failing.clear();
+                    const notes = join(getEidnaraStorageDir(), "deletions");
+                    const [name = ""] = readdirSync(notes);
+                    for (const [path, mode] of [
+                        [join(notes, name), 0],
+                        [notes, 0],
+                        [notes, 0o100],
+                    ] as const) {
+                        chmodSync(path, mode);
+                        try {
+                            await prompts(BACK);
+                            expect(await writes(BACK)).toContain("Eidnara holds nothing");
+                        } finally {
+                            chmodSync(path, 0o700);
+                        }
+                    }
+                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                    await prompts(BACK);
+                    await Bun.sleep(0);
+                    expect(sent()).toEqual([`session.delete ${BACK}`, `memory.capture ${BACK}`]);
+                },
+            );
+
+            // Rejects a hold that ends as the thousandth later deletion pushes it out of the remembered ones.
+            it("holds a session behind any number of later deletions", async () => {
+                const { hook, failing, note, writes } = laterProcess();
+                await note(BACK);
+                failing.set(BACK, off());
+                await writes(BACK);
+                for (let index = 0; index <= MAX_TRACKED_SESSIONS; index++) {
+                    const properties = { info: { id: `ses-gone-${index}` } };
+                    await hook.event({ event: { type: "session.deleted", properties } });
+                }
+                expect(await writes(BACK)).toContain("Eidnara holds nothing");
+            });
+
+            // Rejects a release by the note alone, and a note for a project in which the daemon does not know the session.
+            it.each([
+                "held",
+                "asked for",
+                "not opened",
+            ])("lets go of no session that is deleted again while it is %s, and keeps its older deletion's project", async (state) => {
+                const { hook, daemon, failing, note, noted, roots, sent, ...session } =
+                    laterProcess();
+                const earlier = join(session.home, "earlier");
+                await note(BACK, undefined, earlier);
+                const answer = Promise.withResolvers<void>();
+                if (state === "held") failing.set(BACK, off());
+                else daemon.answers = answer.promise;
+                const prompt = state === "not opened" ? undefined : session.prompts(BACK);
+                if (state === "held") await prompt;
+                expect(sent()).toHaveLength(prompt ? 1 : 0);
+                const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
+                await hook.event({ event: { type: "session.deleted", properties } });
+                expect(roots()).toEqual([earlier]);
+                failing.clear();
+                answer.resolve();
+                await prompt;
+                await session.prompts(BACK);
+                await session.turnEnds(BACK);
+                expect(await session.writes(BACK)).toBe(
+                    "Error: Session was deleted before eidnara_note could run; the note was not written.",
+                );
+                expect(new Set(sent())).toEqual(new Set([`session.delete ${BACK}`]));
+                expect(noted()).toBe(0);
+            });
+
+            // Rejects a deletion under the project of an older note where this process serves the session, or where that note
+            // is for another store.
+            it("deletes a session under its own project where it serves it, and where its older note is for another store", async () => {
+                const { hook, home, failing, note, prompts, roots } = laterProcess({
+                    store: "managed-default",
+                });
+                const earlier = join(home, "earlier");
+                await prompts("ses-served");
+                await note("ses-served", "managed-default", earlier);
+                await note("ses-unmet", join(home, "other/connection.json"), earlier);
+                for (const id of ["ses-served", "ses-unmet"]) {
+                    failing.set(id, off());
+                    const properties = { info: { id, directory: join(home, "repo") } };
+                    await hook.event({ event: { type: "session.deleted", properties } });
+                }
+                const own = join(home, "repo");
+                expect(roots().sort()).toEqual([earlier, own, own]);
+            });
+
+            // Rejects a try that only waits for the request of another session's turn, and sends none where that one failed.
+            it("tries a session's deletion again behind a request of another one's turn that failed", async () => {
+                const { hook, daemon, note, prompts, sent } = laterProcess();
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                const properties = { sessionID: "ses-next" };
+                const turn = hook.event({ event: { type: "session.idle", properties } });
+                await Bun.sleep(0);
+                const prompt = prompts(BACK);
+                await Bun.sleep(0);
+                daemon.answers = Promise.resolve();
+                answer.reject(off());
+                await Promise.all([turn, prompt]);
+                const once = `session.delete ${BACK}`;
+                expect(sent().slice(0, 3)).toEqual([once, once, `memory.capture ${BACK}`]);
+            });
+
+            // Rejects a wait behind a request that names the session's id to another store.
+            it("has no session wait behind a request of its id that is out to another store", async () => {
+                const { home, note, prompts, sent } = laterProcess({ store: "managed-default" });
+                mkdirSync(join(home, "eidnara/run"), { recursive: true });
+                writeFileSync(join(home, "eidnara/run/connection.json"), "");
+                await note(BACK, "managed-default");
+                const answer = Promise.withResolvers<void>();
+                const other = join(home, "other/connection.json");
+                const elsewhere = { deleteSession: () => answer.promise, store: other };
+                const out = deleteDaemonSession(elsewhere, BACK, join(home, "repo"));
+                try {
+                    await prompts(BACK);
+                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                } finally {
+                    answer.resolve();
+                    await out;
+                }
+            });
+
+            // Rejects a held session that goes by the summary which Eidnara never makes for it, and is told nothing.
+            it("names OpenCode's own compaction once where the model refuses a held session's request as too long", async () => {
+                const { hook, failing, note, prompts, sent, told } = laterProcess();
+                await note(BACK);
+                failing.set(BACK, off());
+                await prompts(BACK);
+                const error = { name: "ContextOverflowError", data: { message: "too long" } };
+                for (const id of ["m-1", "m-2"]) {
+                    const info = { id, role: "assistant", sessionID: BACK, error };
+                    await hook.event({
+                        event: { type: "message.updated", properties: { info } },
+                    } as never);
+                    await Bun.sleep(0);
+                }
+                expect(told()).toEqual([HELD, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
+            });
+
+            // Rejects a note that is passed over while no file stands, a hold with no end, and one by the client's own notes.
+            it("holds an opening while its store and the client's have no file, and tells once of a store that has none still", async () => {
+                const session = laterProcess({ store: "managed-default" });
+                const { home, note, noted, opens, turnEnds, sent, told } = session;
+                const link = join(home, "link");
+                const other = join(home, "other/connection.json");
+                await note("ses-linked", join(link, "connection.json"));
+                await note("ses-elsewhere", other);
+                await opens("ses-one");
+                expect([sent(), noted(), told()]).toEqual([[], 2, []]);
+                const run = join(home, "eidnara/run");
+                mkdirSync(run, { recursive: true });
+                writeFileSync(join(run, "connection.json"), "");
+                symlinkSync(run, link);
+                await opens("ses-one");
+                expect(sent()).toEqual([
+                    "session.delete ses-linked",
+                    "memory.capture.next ses-one",
+                ]);
+                await turnEnds("ses-one");
+                await opens("ses-two");
+                expect(sent()).not.toContain("session.delete ses-elsewhere");
+                expect([noted(), told()]).toEqual([1, [elsewhere(other)]]);
+                // Each directory has an instance of its own in one process.
+                const beside = laterProcess({ store: "managed-default", home });
+                await beside.turnEnds("ses-three");
+                expect(beside.sent()).toContain("memory.capture.next ses-three");
+                expect(beside.told()).toEqual([]);
+            });
+
+            // Rejects the note passed over, and a deletion or anything stored ahead of the daemon's start.
+            it.each([
+                ["is started and has the note's file", "linked"],
+                ["is started and has another file", "other"],
+                ["does not start", "none"],
+                ["is started as the session is deleted anew", "deleted"],
+            ])("asks for the status alone of a session that came back while no store has a file, where the daemon %s", async (_state, start) => {
+                const asks: unknown[] = [];
+                const session = laterProcess({
+                    store: "managed-default",
+                    status({ projectRoot, body }) {
+                        asks.push([projectRoot, body]);
+                        const run = join(session.home, "eidnara/run");
+                        if (start === "none") throw off();
+                        mkdirSync(run, { recursive: true });
+                        writeFileSync(join(run, "connection.json"), "");
+                        if (start === "linked") symlinkSync(run, join(session.home, "link"));
+                        const properties = { info: { id: BACK } };
+                        if (start === "deleted")
+                            void session.hook.event({
+                                event: { type: "session.deleted", properties },
+                            });
+                    },
+                });
+                const { note, noted, sent, told, prompts } = session;
+                const store = join(session.home, "link/connection.json");
+                const earlier = join(session.home, "earlier");
+                await note(BACK, store, earlier);
+                await prompts(BACK);
+                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+                const status = `session.status ${BACK}`;
+                const capture = `memory.capture ${BACK}`;
+                const [asked, notes, words] = {
+                    linked: [[status, `session.delete ${BACK}`, capture], 0, []],
+                    other: [[status, capture], 1, [elsewhere(store)]],
+                    none: [[status], 1, [HELD]],
+                    deleted: [[status, `session.delete ${BACK}`], 1, []],
+                }[start] as [string[], number, string[]];
+                expect([sent(), noted(), told()]).toEqual([asked, notes, words]);
+                expect(asks).toEqual([[earlier, { method: "session.status", session_id: BACK }]]);
+                // The route under that project does not stay.
+                expect(session.closed()).toContain(BACK);
+            });
         });
     });
 });

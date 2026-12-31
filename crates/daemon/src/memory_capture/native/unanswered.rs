@@ -4,8 +4,8 @@
 //! that it did not name, or nobody could be reached. So the store records none, and none of the nine that end a source
 //! is spent. But the same request can get no answer ever, and one source can keep each other one beside it from its
 //! answer. So such an end moves the stage of a source as a recorded failure does: behind the first it goes alone and to
-//! the next model of the chain, behind the second without the stored rows, and the third lets it rest for as long as a
-//! pause. The others have their turn meanwhile. A harness ends its run at the first request without an answer, so a
+//! the next model of the chain, behind the second with the stored rows a correction can name alone, and the third lets it
+//! rest for as long as a pause. The others have their turn meanwhile. A harness ends its run at the first request without an answer, so a
 //! dozen such sources at the head would use up its requests: behind its third rest, which is where nine recorded failures
 //! would have ended it, a source goes behind the others.
 //!
@@ -23,6 +23,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use memory_store::memory_capture::{
     CAPTURE_FAILURE_PAUSE_MS, CaptureJob, MAX_CAPTURE_FAILURES, RipeSource,
 };
+
+use super::super::session_in;
 
 /// The sources that are held at most.
 const MAX_SOURCES: usize = 1024;
@@ -49,7 +51,7 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 =
 #[derive(Default)]
 struct Source {
     queue: u64,
-    /// By a hash, to let go of it with its session.
+    /// By a hash of [`session_in`], to let go of it with its session.
     session: u64,
     job_id: String,
     /// Its ends without an answer, counted round to the next rest.
@@ -94,7 +96,7 @@ impl Source {
     fn of(queue: u64, job: &CaptureJob) -> Self {
         Self {
             queue,
-            session: key_of(&job.session_id),
+            session: key_of(&session_in(&job.project, &job.session_id)),
             job_id: job.job_id.clone(),
             ..Self::default()
         }
@@ -300,7 +302,7 @@ impl Unanswered {
         self.sources.len()
     }
 
-    /// The session was deleted, and its sources with it.
+    /// The session, by [`session_in`], was deleted, and its sources with it.
     pub(super) fn forget_session(&mut self, session_id: &str) {
         let session = key_of(session_id);
         self.sources.retain(|_, source| source.session != session);
@@ -351,7 +353,9 @@ mod tests {
         }
         unanswered.forget(1);
         assert_eq!(stages(&unanswered), [0, 2, 1]);
-        unanswered.forget_session("session-3");
+        unanswered.forget_session(&session_in("another", "session-3"));
+        assert_eq!(stages(&unanswered), [0, 2, 1]);
+        unanswered.forget_session(&session_in("", "session-3"));
         assert_eq!(stages(&unanswered), [0, 2, 0]);
         assert_eq!(unanswered.held_for_test(), 1);
         let in_the_row_of_a_deleted_one = CaptureJob {

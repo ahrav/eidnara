@@ -27,7 +27,8 @@
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
 //! A result of a tool that the route lists as transient
-//! ([`crate::transient`]), by the name that the result itself has, is none
+//! ([`crate::transient`]), by the name that the result itself has, and one of
+//! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
 //! and an unmarked one resolves none while the tool is listed.
 //!
@@ -35,7 +36,7 @@
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,7 +52,7 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::native::{completes_failure_line, is_output_failure_line, printable};
-use super::switch::CaptureWord;
+use super::switch::{CaptureWord, LastRestore, ReadFrom};
 use super::{
     CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, UserConsent, capture_enabled,
 };
@@ -59,6 +60,7 @@ use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
 use crate::source_capture::Count;
 use crate::tool_vocabulary::command_line;
+use crate::transient::TransientAnswers;
 use crate::{HandlerCore, SessionBinding};
 
 /// The first part of the source lineage of every failure record. The lineage
@@ -237,6 +239,8 @@ struct Candidate<'a> {
     output: &'a OutputKind,
     /// When the harness began the message that holds the call, in milliseconds.
     called_at_ms: Option<i64>,
+    /// The call stands in a transient answer, so its command is one of what that withholds.
+    is_withheld: bool,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
 }
@@ -366,10 +370,11 @@ impl<'a> DeleteFence<'a> {
         }
     }
 
-    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number`.
-    pub(crate) fn session_deleted(&mut self, number: u64) {
+    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number` for
+    /// `projects`.
+    pub(crate) fn session_deleted(&mut self, number: u64, projects: BTreeSet<String>) {
         if let Some(deleted) = &mut self.gate {
-            deleted.insert(self.session, number);
+            deleted.insert(self.session, number, projects);
         }
     }
 }
@@ -1261,9 +1266,10 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// Session deletion removes the session's memo entry under the capture
 /// publication gate. The task judges each result under the same gate while
 /// its pinned entry is current, so a result handed off before a delete
-/// writes nothing after it.
+/// that raises its fence writes nothing after it.
 pub(crate) struct FailureCheckpoint {
     consent: UserConsent<CaptureWord>,
+    last_restore: LastRestore,
     kernel: Arc<kernel_routes::KernelOpenCoordinator>,
     commit_gate: Arc<CommitGate>,
     project: ProjectBinding,
@@ -1299,7 +1305,7 @@ impl Drop for MemoPin {
 /// The id that names one execution of a tool call: Pi's native id, which
 /// the Pi codec keeps beside the block when the block's own id is the
 /// native id's first part, else the block's id.
-fn execution_id<'a>(block: &'a WireBlock, id: &'a str) -> &'a str {
+pub(crate) fn execution_id<'a>(block: &'a WireBlock, id: &'a str) -> &'a str {
     block
         .provider_extras
         .get("pi")
@@ -1360,6 +1366,7 @@ struct Waiting<'a> {
     tool: &'a str,
     command: &'a str,
     called_at_ms: Option<i64>,
+    is_withheld: bool,
 }
 
 /// The tool turn under way while a window's results are paired.
@@ -1419,6 +1426,7 @@ impl<'a> Turn<'a> {
 fn command_results<'a>(
     messages: &'a [Arc<crate::wire::IngressMessage>],
     native: &'a [Arc<Value>],
+    answers: &TransientAnswers,
 ) -> Option<VecDeque<Candidate<'a>>> {
     let mut entries = HashSet::with_capacity(messages.len());
     let derived = native.len() == messages.len()
@@ -1459,6 +1467,7 @@ fn command_results<'a>(
                             tool,
                             command,
                             called_at_ms: message.ck.meta.created_at_ms,
+                            is_withheld: answers.include(&message.mid),
                         };
                         turn.calls.insert(id, waiting);
                     }
@@ -1485,6 +1494,7 @@ fn command_results<'a>(
                             command: waiting.command,
                             output: &output.kind,
                             called_at_ms: waiting.called_at_ms,
+                            is_withheld: waiting.is_withheld,
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1548,11 +1558,12 @@ impl HandlerCore {
         }
         // A Pi window reaches the daemon as the session's rows.
         let native = request.native_messages.as_deref()?;
-        let mut considered = command_results(&request.messages, native)?;
+        let answers = &request.transient_answers;
+        let mut considered = command_results(&request.messages, native, answers)?;
         let tools = &binding.config.transient_tools;
         let mut left_out = 0;
         considered.retain(|candidate| {
-            if !tools.matches(candidate.result_of) {
+            if !tools.matches(candidate.result_of) && !candidate.is_withheld {
                 return true;
             }
             // By the harness's mark alone: a count by the text would tell of it.
@@ -1605,6 +1616,7 @@ impl HandlerCore {
             consent: self
                 .capture_consent
                 .for_session(&binding.config.session_keys),
+            last_restore: self.last_restore(binding),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),
@@ -1830,6 +1842,7 @@ impl FailureCheckpoint {
     fn record(self, interrupt: &Arc<AtomicBool>) -> usize {
         let Self {
             consent,
+            last_restore,
             kernel,
             commit_gate,
             project,
@@ -1867,18 +1880,17 @@ impl FailureCheckpoint {
         let CaptureWord::Yes { read_from, .. } = consent.word() else {
             return 0;
         };
+        // A command that was called under the user's no, or ahead of the project's last restore, can end behind it.
+        let is_behind = |floor: ReadFrom, input: &Input| {
+            floor.takes(input.called_at_ms) && floor.takes(Some(input.at_ms))
+        };
         let mut written = 0;
         for result in &pending {
             if stopped() {
                 break;
             }
             let unit = match &result.input {
-                // A command that was called under the user's no can end behind it.
-                Some(input)
-                    if session_whole
-                        && read_from.takes(input.called_at_ms)
-                        && read_from.takes(Some(input.at_ms)) =>
-                {
+                Some(input) if session_whole && is_behind(read_from, input) => {
                     input.observe(writer.scope).map_err(Some)
                 }
                 _ => Err(None),
@@ -1925,7 +1937,10 @@ impl FailureCheckpoint {
                         hook();
                     }
                 }
+                let is_read = (result.input.as_ref().zip(last_restore.floor(read_from)))
+                    .is_some_and(|(input, floor)| is_behind(floor, input));
                 let judged = match &unit {
+                    _ if !is_read => Ok(Judged::Nothing),
                     Ok(unit) => writer.judge(unit, history, &budget),
                     Err(Some(reason)) => Ok(Judged::Left(reason)),
                     Err(None) => Ok(Judged::Nothing),
@@ -2460,6 +2475,7 @@ mod tests {
             command,
             output: &output,
             called_at_ms: Some(900),
+            is_withheld: false,
             at_ms: Some(1_000),
         };
         let readable = candidate
@@ -3673,7 +3689,7 @@ mod tests {
     /// `rows` pairs.
     fn paired_commands(rows: &[Arc<Value>]) -> Vec<(String, String, String)> {
         let messages = derived(rows);
-        command_results(&messages, rows)
+        command_results(&messages, rows, &TransientAnswers::default())
             .unwrap()
             .into_iter()
             .map(|candidate| {
@@ -3699,13 +3715,44 @@ mod tests {
     /// pairs: `None` for a window that names no executions.
     fn paired(rows: &[Arc<Value>]) -> Option<Vec<(String, String)>> {
         let messages = derived(rows);
-        let results = command_results(&messages, rows)?;
+        let results = command_results(&messages, rows, &TransientAnswers::default())?;
         Some(
             results
                 .into_iter()
                 .map(|candidate| (candidate.entry.to_owned(), candidate.call.to_owned()))
                 .collect(),
         )
+    }
+
+    /// A command of a transient answer is withheld by the message that its call stands in, so a later turn that uses the
+    /// call's id again keeps its own.
+    #[test]
+    fn a_command_is_withheld_by_its_own_call() {
+        let rows = [
+            call_row("a1", "c1"),
+            answer_row("r1", "c1"),
+            text_row("u1", "user"),
+            call_row("a2", "c1"),
+            answer_row("r2", "c1"),
+        ];
+        let messages = derived(&rows);
+        let word = memory_store::BlockIdentity {
+            kind_tag: "tool_call".to_owned(),
+            byte_fingerprint: kernel::TRANSIENT_DIGEST.to_owned(),
+        };
+        let answers = TransientAnswers::of(
+            &messages,
+            &rows,
+            &crate::transient::TransientTools::read(Some(
+                &json!({ "retention": { "transient_tools": ["vault"] } }),
+            ))
+            .unwrap(),
+            &[("a1".to_owned(), vec![word])].into(),
+            crate::transient::LastWindow::default(),
+        );
+        let results = command_results(&messages, &rows, &answers).unwrap();
+        let withheld = results.iter().map(|candidate| candidate.is_withheld);
+        assert_eq!(withheld.collect::<Vec<_>>(), [true, false]);
     }
 
     fn pairs(pairs: &[(&str, &str)]) -> Option<Vec<(String, String)>> {
@@ -3989,7 +4036,7 @@ mod tests {
     fn a_window_whose_rows_are_not_its_messages_rows_names_no_execution() {
         let rows = [call_row("a1", "c1"), answer_row("r1", "c1")];
         let messages = derived(&rows);
-        assert!(command_results(&messages, &rows).is_some());
+        assert!(command_results(&messages, &rows, &TransientAnswers::default()).is_some());
         // Two turns whose result rows share one entry id and one call id
         // would be one execution.
         let repeated = [
@@ -4000,10 +4047,10 @@ mod tests {
         ];
         assert_eq!(paired(&repeated), None);
         // Rows of another count, and rows in another order.
-        assert!(command_results(&messages, &rows[..1]).is_none());
-        assert!(command_results(&messages, &[]).is_none());
+        assert!(command_results(&messages, &rows[..1], &TransientAnswers::default()).is_none());
+        assert!(command_results(&messages, &[], &TransientAnswers::default()).is_none());
         let swapped = [rows[1].clone(), rows[0].clone()];
-        assert!(command_results(&messages, &swapped).is_none());
+        assert!(command_results(&messages, &swapped, &TransientAnswers::default()).is_none());
         // An entry id of the transform's bound names an execution, and one
         // byte more names none.
         for (bytes, named) in [
@@ -4306,6 +4353,7 @@ mod tests {
             command: "make",
             output: &output,
             called_at_ms: Some(900),
+            is_withheld: false,
             at_ms,
         };
         let of = |at_ms| candidate("entry-1", "call-1", "bash", at_ms).readable(OBSERVED);
@@ -4370,6 +4418,7 @@ mod tests {
                 command: call,
                 output: &output,
                 called_at_ms: Some(900),
+                is_withheld: false,
                 at_ms: Some(1_000),
             };
             let readable = candidate.readable(OBSERVED).unwrap();
@@ -4407,6 +4456,7 @@ mod tests {
                 command,
                 output,
                 called_at_ms: Some(900),
+                is_withheld: false,
                 at_ms: Some(1_000),
             };
             assert_eq!(candidate.readable(OBSERVED).is_some(), read);

@@ -114,7 +114,7 @@ pub(super) async fn pass_on(handler: &Handler, route: RouteHandle, request: Valu
 }
 
 pub(super) async fn settle(handler: &Handler) {
-    for _ in 0..500 {
+    for _ in 0..1_000 {
         if handler.source_capture.is_idle() {
             return;
         }
@@ -132,7 +132,7 @@ fn kernel_store(handler: &Handler) -> Arc<KernelStore> {
 }
 
 /// Opens the Kernel at `root` once the previous owner's lease is released: a dropped handler's background work can still hold it for a moment, as `reopen_store_after_restart` waits out for the memory store.
-async fn reopen_kernel_after_restart(root: &Path) -> KernelStore {
+pub(super) async fn reopen_kernel_after_restart(root: &Path) -> KernelStore {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match KernelStore::open(root) {
@@ -528,6 +528,9 @@ async fn a_unit_pending_behind_a_starting_kernel_publishes_on_the_next_ready_pas
     pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
     assert_eq!(report(&handler)["kernel_unavailable"], 1);
+    // Both paths of the default list. A job that ends ahead of its reads drops them behind the slot, so the count can trail it.
+    settle_panicked(&handler, || count(&handler, "documents_refused") > 0).await;
+    assert_eq!(report(&handler)["documents_refused"], 2);
     handler
         .kernel
         .open(
@@ -593,6 +596,7 @@ async fn capture_job(
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
         .unwrap()
         .into_job(
@@ -865,6 +869,7 @@ async fn the_capture_report_carries_no_unit_text() {
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
     };
     let foreign = vec![Arc::new(json!({
@@ -1145,6 +1150,8 @@ async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
     go.send(()).unwrap();
     settle(&handler).await;
     assert_eq!(report(&handler)["session_invalidated"], 1);
+    // Both paths of the default list, which the job of the deleted session never came to.
+    assert_eq!(report(&handler)["documents_refused"], 2);
     let store = kernel_store(&handler);
     assert!(live(&store, OccurrenceClass::Messages).is_empty());
 
@@ -1456,6 +1463,7 @@ async fn a_window_past_the_remaining_budget_is_refused_resident_short() {
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
     };
     let held = offer().expect("the first window fits");
@@ -1656,6 +1664,7 @@ async fn identity_keys_past_the_remaining_budget_end_resident_short() {
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
+            transient_answers: TransientAnswers::default(),
         })
         .expect("the filler fits");
     let parts: Vec<Value> = (0..9_000)
@@ -1845,7 +1854,11 @@ pub(super) async fn delete_session(handler: &Handler, session_id: &str) -> Value
     delete_on(&handler.core, test_route(7), session_id).await
 }
 
-async fn delete_on(core: &Arc<HandlerCore>, route: RouteHandle, session_id: &str) -> Value {
+pub(super) async fn delete_on(
+    core: &Arc<HandlerCore>,
+    route: RouteHandle,
+    session_id: &str,
+) -> Value {
     let outcome = core
         .handle_session_delete_value(
             route,
@@ -1867,8 +1880,14 @@ fn retire_pages(
     pages: usize,
 ) -> Result<bool, kernel::KernelError> {
     let mut artifacts = HashSet::new();
-    let retired =
-        source_capture::retire_session_pages(store, session, page_rows, pages, &mut artifacts);
+    let retired = source_capture::retire_session_pages(
+        store,
+        session,
+        page_rows,
+        pages,
+        &mut artifacts,
+        &mut || Ok(()),
+    );
     source_capture::hand_over(store, &artifacts);
     retired
 }
@@ -1996,7 +2015,7 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     };
     assert!(objects(&captured).iter().all(|stands| *stands));
 
-    // F23, an application-fault cut: the Kernel retirement commits, then the delete returns before the memory store.
+    // F23, an application-fault cut: the Kernel retirement commits, then the delete returns before the memory store's delete of the session.
     handler
         .source_capture
         .stop_after_retirement
@@ -2091,14 +2110,329 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     let tip = store.tip().unwrap() + 2;
     let page = source_capture::session_page_intent(other, &[evidence, format!("@{tip}")]);
     store.commit(page, |_| Ok(String::new())).unwrap();
+    // Two messages of that session wait to be read. The delete ends them ahead of its first page: where that write reaches one and not the other, both wait with their text, none is counted and nothing is retired, and where a later page is refused, both have ended.
+    let queue = handler.store().unwrap();
+    for message_id in ["msg_waits", "msg_waits_too"] {
+        let message = memory_store::memory_capture::CaptureSource {
+            project: &digest,
+            harness: "opencode",
+            session_id: "ses_other",
+            message_id,
+            role: "user",
+            text: "Keep each commit small.",
+        };
+        queue.enqueue_memory_capture(message, now_ms()).unwrap();
+    }
+    let waiting = || {
+        let whole = "SELECT COUNT(*) FROM memory_capture_jobs WHERE session_id='ses_other' AND abandoned_at_ms IS NULL AND text='Keep each commit small.'";
+        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
+        let whole = queue
+            .with_conn_for_test(|conn| conn.query_row(whole, [], read))
+            .unwrap();
+        let overview = queue
+            .memory_capture_overview(now_ms(), &HashSet::new())
+            .unwrap();
+        (whole, overview.ended_since_open)
+    };
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL) BEGIN SELECT RAISE(IGNORE); END";
+    queue.execute_tag_sql_for_test(fault).unwrap();
+    let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
+    assert_eq!(failed["error"], "store_write_failed", "{failed}");
+    let stands = (waiting(), live_for_session(&store, "ses_other").len());
+    assert_eq!(stands, ((2, 0), others));
+    let unavailable = crate::use_outcome_writer::LifecycleWrite::DeleteKernelUnavailable;
+    assert_eq!(handler.use_outcome_lifecycle.get(unavailable), 0);
+    queue.execute_tag_sql_for_test("DROP TRIGGER kept").unwrap();
     let refused = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(refused["error"], "source_retirement_failed", "{refused}");
+    assert_eq!(waiting(), (0, 2));
     assert!(live_for_session(&store, "ses_other").is_empty());
     assert!(!object_of(dir.path(), &of_other[0]).exists());
     // The refusal is the replay: the tip stands, so the same page meets its receipt again.
     let one = NonZeroUsize::new(1).unwrap();
     let replayed = retire_pages(&store, other, one, usize::MAX);
     assert_eq!(replayed, Err(kernel::KernelError::Conflict));
+    // It is a page of captures alone, whose descriptors have ended. What runs ahead of a page runs ahead of this one too.
+    let mut fails = || Err(kernel::KernelError::Held);
+    let none = &mut HashSet::new();
+    let ahead =
+        source_capture::retire_session_pages(&store, other, one, usize::MAX, none, &mut fails);
+    assert_eq!(ahead, Err(kernel::KernelError::Held));
+}
+
+/// A delete that ends between the two stores leaves none of its session's waiting messages to anybody. One laid state holds
+/// a typed message of the session, one with a prepared answer, one whose reading failed, and a typed one of another session
+/// of the same project and harness. While the Kernel is starting the delete is refused, and all four wait as they were. With it open the delete
+/// stops behind its Kernel step: the other session is handed its own message alone. The delete sent again answers `ok`,
+/// and each message counts as ended once. Between the two deletes the session's message offered again is answered with its
+/// job and stays unread, the ended ones count as neither failed nor given up, and the mark of a cleared text stands. The session has no captured source and
+/// no use record. It rejects a delete with
+/// no such write, a write ahead of the Kernel's answer, one that a page of the sources alone makes, one for the whole
+/// project, one that passes over a prepared answer, and one that the repeat trips over or counts again.
+#[tokio::test]
+async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, project) = handler_with_store(producer, default_test_config());
+    handler.kernel.set_expected(true);
+    for (route, session, id, text) in [
+        (7, SESSION, "typed", "Staging listens on port 4321."),
+        (7, SESSION, "prepared", "Releases are cut on Mondays."),
+        (7, SESSION, "failed", "The build cache lives in one place."),
+        (8, "ses_other", "other", "Keep each commit small."),
+    ] {
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler.bind_route(test_route(route), binding);
+        let request = json!({"method": "memory.capture", "session_id": session,
+            "messages": [{"id": id, "role": "user", "text": text}]});
+        let taken = handler
+            .handle_memory_capture(test_route(route), &request)
+            .await;
+        assert_eq!(tool_body(taken)["state"], "accepted");
+    }
+    let key = capture_key(&project);
+    let queued = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+    let job = |id: &str| queued.iter().find(|job| job.message_id == id).unwrap();
+    let plan = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
+    store
+        .prepare_memory_capture(job("prepared").row(), plan)
+        .unwrap();
+    let failed = job("failed").row();
+    let retry_at = now_ms() + 60_000;
+    assert!(
+        !store
+            .fail_memory_capture(failed, "model_failed", retry_at, true, now_ms())
+            .unwrap()
+    );
+    // Each message as `id|text|prepared answer|state`, where the state of an ended one is the word it keeps. The status counts one under this word as neither failed nor pending.
+    let messages = || queued_messages(&store);
+    let ended = || {
+        let overview = store
+            .memory_capture_overview(now_ms(), &HashSet::new())
+            .unwrap();
+        (overview.ended_since_open, overview.given_up)
+    };
+    let counts = || {
+        let status = json!({"method": "memory.capture.status", "session_id": "ses_other"});
+        let status = tool_body(handler.handle_memory_capture_status(test_route(8), &status));
+        ["pending", "prepared", "completed", "failed"].map(|count| status[count].as_u64().unwrap())
+    };
+    let clears = || {
+        store
+            .truncate_cleared_captures(Duration::from_secs(5))
+            .unwrap()
+    };
+
+    let refused = delete_session(&handler, SESSION).await;
+    assert_eq!(refused["error"], "kernel_unavailable", "{refused}");
+    let whole = format!(
+        "typed|Staging listens on port 4321.||waits\nprepared|Releases are cut on Mondays.|{plan}|waits\nfailed|The build cache lives in one place.||waits\nother|Keep each commit small.||waits"
+    );
+    assert_eq!(messages(), whole);
+    assert_eq!((counts(), ended()), ([4, 1, 0, 1], (0, 0)));
+    clears();
+    assert!(
+        !clears(),
+        "no mark of a cleared text stands ahead of the cut"
+    );
+
+    let root = dir.path().join("kernel");
+    handler
+        .kernel
+        .open(root, StoreOpenPolicy::default(), handler.cancel.clone())
+        .await;
+    handler
+        .source_capture
+        .stop_after_retirement
+        .store(true, std::sync::atomic::Ordering::Release);
+    let stopped = delete_session(&handler, SESSION).await;
+    assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+    assert!(clears(), "the write set the mark of a cleared text");
+    let again = json!({"method": "memory.capture", "session_id": SESSION,
+        "messages": [{"id": "typed", "role": "user", "text": "Staging listens on port 4321."}]});
+    let replayed = tool_body(handler.handle_memory_capture(test_route(7), &again).await);
+    assert_eq!(
+        replayed,
+        json!({"state": "accepted", "jobs": [job("typed").job_id]})
+    );
+    let next = json!({"method": "memory.capture.next", "session_id": "ses_other",
+        "model": "custom-native/model"});
+    let work = tool_body(
+        handler
+            .handle_native_capture_next(test_route(8), &next)
+            .await,
+    );
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let handed: Vec<&Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(handed, ["Keep each commit small."], "{}", messages());
+    let others = "other|Keep each commit small.||waits";
+    assert_eq!(
+        messages(),
+        format!(
+            "typed|||dropped_by_user\nprepared|||dropped_by_user\nfailed|||dropped_by_user\n{others}"
+        )
+    );
+    assert_eq!((counts(), ended()), ([1, 0, 0, 0], (3, 0)));
+    assert!(work.get("given_up").is_none(), "{work}");
+
+    let deleted = delete_session(&handler, SESSION).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(messages(), others);
+    assert_eq!(ended(), (3, 0));
+}
+
+/// Every row of the queue as `id|text|prepared answer|state`, one to a line in the order they were queued. The state of
+/// an ended row is the word it keeps.
+pub(super) fn queued_messages(store: &MemoryStore) -> String {
+    let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
+        iif(commit_seq IS NOT NULL,'stored',iif(abandoned_at_ms IS NULL,'waits',last_error)),char(10) ORDER BY rowid)
+        FROM memory_capture_jobs";
+    let read = |row: &rusqlite::Row| row.get::<_, String>(0);
+    store
+        .with_conn_for_test(|conn| conn.query_row(rows, [], read))
+        .unwrap()
+}
+
+/// Two projects each have a waiting message under one session id, and the first deletes its session. Where nothing proves
+/// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
+/// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
+/// the second's message has a prepared answer. A delete that is stopped there ends both messages: each row stands with
+/// its id, with no text and no prepared answer. One that is not stopped stores no later message of the second either.
+/// It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and a
+/// delete that forgets the projects whose messages that write ended.
+#[tokio::test]
+async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_no_more() {
+    const THEIRS: &str = "Keep each commit small.";
+    for (is_proven, is_cut) in [(false, true), (true, true), (true, false)] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir, project) = handler_with_store(producer, default_test_config());
+        handler.kernel.set_expected(true);
+        let (root, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
+        let opened = handler.kernel.open(root, policy, handler.cancel.clone());
+        opened.await;
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        for (route, root) in [(7, &project), (8, &other)] {
+            let binding = SessionBinding {
+                session: SESSION.to_owned(),
+                ..capture_binding(root, "pi")
+            };
+            handler.bind_route(test_route(route), binding);
+        }
+        let row = format!(
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',1);",
+            canonical_root(&project).display()
+        );
+        store.execute_tag_sql_for_test(&row).unwrap();
+        if is_proven {
+            let commit = store.commit(SESSION, None, &CoreState::empty(), &ModuleMeta::default());
+            commit.unwrap();
+        }
+        let offer = async |route: u16, id: &str, text: &str| {
+            let request = json!({"method": "memory.capture", "session_id": SESSION,
+                "messages": [{"id": id, "role": "user", "text": text}]});
+            let taken = handler.handle_memory_capture(test_route(route), &request);
+            tool_body(taken.await)["jobs"].as_array().map(Vec::len)
+        };
+        assert_eq!(offer(8, "theirs", THEIRS).await, Some(1));
+        assert_eq!(offer(7, "own", "Staging listens on 4321.").await, Some(1));
+        let waiting = || {
+            [&project, &other].map(|root| {
+                let waiting = store.pending_memory_captures(&capture_key(root), "pi", now_ms());
+                let waiting = waiting.unwrap().into_iter();
+                waiting.map(|job| job.text).collect::<Vec<_>>()
+            })
+        };
+        let left = if is_proven { vec![] } else { vec![THEIRS] };
+        if is_proven {
+            let theirs = store.pending_memory_captures(&capture_key(&other), "pi", now_ms());
+            let plan = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
+            let frozen = store.prepare_memory_capture(theirs.unwrap()[0].row(), plan);
+            assert_eq!(frozen.unwrap().as_deref(), Some(plan));
+        }
+        if is_cut {
+            let stop = &handler.source_capture.stop_after_retirement;
+            stop.store(true, std::sync::atomic::Ordering::Release);
+            let stopped = delete_session(&handler, SESSION).await;
+            assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+            if is_proven {
+                let ended = "theirs|||dropped_by_user\nown|||dropped_by_user";
+                assert_eq!(queued_messages(&store), ended);
+            }
+            assert_eq!(waiting(), [vec![], left.clone()]);
+        }
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert_eq!(waiting(), [vec![], left], "{is_proven}");
+        if is_proven && is_cut {
+            continue;
+        }
+        let later = offer(8, "later", "Releases are cut on Mondays.").await;
+        assert_eq!(later, Some(usize::from(!is_proven)));
+        if !is_proven {
+            let next = json!({"method": "memory.capture.next", "session_id": SESSION,
+                "model": "custom-native/model"});
+            let work = handler.handle_native_capture_next(test_route(8), &next);
+            let work = tool_body(work.await);
+            let prompt = work["prompt"].as_str().unwrap_or_default();
+            assert!(prompt.contains(THEIRS), "{work}");
+        }
+    }
+}
+
+/// The memory store's sweep comes behind the Kernel's step. Where it fails, the delete answers `store_write_failed` with
+/// the session's sources retired and its waiting message ended, and the session is captured as before: a new message of it
+/// gets a job. The delete sent again answers `ok` and counts the new message alone. It rejects a sweep that takes the
+/// ended message for a waiting one, and a failed delete whose session is no longer captured.
+#[tokio::test]
+async fn a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages() {
+    let config = DaemonConfig {
+        memory_auto_capture: true,
+        ..capture_config(true)
+    };
+    let (handler, _dir, _project) = capture_handler(config, true).await;
+    let window = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "please run the tests",
+    )];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let (store, queue) = (kernel_store(&handler), handler.store().unwrap());
+    assert!(!live_for_session(&store, SESSION).is_empty());
+    let offer = async |id: &str| {
+        let request = json!({"method": "memory.capture", "session_id": SESSION,
+            "messages": [{"id": id, "role": "user", "text": format!("Keep commit {id} small.")}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+        taken["jobs"].as_array().unwrap().len()
+    };
+    let counts = || {
+        let overview = queue
+            .memory_capture_overview(now_ms(), &HashSet::new())
+            .unwrap();
+        (overview.waiting, overview.ended_since_open)
+    };
+    assert_eq!((offer("waits").await, counts()), (1, (1, 0)));
+    let fault = "CREATE TRIGGER sweep_fault BEFORE DELETE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    queue.execute_tag_sql_for_test(fault).unwrap();
+    let failed = delete_session(&handler, SESSION).await;
+    assert_eq!(failed["error"], "store_write_failed", "{failed}");
+    assert!(live_for_session(&store, SESSION).is_empty());
+    assert_eq!(counts(), (0, 1));
+    assert_eq!((offer("later").await, counts()), (1, (1, 1)));
+    queue
+        .execute_tag_sql_for_test("DROP TRIGGER sweep_fault")
+        .unwrap();
+    let deleted = delete_session(&handler, SESSION).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(counts(), (0, 2));
 }
 
 /// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. With two unlinks that take more than half a wait each, every object goes, since each hand-over has a wait of its own. It rejects a delete that answers the collector's error, hand-overs that end at the first one, hand-overs that each wait anew, and hand-overs that share one wait.
@@ -2683,12 +3017,26 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
     consumers_have_passed(&store);
     store.fail_commit_record_writes_for_test(true);
     let mut artifacts = HashSet::new();
+    let mut ran_ahead = 0;
     for left in ["one page", "none"] {
-        let refused =
-            source_capture::retire_session_pages(&store, session, one, usize::MAX, &mut artifacts);
+        let refused = source_capture::retire_session_pages(
+            &store,
+            session,
+            one,
+            usize::MAX,
+            &mut artifacts,
+            &mut || {
+                ran_ahead += 1;
+                Ok(())
+            },
+        );
         assert_eq!(refused, Err(kernel::KernelError::Io), "{left} left");
         assert!(live_for_session(&store, SESSION).is_empty());
     }
+    assert_eq!(
+        ran_ahead, 1,
+        "a listing that fails ahead of a page runs nothing"
+    );
     store.fail_commit_record_writes_for_test(false);
     assert!(object_of(dir.path(), &last).exists());
     source_capture::hand_over(&store, &artifacts);
@@ -3002,7 +3350,26 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
     document_pass(&handler, "base-0").await;
     let store = kernel_store(&handler);
-    let binding = kernel_routes::ProjectBinding::new(&project);
+    publish_under_another_domain(&store, &project, &["ARCHITECTURE.md".to_owned()]);
+    let foreign = live_document(&store, "ARCHITECTURE.md");
+    assert_eq!(foreign.len(), 1);
+    let missing = report(&handler)["documents_missing"].as_u64().unwrap();
+    document_pass(&handler, "base-1").await;
+    assert_eq!(
+        live_document(&store, "ARCHITECTURE.md"),
+        foreign,
+        "another domain's lineage stays live"
+    );
+    assert_eq!(report(&handler)["documents_retired"], 0);
+    assert_eq!(
+        report(&handler)["documents_missing"].as_u64().unwrap(),
+        missing + 2
+    );
+}
+
+/// Publishes a `repository_documents` row of `project` at each of `paths` that another producer's domain owns. A pass of the project has ensured the project's scope.
+fn publish_under_another_domain(store: &KernelStore, project: &Path, paths: &[String]) {
+    let binding = kernel_routes::ProjectBinding::new(project);
     store
         .commit(
             kernel::CommitIntent {
@@ -3022,13 +3389,13 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
             },
         )
         .unwrap();
-    let digest = binding.digest().to_owned();
-    let unit = crate::harness_sources::SourceUnit {
+    let digest = binding.digest();
+    let unit = |path: &String| crate::harness_sources::SourceUnit {
         class: OccurrenceClass::RepositoryDocuments,
         identity: vec![
-            ("project_id", digest.clone()),
-            ("repository_id", digest),
-            ("relative_path", "ARCHITECTURE.md".to_owned()),
+            ("project_id", digest.to_owned()),
+            ("repository_id", digest.to_owned()),
+            ("relative_path", path.clone()),
         ],
         revision: "1".to_owned(),
         representation: crate::harness_sources::Representation::Text,
@@ -3037,29 +3404,18 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
         not_typed: false,
         outcome: None,
     };
-    crate::harness_sources::SourcePublisher {
-        kernel: &store,
+    let scope_id = binding.scope_id();
+    let publisher = crate::harness_sources::SourcePublisher {
+        kernel: store,
         domain_id: "other-producer",
-        scope_id: Some(&binding.scope_id()),
+        scope_id: Some(&scope_id),
         egress: kernel::ProviderEgress::LocalOnly,
         sensitivity: kernel::Sensitivity::Sensitive,
+    };
+    for batch in paths.chunks(MAX_SOURCE_BATCH_UNITS) {
+        let units: Vec<_> = batch.iter().map(unit).collect();
+        crate::harness_sources::publish_screened(&publisher, &units, now_ms(), None).unwrap();
     }
-    .publish(&unit, now_ms())
-    .unwrap();
-    let foreign = live_document(&store, "ARCHITECTURE.md");
-    assert_eq!(foreign.len(), 1);
-    let missing = report(&handler)["documents_missing"].as_u64().unwrap();
-    document_pass(&handler, "base-1").await;
-    assert_eq!(
-        live_document(&store, "ARCHITECTURE.md"),
-        foreign,
-        "another domain's lineage stays live"
-    );
-    assert_eq!(report(&handler)["documents_retired"], 0);
-    assert_eq!(
-        report(&handler)["documents_missing"].as_u64().unwrap(),
-        missing + 2
-    );
 }
 
 /// A rename is a retirement at the old path and a publication at the new one, in one pass.
@@ -3890,7 +4246,7 @@ fn docs_config(paths: &[&str]) -> DaemonConfig {
     config
 }
 
-/// A configured list of three present files, one changed, publishes one revision and counts two unchanged, each row under its configured path; a path that leaves the list is neither read nor retired.
+/// A configured list of three present files, one changed, publishes one revision and counts two unchanged, each row under its configured path; a path that leaves the list is not read, and its row is retired and counted.
 #[tokio::test]
 async fn a_configured_document_list_captures_each_entry_under_its_configured_path() {
     let paths = ["docs/ARCHITECTURE.md", "notes/design/plan.md", "README.md"];
@@ -3903,13 +4259,8 @@ async fn a_configured_document_list_captures_each_entry_under_its_configured_pat
     }
     document_pass(&handler, "base-1").await;
     let store = kernel_store(&handler);
-    let mut captured: Vec<String> = live(&store, OccurrenceClass::RepositoryDocuments)
-        .iter()
-        .map(|row| identity_of(row)[2].1.to_owned())
-        .collect();
-    captured.sort_unstable();
     assert_eq!(
-        captured,
+        captured_paths(&store),
         ["README.md", "docs/ARCHITECTURE.md", "notes/design/plan.md"]
     );
 
@@ -3930,17 +4281,680 @@ async fn a_configured_document_list_captures_each_entry_under_its_configured_pat
     );
 
     rebind(&handler, &project, docs_config(&paths[..2]));
-    std::fs::remove_file(project.join("README.md")).unwrap();
-    let (retired, missing, tip) = (
+    let (retired, unchanged) = (
         count(&handler, "documents_retired"),
-        count(&handler, "documents_missing"),
-        capture_tip(&handler),
+        count(&handler, "documents_unchanged"),
     );
     document_pass(&handler, "base-3").await;
-    assert_eq!(count(&handler, "documents_retired"), retired);
-    assert_eq!(count(&handler, "documents_missing"), missing);
+    assert_eq!(count(&handler, "documents_retired") - retired, 1);
+    assert_eq!(count(&handler, "documents_unchanged") - unchanged, 2);
+    assert_eq!(document_identities(&store, "README.md"), []);
+}
+
+/// The path of every live captured document, sorted.
+fn captured_paths(store: &KernelStore) -> Vec<String> {
+    let rows = live(store, OccurrenceClass::RepositoryDocuments);
+    let mut paths: Vec<String> = rows
+        .iter()
+        .map(|row| identity_of(row)[2].1.to_owned())
+        .collect();
+    paths.sort_unstable();
+    paths
+}
+
+/// The live captured document at `path`.
+fn captured_document(store: &KernelStore, path: &str) -> LiveDescriptor {
+    live(store, OccurrenceClass::RepositoryDocuments)
+        .into_iter()
+        .find(|row| identity_of(row)[2] == ("relative_path", path))
+        .expect("a live captured document")
+}
+
+/// A path taken off `project_docs.files` ends at the next composition, its row and its evidence in one commit, with the file still in place; the listed document stays, and a further composition commits nothing. It rejects a pass that visits its listed paths alone, and an end that leaves the evidence.
+#[tokio::test]
+async fn a_document_taken_off_the_list_retires_with_its_evidence() {
+    let paths = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# taken off the list\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let kept = captured_document(&store, "ARCHITECTURE.md");
+    let guide = captured_document(&store, "docs/GUIDE.md");
+    let both = [kept.clone(), guide];
+    assert_eq!(evidence_is_live(&store, &both), [true, true]);
+
+    rebind(&handler, &project, docs_config(&paths[..1]));
+    let (tip, retired) = (capture_tip(&handler), count(&handler, "documents_retired"));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), paths[..1]);
+    assert_eq!(evidence_is_live(&store, &both), [true, false]);
+    assert_eq!(count(&handler, "documents_retired") - retired, 1);
+    assert_eq!(capture_tip(&handler), tip + 1);
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_retired") - retired, 1);
+    assert_eq!(capture_tip(&handler), tip + 1);
+}
+
+/// `"project_docs": { "files": [] }` ends every captured document of the project at the next composition. A composition with an empty list and nothing captured commits nothing. It rejects a sweep that needs a listed path to run.
+#[tokio::test]
+async fn an_emptied_list_retires_every_captured_document() {
+    let paths = ["ARCHITECTURE.md", "STRUCTURE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&[]), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# one\n").unwrap();
+    std::fs::write(project.join("STRUCTURE.md"), "# two\n").unwrap();
+    let store = kernel_store(&handler);
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-0").await;
     assert_eq!(capture_tip(&handler), tip);
-    assert_eq!(document_identities(&store, "README.md").len(), 1);
+
+    rebind(&handler, &project, docs_config(&paths));
+    document_pass(&handler, "base-1").await;
+    let captured = live(&store, OccurrenceClass::RepositoryDocuments);
+    assert_eq!(evidence_is_live(&store, &captured), [true, true]);
+
+    rebind(&handler, &project, docs_config(&[]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), [""; 0]);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+
+    // A composition that finds nothing left rests on the retirements before it, so it completes once their commits are recorded as acknowledged.
+    commit_unrecorded(&store);
+    let completed = count(&handler, "completed");
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "completed"), completed);
+    store.fail_commit_record_writes_for_test(false);
+    document_pass(&handler, "base-4").await;
+    assert_eq!(count(&handler, "completed") - completed, 1);
+}
+
+/// A deleted file at a listed path ends the evidence with the row, in one commit. It rejects an end of the row alone.
+#[tokio::test]
+async fn a_missing_documents_evidence_retires_with_its_row() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("STRUCTURE.md");
+    std::fs::write(&doc, "# deleted later\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let captured = [captured_document(&store, "STRUCTURE.md")];
+    assert_eq!(evidence_is_live(&store, &captured), [true]);
+    std::fs::remove_file(&doc).unwrap();
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), [""; 0]);
+    assert_eq!(evidence_is_live(&store, &captured), [false]);
+    assert_eq!(capture_tip(&handler), tip + 1);
+}
+
+/// The replaced text of each edited document ends in the commit that publishes the newer one, and a further composition commits nothing. A publication whose commit is durable and unacknowledged ends it too, though the next composition finds the text unchanged. It rejects a publication that leaves the replaced revision's evidence, one that ends the first document's alone, and an end in a second commit.
+#[tokio::test]
+async fn an_edited_documents_replaced_evidence_retires() {
+    let paths = ["ARCHITECTURE.md", "STRUCTURE.md"];
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let write = |text: &str| {
+        for path in paths {
+            std::fs::write(project.join(path), format!("# {path} {text}\n")).unwrap();
+        }
+    };
+    write("first");
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let rows = || paths.map(|path| captured_document(&store, path));
+    let first = rows();
+    write("second");
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-2").await;
+    let second = rows();
+    assert_eq!(bytes_of(&store, &second[1]), "# STRUCTURE.md second\n");
+    assert_eq!(evidence_is_live(&store, &first), [false, false]);
+    assert_eq!(evidence_is_live(&store, &second), [true, true]);
+    assert_eq!(capture_tip(&handler), tip + 1);
+    document_pass(&handler, "base-3").await;
+    assert_eq!(capture_tip(&handler), tip + 1);
+
+    write("third");
+    let failing = Arc::clone(&store);
+    let hook = &handler.source_capture.between_document_retire_and_publish;
+    *hook.lock().unwrap() = Some(Arc::new(move || {
+        failing.fail_commit_record_writes_for_test(true);
+    }));
+    let refused = count(&handler, "documents_refused");
+    document_pass(&handler, "base-4").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 2);
+    *hook.lock().unwrap() = None;
+    store.fail_commit_record_writes_for_test(false);
+    assert_eq!(bytes_of(&store, &rows()[1]), "# STRUCTURE.md third\n");
+    let unchanged = count(&handler, "documents_unchanged");
+    document_pass(&handler, "base-5").await;
+    assert_eq!(count(&handler, "documents_unchanged") - unchanged, 2);
+    assert_eq!(evidence_is_live(&store, &second), [false, false]);
+    assert_eq!(evidence_is_live(&store, &rows()), [true, true]);
+}
+
+/// A text in which capture recognizes a secret is not stored: a document whose first text holds one is never kept, and one whose newer text holds one keeps its last copy, also where the project's repository identity changes with it. Once the newer text can be stored, the earlier identity's copy ends. It rejects an end of the earlier copy ahead of the check of the text that replaces it.
+#[tokio::test]
+async fn a_refused_newer_text_leaves_the_last_copy() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# last copy\n").unwrap();
+    let with_a_secret = format!("# newer\n\n{CITED_SECRET}\n");
+    std::fs::write(project.join("STRUCTURE.md"), &with_a_secret).unwrap();
+    let refused = count(&handler, "documents_refused");
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+    let last = captured_document(&store, "ARCHITECTURE.md");
+    std::fs::write(&doc, &with_a_secret).unwrap();
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 3);
+    assert_eq!(capture_tip(&handler), tip);
+    assert_eq!(
+        evidence_is_live(&store, std::slice::from_ref(&last)),
+        [true]
+    );
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+
+    let repository = commit_repository(&project);
+    handler.source_capture.forget_memo_for_test();
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 5);
+    assert_eq!(count(&handler, "documents_retired"), 0);
+    assert_eq!(captured_document(&store, "ARCHITECTURE.md"), last);
+    assert_eq!(
+        evidence_is_live(&store, std::slice::from_ref(&last)),
+        [true]
+    );
+    std::fs::write(&doc, "# newer\n").unwrap();
+    document_pass(&handler, "base-4").await;
+    assert_eq!(
+        document_identities(&store, "ARCHITECTURE.md"),
+        [(repository, "1".to_owned())]
+    );
+    assert_eq!(evidence_is_live(&store, &[last]), [false]);
+    assert_eq!(count(&handler, "documents_retired"), 1);
+}
+
+/// A row that ends because the project's repository identity changed takes its evidence along, at a listed path and at one that left the list with it, while the row that the new identity publishes of the same text keeps its own.
+#[tokio::test]
+async fn a_changed_repository_identity_retires_the_earlier_rows_evidence() {
+    let paths = ["ARCHITECTURE.md", "UNLISTED.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# same text\n").unwrap();
+    std::fs::write(project.join("UNLISTED.md"), "# unlisted\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let [earlier, unlisted] = paths.map(|path| captured_document(&store, path));
+    commit_repository(&project);
+    handler.source_capture.forget_memo_for_test();
+    rebind(&handler, &project, docs_config(&paths[..1]));
+    document_pass(&handler, "base-2").await;
+    let current = captured_document(&store, "ARCHITECTURE.md");
+    assert_ne!(current.object_id, earlier.object_id);
+    assert_eq!(captured_paths(&store), paths[..1]);
+    assert_eq!(
+        evidence_is_live(&store, &[earlier, unlisted, current]),
+        [false, false, true]
+    );
+}
+
+/// Where the sweep itself fails, nothing ends and the listed read counts as refused. The list's end needs no repository identity: a row of an earlier identity ends at a path off the list in a pass whose derivation fails, which leaves the listed row as it is. It rejects a failed sweep that counts no read, a sweep behind the derivation and a sweep of the current identity's rows alone.
+#[tokio::test]
+async fn a_failed_derivation_still_ends_a_document_off_the_list() {
+    let paths = ["ARCHITECTURE.md", "UNLISTED.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let rows = paths.map(|path| captured_document(&store, path));
+    rebind(&handler, &project, docs_config(&paths[..1]));
+    // The scope of the first pass is remembered, so the sweep's read is the first to meet the record.
+    let refused = count(&handler, "documents_refused");
+    commit_unrecorded(&store);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(evidence_is_live(&store, &rows), [true, true]);
+    store.fail_commit_record_writes_for_test(false);
+
+    let repository = commit_repository(&project);
+    let root = repository.strip_prefix("git:").unwrap();
+    let objects = project.join(".git/objects");
+    std::fs::remove_file(objects.join(&root[..2]).join(&root[2..])).unwrap();
+    handler.source_capture.forget_memo_for_test();
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 2);
+    assert_eq!(captured_paths(&store), paths[..1]);
+    assert_eq!(evidence_is_live(&store, &rows), [true, false]);
+}
+
+/// Two open sessions of one project hold different lists, as an older harness and a newer one do, and compose in turn: the pass that composed last decides. It rejects a sweep made once for a list, a route or a session: the document that the older session published again would stay under a list that does not name it.
+#[tokio::test]
+async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
+    let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&both), true).await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
+    let store = kernel_store(&handler);
+    let routes = [(8, "ses-old", &both[..]), (9, "ses-new", &both[..1])];
+    for (route, session, list) in routes {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+        bound.config = docs_config(list);
+        handler.bind_route(test_route(route), bound);
+    }
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    for round in 0..3 {
+        for (route, session, list) in routes {
+            let mut request = transform_with(&window, "base-1");
+            request["session_id"] = json!(session);
+            // A changed render configuration makes an open session compose anew.
+            request["render_config"] = json!(format!("round-{round}"));
+            pass_on(&handler, test_route(route), request).await;
+            settle(&handler).await;
+            assert_eq!(captured_paths(&store), list, "{session}, round {round}");
+            // Each return of the guide publishes its untouched file anew.
+            let guides = document_identities(&store, "docs/GUIDE.md");
+            let revisions: Vec<String> = guides.into_iter().map(|(_, revision)| revision).collect();
+            let returned = (list.len() == both.len()).then(|| (round + 1).to_string());
+            assert_eq!(revisions, Vec::from_iter(returned));
+        }
+    }
+}
+
+/// A document that a memory cites loses its row to each cause, a deleted file, a path off the list and a newer text, and its evidence is read by its id as before. It rejects an end that takes cited evidence, and one that gives up the row for the citation.
+#[tokio::test]
+async fn a_document_that_a_memory_cites_keeps_its_evidence_behind_its_rows_end() {
+    let paths = ["GONE.md", "EDITED.md", "UNLISTED.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let cited = paths.map(|path| captured_document(&store, path));
+    for (path, row) in paths.iter().zip(&cited) {
+        cite(&store, &project, &format!("mem-{path}"), row);
+    }
+
+    rebind(&handler, &project, docs_config(&paths[..2]));
+    std::fs::remove_file(project.join("GONE.md")).unwrap();
+    std::fs::write(project.join("EDITED.md"), "# newer\n").unwrap();
+    document_pass(&handler, "base-2").await;
+    let newer = captured_document(&store, "EDITED.md");
+    assert_eq!(bytes_of(&store, &newer), "# newer\n");
+    assert_eq!(captured_paths(&store), ["EDITED.md"]);
+    assert_eq!(evidence_is_live(&store, &cited), [true; 3]);
+}
+
+/// What ends no document, each beside a document that does end: two passes that reuse their prompt block behind an emptied list, one that publishes nothing and one that publishes a new message, and, at the composition behind it, a document of another project and a row of another domain at paths that the list does not name. It rejects a sweep at a pass that composed nothing and a sweep by path alone.
+#[tokio::test]
+async fn a_reused_block_another_project_and_another_domain_end_no_document() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# own\n").unwrap();
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let own = captured_document(&store, "ARCHITECTURE.md");
+
+    let other = dir.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("STRUCTURE.md"), "# another project\n").unwrap();
+    document_pass_at(&handler, &other, 300, "base-o").await;
+    let of_other_project = captured_document(&store, "STRUCTURE.md");
+    publish_under_another_domain(&store, &project, &["FOREIGN.md".to_owned()]);
+    let of_other_domain = captured_document(&store, "FOREIGN.md");
+    let rows = [own, of_other_project, of_other_domain];
+    assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
+
+    rebind(&handler, &project, docs_config(&[]));
+    let tip = capture_tip(&handler);
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    assert_eq!(capture_tip(&handler), tip);
+    assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
+    let next = opencode_user("msg_u2", 1_700_000_001_000, "and again");
+    let published = count(&handler, "units_published");
+    let longer = [&window[..], &[next]].concat();
+    pass(&handler, transform_with(&longer, "base-1")).await;
+    settle(&handler).await;
+    assert_eq!(count(&handler, "units_published") - published, 1);
+    assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
+
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), ["FOREIGN.md", "STRUCTURE.md"]);
+    assert_eq!(evidence_is_live(&store, &rows), [false, true, true]);
+}
+
+/// A `project_docs.files` that the loader refuses, or a `project_docs` that is no object, stands for no list of the user's: the default documents are read and captured in its place, and a document of the earlier list stays, also with its file changed. A valid shorter list then ends it. It rejects a sweep by the default list that stands in for the refused one.
+#[tokio::test]
+async fn a_refused_list_ends_no_document() {
+    let loaded = |block: Value| {
+        let user = json!({ "project_docs": block });
+        let (read, _) = crate::config::merge_tiers_with_warnings(Some(&user), None);
+        DaemonConfig {
+            project_doc_files: read.project_doc_files,
+            project_doc_files_refused: read.project_doc_files_refused,
+            ..capture_config(true)
+        }
+    };
+    let listed = |path: &str| loaded(json!({ "files": [path] }));
+    let (handler, _dir, project) = capture_handler(listed("GUIDE.md"), true).await;
+    std::fs::write(project.join("GUIDE.md"), "# guide\n").unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# default\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let guide = [captured_document(&store, "GUIDE.md")];
+    std::fs::write(project.join("GUIDE.md"), "# changed\n").unwrap();
+    for (round, refused) in [
+        json!({ "files": ["GUIDE.md", "GUIDE.md"] }),
+        json!({ "files": "GUIDE.md" }),
+        json!(["GUIDE.md"]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rebind(&handler, &project, loaded(refused));
+        document_pass(&handler, &format!("base-r{round}")).await;
+        assert_eq!(captured_paths(&store), ["ARCHITECTURE.md", "GUIDE.md"]);
+        assert_eq!(evidence_is_live(&store, &guide), [true]);
+    }
+    assert_eq!(count(&handler, "documents_retired"), 0);
+    rebind(&handler, &project, listed("ARCHITECTURE.md"));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_retired"), 1);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+    assert_eq!(evidence_is_live(&store, &guide), [false]);
+}
+
+/// Composes a pass of session `ses-{route}` on `route`, anew for each `render`, and returns the answer's after-response work, in which its capture job waits.
+async fn composed(handler: &Handler, route: u16, render: &str) -> crate::dispatch::AfterResponse {
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    let mut request = transform_with(&window, "base-1");
+    request["session_id"] = json!(format!("ses-{route}"));
+    request["render_config"] = json!(render);
+    let request = handler.test_client_prepare_request(request);
+    let answer = handler.handle_transform_for_test(test_route(route), request.clone());
+    let mut answer = answer.await;
+    let after = answer.take_after_response().expect("a charged window");
+    let applied = handler.test_client_apply(&request, answer);
+    assert!(matches!(applied, PreparedOutcome::Response(_)));
+    after
+}
+
+/// Binds session `ses-{route}` of the project at `root` to `route` with `list`.
+fn bind_listed(handler: &Handler, root: &Path, route: u16, list: &[&str]) {
+    let session = format!("ses-{route}");
+    let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", &session);
+    bound.config = docs_config(list);
+    handler.bind_route(test_route(route), bound);
+}
+
+/// A handoff that is dropped before its job runs counts the reads of its list as refused, and the next composition stores what it read. It rejects a drop that counts nothing.
+#[tokio::test]
+async fn a_handoff_dropped_unrun_counts_its_reads_as_refused() {
+    let paths = ["ARCHITECTURE.md", "STRUCTURE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# read\n").unwrap();
+    bind_listed(&handler, &project, 8, &paths);
+    drop(composed(&handler, 8, "first").await);
+    settle(&handler).await;
+    assert_eq!(count(&handler, "documents_refused"), 2);
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), [""; 0]);
+    composed(&handler, 8, "second").await.run();
+    settle(&handler).await;
+    assert_eq!(count(&handler, "documents_refused"), 2);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+}
+
+/// Two documents that a batch admits each and not together: one is published and the other is deferred, counted as refused, and stored by the next composition. It rejects a batch past its byte bound and a deferred document that no counter shows.
+#[tokio::test]
+async fn a_document_past_the_batchs_bytes_waits_for_the_next_composition() {
+    let paths = ["ARCHITECTURE.md", "STRUCTURE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), "words ".repeat(7 * 1024)).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    assert_eq!(count(&handler, "units_published"), 1);
+    assert_eq!(count(&handler, "documents_refused"), 1);
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), paths[..1]);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "units_published"), 2);
+    assert_eq!(count(&handler, "documents_refused"), 1);
+    assert_eq!(captured_paths(&store), paths);
+}
+
+/// A later composition whose list was applied holds off an earlier job though its own reads failed: here its repository identity cannot be derived. The earlier job's reads count as refused, and the document that the later list ended stays ended. It rejects a composition that counts as applied only once its reads were.
+#[tokio::test]
+async fn a_later_list_holds_off_an_earlier_job_though_its_own_reads_failed() {
+    let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&both), true).await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), both);
+    bind_listed(&handler, &project, 8, &both);
+    bind_listed(&handler, &project, 9, &both[..1]);
+    let late = composed(&handler, 8, "first").await;
+
+    let repository = commit_repository(&project);
+    let root = repository.strip_prefix("git:").unwrap();
+    let object = project.join(".git/objects").join(&root[..2]);
+    let object = object.join(&root[2..]);
+    let saved = std::fs::read(&object).unwrap();
+    std::fs::remove_file(&object).unwrap();
+    handler.source_capture.forget_memo_for_test();
+    let refused = count(&handler, "documents_refused");
+    composed(&handler, 9, "first").await.run();
+    settle(&handler).await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(captured_paths(&store), both[..1]);
+
+    std::fs::write(&object, saved).unwrap();
+    late.run();
+    settle(&handler).await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 3);
+    assert_eq!(captured_paths(&store), both[..1]);
+}
+
+/// A listed file that is gone, where a row of an earlier repository identity is live: the path counts as missing under the current identity, and the earlier row ends and counts as retired. It rejects a missing file that leaves the earlier identity's row.
+#[tokio::test]
+async fn a_missing_file_ends_the_row_of_an_earlier_identity() {
+    let list = ["ARCHITECTURE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&list), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# gone\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let earlier = [captured_document(&store, "ARCHITECTURE.md")];
+    commit_repository(&project);
+    handler.source_capture.forget_memo_for_test();
+    std::fs::remove_file(project.join("ARCHITECTURE.md")).unwrap();
+    let missing = count(&handler, "documents_missing");
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_missing") - missing, 1);
+    assert_eq!(count(&handler, "documents_retired"), 1);
+    assert_eq!(captured_paths(&store), [""; 0]);
+    assert_eq!(evidence_is_live(&store, &earlier), [false]);
+}
+
+/// A pass that composed earlier and whose job runs behind the job of a later one applies nothing: the later list and the later text stay, whichever of the two lists is the shorter. The older session's next composition decides again, and a late job of another project applies its own. It rejects a rule by which the job that runs last decides, and one order kept for all projects.
+#[tokio::test]
+async fn a_late_job_of_an_earlier_composition_applies_nothing() {
+    let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    for (older, newer) in [(&both[..], &both[..1]), (&both[..1], &both[..])] {
+        let (handler, dir, project) = capture_handler(docs_config(&both), true).await;
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("ARCHITECTURE.md"), "# other\n").unwrap();
+        std::fs::create_dir_all(project.join("docs")).unwrap();
+        std::fs::write(project.join("ARCHITECTURE.md"), "# earlier\n").unwrap();
+        std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
+        for (route, root, list) in [
+            (8, &project, older),
+            (9, &project, newer),
+            (10, &other, &both[..]),
+        ] {
+            bind_listed(&handler, root, route, list);
+        }
+        let late = composed(&handler, 8, "first").await;
+        let of_other = composed(&handler, 10, "first").await;
+        std::fs::write(project.join("ARCHITECTURE.md"), "# later\n").unwrap();
+        composed(&handler, 9, "first").await.run();
+        settle(&handler).await;
+        let store = kernel_store(&handler);
+        let rows = live(&store, OccurrenceClass::RepositoryDocuments);
+        assert_eq!(captured_paths(&store), newer);
+        let (tip, refused) = (capture_tip(&handler), count(&handler, "documents_refused"));
+        late.run();
+        settle(&handler).await;
+        assert_eq!(captured_paths(&store), newer);
+        let architecture = captured_document(&store, "ARCHITECTURE.md");
+        assert_eq!(bytes_of(&store, &architecture), "# later\n");
+        assert_eq!(evidence_is_live(&store, &rows), vec![true; rows.len()]);
+        assert_eq!(capture_tip(&handler), tip);
+        let dropped = count(&handler, "documents_refused") - refused;
+        assert_eq!(dropped, u64::try_from(older.len()).unwrap());
+
+        composed(&handler, 8, "second").await.run();
+        settle(&handler).await;
+        assert_eq!(captured_paths(&store), older);
+
+        of_other.run();
+        settle(&handler).await;
+        let captured = live(&store, OccurrenceClass::RepositoryDocuments);
+        assert_eq!(captured.len(), older.len() + 1);
+    }
+}
+
+/// A budget that ends while the plan reads the documents ends the batch: the job reports the deadline and counts its reads as refused, where the document it would have found unchanged stands. It rejects a read whose budget is looked at ahead of it alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_document_read_ends_with_the_jobs_budget() {
+    let (handler, _dir, project) = capture_handler(docs_config(&["ARCHITECTURE.md"]), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# unchanged\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    handler.source_capture.forget_memo_for_test();
+    // Runs inside the plan's read, ahead of its last statement.
+    *handler.source_capture.before_stale_sweep.lock().unwrap() = Some(Arc::new(|| {
+        std::thread::sleep(source_capture::CAPTURE_BUDGET + Duration::from_millis(100))
+    }));
+    let (deadlines, refused) = (
+        count(&handler, "deadline"),
+        count(&handler, "documents_refused"),
+    );
+    document_pass(&handler, "base-2").await;
+    settle_panicked(&handler, || count(&handler, "deadline") > deadlines).await;
+    assert_eq!(count(&handler, "deadline") - deadlines, 1);
+    assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(captured_paths(&kernel_store(&handler)), ["ARCHITECTURE.md"]);
+}
+
+/// The sweep passes every page of the project's rows: eight documents end among 600 rows of another domain, which stand between them in the order that a page reads. It rejects a sweep of the first page alone, but where all eight stand in it, once in about a thousand runs.
+#[tokio::test]
+async fn an_emptied_list_ends_documents_on_every_page() {
+    let paths = [
+        "A.md", "B.md", "C.md", "D.md", "E.md", "F.md", "G.md", "H.md",
+    ];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), paths);
+    let mut foreign: Vec<String> = (0..600).map(|n| format!("foreign/{n:03}.md")).collect();
+    foreign.sort_unstable();
+    publish_under_another_domain(&store, &project, &foreign);
+    rebind(&handler, &project, docs_config(&[]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), foreign);
+}
+
+/// The stored prompt text of `session_id` in the Memory Store.
+fn stored_prompt(handler: &Handler, session_id: &str) -> String {
+    let loaded = handler.store().unwrap().load(session_id).unwrap();
+    let units = loaded.core.frozen_units.iter();
+    units.map(|unit| unit.frozen_payload.as_str()).collect()
+}
+
+/// An open session sends a deleted file's text until its next composition, and that composition ends the captured document.
+#[tokio::test]
+async fn an_open_session_sends_a_deleted_document_until_its_next_composition() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# deleted while open\n").unwrap();
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    let first = pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    assert!(first.to_string().contains("# deleted while open"));
+    std::fs::remove_file(&doc).unwrap();
+
+    let reused = pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    assert!(reused.to_string().contains("# deleted while open"));
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+
+    let mut request = transform_with(&window, "base-1");
+    request["render_config"] = json!("recompose");
+    let composed = pass(&handler, request).await;
+    settle(&handler).await;
+    assert!(composed.to_string().contains("hello"));
+    assert!(!composed.to_string().contains("# deleted while open"));
+    assert_eq!(captured_paths(&store), [""; 0]);
+
+    // The same session composes with an emptied list, and capture knows every message of its window already.
+    std::fs::write(&doc, "# back\n").unwrap();
+    for (config, render, left) in [
+        (capture_config(true), "listed", &["ARCHITECTURE.md"][..]),
+        (docs_config(&[]), "emptied", &[]),
+    ] {
+        rebind(&handler, &project, config);
+        let mut request = transform_with(&window, "base-1");
+        request["render_config"] = json!(render);
+        pass(&handler, request).await;
+        settle(&handler).await;
+        assert_eq!(captured_paths(&store), left, "{render}");
+    }
+}
+
+/// The session's row in the Memory Store holds a listed document's text with source capture on and off, until the next composition replaces it or the session is deleted. With source capture off the Kernel holds no row of the document.
+#[tokio::test]
+async fn a_session_keeps_its_last_compositions_document_text_with_source_capture_off_too() {
+    for enabled in [false, true] {
+        let (handler, _dir, project) = capture_handler(capture_config(enabled), true).await;
+        let doc = project.join("ARCHITECTURE.md");
+        std::fs::write(&doc, "# first text\n").unwrap();
+        let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        assert!(stored_prompt(&handler, SESSION).contains("# first text"));
+        let captured = live(
+            &kernel_store(&handler),
+            OccurrenceClass::RepositoryDocuments,
+        );
+        assert_eq!(captured.len(), usize::from(enabled));
+
+        std::fs::write(&doc, "# second text\n").unwrap();
+        let mut request = transform_with(&window, "base-1");
+        request["render_config"] = json!("recompose");
+        pass(&handler, request).await;
+        settle(&handler).await;
+        let stored = stored_prompt(&handler, SESSION);
+        assert!(stored.contains("# second text") && !stored.contains("# first text"));
+
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert!(!stored_prompt(&handler, SESSION).contains("# second text"));
+    }
 }
 
 fn nested_path_of(bytes: usize) -> String {
@@ -5312,6 +6326,8 @@ async fn a_queue_full_refusal_settles_at_once_and_hashed_ids_skip_the_wait() {
     request["session_id"] = json!("ses-y");
     pass_on(&handler, test_route(8), request).await;
     assert_eq!(report(&handler)["refused_queue_full"], 1);
+    // The refused pass composed, and read both paths of the default list.
+    assert_eq!(report(&handler)["documents_refused"], 2);
     assert_eq!(
         settlement(&handler, &project, "ses-y"),
         Some(Settlement::Refused)
@@ -5762,4 +6778,718 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(named, Ok(0));
     assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
     assert_eq!(counter(&handler, "decisions_cited"), 0);
+}
+
+/// Captures each of `texts` as a user message of [`SESSION`] and returns the session's live captures.
+async fn capture_texts(handler: &Handler, project: &Path, texts: &[String]) -> Vec<LiveDescriptor> {
+    let message = |(index, text): (usize, &String)| {
+        opencode_user(&format!("msg_{index}"), 1_700_000_000_000, text)
+    };
+    let window: Vec<Value> = texts.iter().enumerate().map(message).collect();
+    for batch in window.chunks(MAX_SOURCE_BATCH_UNITS) {
+        let end = capture_job(handler, project, SESSION, batch).await;
+        assert_eq!(end, Count::Completed);
+    }
+    let captured = live_for_session(&kernel_store(handler), SESSION);
+    assert_eq!(captured.len(), texts.len());
+    captured
+}
+
+/// What a stop of the daemon behind the Kernel's step of a `session.delete` leaves of [`SESSION`]: its pages are committed, and the list of the artifacts that they named is gone with the process.
+fn end_session_with_no_hand_over(store: &KernelStore, project: &Path) {
+    end_session_in_pages(
+        store,
+        project,
+        source_capture::SESSION_RETIREMENT_PAGE,
+        usize::MAX,
+    );
+}
+
+/// The same for at most `pages` commits, each of up to `page` captures.
+fn end_session_in_pages(store: &KernelStore, project: &Path, page: usize, pages: usize) {
+    let project = kernel_routes::ProjectBinding::new(project);
+    let session = source_capture::CapturedSession {
+        project_id: project.digest(),
+        harness: "opencode",
+        session_id: SESSION,
+    };
+    let page = NonZeroUsize::new(page).unwrap();
+    let mut named = HashSet::new();
+    let retired: Result<bool, kernel::KernelError> =
+        source_capture::retire_session_pages(store, session, page, pages, &mut named, &mut || {
+            Ok(())
+        });
+    assert!(retired.is_ok(), "{retired:?}");
+}
+
+/// Ends the capture `row`, its descriptor and its evidence, in a commit under `intent`.
+fn end_capture(store: &KernelStore, intent: kernel::CommitIntent, row: &LiveDescriptor) {
+    end_captures(store, intent, std::slice::from_ref(row));
+}
+
+/// Ends the captures `rows` in one commit under `intent`, as a page of a session's retirement ends several.
+fn end_captures(store: &KernelStore, intent: kernel::CommitIntent, rows: &[LiveDescriptor]) {
+    let evidence_of = |row: &LiveDescriptor| {
+        let evidence = store.preview(Instant::now() + Duration::from_secs(5), |preview| {
+            preview.source_descriptor_evidence(&row.object_id)
+        });
+        evidence.unwrap().1.unwrap().1
+    };
+    let evidence: std::collections::BTreeSet<_> = rows.iter().map(evidence_of).collect();
+    let descriptors: Vec<String> = rows.iter().map(|row| row.object_id.clone()).collect();
+    let ended = store.commit(intent, |envelope| {
+        crate::harness_sources::retire_descriptors(envelope, &descriptors)?;
+        for evidence in &evidence {
+            envelope.retire_evidence(evidence)?;
+        }
+        Ok(String::new())
+    });
+    ended.unwrap();
+}
+
+/// Holds the artifact `digest` by a live reservation, as an ingest of the same bytes that is under way does.
+fn reserve(raw: &rusqlite::Connection, store: &KernelStore, digest: &str) {
+    reserve_until(raw, store, digest, now_ms() + 24 * 60 * 60 * 1_000);
+}
+
+/// The same with a lease that ends at `until`.
+fn reserve_until(raw: &rusqlite::Connection, store: &KernelStore, digest: &str, until: i64) {
+    raw.execute(
+        "INSERT INTO artifact_ingestion_reservations(
+             reservation_id,artifact_digest,artifact_reference,state,writer_epoch,created_at,heartbeat_at,lease_expires_at)
+         VALUES (?1,?1,?1,'Live',?2,0,0,?3)",
+        rusqlite::params![digest, store.lease_epoch() as i64, until],
+    )
+    .unwrap();
+}
+
+/// Holds the evidence of `row` by a pin that ends at `until`, as a backup's is.
+fn pin_until(
+    raw: &rusqlite::Connection,
+    store: &KernelStore,
+    id: &str,
+    row: &LiveDescriptor,
+    until: i64,
+) {
+    raw.execute(
+        "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,writer_epoch,created_at,expires_at)
+         VALUES (?1,'backup','test',1,?2,?2,0,?3)",
+        rusqlite::params![id, store.lease_epoch() as i64, until],
+    )
+    .unwrap();
+    raw.execute(
+        "INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at) VALUES (?1,?2,?3)",
+        rusqlite::params![id, row.detail.evidence_id, until],
+    )
+    .unwrap();
+}
+
+/// One pass of the maintenance loop, which these handlers do not run, and whether it asks for the next one early.
+fn maintain(handler: &Handler) -> bool {
+    sweep(&handler.store().unwrap(), &kernel_store(handler))
+}
+
+fn sweep(memory: &MemoryStore, kernel: &KernelStore) -> bool {
+    sweep_at(memory, kernel, now_ms())
+}
+
+/// One pass whose time is `now`.
+fn sweep_at(memory: &MemoryStore, kernel: &KernelStore, now: i64) -> bool {
+    let pass = crate::memory_reviewer::lifecycle::sweep_and_sample(
+        memory,
+        Some(kernel),
+        now,
+        None,
+        &|| false,
+    )
+    .unwrap();
+    assert!(pass.healthy);
+    pass.advanced
+}
+
+/// Asserts that the pass just made took a file of `rows` at least, and that all of them are gone, behind as many more passes as each takes one at least. A pass ends behind a file that took two seconds, as a loaded machine makes one, and leaves the others to the next pass.
+fn gone_behind_the_pass(
+    memory: &MemoryStore,
+    kernel: &KernelStore,
+    dir: &Path,
+    rows: &[LiveDescriptor],
+) {
+    let mut before = rows.len();
+    loop {
+        let stands = stand(dir, rows);
+        let left = stands.into_iter().filter(|stands| *stands).count();
+        assert!(left < before, "a pass took none of {before} files");
+        if left == 0 {
+            return;
+        }
+        before = left;
+        sweep(memory, kernel);
+    }
+}
+
+/// Makes passes until the files of `rows` stand as `stands` says, and asserts that they come to within as many passes as files of `rows` stood, which are all that the store owes. `pass` makes one and returns whether it said that it took a file. Behind each pass every file that `stands` keeps stands, and a pass behind which fewer stand said so. A pass ends behind a file that took two seconds, as a loaded machine makes one, and puts a file that is kept behind the others: it looks at one file at least, so which pass takes a file that was let go is not a test's to say below that bound.
+fn stand_behind_passes(
+    mut pass: impl FnMut() -> bool,
+    dir: &Path,
+    rows: &[LiveDescriptor],
+    stands: &[bool],
+) {
+    let mut before = stand(dir, rows);
+    for _ in 0..before.iter().filter(|stands| **stands).count() {
+        let took = pass();
+        let now = stand(dir, rows);
+        let kept = now.iter().zip(stands).all(|(now, kept)| *now || !*kept);
+        assert!(kept, "a pass took a file that something keeps: {now:?}");
+        assert!(took || now == before, "a pass took a file unsaid");
+        before = now;
+        if before == stands {
+            return;
+        }
+    }
+    panic!("the passes left {before:?}");
+}
+
+/// The pass's last step alone: how many artifacts it asked the collector for, and how many went.
+fn ask_again(store: &KernelStore) -> (usize, usize) {
+    ask_until(store, &|| false)
+}
+
+fn ask_until(store: &KernelStore, cancelled: &dyn Fn() -> bool) -> (usize, usize) {
+    let ended_by = &crate::memory_reviewer::lifecycle::ENDED_BY;
+    store.reclaim_ended(ended_by, now_ms(), cancelled).unwrap()
+}
+
+/// Asks, pass by pass, until `files` are asked for or a pass asks for none, and returns the sums of the asks and of the files that went. A pass ends behind a file that took two seconds, as a loaded machine makes one, so how many passes a count takes is not a test's to say. A pass that asks for more than are left of `files` shows in the sum.
+fn ask_for(store: &KernelStore, files: usize) -> (usize, usize) {
+    let (mut asked, mut went) = (0, 0);
+    while asked < files {
+        let pass = ask_again(store);
+        asked += pass.0;
+        went += pass.1;
+        if pass.0 == 0 {
+            break;
+        }
+    }
+    (asked, went)
+}
+
+/// Which of the files of `rows` stand.
+fn stand(dir: &Path, rows: &[LiveDescriptor]) -> Vec<bool> {
+    let stands = |row| object_of(dir, row).exists();
+    rows.iter().map(stands).collect()
+}
+
+/// `count` made-up texts, each of its own bytes.
+fn made_up(count: usize) -> Vec<String> {
+    let text = |index| format!("made-up line {index} of a session");
+    (0..count).map(text).collect()
+}
+
+/// A delete whose process ended behind the Kernel's step: the delete sent again answers `ok` and leaves the files, since it names no artifact of evidence that has ended, and one pass takes them ([`gone_behind_the_pass`]). Behind it the same bytes are captured again and read. It rejects a pass that asks for nothing, a delete that owns the owed hand-overs too, and a pass that leaves a tombstone or a digest that no ingest takes.
+#[tokio::test]
+async fn a_pass_takes_the_files_that_a_stopped_delete_left() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let texts = made_up(2);
+    let captured = capture_texts(&handler, &project, &texts).await;
+    consumers_have_passed(&store);
+    end_session_with_no_hand_over(&store, &project);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+
+    let retried = delete_session(&handler, SESSION).await;
+    assert_eq!(retried["ok"], true, "{retried}");
+    assert_eq!(stand(dir.path(), &captured), [true, true]);
+    maintain(&handler);
+    gone_behind_the_pass(&handler.store().unwrap(), &store, dir.path(), &captured);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+
+    let again = [
+        opencode_user("msg_again_0", 1_700_000_001_000, &texts[0]),
+        opencode_user("msg_again_1", 1_700_000_001_000, &texts[1]),
+    ];
+    let end = capture_job(&handler, &project, SESSION, &again).await;
+    assert_eq!(end, Count::Completed);
+    let again = live_for_session(&store, SESSION);
+    let bytes: HashSet<String> = again.iter().map(|row| bytes_of(&store, row)).collect();
+    assert_eq!(bytes, HashSet::from_iter(texts));
+    maintain(&handler);
+    assert_eq!(evidence_is_live(&store, &again), [true, true]);
+}
+
+/// Each thing for which the collector keeps an artifact keeps the file of an ended capture through a pass, and a pass behind its end takes the file: that no consumer is registered, a live capture of the same bytes in another session and workspace, a pin, and a reservation. The live capture is read whole meanwhile. A file that was let go is gone within as many passes as files stand ([`stand_behind_passes`]). A pin that ends within the hour and a lease that ends within three keep their files too, each the one file that a store of its own owes, so that each pass named here looks at it: through a pass now and one a minute ahead of the hold's end the file stands. A pass an hour behind the pin's end takes its file, since its collection ends the pin and its step asks behind that, and a pass an hour behind the lease's end takes its file, since the collector reads the lease against the time of the pass. It rejects a pass that decides by itself, one that forgets what the collector kept, one that asks ahead of its own collection, and one that hands the collector another time than its own.
+#[tokio::test]
+async fn a_pass_leaves_what_the_collector_keeps_until_it_lets_go() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let texts = made_up(4);
+    let mut captured = capture_texts(&handler, &project, &texts).await;
+    captured.sort_by_key(|row| bytes_of(&store, row));
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut twin = opencode_user("msg_twin", 1_700_000_000_000, &texts[1]);
+    twin["info"]["sessionID"] = json!("ses_other");
+    let end = capture_job(&handler, elsewhere.path(), "ses_other", &[twin]).await;
+    assert_eq!(end, Count::Completed);
+    let twin = live_for_session(&store, "ses_other");
+    let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let hour = 60 * 60 * 1_000;
+    pin_until(&raw, &store, "pin", &captured[2], now_ms() + 24 * hour);
+    reserve(&raw, &store, &captured[3].detail.artifact_digest);
+    end_session_with_no_hand_over(&store, &project);
+
+    // A pass that asked and took nothing earns no early next one.
+    assert!(!maintain(&handler));
+    assert_eq!(stand(dir.path(), &captured), [true; 4], "no consumer");
+    consumers_have_passed(&store);
+    // The pass that takes a file earns an early next one.
+    let pass = || maintain(&handler);
+    stand_behind_passes(pass, dir.path(), &captured, &[false, true, true, true]);
+    assert_eq!(evidence_is_live(&store, &captured), [false; 4]);
+    assert_eq!(evidence_is_live(&store, &twin), [true]);
+
+    store.release_capture_pin("pin", now_ms()).unwrap();
+    stand_behind_passes(pass, dir.path(), &captured, &[false, true, false, true]);
+    raw.execute("DELETE FROM artifact_ingestion_reservations", [])
+        .unwrap();
+    stand_behind_passes(pass, dir.path(), &captured, &[false, true, false, false]);
+    // What live evidence keeps is not asked for, so it costs no write transaction.
+    assert_eq!(ask_again(&store), (0, 0));
+    end_capture(&store, kernel_route_fixtures::intent("twin-ends"), &twin[0]);
+    stand_behind_passes(pass, dir.path(), &captured, &[false; 4]);
+
+    for (held, pinned) in [(hour, true), (3 * hour, false)] {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        let (memory, store) = (handler.store().unwrap(), kernel_store(&handler));
+        let captured = capture_texts(&handler, &project, &made_up(1)).await;
+        consumers_have_passed(&store);
+        let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+        let ends = now_ms() + held;
+        if pinned {
+            pin_until(&raw, &store, "pin of an hour", &captured[0], ends);
+        } else {
+            reserve_until(&raw, &store, &captured[0].detail.artifact_digest, ends);
+        }
+        end_session_with_no_hand_over(&store, &project);
+        for at in [now_ms(), ends - 60_000] {
+            sweep_at(&memory, &store, at);
+            assert_eq!(stand(dir.path(), &captured), [true], "pinned: {pinned}");
+        }
+        // No clock of the collection's own takes the file: 14 days from the end of a pin.
+        sweep_at(&memory, &store, ends + hour);
+        gone_behind_the_pass(&memory, &store, dir.path(), &captured);
+    }
+}
+
+/// With more owed files than one page, a pass asks for one page and the next one goes on, also behind a pass that was cancelled. Behind an artifact that waited out a lock of another connection it ends, and the artifact is asked for again. With nothing owed the step takes no write transaction: it ends under that same lock with nothing asked for. It reads on from where it stood: a file put back under an ended capture, of the first commit that the walk read or of the last, is asked for by a restarted daemon alone, which walks the log anew. A count of asks is summed over the passes that it took ([`ask_for`]). It rejects a pass that takes everything, one that waits anew for each artifact, a walk that sees no commit behind its start or reads on ahead of files that no pass has looked at, one that reads the whole history each time, and one that reads its last commit again.
+#[tokio::test]
+async fn a_pass_asks_for_one_page_and_reads_on_from_where_it_stood() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let page = 128;
+    let mut captured = capture_texts(&handler, &project, &made_up(page + 5)).await;
+    // The order in which the delete's two commits end them.
+    captured.sort_by_key(|row| (row.created_commit_seq, row.object_id.clone()));
+    consumers_have_passed(&store);
+    // The daemon ran ahead of the delete, so its walk reads the delete's commits from there upward.
+    assert_eq!(ask_again(&store), (0, 0));
+    end_session_with_no_hand_over(&store, &project);
+    let left = || {
+        let stands = stand(dir.path(), &captured);
+        stands.into_iter().filter(|stands| *stands).count()
+    };
+
+    assert_eq!((ask_until(&store, &|| true), left()), ((0, 0), page + 5));
+    // The page that the cancelled pass found, and no file of the next: no page is read ahead of files that no pass has looked at.
+    assert_eq!((ask_for(&store, page), left()), ((page, page), 5));
+    assert!(!stand(dir.path(), &captured[..page]).contains(&true));
+    let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    raw.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!((ask_again(&store), left()), ((1, 0), 5));
+    raw.execute_batch("ROLLBACK").unwrap();
+    assert_eq!((ask_for(&store, 5), left()), ((5, 5), 0));
+
+    let tip = store.tip().unwrap();
+    raw.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(ask_again(&store), (0, 0));
+    raw.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(store.tip().unwrap(), tip);
+
+    // A file of the delete's first commit and one of its last, which is the last commit that the walk read.
+    for back in [&captured[0], &captured[page + 4]] {
+        std::fs::write(object_of(dir.path(), back), "put back").unwrap();
+    }
+    assert_eq!((ask_again(&store), left()), ((0, 0), 2));
+    drop((raw, store, handler));
+    let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+    assert_eq!((ask_for(&store, 2), left()), ((2, 2), 0));
+}
+
+/// Lays `count` commits behind the tip of the Kernel in `dir`, recorded at `at`, that ended nothing.
+fn later_commits(dir: &Path, count: i64, at: i64) {
+    let raw = rusqlite::Connection::open(dir.join("kernel/kernel.sqlite")).unwrap();
+    raw.execute(
+        "INSERT INTO commit_log(
+             transaction_id,writer_epoch,producer,operation_key,request_digest,recorded_at,actor,cause)
+         WITH RECURSIVE later(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM later WHERE n<?2)
+         SELECT 'later-'||n,1,'later','later-'||n,'later',?1,'test','later' FROM later",
+        [at, count],
+    )
+    .unwrap();
+}
+
+/// A restarted daemon walks the commit log down from its tip, one page a pass, to the first commit. Behind 5,000 later commits the first pass does not reach the delete, and the second does and takes a file of it ([`gone_behind_the_pass`]). Later commits that a clock which stood wrong stamped more than a year ago hide it no more than recent ones do. It rejects a walk with no page, one that stops behind its first page, and one that a commit's time ends.
+#[tokio::test]
+async fn a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit() {
+    let year = 400 * 24 * 60 * 60 * 1_000;
+    for (age, later, passes) in [(0, 5_000, 2), (year, 5_000, 2), (year, 1, 1)] {
+        let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+        let (memory, store) = (handler.store().unwrap(), kernel_store(&handler));
+        let captured = capture_texts(&handler, &project, &made_up(2)).await;
+        consumers_have_passed(&store);
+        end_session_with_no_hand_over(&store, &project);
+        drop((store, handler));
+        later_commits(dir.path(), later, now_ms() - age);
+        let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+        for pass in 1..=passes {
+            assert_eq!(
+                stand(dir.path(), &captured),
+                [true, true],
+                "ahead of pass {pass}"
+            );
+            sweep(&memory, &store);
+        }
+        gone_behind_the_pass(&memory, &store, dir.path(), &captured);
+    }
+}
+
+/// Where the collector keeps more files than the 1,024 that the store remembers between passes, each file among them that nothing keeps goes all the same, and the kept ones go once they are let go. The delete's first commit, the last that a walk comes to, ends 1,210 captures, more than the store remembers, of which nothing keeps the last 80. The other four end 110 each, with every eleventh file free. Then each hundredth kept file is let go beside the others, and at the end all are. It rejects a full list that drops what it does not hold, a list that drops a file which no pass has looked at or counts it as looked at, and a list whose places the same files keep.
+#[tokio::test]
+async fn no_file_is_lost_among_more_kept_ones_than_the_store_remembers() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let mut captured = capture_texts(&handler, &project, &made_up(1_650)).await;
+    // The order in which the delete's commits end them.
+    captured[..1_210].sort_by_key(|row| (row.created_commit_seq, row.object_id.clone()));
+    captured[1_210..].sort_by_key(|row| (row.created_commit_seq, row.object_id.clone()));
+    consumers_have_passed(&store);
+    let mut raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let held = |index: usize| match index {
+        0..1_210 => index < 1_130,
+        _ => !index.is_multiple_of(11),
+    };
+    let mut kept: Vec<bool> = (0..captured.len()).map(held).collect();
+    let holds = raw.transaction().unwrap();
+    for (row, _) in captured.iter().zip(&kept).filter(|(_, held)| **held) {
+        reserve(&holds, &store, &row.detail.artifact_digest);
+    }
+    holds.commit().unwrap();
+    end_session_in_pages(&store, &project, 1_210, 1);
+    end_session_in_pages(&store, &project, 110, usize::MAX);
+
+    // Each file is looked at once in about 13 passes of a page, and in 1,650 where each pass ends behind its first file. A round of asks ends where the files stand as `kept` says, and at the asks of 50 pages, with a pass that asks for none counted as one.
+    let ask_on = |kept: &[bool]| {
+        let (mut asked, mut stands) = (0, stand(dir.path(), &captured));
+        while stands != kept && asked < 50 * 128 {
+            let pass = ask_again(&store);
+            assert!(pass.0 <= 128);
+            asked += pass.0.max(1);
+            if pass.1 > 0 {
+                stands = stand(dir.path(), &captured);
+            }
+        }
+        assert!(stands == kept, "behind {asked} asks");
+    };
+    ask_on(&kept);
+
+    let let_go = "DELETE FROM artifact_ingestion_reservations WHERE artifact_digest=?1";
+    for index in (0..captured.len()).step_by(100) {
+        raw.execute(let_go, [&captured[index].detail.artifact_digest])
+            .unwrap();
+        kept[index] = false;
+    }
+    ask_on(&kept);
+
+    raw.execute("DELETE FROM artifact_ingestion_reservations", [])
+        .unwrap();
+    ask_on(&[false; 1_650]);
+}
+
+/// Each text of several deleted sessions takes one place, whether a pass has it already or finds it twice: the first text ended in one session ahead of a pass and in two behind it, the second in those two alone, and no consumer is registered. A third text that a user and an assistant of one session both said stands under two captures, which one commit ends as a page of the session's delete does, and takes one place too. It rejects a kept file that takes a place for each delete that named it, and one that takes a place for each capture of its bytes that a commit ended.
+#[tokio::test]
+async fn one_text_of_several_deleted_sessions_is_asked_for_once() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let sessions = [("ses_one", 1), ("ses_two", 2), ("ses_three", 2)];
+    for (session, texts) in sessions {
+        let message = |index: usize| {
+            let text = format!("shared made-up text {index}");
+            let mut message = opencode_user(&format!("msg_{index}"), 1_700_000_000_000, &text);
+            message["info"]["sessionID"] = json!(session);
+            message
+        };
+        let window: Vec<Value> = (0..texts).map(message).collect();
+        let end = capture_job(&handler, &project, session, &window).await;
+        assert_eq!(end, Count::Completed);
+    }
+    let said = |id: &str, role: &str| {
+        let mut message = opencode_user(id, 1_700_000_000_000, "made-up text that both said");
+        message["info"]["sessionID"] = json!("ses_both");
+        message["info"]["role"] = json!(role);
+        message["info"]["time"]["completed"] = json!(1_700_000_000_010_u64);
+        message
+    };
+    let both = [said("msg_asked", "user"), said("msg_answered", "assistant")];
+    let end = capture_job(&handler, &project, "ses_both", &both).await;
+    assert_eq!(end, Count::Completed);
+    let end = |(session, _): (&str, usize)| {
+        for (index, row) in live_for_session(&store, session).iter().enumerate() {
+            let key = format!("source-session-retire:{session}-{index}");
+            let mut page = kernel_route_fixtures::intent(&key);
+            page.producer = "eidnara-daemon/source-capture".to_owned();
+            end_capture(&store, page, row);
+        }
+    };
+    end(sessions[0]);
+    assert_eq!(ask_again(&store), (0, 0), "a live capture keeps it");
+    end(sessions[1]);
+    end(sessions[2]);
+    let both = live_for_session(&store, "ses_both");
+    let digests: HashSet<&str> = (both.iter())
+        .map(|row| row.detail.artifact_digest.as_str())
+        .collect();
+    let evidence: HashSet<&str> = (both.iter())
+        .map(|row| row.detail.evidence_id.as_str())
+        .collect();
+    assert_eq!((evidence.len(), digests.len()), (2, 1));
+    let mut page = kernel_route_fixtures::intent("source-session-retire:ses_both");
+    page.producer = "eidnara-daemon/source-capture".to_owned();
+    end_captures(&store, page, &both);
+    // Three places, whose asks are summed over the passes that they took.
+    assert_eq!(ask_for(&store, 3), (3, 0));
+}
+
+/// An entry at a file's path that is no file, and a shard that cannot be read, are neither taken nor forgotten: no ask is made for them, a capture of other bytes is stored meanwhile, and each file goes behind its repair in the same open store: the one in the shard within two passes, since the directory in the other file's place may come first and a pass may end behind it, and the other with the pass behind the repair of its place. It rejects a step that drops what it cannot look at, and one whose failed unlink refuses every later capture.
+#[tokio::test]
+async fn a_file_that_cannot_be_looked_at_waits_for_the_repair() {
+    use std::os::unix::fs::PermissionsExt as _;
+    // Root reads a shard of mode 0o000, so as root the file would be looked at and taken.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(2)).await;
+    consumers_have_passed(&store);
+    end_session_with_no_hand_over(&store, &project);
+    drop((store, handler));
+    // A store that opens anew holds no descriptor of a shard yet.
+    let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+    let [irregular, unread] = [0, 1].map(|index| object_of(dir.path(), &captured[index]));
+    let aside = dir.path().join("aside");
+    std::fs::rename(&irregular, &aside).unwrap();
+    std::fs::create_dir(&irregular).unwrap();
+    let mode = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(unread.parent().unwrap(), mode).unwrap();
+    };
+    mode(0o000);
+    for _ in 0..2 {
+        assert_eq!(ask_again(&store), (0, 0));
+    }
+    let other =
+        kernel_route_fixtures::ingest_request("other", b"other", kernel::Sensitivity::Normal);
+    let other = kernel::ArtifactIngestRequest {
+        domain_id: "harness-capture".to_owned(),
+        ..other
+    };
+    store.ingest_artifact(other).unwrap();
+
+    mode(0o700);
+    // The directory may come first, and a pass may end behind it.
+    let (mut asked, mut went) = (0, 0);
+    let mut pass = || {
+        let pass = ask_again(&store);
+        (asked, went) = (asked + pass.0, went + pass.1);
+        pass.1 > 0
+    };
+    stand_behind_passes(&mut pass, dir.path(), &captured, &[true, false]);
+    std::fs::remove_dir(&irregular).unwrap();
+    std::fs::rename(&aside, &irregular).unwrap();
+    stand_behind_passes(&mut pass, dir.path(), &captured, &[false, false]);
+    assert_eq!((asked, went), (2, 2));
+}
+
+/// A shutdown that comes behind the first of three files ends the pass there. It rejects a pass that keeps the signal from its last step.
+#[tokio::test]
+async fn a_shutdown_ends_a_pass_between_two_files() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(3)).await;
+    consumers_have_passed(&store);
+    end_session_with_no_hand_over(&store, &project);
+    let left = || {
+        let stands = stand(dir.path(), &captured);
+        stands.into_iter().filter(|stands| *stands).count()
+    };
+    let memory = handler.store().unwrap();
+    let is_shutdown = || left() < 3;
+    let pass = crate::memory_reviewer::lifecycle::sweep_and_sample(
+        &memory,
+        Some(&store),
+        now_ms(),
+        None,
+        &is_shutdown,
+    );
+    assert_eq!((pass, left()), (None, 2));
+}
+
+/// A delete that stands far below the tip of a restarted daemon loses its files to the pass, though another session's delete comes ahead of each pass, until they are gone: of 130 captures, two more than the older delete's files, since a pass looks at one file at least. Nothing keeps the file of the first of those: the pass behind its end takes it first, ahead of the older files that the walk from the start comes to in the same pass. Something keeps the files of the others. It rejects a page that puts off a full delete for as long as a newer file takes one of its places, and a walk from the start that comes ahead of the commits since the last pass.
+#[tokio::test]
+async fn an_older_delete_is_reached_beside_a_newer_one_ahead_of_each_pass() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let older = capture_texts(&handler, &project, &made_up(128)).await;
+    let message = |index: usize| {
+        let text = format!("newer made-up line {index}");
+        let mut message = opencode_user(&format!("msg_{index}"), 1_700_000_000_000, &text);
+        message["info"]["sessionID"] = json!("ses_newer");
+        message
+    };
+    let window: Vec<Value> = (0..130).map(message).collect();
+    for batch in window.chunks(MAX_SOURCE_BATCH_UNITS) {
+        let end = capture_job(&handler, &project, "ses_newer", batch).await;
+        assert_eq!(end, Count::Completed);
+    }
+    let newer = live_for_session(&store, "ses_newer");
+    assert_eq!(newer.len(), 130);
+    consumers_have_passed(&store);
+    end_session_with_no_hand_over(&store, &project);
+    drop((store, handler));
+    later_commits(dir.path(), 5_000, now_ms());
+    let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+    let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    for (index, row) in newer.iter().enumerate() {
+        if index > 0 {
+            reserve(&raw, &store, &row.detail.artifact_digest);
+        }
+        ask_again(&store);
+        if index == 1 {
+            let first = stand(dir.path(), &newer[..1]);
+            assert_eq!(first, [false], "the pass behind its end");
+        }
+        let mut page = kernel_route_fixtures::intent(&format!("source-session-retire:{index}"));
+        page.producer = "eidnara-daemon/source-capture".to_owned();
+        end_capture(&store, page, row);
+        // On an idle machine the older files are gone behind the third pass; the fourth looks at the kept newer files alone.
+        if index >= 3 && !stand(dir.path(), &older).contains(&true) {
+            break;
+        }
+    }
+    assert!(!stand(dir.path(), &older).contains(&true));
+    assert_eq!(stand(dir.path(), &newer[..1]), [false]);
+    assert!(!stand(dir.path(), &newer[1..]).contains(&false));
+}
+
+/// The files that commits ended count against the rows of a pass, also where they are gone. Behind 3,900 later commits and 256 captures whose files the delete took, the first pass of a restarted daemon does not reach the retirement below them, and the second does. It rejects a page that counts commits alone.
+#[tokio::test]
+async fn the_ended_files_count_against_the_rows_of_a_pass() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(1)).await;
+    consumers_have_passed(&store);
+    end_session_with_no_hand_over(&store, &project);
+    let text = |index| {
+        opencode_user(
+            &format!("msg_later_{index}"),
+            1_700_000_001_000,
+            &format!("later line {index}"),
+        )
+    };
+    let later: Vec<Value> = (0..256).map(text).collect();
+    for batch in later.chunks(MAX_SOURCE_BATCH_UNITS) {
+        assert_eq!(
+            capture_job(&handler, &project, SESSION, batch).await,
+            Count::Completed
+        );
+    }
+    let tip = store.tip().unwrap();
+    store.acknowledge_outbox("passed", tip, 1).unwrap();
+    // The delete hands over its own files alone.
+    assert_eq!(delete_session(&handler, SESSION).await["ok"], true);
+    assert_eq!(stand(dir.path(), &captured), [true]);
+    drop((store, handler));
+    later_commits(dir.path(), 3_900, now_ms());
+    let store = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
+    assert_eq!(ask_again(&store), (0, 0));
+    assert_eq!(ask_again(&store), (1, 1));
+}
+
+/// A pass takes the file of a capture that the retirement of an erased record ended, and leaves those that a commit under another key of the same producer, whose kind only begins the same way, or under the claims' key of another producer, ended to the collector's own clocks. It rejects a pass that asks for the ends of session deletes alone, and one that asks for every end.
+#[tokio::test]
+async fn a_pass_takes_the_file_of_a_capture_that_an_erase_ended() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(3)).await;
+    consumers_have_passed(&store);
+    let mut erase = kernel_route_fixtures::intent("claims:7@9");
+    erase.producer = "eidnara-daemon/kernel-erase".to_owned();
+    let mut other = kernel_route_fixtures::intent("claims-audit:7@9");
+    other.producer.clone_from(&erase.producer);
+    let another = kernel_route_fixtures::intent("claims:8@9");
+    end_capture(&store, erase, &captured[0]);
+    end_capture(&store, other, &captured[1]);
+    end_capture(&store, another, &captured[2]);
+    maintain(&handler);
+    assert_eq!(stand(dir.path(), &captured), [false, true, true]);
+}
+
+/// Behind a restore of the store the walk starts anew, since the restored history gives out the same commit numbers again. It rejects a place in the log that outlives the history it was read in.
+#[tokio::test]
+async fn a_walk_starts_anew_behind_a_restore() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(1)).await;
+    consumers_have_passed(&store);
+    let backups = tempfile::tempdir().unwrap();
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(backups.path(), owner_only).unwrap();
+    let request = kernel::BackupRequest {
+        destination_directory: backups.path().to_path_buf(),
+        deadline: Instant::now() + Duration::from_secs(30),
+        capture_pin_expires_at: None,
+    };
+    let backup = store.backup(request).unwrap();
+    for step in ["one", "two", "three"] {
+        let later = kernel_route_fixtures::intent(step);
+        store.commit(later, |_| Ok(String::new())).unwrap();
+    }
+    assert_eq!(ask_again(&store), (0, 0));
+    store.restore(&backup.destination_path).unwrap();
+    end_session_with_no_hand_over(&store, &project);
+    // The restored history holds the backup's own pin on the capture, so the file is asked for and stays.
+    assert_eq!(ask_again(&store), (1, 0));
+    assert_eq!(stand(dir.path(), &captured), [true]);
+}
+
+/// A store whose fence another opener has raised takes no file by a pass: the collector refuses it as it refuses a collection there, and the file is asked for and stays. Ahead of the raised fence the same pass takes the file beside it that nothing keeps, so the look that follows would see a file go. It rejects a pass that unlinks by itself behind checks of its own, and one whose ask goes past the collector's fence.
+#[tokio::test]
+async fn a_pass_of_a_store_that_lost_its_fence_takes_no_file() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let store = kernel_store(&handler);
+    let captured = capture_texts(&handler, &project, &made_up(2)).await;
+    consumers_have_passed(&store);
+    let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    reserve(&raw, &store, &captured[1].detail.artifact_digest);
+    end_session_with_no_hand_over(&store, &project);
+    assert_eq!(ask_for(&store, 2), (2, 1));
+    assert_eq!(stand(dir.path(), &captured), [false, true]);
+
+    raw.execute("DELETE FROM artifact_ingestion_reservations", [])
+        .unwrap();
+    let raised = raw.execute(
+        "UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0",
+        [],
+    );
+    assert_eq!(raised, Ok(1));
+    assert_eq!(ask_again(&store), (1, 0));
+    assert_eq!(stand(dir.path(), &captured), [false, true]);
 }

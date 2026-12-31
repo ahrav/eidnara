@@ -27,6 +27,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_CANDIDATES, 1024);
     assert_eq!(c::MAX_CANDIDATE_FIELDS, 16);
     assert_eq!(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES, 4096);
+    assert_eq!(c::MAX_REFERENCE_FIELDS_TOTAL_BYTES, 512);
     assert_eq!(c::MAX_TEXT_FIELD_BYTES, 524_288);
     assert_eq!(c::WRITE_ID_BYTES, (1, 128));
     assert_eq!(c::WRITE_CATEGORY_BYTES, (1, 256));
@@ -34,6 +35,10 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_OFFER_PARTS, 32);
     assert_eq!(c::PART_ID_BYTES, (1, 128));
     assert_eq!(c::MAX_OFFER_TEXT_BYTES, 65_536);
+    assert_eq!(c::WORK_ID_BYTES, (1, 128));
+    assert_eq!(c::MAX_WORK_SYSTEM_BYTES, 65_536);
+    assert_eq!(c::MAX_WORK_PROMPT_BYTES, 262_144);
+    assert_eq!(c::MAX_WORK_OUTPUT_BYTES, 131_072);
     assert_eq!(c::MAX_SOURCE_KIND_BYTES, 4096);
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
     assert_eq!(c::CLIENT_GRACE_MS, 250);
@@ -107,14 +112,15 @@ fn the_document_states_each_bound_with_the_constants_value() {
         // The two rules of an entry's alias, which the decoder's tests in `requests.rs` hold.
         (
             "source",
-            "an alias; neither `memory` nor `host_records`, and no two entries name one".to_owned(),
+            "a source name; neither `memory` nor `host_records`, and no two entries name one"
+                .to_owned(),
             1,
         ),
         // The rule of an `end`'s source, held there too.
         (
             "source",
             "a source name; neither `memory` nor `host_records`".to_owned(),
-            1,
+            2,
         ),
         ("operations", format!("1 to {list} distinct words"), 1),
         (
@@ -262,7 +268,7 @@ fn each_requests_table_lists_its_own_members() {
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
         (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
-        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire"),
+        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire refer"),
         (&["\n### Capture's request\n"], all, None, "request_id handle deadline_ms offer work result"),
     ];
     for (ahead, header, sources, members) in tables {
@@ -283,8 +289,9 @@ fn each_requests_table_lists_its_own_members() {
 /// Read's outcomes that do. The first ten stand each with the property of the parent specification (#1622) that it
 /// states, written out here from the ruled words on the issues #1815 and #1870, not read from the document. The last
 /// fifteen are the ruled sentences of the retention classes that state a requirement or an invariant of their parent
-/// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055; the
-/// sentences that only define a word are not among them. The row of "Nor does a digest of one." begins at the standing
+/// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055, but for
+/// the last of R1, which stands in the ruled words of #2473; the sentences that only define a word are not among them. The
+/// row of "Nor does a digest of one." begins at the standing
 /// sentence that the ruling places it behind, which holds its subject.
 const PROPERTY_SENTENCES: [(&str, &str); 25] = [
     (
@@ -369,8 +376,8 @@ const PROPERTY_SENTENCES: [(&str, &str); 25] = [
     (
         "R1",
         "In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as \
-         `durable`; what this document says that a provider keeps of `host_records` holds whether or not its class is \
-         named.",
+         `durable`; what this document says that a provider keeps of `host_records` and `host_references` holds \
+         whether or not its class is named.",
     ),
     (
         "I2",
@@ -392,8 +399,8 @@ const PROPERTY_SENTENCES: [(&str, &str); 25] = [
     ),
     (
         "R1",
-        "On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and \
-         `\"retention\":\"transient\"` to the capability for `host_records`.",
+        "On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and, where \
+         the answer lists `host_records`, `\"retention\":\"transient\"` to its capability.",
     ),
     (
         "I1",
@@ -525,6 +532,10 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "an unknown outcome",
         "`malformed_request`",
         "`accepted`",
+        "`idle`",
+        "`work`",
+        "`taken`",
+        "`expired`",
         "an unknown refusal",
     ];
     let capturing = rows_naming::<CaptureAnswer>("`capture`", &actions, &refusals);
@@ -548,6 +559,13 @@ fn rows_naming<'a, A: Answer + Serialize>(
         if operation == "`write`" && ["written", "changed"].contains(&word) {
             line["key"] = json!("k");
             line["revision"] = json!(1);
+        }
+        if operation == "`capture`" && word == "work" {
+            for text in ["work_id", "system", "prompt"] {
+                line[text] = json!("t");
+            }
+            line["max_output_tokens"] = json!(1);
+            line["lease_ms"] = json!(1);
         }
         let answer: A = decode_answer(line.to_string().as_bytes()).unwrap();
         let keeps = serde_json::to_value(&answer).is_ok_and(|kept| kept == line);

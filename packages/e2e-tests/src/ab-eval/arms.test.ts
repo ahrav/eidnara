@@ -1,14 +1,16 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import lock from "../../../../release/production-inputs.lock.json";
+import { PiRpcProtocol } from "../pi-runner/rpc-client";
 import { processStartTimeMs } from "../rust-runner/hermetic-host";
 import {
     Arm,
     armSpec,
+    DRAIN_MS,
     inheritedHarnessEnv,
     MODEL_REF,
     OpencodeArm,
@@ -17,6 +19,7 @@ import {
     piArmLaunch,
     piOutcome,
 } from "./arms";
+import { StillRunningError } from "./deadline";
 import { descendants } from "./procs";
 
 describe("Pi arm process", () => {
@@ -420,6 +423,24 @@ describe("what an arm reads of its processes and its stores", () => {
             write("kernel/kernel.sqlite-wal", 1_000);
             write("kernel/kernel.sqlite-shm", 10_000);
             expect(arm.storeBytes()).toEqual({ file: 101, wal: 1_010, shm: 10_000 });
+            // The index of the production search route stands beside the stores, with a file that is none of it.
+            const index = join(root, "host-data/search-families/invented/search");
+            mkdirSync(index, { recursive: true });
+            writeFileSync(join(index, "search.sqlite"), "x".repeat(200));
+            writeFileSync(join(index, "search.sqlite-wal"), "x".repeat(2_000));
+            writeFileSync(join(index, "other"), "x".repeat(50_000));
+            expect(arm.storeBytes()).toEqual({ file: 301, wal: 3_010, shm: 10_000 });
+            // The seed of that copy, and one in the making. A generation holds other files too.
+            for (const [place, bytes] of [
+                ["eidnara/lifecycle/generations/invented", 4_000],
+                ["search-lifecycle/replacement/search", 80_000],
+            ] as const) {
+                const dir = join(root, "host-data", place);
+                mkdirSync(dir, { recursive: true });
+                writeFileSync(join(dir, "search.sqlite"), "x".repeat(bytes));
+                writeFileSync(join(dir, "seed-report.json"), "x".repeat(600_000));
+            }
+            expect(arm.storeBytes()).toEqual({ file: 84_301, wal: 3_010, shm: 10_000 });
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -446,6 +467,208 @@ describe("Pi prompt outcome", () => {
                 { role: "assistant", content: [], stopReason: "error", errorMessage: "boom" },
             ]),
         ).toEqual({ answer: "", error: "boom" });
+        // An error that Pi gives no words for is one all the same, whatever text came first.
+        const cut = text("41877", { stopReason: "error", errorMessage: "" });
+        expect(piOutcome([cut])).toEqual({ answer: "41877", error: "error" });
+    });
+});
+
+/** The clock stands still unless a test moves it, so no case here waits or depends on a stall. */
+describe("Pi arm turn", () => {
+    const DEADLINE_MS = 120_000;
+    const REFUSAL =
+        "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
+    let root: string;
+
+    beforeEach(() => {
+        root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
+        jest.useFakeTimers();
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    /** Moves the clock second by second, with what each second causes behind it. */
+    const pass = async (ms: number) => {
+        for (let moved = 0; moved <= ms; moved += 1_000) {
+            if (moved > 0) jest.advanceTimersByTime(1_000);
+            for (let i = 0; i < 50; i++) await Promise.resolve();
+        }
+    };
+
+    /**
+     * A Pi that sends each event on the test's word, by the order of its docs/rpc.md and docs/rpc-commands.md: the
+     * answer to the prompt, `agent_end`, then `agent_settled`. It refuses a prompt ahead of the last, answers an abort
+     * behind it, and starts no run for a prompt that an extension handled.
+     */
+    const fakePi = () => {
+        const protocol = new PiRpcProtocol();
+        const say = (event: Record<string, unknown>) =>
+            protocol.dispatchLine(JSON.stringify(event));
+        const pi = {
+            heard: [] as string[],
+            strayLines: [] as string[],
+            isMute: false,
+            onAbort: () => {},
+            end: () => {
+                const content = [{ type: "text", text: `Answer to ${prompt}` }];
+                const messages = [{ role: "assistant", content, stopReason: "stop" }];
+                say({ type: "agent_end", messages, willRetry: false });
+            },
+            settle: () => {
+                prompt = undefined;
+                say({ type: "agent_settled", aborted: false });
+                for (const id of aborts.splice(0))
+                    say({ id, type: "response", command: "abort", success: true });
+            },
+            exit: () => protocol.rejectPending(new Error("Pi RPC process exited")),
+        };
+        let prompt: string | undefined;
+        const aborts: string[] = [];
+        const hear = (line: string) => {
+            const { id, type, message } = JSON.parse(line);
+            pi.heard.push(message ?? type);
+            if (type === "abort") {
+                aborts.push(id);
+                return pi.onAbort();
+            }
+            const answer = (rest: Record<string, unknown>) =>
+                say({ id, type: "response", command: "prompt", ...rest });
+            if (pi.isMute) return;
+            if (prompt !== undefined) return answer({ success: false, error: REFUSAL });
+            const isHandled = message === "/handled";
+            if (!isHandled) prompt = message;
+            const disposition = isHandled ? "handled" : "started";
+            answer({ success: true, data: { disposition } });
+        };
+        const arm = new PiArm(armSpec("pi-off"), { ...ctx, root });
+        (arm as unknown as { rpc: unknown }).rpc = {
+            sendCommand: protocol.sendCommand.bind(protocol, hear),
+            waitForEvent: protocol.waitForEvent.bind(protocol),
+            getMalformedLines: () => pi.strayLines,
+        };
+        /** Sends each prompt as soon as the one ahead of it returns, and tells what came of them so far. */
+        const live = (...prompts: string[]) => {
+            const told: unknown[] = [];
+            const turns = async () => {
+                for (const said of prompts) told.push(await arm.prompt(said, DEADLINE_MS));
+            };
+            turns().catch((error) => told.push(error));
+            return told;
+        };
+        return { pi, live };
+    };
+
+    it("keeps what agent_end brought and sends the next prompt behind agent_settled", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first", "second");
+        await pass(100_000);
+        pi.end();
+        // Pi settles past the turn's deadline and inside its own bound.
+        await pass(30_000);
+        expect(pi.heard).toEqual(["first"]);
+        pi.settle();
+        await pass(0);
+        expect(pi.heard).toEqual(["first", "second"]);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        expect(told).toEqual([
+            { answer: "Answer to first", ms: 100_000 },
+            { answer: "Answer to second", ms: 0 },
+        ]);
+    });
+
+    it("waits for no event of a prompt that an extension handled", async () => {
+        const { live } = fakePi();
+        const told = live("/handled");
+        await pass(0);
+        expect(told).toEqual([{ answer: "", ms: 0 }]);
+    });
+
+    it("aborts a Pi that has not settled a deadline behind agent_end, and keeps the turn", async () => {
+        const { pi, live } = fakePi();
+        pi.onAbort = pi.settle;
+        const told = live("first", "second");
+        await pass(100_000);
+        pi.end();
+        await pass(DEADLINE_MS - 1_000);
+        expect(pi.heard).toEqual(["first"]);
+        await pass(1_000);
+        expect(told).toEqual([{ answer: "Answer to first", ms: 100_000 }]);
+        expect(pi.heard).toEqual(["first", "abort", "second"]);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        expect(told[1]).toEqual({ answer: "Answer to second", ms: 0 });
+    });
+
+    it("keeps the turn of a Pi that exits behind agent_end", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first");
+        await pass(0);
+        pi.end();
+        await pass(1_000);
+        pi.exit();
+        await pass(0);
+        expect(told).toEqual([{ answer: "Answer to first", ms: 0 }]);
+    });
+
+    it("fails a turn on a line outside the RPC protocol that came ahead of agent_settled", async () => {
+        const { pi, live } = fakePi();
+        const told = live("first");
+        await pass(0);
+        pi.end();
+        await pass(1_000);
+        pi.strayLines.push("extension: stray stdout");
+        pi.settle();
+        await pass(0);
+        expect(String(told[0])).toContain("1 line(s) outside the RPC protocol");
+    });
+
+    it("records a timeout and sends the next prompt behind agent_settled there too", async () => {
+        const { pi, live } = fakePi();
+        pi.onAbort = pi.end;
+        const told = live("first", "second");
+        await pass(DEADLINE_MS);
+        expect(pi.heard).toEqual(["first", "abort"]);
+        // The arm gives up on the abort's answer and has read `agent_end`, and Pi has yet to settle.
+        await pass(DRAIN_MS + 1_000);
+        expect([told, pi.heard]).toEqual([[], ["first", "abort"]]);
+        pi.settle();
+        await pass(0);
+        const ms = DEADLINE_MS + DRAIN_MS;
+        expect(told).toEqual([{ answer: "", error: "timeout", timedOut: true, ms }]);
+        pi.end();
+        pi.settle();
+        await pass(0);
+        expect(told[1]).toEqual({ answer: "Answer to second", ms: 0 });
+    });
+
+    it("ends the arm on a Pi that does not settle behind the abort of a timeout", async () => {
+        // `agent_end` comes with the abort, and in the last second of the drain behind it.
+        for (const late of [0, 2 * DRAIN_MS - 1_000]) {
+            const { pi, live } = fakePi();
+            const told = live("first", "second");
+            await pass(DEADLINE_MS + late);
+            pi.end();
+            await pass(Math.max(DRAIN_MS - late, 0) + DEADLINE_MS + 2 * DRAIN_MS - 1_000);
+            expect(told).toEqual([]);
+            await pass(1_000);
+            expect(told).toEqual([expect.any(StillRunningError)]);
+            expect(pi.heard).toEqual(["first", "abort", "abort"]);
+        }
+    });
+
+    it("ends the arm on a Pi that ends no run, or answers no prompt, and answers no abort", async () => {
+        for (const isMute of [false, true]) {
+            const { pi, live } = fakePi();
+            pi.isMute = isMute;
+            const told = live("first", "second");
+            await pass(DEADLINE_MS + 2 * DRAIN_MS);
+            expect(told).toEqual([expect.any(StillRunningError)]);
+        }
     });
 });
 

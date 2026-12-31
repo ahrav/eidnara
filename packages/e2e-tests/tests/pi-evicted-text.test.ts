@@ -17,6 +17,7 @@ import {
     buildBinaries,
     COVERED,
     compactAsEarlierBuild,
+    compactionEnd,
     pluginModules,
     segmentRanges,
     startFixture,
@@ -37,7 +38,7 @@ interface Entry {
     message?: unknown;
 }
 interface Harness {
-    session: { prompt(text: string): Promise<void> };
+    session: { prompt(text: string): Promise<void>; isCompacting: boolean };
     sessionManager: { getBranch(): Entry[] };
     requests: { messages: unknown[] }[];
     respond(steps: unknown[]): void;
@@ -167,6 +168,7 @@ describe.skipIf(!active)("the text that Pi keeps of folded turns", () => {
                     timestamp: Date.now(),
                 };
                 pi.respond([answer]);
+                await compactionEnd(pi.session);
                 await pi.session.prompt(SENTENCE.repeat(more) + textFor(prompt));
                 const request = pi.requests.at(-1);
                 return {

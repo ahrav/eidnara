@@ -1009,7 +1009,7 @@ async fn a_canonical_memory_write_keeps_native_pi_m0_and_a_retirement_or_hide_re
     );
     assert_eq!(synthetic[0].matches(line).count(), 1, "{synthetic:?}");
     assert!(!synthetic[0].contains(native), "{synthetic:?}");
-    // The additive composition ends the block with the closing sentence, once.
+    // The additive composition ends the block with the closing line, once.
     let note = memory_render::PROJECT_MEMORY_NOTE;
     assert_eq!(synthetic[0].matches(note).count(), 1, "{synthetic:?}");
     let opened = synthetic[0].find("<project-memory>").unwrap();
@@ -1156,7 +1156,7 @@ impl NativeMemory {
 
 /// Admits decision `id` as current code on an observation of its own source kind, lineage and
 /// revision.
-pub(super) fn verify_on(
+pub(crate) fn verify_on(
     envelope: &mut kernel::Envelope<'_>,
     id: &str,
     (source_kind, source_id, source_revision): (&str, &str, i64),
@@ -1495,8 +1495,235 @@ fn label_report(envelope: &mut kernel::Envelope<'_>) -> Result<(), kernel::Kerne
     Ok(())
 }
 
+/// A project with the user's `statement` and the report that contests it, which has no line of its own.
+async fn contested(report: &str, statement: &str) -> NativeMemory {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("contested", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        envelope.insert_decision(kernel_route_fixtures::memory_decision_spec(
+            "mem-report",
+            &scope,
+            "PROJECT_RULES",
+            report,
+        ))?;
+        label_report(envelope)?;
+        let mut stated = self::statement(&scope, "mem-stated", 1);
+        stated.payload.summary = format!("User stated: {statement}");
+        stated.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        envelope.insert_decision(stated)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+    s
+}
+
+/// The block of the summarizer's request with `rows`.
+fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
+    crate::history_summarizer_prompt::render_history_summarizer_memory_block_with(
+        rows,
+        memory_render::RowHandle::ObjectId,
+    )
+}
+
+/// A value that a statement opens with a quotation mark and does not close is one that the scan finds where the contest
+/// stands behind it. The contest stands ahead of it in the block, and the value is masked there as well, also where the
+/// contest quotes nothing. The statement is the last line of its block, so no other quotation mark follows it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
+    for (open, report, quote) in [
+        ('"', "It is ready.", ": \"It is ready.\""),
+        ('"', "The script sets API_KEY=", ""),
+        ('\'', "It isn't ready.", ": \"It isn't ready.\""),
+        ('\'', "It isn't API_KEY=", ""),
+    ] {
+        let s = contested(report, &format!("token = {open}correct horse battery")).await;
+        let (_, served) = s.m0().await;
+        for block in [&served, &summarizers(&s.read())] {
+            let opens = format!(" by mem-report{quote}): User stated: token = ");
+            assert!(block.contains(&opens), "{open}, {report}: {block}");
+            assert!(!block.contains("horse"), "{open}, {report}: {block}");
+        }
+    }
+}
+
+/// A contested statement whose scan fails with its contest behind it, since the quoted value is longer than a value can be,
+/// is withheld whole. A replacement quotes nothing, so it closes no value: such a statement stands as it was stated.
+#[tokio::test(flavor = "current_thread")]
+async fn a_statement_is_scanned_with_the_quotation_marks_that_its_own_mark_brings() {
+    let filler = "plain filler words of a line ".repeat(2_000);
+    let s = contested("It is ready.", &format!("token = \"{filler}")).await;
+    let (_, served) = s.m0().await;
+    for block in [&served, &summarizers(&s.read())] {
+        let line = block.lines().find(|line| line.starts_with("mem-stated"));
+        let line = line.unwrap();
+        assert!(line.ends_with("): &lt;REDACTED:secret&gt;"), "{line}");
+        assert!(!block.contains("filler"));
+    }
+
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    let text = "User stated: token = \"correct horse battery";
+    s.change("replaced", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let mut spec = statement(&scope, "mem-stated", 1);
+        spec.payload.summary = text.to_owned();
+        spec.payload.rationale =
+            json!({ "stated_seq": 1, "replaces_observation": { "recorded_seq": 1 } }).to_string();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+    let (_, served) = s.m0().await;
+    let line = format!(" that the user had not stated): {text}");
+    assert!(
+        served.lines().any(|shown| shown.ends_with(&line)),
+        "{served}"
+    );
+}
+
+/// The block writes a template such as `<token>` with entities, in which the scan no longer reads it as a template: the mask
+/// would run through the quotation mark, the parenthesis and the colon that end the mark. Such a contest quotes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_contest_that_ends_in_a_template_leaves_the_end_of_its_mark_in_place() {
+    let s = contested("Run the deploy with --token <token>", "Write main.").await;
+    let (_, served) = s.m0().await;
+    for block in [&served, &summarizers(&s.read())] {
+        let line = block.lines().find(|line| line.starts_with("mem-stated"));
+        let line = line.unwrap();
+        assert!(
+            line.ends_with(" by mem-report): User stated: Write main."),
+            "{line}"
+        );
+    }
+}
+
+/// The scan of a whole block for secrets can take the quotation mark that ends a contest's excerpt for the one that opens a
+/// value, and mask the statement behind it. Such a contest names its memory and quotes nothing, so the statement and the
+/// line behind it stand whole in the stored first message and in the summarizer's block. Behind `API_KEY=` a cut
+/// excerpt's ellipsis reads as the value, in the mark alone, so that quote stays with the ellipsis masked.
+#[tokio::test(flavor = "current_thread")]
+async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone() {
+    for name in ["API_KEY=", "API_KEY='", "passphrase="] {
+        let short = format!("The deploy script sets {name}");
+        let long = format!("{:s<1$} {name}", "The script", 239 - name.len());
+        let cut = format!("{long} and goes on.");
+        for (report, statement) in [&short, &long, &cut]
+            .into_iter()
+            .flat_map(|report| [(report, "Write \"main\" in full."), (report, "Write main.")])
+        {
+            let case = format!("{report}, {statement}");
+            let s = contested(report, statement).await;
+            s.write("mem-tag", "Tag it \"v1\", don't wait.");
+            let (_, served) = s.m0().await;
+            let core = s.store.load("ses").unwrap().core;
+            let stored = core.frozen_units.iter().find(|unit| unit.key == "m0");
+            let mut rows = s.read();
+            let shown_there = summarizers(&rows);
+            let mark = if report == &cut && name == "API_KEY=" {
+                format!(" by mem-report: \"{long}&lt;REDACTED:api_key&gt;\")")
+            } else {
+                " by mem-report)".to_owned()
+            };
+            let shown = format!(
+                "{mark}: User stated: {statement}\nmem-tag: Tag it \"v1\", don't wait.\n</PROJECT_RULES>"
+            );
+            for block in [&served, &stored.unwrap().frozen_payload, &shown_there] {
+                let (_, rows) = block.split_once("\nmem-stated (stated ").unwrap();
+                assert!(rows.contains(&shown), "{case}: {block}");
+                assert_eq!(
+                    rows.contains("script"),
+                    mark.contains("script"),
+                    "{case}: {block}"
+                );
+            }
+            // The same line with its quote is one that the scan masks.
+            if report == &short && statement.contains('"') {
+                let row = rows.iter_mut().find(|row| row.object_id == "mem-stated");
+                let excerpt = canonical_memory::contest_excerpt(report);
+                row.unwrap().mark = format!(" (contested by mem-report: {excerpt})");
+                let masked = summarizers(&rows);
+                assert!(!masked.contains(statement), "{case}: {masked}");
+            }
+        }
+    }
+}
+
+/// A statement that is shown with what its sentence answers is one text of two spans. The one mark of its line, of a contest
+/// or of the minute at which it was recorded, stands ahead of the colon and both spans behind it, under the id and under the
+/// number.
+#[tokio::test(flavor = "current_thread")]
+async fn a_statement_with_a_lead_takes_one_mark_ahead_of_both_of_its_spans() {
+    for memory_numbered_block in [false, true] {
+        let config = DaemonConfig {
+            memory_numbered_block,
+            ..native_config_with_a_live_chain()
+        };
+        let s = NativeMemory::new(config.clone()).await;
+        let root = s.bound.kernel_project.root().to_str().unwrap();
+        let binding = binding_with_harness(root, "pi", "ses");
+        let binding = SessionBinding { config, ..binding };
+        s.handler.bind_route(test_route(7), binding);
+        let scope = s.bound.kernel_project.scope_id();
+        let contested_by = json!({ "memory": "mem-report", "stated_seq": 1 });
+        s.change("led", |envelope| {
+            insert_statement_and_report(envelope, &scope, REPORT, false)?;
+            label_report(envelope)?;
+            for (id, revision, text, rationale) in [
+                (
+                    "mem-dated",
+                    2,
+                    "Yes, always.",
+                    json!({ "lead": "Asked about tags" }),
+                ),
+                (
+                    "mem-contested",
+                    3,
+                    "At most 300.",
+                    json!({ "lead": "Asked about the limit", "contested_by": contested_by }),
+                ),
+            ] {
+                let mut spec = statement(&scope, id, revision);
+                spec.payload.summary = format!("User stated: {text}");
+                spec.payload.rationale = rationale.to_string();
+                envelope.insert_decision(spec)?;
+                verify_on(envelope, id, ("assistant", "memory_capture", revision))?;
+            }
+            Ok(())
+        });
+        let at = |seq: i64| {
+            let at = s.kernel.commit_recorded_at(seq).unwrap().unwrap();
+            chrono::DateTime::from_timestamp_millis(at).unwrap()
+        };
+        let written = at(s.kernel.tip().unwrap());
+        s.use_file("writer", "docs/release-notes.md", 1_000);
+        let (_, m0) = s.m0().await;
+        for (id, number, mark, spans) in [
+            (
+                "mem-dated",
+                "2",
+                format!(" [{}]", written.format("%Y-%m-%dT%H:%MZ")),
+                "Asked about tags […] Yes, always.",
+            ),
+            (
+                "mem-contested",
+                "1",
+                format!(
+                    " (stated {}; contested {} by mem-report: \"{REPORT}\")",
+                    at(1).format("%Y-%m-%d"),
+                    written.format("%Y-%m-%d")
+                ),
+                "Asked about the limit […] At most 300.",
+            ),
+        ] {
+            let handle = if memory_numbered_block { number } else { id };
+            let shown: Vec<&str> = m0.lines().filter(|line| line.contains(spans)).collect();
+            assert_eq!(shown, [format!("{handle}{mark}: User stated: {spans}")]);
+        }
+    }
+}
+
 /// A capture statement `id` at revision `revision` of the capture lineage.
-pub(super) fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
+pub(crate) fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
     let mut spec = kernel_route_fixtures::memory_decision_spec(
         id,
         scope,
@@ -1543,7 +1770,7 @@ async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
         assert_eq!(rows[0].object_id, plain[0].object_id);
         assert_eq!(rows[0].category, plain[0].category);
         if quoted {
-            assert!(rows[0].content.contains(&quote), "{rows:?}");
+            assert!(rows[0].mark.contains(&quote), "{rows:?}");
         } else {
             assert_eq!(rows, plain, "the same statement without its quote");
         }
@@ -1553,10 +1780,12 @@ async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
             rebuilt["materialize_reason"], "project_memory_epoch",
             "{rebuilt}"
         );
-        assert!(
-            m0.contains("mem-stated: User stated: The limit is 300."),
-            "{m0}"
-        );
+        let shown = if quoted {
+            format!("{quote}): User stated: The limit is 300.")
+        } else {
+            "mem-stated: User stated: The limit is 300.".to_owned()
+        };
+        assert!(m0.contains(&shown), "{m0}");
         assert_eq!(m0.contains(&quote), quoted, "{step}: {m0}");
         assert_eq!(m0.contains(REPORT), quoted, "{step}: {m0}");
         assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
@@ -1607,14 +1836,10 @@ async fn a_verified_report_leaves_native_pi_m0_as_a_row_and_a_quote_when_marked_
     );
 }
 
-/// The report's lineage is marked after the facts read. Only a later block read omits its quote.
-#[tokio::test(flavor = "current_thread")]
-async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read() {
-    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
-    let scope = s.bound.kernel_project.scope_id();
-    write_quoted_report(&s.kernel, &scope, REPORT);
+/// Stages the candidate that carries the source lineage of `mem-report`.
+fn stage_report_lineage(kernel: &kernel::KernelStore) {
     let now = crate::now_ms();
-    s.kernel
+    kernel
         .stage_candidate(kernel::StagingCandidateSpec {
             extraction_run_id: "report-mark-run".into(),
             candidate_id: "report-lineage-candidate".into(),
@@ -1632,42 +1857,61 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
             lease_expires_at: now + 60_000,
         })
         .unwrap();
+}
+
+/// Marks that lineage by `event`; the report's own admission stays active.
+fn mark_report_lineage(
+    kernel: &kernel::KernelStore,
+    event: kernel::EventKind,
+    marked: kernel::Disposition,
+) {
+    kernel
+        .commit(
+            kernel_route_fixtures::intent("mark-report-lineage"),
+            |envelope| {
+                let mut mark = kernel_route_fixtures::admission(
+                    "mem-report",
+                    event,
+                    None,
+                    (
+                        kernel::SourceClass::TrustedLocalCode,
+                        kernel::TaintClass::CurrentCode,
+                    ),
+                );
+                mark.subject_object_id = None;
+                mark.candidate_id = Some("report-lineage-candidate".into());
+                assert_eq!(envelope.record_admission(mark)?.disposition, marked);
+                let (own, _) = envelope.subject_admission("mem-report")?.unwrap();
+                assert_eq!(own.disposition, kernel::Disposition::Active);
+                Ok(String::new())
+            },
+        )
+        .unwrap();
+}
+
+/// The report's lineage is marked after the facts read. Only a later block read omits its quote.
+#[tokio::test(flavor = "current_thread")]
+async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    write_quoted_report(&s.kernel, &scope, REPORT);
+    stage_report_lineage(&s.kernel);
 
     let kernel = Arc::clone(&s.kernel);
     canonical_memory::cut_read_for_test("facts", move || {
-        kernel
-            .commit(
-                kernel_route_fixtures::intent("mark-report-lineage"),
-                |envelope| {
-                    let mut mark = kernel_route_fixtures::admission(
-                        "mem-report",
-                        kernel::EventKind::MarkStale,
-                        None,
-                        (
-                            kernel::SourceClass::TrustedLocalCode,
-                            kernel::TaintClass::CurrentCode,
-                        ),
-                    );
-                    mark.subject_object_id = None;
-                    mark.candidate_id = Some("report-lineage-candidate".into());
-                    assert_eq!(
-                        envelope.record_admission(mark)?.disposition,
-                        kernel::Disposition::Stale
-                    );
-                    let (own, _) = envelope.subject_admission("mem-report")?.unwrap();
-                    assert_eq!(own.disposition, kernel::Disposition::Active);
-                    Ok(String::new())
-                },
-            )
-            .unwrap();
+        mark_report_lineage(
+            &kernel,
+            kernel::EventKind::MarkStale,
+            kernel::Disposition::Stale,
+        );
     });
     let pinned = s.read();
     assert_eq!(pinned.len(), 1, "{pinned:?}");
-    assert!(pinned[0].content.contains(REPORT), "{pinned:?}");
+    assert!(pinned[0].mark.contains(REPORT), "{pinned:?}");
     let fresh = s.read();
     assert_eq!(fresh.len(), 1, "{fresh:?}");
     assert_eq!(fresh[0].object_id, pinned[0].object_id);
-    assert!(!fresh[0].content.contains(REPORT), "{fresh:?}");
+    assert!(!fresh[0].mark.contains(REPORT), "{fresh:?}");
 
     let marked_at = s.kernel.tip().unwrap();
     let future = ["mem-future-report".to_owned()];
@@ -1694,6 +1938,60 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
             .as_slice(),
         &future
     );
+}
+
+/// A report that only its source lineage marks stale or disputed stays what the plugins quote: a labeled row of the explicit
+/// search, and in the chain's answer a live head with the caution of an active fact. The block's own read names it as marked
+/// and shows no contest.
+#[tokio::test(flavor = "current_thread")]
+async fn a_mark_on_a_reports_lineage_alone_is_told_to_the_block_and_not_by_the_chain() {
+    for (event, marked) in [
+        (kernel::EventKind::MarkStale, kernel::Disposition::Stale),
+        (
+            kernel::EventKind::MarkDisputed,
+            kernel::Disposition::Disputed,
+        ),
+    ] {
+        let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+        let project = &s.bound.kernel_project;
+        write_quoted_report(&s.kernel, &project.scope_id(), REPORT);
+        stage_report_lineage(&s.kernel);
+        let report = ["mem-report".to_owned()];
+        let read =
+            kernel_route_fixtures::read_request(project.root(), "ses", "explicit_search", None);
+        let mut request =
+            kernel_route_fixtures::route_request("kernel.chain", "ses", project.root());
+        request["ids"] = json!(report);
+        let told = async || {
+            let ask = |request: &Value| {
+                (s.handler).dispatch_value_for_test(test_route(7), request.clone())
+            };
+            let chain = tool_body(ask(&request).await)["chains"][0].take();
+            let judged = ["state", "head_id", "head_live", "caution"].map(|of| chain[of].clone());
+            let rows = tool_body(ask(&read).await)["rows"].take();
+            let is_report = |row: &&Value| row["object"]["object_id"] == "mem-report";
+            let row = rows.as_array().unwrap().iter().find(is_report).unwrap();
+            assert_eq!(row["decision"]["payload"]["summary"], REPORT);
+            assert_eq!(row["visibility"], "labeled");
+            let tip = s.kernel.tip().unwrap();
+            let marks = s.kernel.contest_marked_ids_as_of(tip, &report, None);
+            let contested = s.read()[0].mark.contains("contested");
+            (judged, marks.unwrap(), contested)
+        };
+        let quotable = [
+            json!("resolved"),
+            json!("mem-report"),
+            json!(true),
+            json!("inferred"),
+        ];
+        assert_eq!(told().await, (quotable.clone(), vec![], true));
+        mark_report_lineage(&s.kernel, event, marked);
+        assert_eq!(
+            told().await,
+            (quotable, report.to_vec(), false),
+            "{marked:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -2123,13 +2421,13 @@ async fn another_sessions_first_file_use_dates_a_held_statement_and_keeps_native
     write_statement_and_report(&s, false);
     let (first, m0) = s.m0().await;
     let statement = "User stated: The limit is 300.";
-    assert!(m0.contains(statement), "{first}");
-    assert!(!m0.contains(&format!("{statement} [")), "{first}");
+    let undated = format!("mem-stated: {statement}");
+    assert!(m0.contains(&undated), "{first}");
     let path = "docs/release-notes.md";
     s.use_file("writer", path, 1_000);
     let dated = s.read();
     let minute = |row: &canonical_memory::CanonicalMemory| {
-        row.content.starts_with(&format!("{statement} ["))
+        row.content == statement && row.mark.starts_with(" [")
     };
     assert!(dated.iter().any(minute), "{dated:?}");
     let held = s.pass().await;
@@ -2160,10 +2458,9 @@ async fn a_statement_that_ends_in_a_minute_of_its_own_keeps_native_pi_m0_dated_a
     });
     let (first, m0) = s.m0().await;
     assert!(m0.contains(&format!("mem-stated: {stored}")), "{first}");
-    assert!(!m0.contains(&format!("{stored} [")), "{first}");
     let dated = |rows: Vec<canonical_memory::CanonicalMemory>| {
-        let marked = format!("{stored} [");
-        rows.iter().any(|row| row.content.starts_with(&marked))
+        rows.iter()
+            .any(|row| row.content == stored && row.mark.starts_with(" ["))
     };
     let path = "docs/release-notes.md";
     s.use_file("writer", path, 1_000);
@@ -2196,9 +2493,9 @@ fn write_quoted_report(kernel: &kernel::KernelStore, scope: &str, report: &str) 
 #[tokio::test(flavor = "current_thread")]
 async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0_once() {
     let quote = |report: &str| format!("by mem-report: \"{report}\")");
-    let line = |rows: Vec<canonical_memory::CanonicalMemory>| {
+    let mark = |rows: Vec<canonical_memory::CanonicalMemory>| {
         let stated = rows.into_iter().find(|row| row.object_id == "mem-stated");
-        stated.map(|row| row.content)
+        stated.map(|row| row.mark)
     };
     for (restored_report, kept) in [
         (REPORT, true),
@@ -2209,7 +2506,7 @@ async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0
         write_quoted_report(&s.kernel, &scope, REPORT);
         let (first, m0) = s.m0().await;
         assert!(m0.contains(&quote(REPORT)), "{first}");
-        let held = line(s.read()).unwrap();
+        let held = mark(s.read()).unwrap();
         let other = tempfile::tempdir().unwrap();
         let restored = kernel::KernelStore::open(other.path()).unwrap();
         ensure_project_scope(&restored, &s.bound, "restored-scope");
@@ -2217,7 +2514,7 @@ async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0
         let (_backups, backup) = backup_of(&restored);
         s.kernel.restore(&backup).unwrap();
         let fresh = held.replace(&quote(REPORT), &quote(restored_report));
-        assert_eq!(line(s.read()), Some(fresh));
+        assert_eq!(mark(s.read()), Some(fresh));
         let after = s.pass().await;
         if kept {
             assert_eq!(after["action"], "SOFT+", "{after}");
@@ -2242,6 +2539,56 @@ async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0
             (json!("SOFT+"), json!(false)),
             "{steady}"
         );
+    }
+}
+
+/// A restore that moves the words of a replacement from the mark to the end of the statement's own text, or back, leaves
+/// the statement's digest as it is. A fresh read shows another line, and native Pi keeps the m0 that it composed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_restore_that_moves_a_marks_words_into_the_text_keeps_native_pi_m0() {
+    const TEXT: &str = "User stated: The limit is 300.";
+    const MARK: &str = " (stated unknown date; it replaces a value recorded unknown date that the user had not stated)";
+    // Both commits are later than the row's own, so the mark dates neither.
+    let record = json!({ "stated_seq": 99, "replaces_observation": { "recorded_seq": 99 } });
+    let typed = format!("{TEXT}{MARK}");
+    let marked = (TEXT, record.to_string());
+    let typed = (typed.as_str(), String::new());
+    let write = |kernel: &kernel::KernelStore, scope: &str, held: &(&str, String)| {
+        let commit = kernel.commit(kernel_route_fixtures::intent("statement"), |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+            let mut spec = statement(scope, "mem-stated", 1);
+            spec.payload.summary = held.0.to_owned();
+            spec.payload.rationale = held.1.clone();
+            envelope.insert_decision(spec)?;
+            verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+                .map(|()| String::new())
+        });
+        commit.unwrap();
+    };
+    let marked_line = format!("mem-stated{MARK}: {TEXT}");
+    let typed_line = format!("mem-stated: {TEXT}{MARK}");
+    for (before, shown, after, fresh) in [
+        (&marked, &marked_line, &typed, &typed_line),
+        (&typed, &typed_line, &marked, &marked_line),
+    ] {
+        let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+        let scope = s.bound.kernel_project.scope_id();
+        write(&s.kernel, &scope, before);
+        let (first, m0) = s.m0().await;
+        assert!(m0.lines().any(|line| line == shown), "{m0}");
+        let other = tempfile::tempdir().unwrap();
+        let restored = kernel::KernelStore::open(other.path()).unwrap();
+        ensure_project_scope(&restored, &s.bound, "restored-scope");
+        write(&restored, &scope, after);
+        let (_backups, backup) = backup_of(&restored);
+        s.kernel.restore(&backup).unwrap();
+        let lines: Vec<String> = (s.read().iter())
+            .map(memory_render::render_memory_line)
+            .collect();
+        assert_eq!(lines, [fresh.as_str()]);
+        let held = s.pass().await;
+        assert_eq!(held["project_memory_epoch"], "held", "{held}");
+        assert_eq!(held["native_messages"], first["native_messages"], "{held}");
     }
 }
 
@@ -2459,9 +2806,26 @@ struct OwnSession(NativeMemory);
 
 impl OwnSession {
     async fn new() -> Self {
-        let mut memory = NativeMemory::new(default_test_config()).await;
+        Self::under(default_test_config()).await
+    }
+
+    async fn with_budget(memory_budget_tokens: f64) -> Self {
+        let config = DaemonConfig {
+            memory_budget_tokens,
+            ..default_test_config()
+        };
+        Self::under(config).await
+    }
+
+    async fn under(config: DaemonConfig) -> Self {
+        let mut memory = NativeMemory::new(config).await;
         memory.rows.clear();
         Self(memory)
+    }
+
+    /// What the daemon's log was told of blocks since the last call.
+    fn told(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.handler.block_lines.lock().unwrap())
     }
 
     /// A rule that the user says in turn `turn`.
@@ -2493,6 +2857,11 @@ impl OwnSession {
         } else {
             "Go on with the next step."
         };
+        self.say_words(turn, prompt);
+    }
+
+    /// Turn `turn` with this prompt.
+    fn say_words(&mut self, turn: usize, prompt: &str) {
         let done = "The helper has its new name now. ".repeat(12);
         let message = format!("{:08x}", 2 * turn - 1);
         self.0.rows.extend(pi_rows(&[
@@ -2519,12 +2888,17 @@ impl OwnSession {
 
     /// Stores the rule of turn `turn` as a statement of the user's that capture took from `source`.
     fn state(&self, turn: usize, source: Value) {
+        self.state_words(turn, source, &Self::rule(turn));
+    }
+
+    /// Stores `rule` as the statement of turn `turn`.
+    fn state_words(&self, turn: usize, source: Value, rule: &str) {
         let scope = self.0.bound.kernel_project.scope_id();
         let (id, revision) = (Self::id(turn), 1_000 + turn as i64);
         self.0.change(&id, |envelope| {
             kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
             let mut spec = statement(&scope, &id, revision);
-            spec.payload.summary = format!("User stated: {}", Self::rule(turn));
+            spec.payload.summary = format!("User stated: {rule}");
             spec.payload.rationale = source.to_string();
             envelope.insert_decision(spec)?;
             verify_on(envelope, &id, ("assistant", "memory_capture", revision))
@@ -2680,18 +3054,21 @@ async fn a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_
 }
 
 /// The block is composed for the request that serves the fold. A statement whose message the user undid is in none until
-/// then, as one that was stored behind the summary of its message, and both come with the next fold. A fold that is taken
-/// back gives the message back, and its statement goes.
+/// then, as one that was stored behind the summary of its message, and both come with the next fold. A rule that nothing
+/// has stored is nowhere behind the fold that takes its message. A fold that is taken back gives the message back, and its
+/// statement goes.
 #[tokio::test(flavor = "current_thread")]
 async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
     let mut s = OwnSession::new().await;
     s.turn(1, true).await;
     s.say(2, true);
-    for turn in 3..=4 {
-        s.turn(turn, false).await;
-    }
+    s.turn(3, false).await;
+    let before = s.turn(4, false).await;
     s.summarize(1, (1, 4));
-    assert_eq!(OwnSession::shown(&s.flushed().await, 1), IN_BLOCK);
+    let first = s.flushed().await;
+    assert_eq!(OwnSession::shown(&first, 1), IN_BLOCK);
+    let unstored = [&before, &first].map(|pass| OwnSession::shown(pass, 2));
+    assert_eq!(unstored, [IN_MESSAGE, NOWHERE]);
 
     s.state(2, OwnSession::said_in(2));
     s.turn(5, true).await;
@@ -2715,6 +3092,40 @@ async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
     assert_eq!(OwnSession::shown(&back, 5), NOWHERE);
 }
 
+/// A block that lists a file gives the minute of another session's statement and none to the session's own statement that a
+/// fold brought in: the session knows when it was made.
+#[tokio::test(flavor = "current_thread")]
+async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates_the_others() {
+    let s = OwnSession::new().await;
+    s.state(99, json!({ "session": "another", "message": "m1" }));
+    s.state(1, OwnSession::said_in(1));
+    s.0.use_file("another", "docs/release-notes.md", 1_000);
+    let canonical_memory::CanonicalMemoryRead::Available(common) = s.common() else {
+        panic!("a withheld read");
+    };
+    // A statement that stands in the block is read again without the time limit of the look for new ones.
+    let block = canonical_memory::with_own_statements(
+        &s.0.handler.kernel,
+        &s.0.bound.kernel_project,
+        "ses",
+        4_000.0,
+        &common,
+        &[OwnSession::id(1)],
+        None,
+    );
+    let block = memory_render::render_delivered_memory_block(block.unwrap().rows());
+    assert!(block.contains("docs/release-notes.md"), "{block}");
+    let of = |turn: usize| {
+        let text = format!(": User stated: {}", OwnSession::rule(turn));
+        let mut lines = block.lines().filter_map(|line| line.strip_suffix(&text));
+        lines.next().unwrap().to_owned()
+    };
+    assert_eq!(of(1), OwnSession::id(1));
+    let opens = format!("{} [", OwnSession::id(99));
+    assert!(of(99).starts_with(&opens), "{block}");
+    assert!(of(99).ends_with("Z]"), "{block}");
+}
+
 /// A statement in the block is read as any other from then on: withdrawn, it goes with the next pass and by one more m0.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_in_the_block_goes_when_it_is_withdrawn() {
@@ -2736,6 +3147,45 @@ async fn an_own_statement_in_the_block_goes_when_it_is_withdrawn() {
     assert_eq!(OwnSession::shown(&next, 1), NOWHERE);
     assert_eq!(OwnSession::shown(&next, 2), IN_BLOCK);
     assert_ne!(s.pass().await["action"], "HARD");
+}
+
+/// At the smallest budget a session's own rules had 78 tokens behind a fold ahead of the sentence on a disagreement, which
+/// costs 30. A rule of 78 tokens has its line still, one of 79 has none as before, and the block stays in its budget.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_that_the_smallest_block_took_behind_a_fold_still_comes_back() {
+    let rule = "Never edit a migration that has been applied; write a new one, and name the ticket in its first line and the table in its second. Tell the owner of the table ahead of the merge and keep the old column for one release as the last outage has taught";
+    let tokens = crate::token_cache::cached_estimate_tokens;
+    for (rule, costs, comes_back) in [
+        (format!("{rule}."), 78, true),
+        (format!("{rule} us."), 79, false),
+    ] {
+        let rule = rule.as_str();
+        let line = format!("{}: User stated: {rule}\n", OwnSession::id(1));
+        let cost = tokens("<PROJECT_RULES>\n</PROJECT_RULES>\n") + tokens(&line);
+        assert_eq!(cost, costs);
+        let mut s = OwnSession::under(DaemonConfig {
+            memory_budget_tokens: 500.0,
+            ..default_test_config()
+        })
+        .await;
+        for n in 201..=240 {
+            s.state(n, json!({ "session": "another", "message": "m1" }));
+        }
+        s.say_words(1, rule);
+        s.pass().await;
+        s.state_words(1, OwnSession::said_in(1), rule);
+        for turn in 2..=4 {
+            s.turn(turn, false).await;
+        }
+        s.summarize(1, (1, 4));
+        let [lead, own] = OwnSession::parts(&s.flushed().await);
+        assert!(!own.contains(rule), "{own}");
+        assert_eq!(is_in_block(&lead, rule), comes_back, "{lead}");
+        let block = &lead[lead.find("<project-memory>").unwrap()..];
+        let close = "</project-memory>";
+        let block = &block[..block.find(close).unwrap() + close.len()];
+        assert!(tokens(block) <= 500, "{block}");
+    }
 }
 
 /// A window at its cap ends early, and the plugin sends the messages behind it as they are. A message that is only not in the
@@ -2952,6 +3402,7 @@ async fn an_own_statement_that_the_store_has_no_room_for_fails_no_fold() {
     let budget = || json!({ "history_budget_tokens": 1e9 });
     let folded = async |says: bool, length: usize| {
         let mut s = OwnSession::new().await;
+        canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
         for turn in 1..=4 {
             s.say(turn, says && turn == 1);
         }
@@ -2971,12 +3422,20 @@ async fn an_own_statement_that_the_store_has_no_room_for_fails_no_fold() {
     let around = folded(false, 1_000).await.2 - 1_000;
     let block = folded(true, 1_000).await.2 - around - 1_000;
     let fits = MOST - around - block;
-    let (_, pass, bytes) = folded(true, fits).await;
+    let told = |counts: &str| {
+        format!("daemon: project memory block of session \"ses\": entries served: {counts}")
+    };
+    let (s, pass, bytes) = folded(true, fits).await;
     assert_eq!((OwnSession::shown(&pass, 1), bytes), (IN_BLOCK, MOST));
+    let counts = "1; left out for room: 0; left out as the session's own statements: 0";
+    assert_eq!(s.told(), [told(counts)]);
     for length in [fits + 1, 512 * 1024 - around] {
         let (s, pass, bytes) = folded(true, length).await;
         assert_eq!(OwnSession::shown(&pass, 1), NOWHERE, "{length}");
         assert_eq!(bytes, around + length, "{length}");
+        let counts =
+            "0; left out for room: 1 (mem-own-1); left out as the session's own statements: 0";
+        assert_eq!(s.told(), [told(counts)], "{length}");
         let next = s.pass_of(0..8, budget()).await;
         assert_ne!(next["action"], "HARD", "{length}");
         assert_eq!(next["native_messages"], pass["native_messages"], "{length}");
@@ -3129,6 +3588,136 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
         canonical_memory::cut_read_for_test("walked", give_back);
         assert_eq!(look_for_a_fold(&s, &common, stood), found);
     }
+}
+
+/// How many of the served messages are the user's prompt of turn `turn`, which says its rule.
+fn prompts_of(pass: &Value, turn: usize) -> usize {
+    let rows = pass["native_messages"].as_array().unwrap().iter();
+    let rows = rows.filter(|row| row["message"]["role"] == "user");
+    let words = OwnSession::rule(turn);
+    rows.filter(|row| {
+        texts("pi", &json!([row]))
+            .concat()
+            .concat()
+            .ends_with(&words)
+    })
+    .count()
+}
+
+/// Whether the rule of turn `turn` stands in the block of the memory that the first message holds.
+fn is_in_m0(pass: &Value, turn: usize) -> bool {
+    let m0 = texts("pi", &json!([pass["native_messages"][0]]));
+    is_in_block(&m0.concat().concat(), &OwnSession::rule(turn))
+}
+
+/// The user's newest message states a rule, and a summary ends on it, then behind it. The block has the rule each time, and
+/// the answer has the message beside the summary. Rejects a block that takes such a message for one that is sent behind the
+/// summary, and an answer without it. The look has no time here: a host that is held up gives another block.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_of_the_message_served_beside_a_summary_stands_in_the_block_too() {
+    for end in [5, 6] {
+        let mut s = OwnSession::new().await;
+        canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+        for turn in 1..=3 {
+            s.turn(turn, turn == 3).await;
+        }
+        // The answer behind the message is made of the rows that stand where the agent has this tool.
+        let pass = || s.pass_of(0..6, json!({ "tool_present": true }));
+        pass().await;
+        assert_eq!(OwnSession::shown(&pass().await, 3), IN_MESSAGE);
+        s.summarize(1, (1, end));
+        s.flush().await;
+        for pass in [pass().await, pass().await] {
+            assert_eq!(pass["boundary"]["mid"], format!("{end:08x}"), "{pass}");
+            assert!(is_in_m0(&pass, 3), "{end}: {pass}");
+            assert_eq!(prompts_of(&pass, 3), 1, "{end}: {pass}");
+        }
+    }
+}
+
+/// The look of a real fold gets no reader in its time, and the three rules that stand are read by their ids. The one whose
+/// message stands behind the summary's end goes. The one whose message is served beside the summary stays, and so does the
+/// one whose message the user undid. Only the walk that finds no reader has a time: the walk ahead of it and the read by the
+/// ids behind it go on for as long as they take.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alone() {
+    use crate::transform::tests::{item, pctx, req};
+    let s = OwnSession::new().await;
+    let project = s.0.bound.kernel_project.clone();
+    canonical_memory::untime_looks_for_test(&project);
+    let [beside, behind, undone, unread] = [3, 4, 9, 10];
+    let ask = |common: &_, stood: &[String], joins: Option<&canonical_memory::MayJoin<'_>>| {
+        let project = &s.0.bound.kernel_project;
+        let kernel = &s.0.handler.kernel;
+        let own = canonical_memory::with_own_statements(
+            kernel, project, "ses", 4_000.0, common, stood, joins,
+        );
+        own.map_or_else(
+            canonical_memory::CanonicalMemoryRead::Withheld,
+            canonical_memory::CanonicalMemoryRead::Available,
+        )
+    };
+    let turn = |turn: usize, text: &str| {
+        let number = 2 * turn as u64;
+        let prompt = item(&format!("{:08x}", number - 1), number - 1, text);
+        let mut answer = item(&format!("{number:08x}"), number, "Done.");
+        answer.ck.role = "assistant".to_owned();
+        [prompt, answer]
+    };
+    let pass = |messages: Vec<wire::IngressMessage>| {
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.project_memory = Some(s.common());
+        ctx.own_statements = Some(&ask);
+        crate::transform::transform(&s.0.store, &req("ses", "cfg", messages), &ctx).unwrap()
+    };
+    let in_block = |pass: &crate::transform::TransformResponse, turn: usize| {
+        let m0 = pass.messages()[0]
+            .content()
+            .iter()
+            .find_map(|block| match block.kind() {
+                wire::BlockKind::Text { text } => Some(text.as_str()),
+                _ => None,
+            });
+        is_in_block(m0.unwrap(), &OwnSession::rule(turn))
+    };
+
+    // Each has a line behind the first summary, since no message of these turns is there yet.
+    for turn in [beside, behind, undone] {
+        s.state(turn, OwnSession::said_in(turn));
+    }
+    let mut messages = [turn(1, "Begin."), turn(2, "Go on.")].concat();
+    s.publish(1, (1, 3), "00000003", &OwnSession::summary());
+    let first = pass(messages.clone());
+    assert_eq!(
+        [beside, behind, undone].map(|turn| in_block(&first, turn)),
+        [true; 3]
+    );
+
+    // The user sent nothing of the last message, so the one ahead of it is the newest that she typed.
+    s.state(unread, OwnSession::said_in(unread));
+    let reminder = "<system-reminder>The list has a new line.</system-reminder>";
+    messages.extend(turn(beside, &OwnSession::rule(beside)));
+    messages.extend(turn(behind, reminder));
+    s.publish(2, (4, 5), "00000005", &OwnSession::summary());
+    s.0.store.arm_soft_refresh("ses").unwrap();
+    // The look at the lines that stand comes ahead of the fold's own, whose walk finds no reader until it has ended.
+    let kernel = Arc::clone(&s.0.kernel);
+    canonical_memory::cut_read_for_test("own rows", move || {
+        canonical_memory::time_looks_for_test(&project);
+        let give_back = hold_readers(&kernel);
+        // The cut comes ahead of the time that the read by the ids is given.
+        canonical_memory::cut_read_for_test("walked", move || {
+            give_back();
+            canonical_memory::untime_looks_for_test(&project);
+        });
+    });
+    let folded = pass(messages);
+    assert_eq!(folded.boundary_id, "00000005#0");
+    let shown = [beside, behind, undone, unread].map(|turn| in_block(&folded, turn));
+    // The walk alone would find the line of the last one.
+    assert_eq!(shown, [true, false, true, false]);
+    let kept = serde_json::to_string(&folded.messages()[1..]).unwrap();
+    assert_eq!(kept.matches(&OwnSession::rule(beside)).count(), 1, "{kept}");
 }
 
 /// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
@@ -3292,4 +3881,371 @@ async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room
     let mut told = left_out_of_the_least_block(&s, handle).unwrap();
     told.sort();
     assert_eq!(told, [ids, vec!["mem-a".to_owned()]].concat());
+}
+
+/// A block with room for some short entries, beside a long one and one that the session stated. The log tells of it once. A pass
+/// that keeps the block tells nothing, though a read shows one more entry by then. Where another entry goes, the block is
+/// composed anew, and that is told, though each count is as before.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
+    let config = DaemonConfig {
+        memory_budget_tokens: 200.0,
+        ..native_config_with_a_live_chain()
+    };
+    let mut s = OwnSession(NativeMemory::new(config).await);
+    s.0.rows.clear();
+    let another = || json!({ "session": "another", "message": "m1" });
+    s.state(201, another());
+    s.state(202, another());
+    let long = "Each long rule names the module that it is for. ".repeat(40);
+    s.0.write("mem-long", &long);
+    s.say(1, true);
+    s.state(1, OwnSession::said_in(1));
+    let first = s.pass().await;
+    let line = "daemon: project memory block of session \"ses\": entries served: 2; left out for room: 1 (mem-long); \
+                left out as the session's own statements: 1 (mem-own-1)";
+    assert_eq!(s.told(), [line]);
+
+    s.state(203, another());
+    let kept = s.turn(2, false).await;
+    assert_eq!(kept["committed"], true, "{kept}");
+    assert_eq!(OwnSession::parts(&kept)[0], OwnSession::parts(&first)[0]);
+    assert_eq!(s.told(), [""; 0]);
+
+    s.0.change("withdraw", |envelope| {
+        envelope.retire_decision(&OwnSession::id(201)).map(drop)
+    });
+    let next = s.pass().await;
+    let shown = [201, 202, 203].map(|turn| OwnSession::shown(&next, turn));
+    assert_eq!(shown, [NOWHERE, IN_BLOCK, IN_BLOCK]);
+    assert_eq!(s.told(), [line]);
+    s.pass().await;
+    assert_eq!(s.told(), [""; 0]);
+}
+
+/// A statement that came back behind a summary is served. One whose message is still sent, and open work, are the session's
+/// own. One that no block could hold is in no count: the session said it, and it is for the search alone.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_counts_an_own_statement_where_it_stands() {
+    let mut s = OwnSession::new().await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+    for turn in 1..=4 {
+        s.say(turn, turn == 1 || turn == 3);
+    }
+    s.state(1, OwnSession::said_in(1));
+    s.state(3, OwnSession::said_in(3));
+    let mut work = OwnSession::said_in(1);
+    work["lifetime"] = json!("current_work");
+    s.state(5, work);
+    let scope = s.0.bound.kernel_project.scope_id();
+    for (turn, kind) in [(6, "PROJECT_RULES"), (7, "REJECTED_APPROACH")] {
+        let (id, revision) = (OwnSession::id(turn), 1_000 + turn as i64);
+        s.0.change(&id, |envelope| {
+            let mut spec = statement(&scope, &id, revision);
+            spec.payload.rationale = OwnSession::said_in(1).to_string();
+            spec.decision_kind = kind.to_owned();
+            envelope.insert_decision(spec)?;
+            // Without an observation the one of the block's category is labeled, and no block shows it.
+            if kind == "PROJECT_RULES" {
+                return Ok(());
+            }
+            verify_on(envelope, &id, ("assistant", "memory_capture", revision))
+        });
+    }
+    s.pass().await;
+    let line = |served: usize, own: &str| {
+        format!(
+            "daemon: project memory block of session \"ses\": entries served: {served}; left out for room: 0; \
+             left out as the session's own statements: {own}"
+        )
+    };
+    assert_eq!(s.told(), [line(0, "3 (mem-own-3, mem-own-1, mem-own-5)")]);
+    s.summarize(1, (1, 4));
+    let folded = s.flushed().await;
+    assert_eq!(OwnSession::shown(&folded, 1), IN_BLOCK);
+    assert_eq!(s.told(), [line(1, "2 (mem-own-3, mem-own-5)")]);
+}
+
+/// The names of a reason follow the block's order. A rule stands ahead of one that is judged an episode, and both ahead of
+/// open work: a rule that is older than all of it is named first.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_names_the_rules_of_a_session_ahead_of_its_open_work() {
+    let mut s = OwnSession::new().await;
+    s.say(1, true);
+    s.state(1, OwnSession::said_in(1));
+    s.state(2, OwnSession::said_in(1));
+    let episode = (OwnSession::id(2), block_order::Mark::Episode);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let project = &s.0.bound.kernel_project;
+    block_order::record(&s.0.kernel, project, &[episode], "test/model", deadline).unwrap();
+    let mut work = OwnSession::said_in(1);
+    work["lifetime"] = json!("current_work");
+    (101..=124).for_each(|turn| s.state(turn, work.clone()));
+    s.pass().await;
+    let named: Vec<_> = (103..=124).rev().map(OwnSession::id).collect();
+    let end = format!(
+        "left out as the session's own statements: 26 (mem-own-1, mem-own-2, {} and 2 more)",
+        named.join(", ")
+    );
+    let told = s.told();
+    assert!(told.len() == 1 && told[0].ends_with(&end), "{told:?}");
+}
+
+/// Two statements of the session behind a summary with which m0 is too long for either: one that its quarter of the budget
+/// holds and one that it does not. The block goes without both, and neither found room.
+#[tokio::test(flavor = "current_thread")]
+async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() {
+    let mut s = OwnSession::new().await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+    for turn in 1..=4 {
+        s.say(turn, turn == 1);
+    }
+    s.state(1, OwnSession::said_in(1));
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("long", |envelope| {
+        let mut spec = statement(&scope, "mem-long", 2_000);
+        spec.payload.summary = "Each long rule names its module. ".repeat(300);
+        spec.payload.rationale = OwnSession::said_in(1).to_string();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-long", ("assistant", "memory_capture", 2_000))
+    });
+    let told = "The helpers were renamed. ".repeat(20_000);
+    s.publish(1, (1, 4), "00000004", told.trim_end());
+    let fields = json!({ "history_budget_tokens": 1e9 });
+    let pass = s.pass_of(0..8, fields).await;
+    assert_eq!(pass["boundary"]["mid"], "00000004");
+    assert_eq!(OwnSession::shown(&pass, 1), NOWHERE);
+    let line = "daemon: project memory block of session \"ses\": entries served: 0; \
+                left out for room: 2 (mem-long, mem-own-1); left out as the session's own statements: 0";
+    assert_eq!(s.told(), [line]);
+}
+
+/// A statement of the session that its quarter of the budget does not hold was taken up for the block and found no room, also
+/// where it was the only one and the block has none of them.
+#[tokio::test(flavor = "current_thread")]
+async fn an_own_statement_past_its_quarter_is_told_as_left_out_for_room() {
+    let mut s = OwnSession::with_budget(120.0).await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+    s.state(201, json!({ "session": "another", "message": "m1" }));
+    for turn in 1..=4 {
+        s.say(turn, turn == 1);
+    }
+    s.state(1, OwnSession::said_in(1));
+    s.pass().await;
+    let line = |room: &str, own: &str| {
+        format!(
+            "daemon: project memory block of session \"ses\": entries served: 1; left out for room: {room}; \
+             left out as the session's own statements: {own}"
+        )
+    };
+    assert_eq!(s.told(), [line("0", "1 (mem-own-1)")]);
+    s.summarize(1, (1, 4));
+    assert_eq!(OwnSession::shown(&s.flushed().await, 1), NOWHERE);
+    assert_eq!(s.told(), [line("1 (mem-own-1)", "0")]);
+}
+
+/// A host chooses the id of a session and can choose that of an entry. Neither ends the line or reads as another field of it,
+/// and the line has no word of an entry, no name and no digest of the reader.
+#[tokio::test(flavor = "current_thread")]
+async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
+    let session = "s\n\": entries served: 9; left out for room: 9";
+    let s = NativeMemory::new(default_test_config()).await;
+    s.write("mem-a", "Use tabs.");
+    let bound = SessionBinding {
+        principal: Some("Alice Example".to_owned()),
+        session: session.to_owned(),
+        config: DaemonConfig {
+            memory_budget_tokens: 100.0,
+            ..default_test_config()
+        },
+        ..s.bound.clone()
+    };
+    let long = "Each long rule names the module that it is for. ".repeat(40);
+    s.write("mem 9)\n; entries served: 9", &long);
+    s.handler.bind_route(test_route(8), bound);
+    let shared: Vec<Arc<Value>> = s.rows.iter().cloned().map(Arc::new).collect();
+    let messages = ingress(codec::pi::decode_pi_rows(&shared).unwrap());
+    let mut request = native_request("pi", messages, s.rows.clone());
+    request.as_object_mut().unwrap().remove("base_revision");
+    request["session_id"] = json!(session);
+    let pass = call_transform_request_on_channel(&s.handler, 8, request).await;
+    assert_eq!(pass["status"], "ok", "{pass}");
+    let line = r#"daemon: project memory block of session "s\n\": entries served: 9; left out for room: 9": entries served: 1; left out for room: 1 ("mem 9) ; entries served: 9"); left out as the session's own statements: 0"#;
+    assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
+}
+
+/// One session id on four routes: of a project, of two principals in it, and of another project. Each block is empty, so only
+/// the reader tells them apart. Each is told once, and not again as the session comes back to a route. Both principals hold
+/// a mark of the session on the project's root, a state in which the rule on a route's principal serves the session to
+/// both of them there (Section 7.2 of the wire document). A session with no mark on the root is served to both as well,
+/// until the first accepted pass of one of them marks it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    for term in [ALICES_TERM, BOBS_TERM] {
+        store_mark(&s.store, &s.bound.project_root, term);
+    }
+    let other = s._dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind_project(&s.handler, &other, 8, native_config_with_a_live_chain());
+    let principal = SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..s.bound.clone()
+    };
+    let bob = SessionBinding {
+        principal: Some("bob".to_owned()),
+        ..s.bound.clone()
+    };
+    s.handler.bind_route(test_route(9), principal);
+    s.handler.bind_route(test_route(10), bob);
+    let mut told = Vec::new();
+    for channel in [7, 8, 9, 10, 7, 8, 9, 10] {
+        let pass = serve_on(&s.handler, channel, &s.rows, (1_000, 200_000)).await;
+        assert_eq!(pass["action"], "HARD", "{channel}: {pass}");
+        told.push(s.handler.block_lines.lock().unwrap().len());
+    }
+    assert_eq!(told, [1, 2, 3, 4, 4, 4, 4, 4]);
+}
+
+/// One session id on the routes of a project, of a principal in it and of another project. The principal has a statement of
+/// that session and an entry too long for the block, and so has the other project. Each line has the ids and the counts of its
+/// own reader alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_line_names_no_entry_of_another_reader() {
+    let config = DaemonConfig {
+        memory_budget_tokens: 100.0,
+        ..native_config_with_a_live_chain()
+    };
+    let s = NativeMemory::new(config.clone()).await;
+    let other = s._dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let elsewhere = bind_project(&s.handler, &other, 8, config);
+    let alice = SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..s.bound.clone()
+    };
+    s.handler.bind_route(test_route(9), alice.clone());
+    s.write("mem-shared", "Use tabs.");
+    s.change("her-scope", |envelope| {
+        let (mut ready, mut domains, mut refused) = ([false; 2], HashSet::new(), None);
+        kernel_routes::commit::decision_scope(
+            envelope,
+            &alice.reader(),
+            true,
+            &mut ready,
+            &mut domains,
+            &mut refused,
+        )
+        .map(drop)
+    });
+    let readers = [
+        ("hers", alice.reader().reader_id()),
+        ("theirs", elsewhere.kernel_project.scope_id()),
+    ];
+    for (at, (whose, scope)) in readers.iter().enumerate() {
+        for (kind, text) in [("said", 1), ("long", 40)] {
+            let (id, revision) = (format!("{kind}-{whose}"), 2_000 + at as i64 * 10 + text);
+            s.change(&id, |envelope| {
+                let mut spec = statement(scope, &id, revision);
+                spec.payload.summary = "Each long rule names the module. ".repeat(text as usize);
+                let session = if kind == "said" { "ses" } else { "another" };
+                spec.payload.rationale = json!({ "session": session, "message": "m1" }).to_string();
+                envelope.insert_decision(spec)?;
+                verify_on(envelope, &id, ("assistant", "memory_capture", revision))
+            });
+        }
+    }
+    for (channel, counts) in [
+        (7, ["1", "0", "0"]),
+        (8, ["0", "1 (long-theirs)", "1 (said-theirs)"]),
+        (9, ["1", "1 (long-hers)", "1 (said-hers)"]),
+    ] {
+        serve_on(&s.handler, channel, &s.rows, (1_000, 200_000)).await;
+        let [served, room, own] = counts;
+        let line = format!(
+            "daemon: project memory block of session \"ses\": entries served: {served}; \
+             left out for room: {room}; left out as the session's own statements: {own}"
+        );
+        let told = std::mem::take(&mut *s.handler.block_lines.lock().unwrap());
+        assert_eq!(told, [line], "{channel}");
+    }
+}
+
+/// The daemon's log is the standard error of its process, so the line is read from a child of this test binary. Two passes with
+/// one block give one line.
+#[tokio::test(flavor = "current_thread")]
+async fn a_composition_stands_in_the_log_of_the_process_once() {
+    const CHILD: &str = "EIDNARA_TEST_BLOCK_LOG_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        let s = NativeMemory::new(default_test_config()).await;
+        s.write("mem-a", "Use tabs.");
+        s.pass().await;
+        s.pass().await;
+        // The writer's queue keeps order. The process stays until its parent has read this one: an exit drops what is
+        // still queued.
+        host_runtime::reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_composition_stands_in_the_log_of_the_process_once);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    assert!(child.status.success(), "{logged}");
+    let of_blocks = logged.lines().filter(|line| line.contains("memory block"));
+    let line = "daemon: project memory block of session \"ses\": entries served: 1; left out for room: 0; \
+                left out as the session's own statements: 0";
+    assert!(
+        matches!(of_blocks.collect::<Vec<_>>()[..], [one] if one.ends_with(line)),
+        "{logged}"
+    );
+}
+
+/// Two entries, two named files and a read of one row: the second entry is in no count, and the line says that there can be
+/// more. A file has a line in the block and is no entry, and where the records of the files alone were cut short the read of
+/// the entries is whole.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_says_that_a_read_stopped_at_its_bound() {
+    use canonical_memory::Capped::{Facts, NamedFiles};
+    let stopped = "; the read stopped at its bound";
+    for (part, rows, served, end) in [
+        (Facts, 1, 1, stopped),
+        (Facts, 2, 2, ""),
+        (NamedFiles, 1, 2, ""),
+    ] {
+        let s = NativeMemory::new(default_test_config()).await;
+        s.write("mem-a", "Use tabs.");
+        s.write("mem-b", "Run clippy.");
+        s.use_file("another", "docs/notes.md", 1_000);
+        s.use_file("a-third", "docs/plan.md", 2_000);
+        canonical_memory::cap_for_test(part, &s.bound.kernel_project, (rows, 1 << 20));
+        assert!(s.m0().await.1.contains("docs/plan.md"));
+        let line = format!(
+            "daemon: project memory block of session \"ses\": entries served: {served}; left out for room: 0; \
+             left out as the session's own statements: 0{end}"
+        );
+        assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
+    }
 }

@@ -467,6 +467,12 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     }
 
     const compaction = projectRaw.compaction;
+    if (isPlainObject(compaction) && "edits" in compaction) {
+        delete compaction.edits;
+        warnings.push(
+            "Ignoring compaction.edits from project config (security: only user-level config may let Eidnara change the user's window).",
+        );
+    }
     if (isPlainObject(compaction) && "enabled" in compaction) {
         delete compaction.enabled;
         warnings.push(

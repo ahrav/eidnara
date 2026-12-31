@@ -1915,7 +1915,7 @@ mod tests {
                 "z".repeat(33)
             ),
             format!("{}\t\r\u{0}\u{1}\u{8}\u{c}\u{b}", "\u{e9}".repeat(41)),
-            SYSTEM[..SYSTEM.len() / 3].to_owned(),
+            SYSTEM[..SYSTEM.floor_char_boundary(SYSTEM.len() / 3)].to_owned(),
             // Equal to the summarizer prompt at another address, so the frame takes the
             // content comparison instead of the pointer check.
             SYSTEM.to_owned(),
