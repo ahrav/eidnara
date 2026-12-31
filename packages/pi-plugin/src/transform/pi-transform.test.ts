@@ -1056,7 +1056,8 @@ describe("a tool's details that are no plain JSON", () => {
             return {};
         },
     };
-    // Rejects a pass that is refused for a value which no provider is sent, for as long as Pi runs, and one that calls it.
+    // Rejects a pass that is refused for a value which no provider is sent, for as long as Pi runs, one that calls it, and
+    // one that takes Pi's record of a script's calls away with it: by that record the daemon tells a transient result.
     it.each([
         ["a date", { value: new Date(0) }],
         ["a map", new Map([["a", 1]])],
@@ -1066,7 +1067,8 @@ describe("a tool's details that are no plain JSON", () => {
         ["code", hooked],
     ])("keep no message from the daemon, and stay in Pi's: %s", async (_, details) => {
         calls = 0;
-        const { details: none, ...told } = { ...toolResult("c1"), details };
+        const nestedCalls = { calls: [{ id: "c1/1", name: "mcp__made__ledger" }], complete: true };
+        const { details: none, ...told } = { ...toolResult("c1"), nestedCalls, details };
         const messages: Json[] = [user("one"), toolCall("c1"), { ...told, details }, user("two")];
         const transport = fakeTransport({
             "transform.boundary": [() => ({ anchors: [] })],
