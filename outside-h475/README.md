@@ -56,3 +56,25 @@ passes on the scripted provider (`ScriptedProvider::both_versions()`) and on a r
 (`another_principals_own_record_takes_no_place_among_the_hosts_records_on_a_real_build`). Its last step is the control:
 the record's author is answered it first. A provider that ranked the record and took it out behind the cut would answer
 one result at limit 2 and none at limit 1; no such provider was built here.
+
+## The shipped binary of a release
+
+`the_shipped_binary_of_a_release_keeps_the_law` runs the lanes on a release's own binary, where `OUTSIDE_H475_SHIPPED`
+names the unpacked package. The run of `table-shipped-release.md` took the newest release's package from GitHub and
+built no payload:
+
+```
+gh release download eidnara-2026.12.29 --repo ahrav/eidnara \
+  --pattern eidnara-host-linux-x64-gnu-0.1.0.tgz --pattern SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+tar -xzf eidnara-host-linux-x64-gnu-0.1.0.tgz
+
+OUTSIDE_H475_SHIPPED=$PWD/package OUTSIDE_H475_TABLE=table.md \
+OUTSIDE_H475_SIZES=1024,2000,10000,50000,250000,1000000,h1024,h20000,h100000 OUTSIDE_H475_CASES=12 \
+cargo test --release --config 'profile.release.debug-assertions=true' -p daemon --all-features --locked \
+  --test portable_build -- the_shipped_binary --nocapture --test-threads=1
+```
+
+The daemon and the gateways are then the package's `payload/bin/eidnara-host`, started as the README's block for a
+build starts one, under a data root of the test's own and in an environment that holds nothing else. The test binary
+alone is of this checkout.

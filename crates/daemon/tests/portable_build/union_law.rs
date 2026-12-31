@@ -15,14 +15,18 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
-use portable_conformance::{BuildProvider, Memory, Provider as _, Statement};
+use portable_conformance::{BuildProvider, Launch, Memory, Provider as _, Statement};
 use portable_contract::{MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MemoryContent};
 use serde_json::{Value, json};
+use sha2::Digest as _;
 
 use super::Build;
-use super::gateway_process::{GatewayProcess, bind, handle_of};
+use super::gateway_process::{GatewayProcess, bind, handle_of, private_dir};
 
 const HOSTED: &str = "host_records";
 const LIMIT: usize = 32;
@@ -391,9 +395,80 @@ fn put(provider: &mut BuildProvider, workspace: &str, summary: &str, own_of: Opt
     provider.seed(&put).expect("the memory is seeded");
 }
 
-/// A gateway of the build bound to `workspace` for `principal` under `version`, over both sources.
-fn bound(build: &Build, workspace: &str, principal: &str, version: u32) -> Host {
-    let mut gateway = GatewayProcess::start(&build.data_root(), &[]);
+/// Where the gateways of the build under test start: the program and the data root.
+struct Place {
+    program: PathBuf,
+    root: PathBuf,
+}
+
+impl Place {
+    /// The daemon crate's own binary over the data root of `build`.
+    fn of(build: &Build) -> Self {
+        Self {
+            program: PathBuf::from(super::BIN),
+            root: build.data_root(),
+        }
+    }
+}
+
+/// The shipped binary of a release, where `OUTSIDE_H475_SHIPPED` names its unpacked package: the directory that holds
+/// `payload/bin/eidnara-host` and `payload-manifest.json`. The daemon starts as the README's block for a build starts
+/// it, with the payload directory and the SHA-256 of the manifest without its last byte, under a data root of the
+/// test's own and in an environment that holds nothing else.
+struct Shipped {
+    scratch: tempfile::TempDir,
+    package: PathBuf,
+}
+
+impl Shipped {
+    fn named() -> Option<Self> {
+        let package = PathBuf::from(std::env::var_os("OUTSIDE_H475_SHIPPED")?);
+        let scratch = private_dir();
+        (std::fs::DirBuilder::new().mode(0o700))
+            .create(scratch.path().join("data"))
+            .expect("the data root");
+        Some(Self { scratch, package })
+    }
+
+    fn place(&self) -> Place {
+        let root = std::fs::canonicalize(self.scratch.path().join("data"));
+        Place {
+            program: self.package.join("payload/bin/eidnara-host"),
+            root: root.expect("the data root resolves"),
+        }
+    }
+
+    fn provider(&self) -> BuildProvider {
+        let manifest = std::fs::read(self.package.join("payload-manifest.json"));
+        let manifest = manifest.expect("the payload's manifest");
+        let digest = format!(
+            "{:x}",
+            sha2::Sha256::digest(&manifest[..manifest.len() - 1])
+        );
+        let place = self.place();
+        let launch = Launch {
+            launcher: place.program,
+            start_args: vec![
+                "--payload-dir".into(),
+                self.package.clone().into_os_string(),
+                "--payload-manifest-digest".into(),
+                digest.into(),
+            ],
+            env: Vec::new(),
+        };
+        BuildProvider::new(launch, &place.root).expect("the provider")
+    }
+}
+
+/// A gateway of the build bound to `workspace` for `principal` under `version`, over both sources, in an environment
+/// that holds the data root and nothing else.
+fn bound(place: &Place, workspace: &str, principal: &str, version: u32) -> Host {
+    let mut command = Command::new(&place.program);
+    command
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", &place.root);
+    let mut gateway = GatewayProcess::spawn(command);
     let mut request = bind("b-1", workspace);
     request["bind"]["sources"] = json!(["memory", HOSTED]);
     request["bind"]["principal"] = json!(principal);
@@ -416,13 +491,13 @@ fn bound(build: &Build, workspace: &str, principal: &str, version: u32) -> Host 
 /// candidates if it were ranked. The controls: the binding finds none of them by its own word, a binding of version 2
 /// for the second principal finds the first kind, and a binding of the second workspace the second.
 fn hosted(
-    build: &Build,
+    mut provider: BuildProvider,
+    place: &Place,
     workspace: &str,
     memories: usize,
     draw: &mut Draw,
     words: &[String],
 ) -> (BuildProvider, Host, Vec<Kept>) {
-    let mut provider = build.provider();
     provider.open(None).expect("the build starts");
     let mut text = |least: usize| -> String {
         let text: Vec<&str> = (0..least + draw.below(4))
@@ -449,7 +524,7 @@ fn hosted(
         let other = format!("zo{written:03}mark {}", text(6));
         put(&mut provider, OTHER_WORKSPACE, &other, None);
     }
-    let mut host = bound(build, workspace, "p-1", 1);
+    let mut host = bound(place, workspace, "p-1", 1);
     let mut kept = Vec::new();
     for (written, summary) in summaries.into_iter().enumerate() {
         let found = host.find(&[format!("zq{written:03}mark")], 2, &["memory"], &[]);
@@ -463,8 +538,8 @@ fn hosted(
         });
     }
     if memories > 0 {
-        let mut second = bound(build, workspace, OTHER_PRINCIPAL, 2);
-        let mut other = bound(build, OTHER_WORKSPACE, "p-1", 1);
+        let mut second = bound(place, workspace, OTHER_PRINCIPAL, 2);
+        let mut other = bound(place, OTHER_WORKSPACE, "p-1", 1);
         for written in 0..memories {
             let (own, outside) = (format!("zh{written:03}mark"), format!("zo{written:03}mark"));
             for hidden in [&own, &outside] {
@@ -622,14 +697,18 @@ const SPREAD: &str = "tournament over 8 gateways at once";
 /// record that took a place, or changed the count of an answer, shows as a case that differs.
 #[test]
 fn a_permitted_set_above_one_request_ranks_as_one_ranking_of_it_does() {
-    let words = vocabulary();
     let build = Build::new();
+    permitted_sets(build.provider(), &Place::of(&build));
+}
+
+/// The body of the test above, over the build that `provider` starts and whose gateways start at `place`.
+fn permitted_sets(provider: BuildProvider, place: &Place) {
+    let words = vocabulary();
     let mut draw = Draw(475);
-    let (mut provider, mut host, memories) = hosted(&build, "ws-union", 48, &mut draw, &words);
+    let (mut provider, mut host, memories) =
+        hosted(provider, place, "ws-union", 48, &mut draw, &words);
     // Eight more gateways of the same binding, for the tournament that asks its batches at once.
-    let mut gateways: Vec<Host> = (0..8)
-        .map(|_| bound(&build, "ws-union", "p-1", 1))
-        .collect();
+    let mut gateways: Vec<Host> = (0..8).map(|_| bound(place, "ws-union", "p-1", 1)).collect();
     let mut table = Table::default();
     for (count, heavy) in sizes() {
         let made = Instant::now();
@@ -713,7 +792,9 @@ fn a_host_lists_past_the_limit_and_refills_a_place_that_its_own_check_empties() 
     let words = vocabulary();
     let build = Build::new();
     let mut draw = Draw(4750);
-    let (mut provider, mut host, _) = hosted(&build, "ws-list", 0, &mut draw, &words);
+    let place = Place::of(&build);
+    let (mut provider, mut host, _) =
+        hosted(build.provider(), &place, "ws-list", 0, &mut draw, &words);
     let mut table = Table::default();
     for count in [200, MAX_CANDIDATES] {
         let owned = records(&mut draw, count, &words, false);
@@ -767,7 +848,9 @@ fn a_find_at_the_bounds_of_one_request_is_timed() {
     let words = vocabulary();
     let build = Build::new();
     let mut draw = Draw(47500);
-    let (mut provider, mut host, _) = hosted(&build, "ws-bounds", 0, &mut draw, &words);
+    let place = Place::of(&build);
+    let (mut provider, mut host, _) =
+        hosted(build.provider(), &place, "ws-bounds", 0, &mut draw, &words);
     let owned = records(&mut draw, MAX_CANDIDATES, &words, true);
     let set: Vec<&Record> = owned.iter().collect();
     let mut table = Table::default();
@@ -855,6 +938,12 @@ fn a_find_at_the_bounds_of_one_request_is_timed() {
 /// who sees the 48 records that are hidden from the first: where its answer is another, a hidden record holds the query.
 #[test]
 fn one_find_and_a_tournament_of_small_batches_answer_alike() {
+    let build = Build::new();
+    small_batches(build.provider(), &Place::of(&build));
+}
+
+/// The body of the test above, over the build that `provider` starts and whose gateways start at `place`.
+fn small_batches(provider: BuildProvider, place: &Place) {
     const ALONE: &str = "tournament of batches of 100 against one Find";
     const JOINT: &str = "tournament of batches of 100 against one Find, beside memory";
     const ORDER: &str = "one Find against the document's order";
@@ -866,13 +955,13 @@ fn one_find_and_a_tournament_of_small_batches_answer_alike() {
     const LATER: &str =
         "tournament of batches of 100 against one Find, under version 2, beside memory";
     let words = vocabulary();
-    let build = Build::new();
     let mut draw = Draw(47_500_000);
-    let (mut provider, mut host, memories) = hosted(&build, "ws-law", 48, &mut draw, &words);
+    let (mut provider, mut host, memories) =
+        hosted(provider, place, "ws-law", 48, &mut draw, &words);
     // The control of the hidden records: the second principal, under version 2, sees its own 48 beside the shared ones.
-    let mut second = bound(&build, "ws-law", OTHER_PRINCIPAL, 2);
+    let mut second = bound(place, "ws-law", OTHER_PRINCIPAL, 2);
     // The first principal under version 2 of the contract: the same records are visible to it.
-    let mut newer = bound(&build, "ws-law", "p-1", 2);
+    let mut newer = bound(place, "ws-law", "p-1", 2);
     let mut table = Table::default();
     for count in [300, 1000] {
         let owned = records(&mut draw, count, &words, false);
@@ -964,7 +1053,15 @@ fn under_a_short_deadline_the_hosts_records_are_answered_whole_or_not_at_all() {
     let words = vocabulary();
     let build = Build::new();
     let mut draw = Draw(475_475);
-    let (mut provider, mut host, memories) = hosted(&build, "ws-deadline", 48, &mut draw, &words);
+    let place = Place::of(&build);
+    let (mut provider, mut host, memories) = hosted(
+        build.provider(),
+        &place,
+        "ws-deadline",
+        48,
+        &mut draw,
+        &words,
+    );
     let light = records(&mut draw, MAX_CANDIDATES, &words, false);
     let heavy = records(&mut draw, MAX_CANDIDATES, &words, true);
     let mut forms: BTreeMap<(String, &'static str, String, &'static str), Vec<u32>> =
@@ -1048,4 +1145,24 @@ fn under_a_short_deadline_the_hosts_records_are_answered_whole_or_not_at_all() {
         .filter(|seen| seen.3.starts_with("OUTSIDE"))
         .collect();
     assert_eq!(outside, Vec::<&(String, &str, String, &str)>::new());
+}
+
+/// The lanes above on the shipped binary of a release, each under a data root of its own: the conformance crate's lane
+/// and the seat's case file through the build provider, the lane with no oracle, and the sizes of `OUTSIDE_H475_SIZES`.
+/// The test runs where `OUTSIDE_H475_SHIPPED` names the release's unpacked package and says so where it does not.
+#[test]
+fn the_shipped_binary_of_a_release_keeps_the_law() {
+    let Some(shipped) = Shipped::named() else {
+        eprintln!("OUTSIDE_H475_SHIPPED names no package: the shipped binary was not run");
+        return;
+    };
+    let mut provider = shipped.provider();
+    let ran = super::parts_law::parts_from_the_whole(&mut provider);
+    super::parts_law::passes_the_seats_cases(&mut provider);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(ran, (96, 0));
+    let shipped = Shipped::named().expect("the package named above");
+    small_batches(shipped.provider(), &shipped.place());
+    let shipped = Shipped::named().expect("the package named above");
+    permitted_sets(shipped.provider(), &shipped.place());
 }
