@@ -3511,10 +3511,16 @@ impl CaptureWork {
         sessions.sort_unstable();
         sessions.dedup();
         sessions.push(None);
-        let kernel = self
-            .kernel
-            .kernel_store()
-            .map_err(|_| "kernel_unavailable")?;
+        let opening = kernel_routes::KernelOutcome::unavailable(
+            kernel_routes::UnavailableReason::StoreStarting,
+        );
+        let kernel = self.kernel.kernel_store().map_err(|state| {
+            if state == opening {
+                native::STORE_OPENING
+            } else {
+                "kernel_unavailable"
+            }
+        })?;
         select_existing_memories(
             &kernel,
             &self.reader,

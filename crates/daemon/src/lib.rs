@@ -16167,7 +16167,7 @@ impl CompositeComponent for Handler {
     fn resources(&self) -> ResourceDeclaration {
         ResourceDeclaration {
             retained_resident_bytes: DECLARED_RETAINED_RESIDENT_BYTES,
-            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS,
+            general_task_hold_bound: TRANSFORM_ADMISSION_PERMITS + kernel_routes::OPEN_WAITS,
             ..ResourceDeclaration::default()
         }
     }
@@ -22192,6 +22192,8 @@ mod tests {
     mod candidate_pass_tests;
     #[path = "capture_consent_tests.rs"]
     mod capture_consent_tests;
+    #[path = "capture_while_the_store_opens_tests.rs"]
+    mod capture_while_the_store_opens_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]
