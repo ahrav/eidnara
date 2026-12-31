@@ -1295,7 +1295,8 @@ each case that needs one as not served, and which leaves the cases that need `ca
 provider answers and, where a case file states it, to that file. For the steps that no case file states, the page says
 why none can or which open ticket they wait for, and names the standing test where one holds them. The case files stand
 in `crates/portable-conformance/fixtures` and `crates/portable-conformance/fixtures-version-2` of a checkout of the
-default branch, under names that begin `shared-case-2-` and `shared-case-3-`, and for one step in `write-put.json`.
+default branch, under names that begin `shared-case-2-` and `shared-case-3-`, and for three steps in `write-put.json`,
+`write-acceptance-without-a-repository.json` and `return-behind-a-loss.json`.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
