@@ -34,7 +34,7 @@
  },
  "an archive of another workspace": {
   "status": 0,
-  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T21:54:10Z\"}",
+  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T22:16:50Z\"}",
   "unchanged": true,
   "equal": true
  },
@@ -54,12 +54,12 @@
   "whole_answer_with_other_results": 20
  },
  "a wait of 15 s behind the workspace's own puts": {
-  "ms": 15005,
+  "ms": 15004,
   "unchanged": false,
   "equal": true
  },
  "a second wait of 15 s": {
-  "ms": 15001,
+  "ms": 15002,
   "unchanged": true,
   "equal": true
  }

@@ -34,12 +34,12 @@
  },
  "an archive of another workspace": {
   "status": 0,
-  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T21:27:44Z\"}",
+  "printed": "{\"state\":\"archived\",\"at\":\"2026-12-31T22:11:49Z\"}",
   "unchanged": true,
   "equal": true
  },
  "a wait of 15 s behind the operator's acts": {
-  "ms": 15003,
+  "ms": 15002,
   "unchanged": true,
   "equal": true
  },
@@ -54,7 +54,7 @@
   "whole_answer_with_other_results": 20
  },
  "a wait of 15 s behind the workspace's own puts": {
-  "ms": 15004,
+  "ms": 15005,
   "unchanged": false,
   "equal": true
  },

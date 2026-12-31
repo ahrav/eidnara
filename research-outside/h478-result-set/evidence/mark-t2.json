@@ -2,7 +2,7 @@
  {
   "event": "mark_stale",
   "where": "the host's workspace",
-  "the_mark_said": "{\"object_id\":\"mem_437f923713c2bfde4b2d556a4280d007\",\"revision\":1} (status 0)",
+  "the_mark_said": "{\"object_id\":\"mem_dde5a520cee2e232602e31eac3de73e4\",\"revision\":1} (status 0)",
   "held_labels": [
    "inferred",
    "inferred"
@@ -25,7 +25,7 @@
  {
   "event": "explicit_reject",
   "where": "the host's workspace",
-  "the_mark_said": "{\"object_id\":\"mem_e73fcb4e63398bca652e0059275c1bfe\",\"revision\":1} (status 0)",
+  "the_mark_said": "{\"object_id\":\"mem_713c1cc933749b09a2f292d70739aa66\",\"revision\":1} (status 0)",
   "held_labels": [
    "inferred",
    "inferred"
@@ -48,7 +48,7 @@
  {
   "event": "quarantine",
   "where": "the host's workspace",
-  "the_mark_said": "{\"object_id\":\"mem_681f09f2e1b3c98b441ace1bc3c22f68\",\"revision\":1} (status 0)",
+  "the_mark_said": "{\"object_id\":\"mem_25842e483fd4b96061777cdf76282ec7\",\"revision\":1} (status 0)",
   "held_labels": [
    "inferred",
    "inferred"
@@ -71,7 +71,7 @@
  {
   "event": "mark_stale",
   "where": "a neighbour workspace",
-  "the_mark_said": "{\"object_id\":\"mem_95a19c14895285bf8313e4945bf504a9\",\"revision\":1} (status 0)",
+  "the_mark_said": "{\"object_id\":\"mem_eb97db7821864e7a96561a37745db7c9\",\"revision\":1} (status 0)",
   "held_labels": [
    "inferred",
    "inferred"
@@ -94,7 +94,7 @@
  {
   "event": "explicit_reject",
   "where": "a neighbour workspace",
-  "the_mark_said": "{\"object_id\":\"mem_52c0fec295b04ec6256e4af9c6e663de\",\"revision\":1} (status 0)",
+  "the_mark_said": "{\"object_id\":\"mem_e82eb6ea1243e873854cbbd142b92ed8\",\"revision\":1} (status 0)",
   "held_labels": [
    "inferred",
    "inferred"

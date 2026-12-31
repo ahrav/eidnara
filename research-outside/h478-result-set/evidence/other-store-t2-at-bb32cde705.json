@@ -1,0 +1,78 @@
+{
+ "second_store_put": {
+  "request_id": "w2",
+  "outcome": "written",
+  "key": "mem_7f5b5a1432252e99ef22cdb829218809",
+  "revision": 1
+ },
+ "first_store_find": {
+  "request_id": "f2",
+  "results": [
+   {
+    "source": "memory",
+    "key": "mem_7530825a59dd3bbb1ff77097e5ae5adb",
+    "revision": 1,
+    "label": "inferred",
+    "provenance": {
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   },
+   {
+    "source": "memory",
+    "key": "mem_5e92c43f5db5d10f0ba123dbccb098aa",
+    "revision": 1,
+    "label": "inferred",
+    "provenance": {
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ],
+  "sources": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ],
+  "state": "bc45c6b887211b9bd6ed26148a49ad6f"
+ },
+ "second_store_answer_to_the_first_stores_state": {
+  "request_id": "f2",
+  "results": [],
+  "sources": [
+   {
+    "outcome": "unchanged",
+    "source": "memory"
+   }
+  ],
+  "state": "bc45c6b887211b85027b5bb12dd92203"
+ },
+ "second_store_new_find": {
+  "request_id": "f3",
+  "results": [
+   {
+    "source": "memory",
+    "key": "mem_7f5b5a1432252e99ef22cdb829218809",
+    "revision": 1,
+    "label": "inferred",
+    "provenance": {
+     "scope": "workspace",
+     "author": "p-1"
+    }
+   }
+  ],
+  "sources": [
+   {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  ]
+ },
+ "second_store_read_of_the_held_pair": {
+  "request_id": "r4",
+  "outcome": "missing"
+ }
+}

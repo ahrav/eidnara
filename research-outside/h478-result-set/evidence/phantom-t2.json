@@ -38,7 +38,7 @@
      "source": "memory"
     }
    ],
-   "state": "38125f79b00a47980ff90faf9ac7c5aa"
+   "state": "bf91a24679e777b97d12cfc777422ba0"
   },
   "read_answers": [
    {
@@ -112,7 +112,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_3886b7e616968c30999c38b1d4857709",
+     "key": "mem_0e38ee3854907994090bc6d3ee383389",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -122,7 +122,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_f7cc5212b11e55244b08017f9fb9f4ab",
+     "key": "mem_919413199f124a7b33fc7b71e44e1188",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -138,7 +138,7 @@
      "freshness": "current"
     }
    ],
-   "state": "906b482adeca00997e90398bc955a0fc"
+   "state": "4cc4dfdfa83c1ade87147976af97756f"
   },
   "read_answers": [
    {
@@ -212,7 +212,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_0fb5be0578c82721747ebedbaa3d5e79",
+     "key": "mem_600fbcd20d3207e968d56fbeb8f62487",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -222,7 +222,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_d9566a1fa32d09f0681ea1f11cbebaae",
+     "key": "mem_18abb78b050e4328cb4e2f76c7d98595",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -238,7 +238,7 @@
      "freshness": "current"
     }
    ],
-   "state": "19e2019094f0dfde9fecfbe4f59f45c9"
+   "state": "eb6c4a286e637e696a155afbf024cef6"
   },
   "read_answers": [
    {
@@ -312,7 +312,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_56bb65997dfabba07ac138e05bab6e26",
+     "key": "mem_356cabc710f4e97aa7f563d31a57399c",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -322,7 +322,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_08fd1d844e42bd19176765dad027125e",
+     "key": "mem_a8f5cb9bf7ccd3b89d47b41536b01816",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -338,7 +338,7 @@
      "freshness": "current"
     }
    ],
-   "state": "c76501ed3fb59831040f460a6fda4b0a"
+   "state": "a61ba2816f6ba8e19bcc1a2d166827f7"
   },
   "read_answers": [
    {
@@ -412,7 +412,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_919a7a6ca0454a19713e2f2aeb0cf9c0",
+     "key": "mem_aa318044be085dbfe87a54e0962107c2",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -422,7 +422,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_5399c954badbddb47963120badf74a62",
+     "key": "mem_e1d3048cba6a46d10e1873564c4ff1e2",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -438,7 +438,7 @@
      "freshness": "current"
     }
    ],
-   "state": "00fe8f2ca2cb841711a178d21fdc3ba8"
+   "state": "8ef8f27bd21f0cbcfdef1185ea9da0be"
   },
   "read_answers": [
    {
@@ -512,7 +512,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_cc3008d0c649d39e01ac8e7b82d63517",
+     "key": "mem_2c6bcb8b675d14df0921ef7feccd9ec9",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -522,7 +522,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_505514296c9c2a5c9e482f713844007d",
+     "key": "mem_d9c72bc508ca3824d9a999064fb193d1",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -538,13 +538,13 @@
      "freshness": "current"
     }
    ],
-   "state": "47d56b2b2df456b851bd85627bcdf3e4"
+   "state": "d058f6907a489d773b1311a6cc72c827"
   },
   "read_answers": [
    {
     "request_id": "r3",
     "outcome": "changed",
-    "key": "mem_6b1876413bf7706fada65b11d7ff56dc",
+    "key": "mem_4258030b4883df10080b95a1c96ed944",
     "revision": 2
    },
    {
@@ -618,7 +618,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_7dd4c18251332830c9cf0442f5d84353",
+     "key": "mem_150b5238bf7bec6dbf3c11f13f0619cd",
      "revision": 2,
      "label": "inferred",
      "provenance": {
@@ -628,7 +628,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_98145d1c898589d1206cc02c49e672f1",
+     "key": "mem_5d1916ee37eb6516e2a3a1d86af5a295",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -644,7 +644,7 @@
      "freshness": "current"
     }
    ],
-   "state": "f1c2e67892ff38c324a98a5c703999d0"
+   "state": "54ceebc8adb2f11c8f96db6b2e3d0d77"
   },
   "read_answers": [
    {
@@ -667,7 +667,7 @@
    {
     "request_id": "r4",
     "outcome": "changed",
-    "key": "mem_7dd4c18251332830c9cf0442f5d84353",
+    "key": "mem_150b5238bf7bec6dbf3c11f13f0619cd",
     "revision": 2
    },
    {
@@ -724,7 +724,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_92ffb3f4d9e43dda1faea04597200167",
+     "key": "mem_5bad7e212cd9adabc25e1803cff3fcc3",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -734,7 +734,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_50b9fd055541a6e93b81a87de7f97fd4",
+     "key": "mem_ff5ddb68181f702e92f6737c2538bb7e",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -750,7 +750,7 @@
      "freshness": "current"
     }
    ],
-   "state": "0abe22cbd2133e491627da9319133a41"
+   "state": "9cbe4e6b6e3d444b69dc75664fdc741a"
   },
   "read_answers": [
    {
@@ -811,7 +811,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_a8a73ecf9af02b6808596b39c78681a7",
+     "key": "mem_31ca9fc30769a8c0b28d86f30884020f",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -821,7 +821,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_5d14566c5092fbeb9f31c75863e8d9eb",
+     "key": "mem_a928191e9ea796c5e06097480274db7f",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -837,7 +837,7 @@
      "freshness": "current"
     }
    ],
-   "state": "fe83c78021a0c9c1e93927fc2f510964"
+   "state": "abaf12504c6741a4cf3a16cd83bbd1ae"
   },
   "read_answers": [
    {
@@ -898,7 +898,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_24cafb1ccbd934f60e3ed3c43c331534",
+     "key": "mem_c1673b7e732028324f6cb2214571653a",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -908,7 +908,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_550e88ab2bfaf077ce0a12b9b5a5aead",
+     "key": "mem_bef083f7b44797f44f0a4006f0da05d0",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -924,7 +924,7 @@
      "freshness": "current"
     }
    ],
-   "state": "f22a359c7fccb211454f12fbe2d4bb30"
+   "state": "e7aa4eb1369b3fcae42717e06aa33ff8"
   },
   "read_answers": [
    {
@@ -1000,7 +1000,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_b0bb0bb0bc07b66b789caf526744349e",
+     "key": "mem_4475094a740097cab708a311a6b8cd7d",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1010,7 +1010,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_9398db36f408e10644c5a3f4c5480645",
+     "key": "mem_95ecffe84aa5019b086421453cd6c28d",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1026,7 +1026,7 @@
      "freshness": "current"
     }
    ],
-   "state": "c2f1a084e7ea2fa977a0ea232c8fdc69"
+   "state": "553f1ed04407a5547422af14a551169f"
   },
   "read_answers": [
    {
@@ -1088,7 +1088,7 @@
      "freshness": "current"
     }
    ],
-   "state": "0513a1af265776ea29f54a3610d26d0b"
+   "state": "28e7974f23fbd9a0336dde5c0a3a9708"
   },
   "read_answers": [
    {
@@ -1136,7 +1136,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_c7c6c2a1e4b081094a3e79e485c4f68a",
+     "key": "mem_3819f046c450e0f0a29c5749e61a63ec",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1146,7 +1146,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_4afc480a5b33927c144886e7b913d5ed",
+     "key": "mem_2170d7a1f37c9f1d375dd097df233eec",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1162,7 +1162,7 @@
      "freshness": "current"
     }
    ],
-   "state": "38f21d51bae680e7201035999e78f5de"
+   "state": "1f5fc83b72bab52a900ba976bc881ed5"
   },
   "read_answers": [
    {
@@ -1224,7 +1224,7 @@
   ],
   "verdict": "told, and equal behind the rule",
   "operator_said": [
-   "{\"state\":\"archived\",\"at\":\"2026-12-31T21:26:35Z\"} eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 0)"
+   "{\"state\":\"archived\",\"at\":\"2026-12-31T22:10:39Z\"} eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h478.FF87Xn/c-phantom (status 0)"
   ],
   "expected_state": "the new result",
   "expected_answer": {
@@ -1284,7 +1284,7 @@
    "results": [
     {
      "source": "memory",
-     "key": "mem_f9c1b939d143f3aa766da6d31ce9b21b",
+     "key": "mem_c95bbf719a8dd7a9178246bdf224c209",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1294,7 +1294,7 @@
     },
     {
      "source": "memory",
-     "key": "mem_4742666c4b577d8663a7ef0fcea65620",
+     "key": "mem_9b87e0e3b087dc7e7b1c7c6bf44b5ea5",
      "revision": 1,
      "label": "inferred",
      "provenance": {
@@ -1310,7 +1310,7 @@
      "freshness": "current"
     }
    ],
-   "state": "1944b8b689dc1a90622a23bcda23aca3"
+   "state": "968e8dc208572a508c75d882ee449aac"
   },
   "read_answers": [
    {
@@ -1319,7 +1319,7 @@
     "revision": 1,
     "content": {
      "category": "REJECTED_APPROACH",
-     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798752397582",
+     "summary": "Trigger: harbor dredging\nRejected strategy: dredge at noon\nRejection reason: the tide\nExpires at: 1798755041988",
      "rationale": ""
     },
     "provenance": {

@@ -11,7 +11,9 @@ product has that rule inside already (`KernelStore::changed_since`, which the da
 measures the gap on the default branch's tip and prototypes the rule handed through the contract to the host.
 
 **The builds.** x86_64 Linux, 96 cores. Two kinds, each of the tip `ea0815e01d` and of the branch (the prototype's
-first form is commit `26772454ce`, its second form `bb32cde705`). (1) `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
+first form is commit `26772454ce`, its second form `bb32cde705`, and `5a57563495` puts the gateway's data root into
+the word; the cost runs 1 to 3 are of `bb32cde705`, every other run of the second form of `5a57563495`). (1)
+`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
 cargo build --release -p daemon --bin eidnara-host --locked`: the release profile with debug assertions on, which
 takes a development payload (the one `crates/daemon/tests/portable_build.rs` starts); evidence `*-tip*`, `*-t1*`,
 `*-t2*`. (2) The plain release build on a production payload (`bun scripts/build-host-payload.ts --release --out
@@ -22,7 +24,7 @@ copied to `target/host-inputs/<sha256>` and checked against the lock), and not b
 release's. One daemon a data root; every gateway is the process `eidnara-host gateway` bound at version 2. No model
 and no harness take part.
 
-**The prototype** (`crates/`, 330 lines added and 17 removed in 8 source files, comments among them, and 7 lines in 5
+**The prototype** (`crates/`, 336 lines added and 17 removed in 8 source files, comments among them, and 7 lines in 5
 test files).
 
 - A Find may carry `expected_state`, a string of at most 128 bytes; the empty string asks for the word alone. Its
@@ -30,7 +32,8 @@ test files).
 - A Find whose `expected_state` is a word of its binding, behind which nothing that the binding may be served has
   changed, is answered with no results, the outcome `unchanged` for each source, and the `state` to expect from then
   on. No record is read. Every other Find is answered whole, as before, with its new `state`.
-- The word holds the store's commit sequence at the scan under a mask, a digest of it with the workspace's root and
+- The word holds the store's commit sequence at the scan under a mask, a digest of it with the gateway's data root,
+  the workspace's root and
   the principal, and, where a result is a rejected approach with an `Expires at`, the earliest such instant behind a
   full stop; a word whose instant has come is answered whole.
 - The gateway asks the daemon by `kernel.read` with an empty `object_ids` and `since`; the daemon answers from
@@ -56,7 +59,9 @@ test files).
 - `bytes.ts`: the SHA-256 of the answers to 8 Finds and 12 Reads that name no state, for two builds on one root.
 - `restart.ts`: a held state across a new gateway and across a stop and a start of the daemon.
 - `mark.ts`: a changed label behind a held result, by a scratch build whose patch stands in the file's header.
-- `other-store.ts`: the word of a state taken to a second data root that holds a workspace of the same name.
+- `other-store.ts`: the word of a state taken to a second data root that holds a workspace of the same name
+  (`evidence/other-store-t2-at-bb32cde705.json` holds the wrong `unchanged` of the commit before the data root went
+  into the word).
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip, `*-t1*` from the first form, `*-t2*` from the second, `*-prod-*` from the
   production payloads.
