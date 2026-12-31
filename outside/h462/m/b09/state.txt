@@ -1,0 +1,2 @@
+cwd=proj
+env OPENCODE_CONFIG_CONTENT={"plugin":["@tarquinen/opencode-dcp@latest"]}

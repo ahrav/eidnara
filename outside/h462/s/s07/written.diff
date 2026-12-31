@@ -1,0 +1,7 @@
+1c1,4
+< 03a1de5ca031696a  h/.config/opencode/opencode.json
+---
+> b3b6cd6b16a35d20  h/.config/eidnara/eidnara.jsonc
+> 663a068e76d264d0  h/.config/opencode/.gitignore
+> a55adb60850c356f  h/.config/opencode/opencode.json
+> 6a364f3dce7ba82a  h/.config/opencode/tui.json

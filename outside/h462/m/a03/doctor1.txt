@@ -1,0 +1,27 @@
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+◆  PASS OpenCode 1.19.6 installed
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+●  Eidnara CLI v0.1.0
+◆  PASS OpenCode config: <W>/h/.config/opencode/opencode.jsonc
+◆  PASS Eidnara user config: <W>/h/.config/eidnara/eidnara.jsonc
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+◆  PASS Eidnara config loads successfully
+◆  PASS Plugin registered in opencode.jsonc (file://<S>/tip/packages/opencode-plugin)
+●  Project: <W>/proj. Memory is kept under this path; another worktree or clone has its own.
+●  Fold authority: Eidnara folds (summarizer chain: anthropic/claude-haiku-4-5)
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+■  FAIL Conflict: OpenCode prune is enabled (compaction.prune=true)
+●    Run 'doctor --force' to repair these conflicts
+●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: a conflict named above turns Eidnara off. One that was kept before stays.
+●  This shell has no ANTHROPIC_API_KEY. The daemon asks anthropic/claude-haiku-4-5 to fold history and sort memories, with the one from the environment that OpenCode or Pi starts in, and a sign-in inside OpenCode or Pi does not serve for that. Set it there before you start, or name a model first whose key you have. A charge goes to that key or account.
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file://<S>/tip/packages/opencode-plugin)
+●  Log file: <W>/t/eidnara-1001/opencode/eidnara.log (not yet created)
+■  FAIL The daemon package that the plugin needs is missing or damaged (unsupported_install_layout), so no daemon can start. Remediation: use_supported_install_layout.
+
+│  Summary: PASS 9 / WARN 0 / FAIL 2
+└  Found 2 issue(s) that need manual attention.
+
+exit=1

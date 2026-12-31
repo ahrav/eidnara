@@ -1,0 +1,11 @@
+timestamp=2026-12-31T18:18:18.221Z level=INFO run=e9eeb3af message="creating instance" directory=<W>/proj
+timestamp=2026-12-31T18:18:18.222Z level=INFO run=e9eeb3af message=fromDirectory directory=<W>/proj
+timestamp=2026-12-31T18:18:18.246Z level=INFO run=e9eeb3af message=bootstrapping directory=<W>/proj
+timestamp=2026-12-31T18:18:18.251Z level=INFO run=e9eeb3af message=loading path=<W>/h/.config/opencode/config.json
+timestamp=2026-12-31T18:18:18.251Z level=INFO run=e9eeb3af message=loading path=<W>/h/.config/opencode/opencode.json
+timestamp=2026-12-31T18:18:18.251Z level=INFO run=e9eeb3af message=loading path=<W>/h/.config/opencode/opencode.jsonc
+timestamp=2026-12-31T18:18:18.255Z level=INFO run=e9eeb3af message=loading path=<W>/proj/opencode.json
+timestamp=2026-12-31T18:19:50.657Z level=INFO run=e9eeb3af message="all LSPs are disabled"
+timestamp=2026-12-31T18:19:50.658Z level=INFO run=e9eeb3af message="all formatters are disabled"
+timestamp=2026-12-31T18:19:50.659Z level=INFO run=e9eeb3af message=init
+timestamp=2026-12-31T18:19:50.661Z level=INFO run=e9eeb3af message="disposing instance" directory=<W>/proj

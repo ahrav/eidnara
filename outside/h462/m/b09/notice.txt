@@ -1,0 +1,5 @@
+⚠️ Eidnara is disabled due to conflicting configuration:
+
+• opencode-dcp plugin is installed — it conflicts with Eidnara's context management
+
+Fix: run `eidnara doctor`

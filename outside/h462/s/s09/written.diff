@@ -1,0 +1,8 @@
+0a1
+> b3b6cd6b16a35d20  h/.config/eidnara/eidnara.jsonc
+2,3c3,4
+< b7bcfca15add120c  h/.config/opencode/opencode.jsonc
+< 92e307b4ac213928  h/.config/opencode/tui.json
+---
+> 35f6e2c418be3986  h/.config/opencode/opencode.jsonc
+> d88236ebc4e3c252  h/.config/opencode/tui.json

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    "file://<S>/tip/packages/opencode-plugin",
+    [
+      "@tarquinen/opencode-dcp",
+      {}
+    ]
+  ],
+  "compaction": {
+    "auto": false,
+    "prune": false
+  },
+  "plugin_origins": [
+    {
+      "spec": "file://<S>/tip/packages/opencode-plugin",
+      "source": "<W>/h/.config/opencode",
+      "scope": "global"
+    },
+    {
+      "spec": [
+        "@tarquinen/opencode-dcp",
+        {}
+      ],
+      "source": "<W>/h/.config/opencode",
+      "scope": "global"
+    }
+  ],
+  "agent": {},
+  "mode": {},
+  "command": {
+    "dcp-compress": {
+      "template": "",
+      "description": "Trigger DCP manual compression with: /dcp-compress [focus]"
+    }
+  },
+  "username": "unknown",
+  "experimental": {
+    "primary_tools": [
+      "compress"
+    ]
+  },
+  "permission": {
+    "compress": "allow"
+  }
+}

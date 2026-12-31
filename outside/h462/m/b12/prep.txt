@@ -1,0 +1,21 @@
+prep: opencode plugin -g @tarquinen/opencode-dcp@latest
+
+┌  Install plugin @tarquinen/opencode-dcp@latest
+│
+◇  Plugin package ready
+│
+◇  Detected server + tui targets
+│
+◒  Updating plugin config◇  Plugin config updated
+│
+●  Added to <W>/h/.config/opencode/opencode.jsonc
+│
+●  Added to <W>/h/.config/opencode/tui.jsonc
+│
+◆  Installed @tarquinen/opencode-dcp@latest
+│
+●  Scope: global (<W>/h/.config/opencode)
+│
+└  Done
+
+exit=0

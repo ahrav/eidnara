@@ -1,0 +1,50 @@
+diff -ruN before.files/h/.config/eidnara/eidnara.jsonc after.files/h/.config/eidnara/eidnara.jsonc
+--- before.files/h/.config/eidnara/eidnara.jsonc	1970-01-01 00:00:00.000000000 +0000
++++ after.files/h/.config/eidnara/eidnara.jsonc	2026-12-31 18:32:10.811598011 +0000
+@@ -0,0 +1,14 @@
++{
++  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
++  "history_summarizer": {
++    "model": "anthropic/claude-haiku-4-5"
++  },
++  "memory": {
++    "pasted_text": {
++      "enabled": false
++    }
++  },
++  "context_researcher": {
++    "disable": true
++  }
++}
+diff -ruN before.files/h/.config/opencode/.gitignore after.files/h/.config/opencode/.gitignore
+--- before.files/h/.config/opencode/.gitignore	1970-01-01 00:00:00.000000000 +0000
++++ after.files/h/.config/opencode/.gitignore	2026-12-31 18:32:10.811598011 +0000
+@@ -0,0 +1,5 @@
++node_modules
++package.json
++package-lock.json
++bun.lock
++.gitignore
+\ No newline at end of file
+diff -ruN before.files/h/.config/opencode/opencode.json after.files/h/.config/opencode/opencode.json
+--- before.files/h/.config/opencode/opencode.json	2026-12-31 18:30:42.341388036 +0000
++++ after.files/h/.config/opencode/opencode.json	2026-12-31 18:32:10.821598034 +0000
+@@ -1 +1,7 @@
+-{"plugin": ["oh-my-opencode"]}
++{
++  "$schema": "https://opencode.ai/config.json",
++  "plugin": [
++    "oh-my-openagent",
++    "file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin"
++  ],"compaction": {"auto":false,"prune":false}
++}
+diff -ruN before.files/h/.config/opencode/tui.json after.files/h/.config/opencode/tui.json
+--- before.files/h/.config/opencode/tui.json	1970-01-01 00:00:00.000000000 +0000
++++ after.files/h/.config/opencode/tui.json	2026-12-31 18:32:10.821598034 +0000
+@@ -0,0 +1,6 @@
++{
++  "plugin": [
++    "oh-my-openagent",
++    "file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin"
++  ]
++}

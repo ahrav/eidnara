@@ -1,0 +1,234 @@
+{
+ "arm": "control",
+ "startDirectory": "<project>/packages/app",
+ "pluginSaid": [
+  "[eidnara] no conflicts detected, plugin enabled"
+ ],
+ "storedMessages": 38,
+ "storedOwnSummaries": 0,
+ "storedCompactionParts": 0,
+ "ownSummaryCalls": 0,
+ "passes": [
+  "HARD/first_render/served_from=transform/applied=true/in=1/out=3/row=1",
+  "HARD/epoch_change/served_from=transform/applied=true/in=3/out=5/row=3",
+  "SOFT+/none/served_from=transform/applied=true/in=5/out=7/row=4",
+  "SOFT+/none/served_from=transform/applied=true/in=7/out=9/row=6",
+  "SOFT+/none/served_from=transform/applied=true/in=9/out=11/row=8",
+  "SOFT+/none/served_from=transform/applied=true/in=11/out=13/row=10",
+  "HARD/coverage_fold/served_from=transform/applied=true/in=13/out=11/row=16",
+  "HARD/pressure_refold/served_from=transform/applied=true/in=12/out=5/row=28",
+  "HARD/pressure_refold/served_from=transform/applied=true/in=6/out=5/row=35",
+  "HARD/pressure_refold/served_from=transform/applied=true/in=6/out=5/row=42",
+  "HARD/pressure_refold/served_from=transform/applied=true/in=6/out=5/row=49",
+  "SOFT+/none/served_from=transform/applied=true/in=6/out=7/row=50",
+  "SOFT+/none/served_from=transform/applied=true/in=8/out=9/row=52",
+  "SOFT+/none/served_from=transform/applied=true/in=10/out=11/row=54",
+  "SOFT+/none/served_from=transform/applied=true/in=12/out=13/row=56",
+  "HARD/pressure_refold/served_from=transform/applied=true/in=14/out=10/row=63",
+  "SOFT+/none/served_from=transform/applied=true/in=11/out=12/row=64",
+  "SOFT+/none/served_from=transform/applied=true/in=13/out=14/row=66",
+  "SOFT+/none/served_from=transform/applied=true/in=15/out=16/row=67"
+ ],
+ "rows": [
+  {
+   "turn": "fold-1",
+   "kind": "other",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Generate a title for this conversation: \",\"cache_control\":{\"type\":\"ephemeral\"}},{\"type\":\"text\",\"text\"",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 1,
+   "bytes": 10274
+  },
+  {
+   "turn": "fold-1",
+   "kind": "main",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history></session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materializati",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 1,
+   "bytes": 10341
+  },
+  {
+   "turn": "fold-2",
+   "kind": "main",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history></session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materializati",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 3,
+   "bytes": 20542
+  },
+  {
+   "turn": "fold-3",
+   "kind": "main",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history></session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materializati",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 5,
+   "bytes": 30743
+  },
+  {
+   "turn": "fold-4",
+   "kind": "main",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history></session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materializati",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 7,
+   "bytes": 40944
+  },
+  {
+   "turn": "fold-5",
+   "kind": "main",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history></session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materializati",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 9,
+   "bytes": 51145
+  },
+  {
+   "turn": "fold-6",
+   "kind": "main",
+   "fold": "",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history></session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materializati",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 11,
+   "bytes": 61348
+  },
+  {
+   "turn": "fold-7",
+   "kind": "main",
+   "fold": "1-4",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> ## 1-4 · messages 1 to 4 messages 1 to 4 </session-history>\"},{\"type\":\"text\",\"text\"",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 9,
+   "bytes": 51194
+  },
+  {
+   "turn": "fold-8",
+   "kind": "main",
+   "fold": "10-12",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-9 have no summary here.  ## 10-12 · messages 10 to 12 messages 10 to 12 ",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 3,
+   "bytes": 20634
+  },
+  {
+   "turn": "fold-9",
+   "kind": "main",
+   "fold": "13-14",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-12 have no summary here.  ## 13-14 · messages 13 to 14 messages 13 to 14",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 3,
+   "bytes": 20635
+  },
+  {
+   "turn": "fold-10",
+   "kind": "main",
+   "fold": "15-16",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-14 have no summary here.  ## 15-16 · messages 15 to 16 messages 15 to 16",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 3,
+   "bytes": 20636
+  },
+  {
+   "turn": "statement",
+   "kind": "main",
+   "fold": "17-18",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-16 have no summary here.  ## 17-18 · messages 17 to 18 messages 17 to 18",
+   "statement": true,
+   "eidnaraTools": 4,
+   "messages": 3,
+   "bytes": 10618
+  },
+  {
+   "turn": "later-12",
+   "kind": "main",
+   "fold": "17-18",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-16 have no summary here.  ## 17-18 · messages 17 to 18 messages 17 to 18",
+   "statement": true,
+   "eidnaraTools": 4,
+   "messages": 5,
+   "bytes": 20823
+  },
+  {
+   "turn": "later-13",
+   "kind": "main",
+   "fold": "17-18",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-16 have no summary here.  ## 17-18 · messages 17 to 18 messages 17 to 18",
+   "statement": true,
+   "eidnaraTools": 4,
+   "messages": 7,
+   "bytes": 31028
+  },
+  {
+   "turn": "later-14",
+   "kind": "main",
+   "fold": "17-18",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-16 have no summary here.  ## 17-18 · messages 17 to 18 messages 17 to 18",
+   "statement": true,
+   "eidnaraTools": 4,
+   "messages": 9,
+   "bytes": 41233
+  },
+  {
+   "turn": "over",
+   "kind": "main",
+   "fold": "17-18",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-16 have no summary here.  ## 17-18 · messages 17 to 18 messages 17 to 18",
+   "statement": true,
+   "eidnaraTools": 4,
+   "messages": 11,
+   "bytes": 42610
+  },
+  {
+   "turn": "behind-1",
+   "kind": "main",
+   "fold": "19-23",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-18 have no summary here.  ## 19-23 · messages 19 to 23 messages 19 to 23",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 9,
+   "bytes": 22259
+  },
+  {
+   "turn": "behind-2",
+   "kind": "main",
+   "fold": "19-23",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-18 have no summary here.  ## 19-23 · messages 19 to 23 messages 19 to 23",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 11,
+   "bytes": 22408
+  },
+  {
+   "turn": "behind-3",
+   "kind": "main",
+   "fold": "19-23",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-18 have no summary here.  ## 19-23 · messages 19 to 23 messages 19 to 23",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 13,
+   "bytes": 22557
+  },
+  {
+   "turn": "behind-4",
+   "kind": "main",
+   "fold": "19-23",
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<session-history> Messages 1-18 have no summary here.  ## 19-23 · messages 19 to 23 messages 19 to 23",
+   "statement": false,
+   "eidnaraTools": 4,
+   "messages": 15,
+   "bytes": 22706
+  }
+ ]
+}

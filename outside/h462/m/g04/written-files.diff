@@ -1,0 +1,6 @@
+diff -ru before.files/proj/opencode.json after.files/proj/opencode.json
+--- before.files/proj/opencode.json	2026-12-31 18:38:54.652543578 +0000
++++ after.files/proj/opencode.json	2026-12-31 18:38:55.662545944 +0000
+@@ -1 +1 @@
+-{"$schema": "https://opencode.ai/config.json", "compaction": {"auto": true}}
++{"$schema": "https://opencode.ai/config.json", "compaction": {"auto": false}}

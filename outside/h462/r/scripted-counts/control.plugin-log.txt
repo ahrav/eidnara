@@ -1,0 +1,390 @@
+[2026-12-31T18:23:33.192Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T18:23:33.195Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T18:23:33.197Z] [eidnara] no conflicts detected, plugin enabled
+[2026-12-31T18:23:33.205Z] [rpc] server listening on 127.0.0.1:44853
+[2026-12-31T18:23:33.208Z] [eidnara] conflict-warning: Desktop state file not found at /data/tsw/tmp/h462.zUcEEk/r/t/opencode-e2e-mybw6wzewdji/config/ai.opencode.desktop/opencode.global.dat
+[2026-12-31T18:23:33.208Z] [eidnara] cleanup: no active Desktop session found
+[2026-12-31T18:23:33.701Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:33.702Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:33.717Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] system-prompt-hash skipped (OpenCode internal agent: title/summary/compaction)
+[2026-12-31T18:23:33.731Z] [eidnara][global] models-dev-cache: API layer loaded 30 model metadata entries
+[2026-12-31T18:23:33.847Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=2.7ms phase=capture boundary_index=0 verified=0 taped=false
+[2026-12-31T18:23:33.848Z] [eidnara][global] window-geometry: usable hard limit clamped for mock-anthropic/mock-sonnet: 21808 → 22500 (overlay/provider inversion)
+[2026-12-31T18:23:33.856Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.3ms
+[2026-12-31T18:23:33.856Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=wire-build
+[2026-12-31T18:23:33.857Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T18:23:33.857Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.2ms
+[2026-12-31T18:23:33.971Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=113.4ms page=1/1
+[2026-12-31T18:23:33.971Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=110.4 apply_once=79.8 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.6 selection=0.1 build_output=0.3 store_commit=27.5 trigger=6.8 trigger_boundary=0.5 trigger_eval=0.5 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.2 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=3.0
+[2026-12-31T18:23:33.971Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T18:23:33.973Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=2.1ms
+[2026-12-31T18:23:33.974Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:33.974Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.5ms
+[2026-12-31T18:23:33.974Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=3 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=10790 invocation_charged=3854 history_budget=843 elapsed=171.3 ms module=110.4 ms stages=prefix_guard:3.3 prepare:7.2 wire_build:0.5 wire_messages:1 serialize:0.2 transport:113.4 transport_pages:1 transport_bytes:11859 apply:2.6 other:44.1 work=scanned:0 charged:109179 retained:34968
+[2026-12-31T18:23:33.975Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":171,"daemon_ms":110,"messages":3}
+[2026-12-31T18:23:34.411Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:34.411Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] system prompt hash initialized: 533fd6f55fcd2b21bc0e4e2e4ed73c04 (len=19976)
+[2026-12-31T18:23:34.440Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:34.441Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=5000 percentage=22.2%
+[2026-12-31T18:23:34.457Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=3000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:34.457Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=5000 percentage=22.2%
+[2026-12-31T18:23:34.773Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:34.773Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:34.786Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.7ms phase=capture boundary_index=0 verified=0 taped=true
+[2026-12-31T18:23:34.794Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.2ms
+[2026-12-31T18:23:34.794Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:34.794Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:34.794Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T18:23:34.818Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=23.9ms page=1/1
+[2026-12-31T18:23:34.818Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=20.4 apply_once=14.7 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.3 selection=0.1 build_output=0.4 store_commit=7.0 trigger=1.5 trigger_boundary=0.7 trigger_eval=0.1 projection_cache_store=0.0 native_attach=0.1 retained_size=0.0 snapshot_store=0.0 post_attach=0.2 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T18:23:34.818Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:34.820Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=1.5ms
+[2026-12-31T18:23:34.820Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:34.820Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:34.820Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=epoch_change served_from=transform in=3 out=5 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=22614 invocation_charged=8078 history_budget=843 elapsed=35.6 ms module=20.4 ms stages=prefix_guard:1.1 prepare:7.2 wire_build:0.3 wire_messages:3 serialize:0.0 transport:23.9 transport_pages:1 transport_bytes:23926 apply:1.5 other:1.6 work=scanned:0 charged:235735 retained:74498
+[2026-12-31T18:23:34.820Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":36,"daemon_ms":20,"messages":5}
+[2026-12-31T18:23:34.825Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:34.845Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=6000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:34.845Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=8000 percentage=35.6%
+[2026-12-31T18:23:34.856Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=6000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:34.856Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=8000 percentage=35.6%
+[2026-12-31T18:23:35.169Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:35.170Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:35.182Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.6ms phase=capture boundary_index=0 verified=2 taped=true
+[2026-12-31T18:23:35.189Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.2ms
+[2026-12-31T18:23:35.189Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:35.190Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:35.190Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:35.222Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=32.1ms page=1/1
+[2026-12-31T18:23:35.222Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=26.3 apply_once=14.4 request_to_handler=5.0 projection_cache_lookup=0.0 projection=0.4 selection=0.1 build_output=0.6 store_commit=7.4 trigger=7.9 trigger_boundary=0.7 trigger_eval=2.1 projection_cache_store=0.0 native_attach=0.2 retained_size=0.0 snapshot_store=0.0 post_attach=0.3 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=7.0
+[2026-12-31T18:23:35.222Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:35.223Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T18:23:35.223Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:35.223Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:35.223Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=5 out=7 applied=true project_memory_epoch=none row_version=4 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=34438 invocation_charged=12300 history_budget=843 elapsed=42.3 ms module=26.3 ms stages=prefix_guard:1.0 prepare:7.2 wire_build:0.2 wire_messages:5 serialize:0.1 transport:32.1 transport_pages:1 transport_bytes:35740 apply:0.9 other:0.8 work=scanned:0 charged:362291 retained:114028
+[2026-12-31T18:23:35.223Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":42,"daemon_ms":26,"messages":7}
+[2026-12-31T18:23:35.227Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:35.246Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=9000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:35.246Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=11000 percentage=48.9%
+[2026-12-31T18:23:35.257Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=9000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:35.257Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=11000 percentage=48.9%
+[2026-12-31T18:23:35.570Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:35.570Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:35.582Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.5ms phase=capture boundary_index=0 verified=4 taped=true
+[2026-12-31T18:23:35.589Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.9ms
+[2026-12-31T18:23:35.589Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:35.590Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:35.590Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:35.621Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=30.9ms page=1/1
+[2026-12-31T18:23:35.621Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=26.9 apply_once=14.2 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.4 selection=0.1 build_output=0.6 store_commit=6.9 trigger=8.5 trigger_boundary=0.7 trigger_eval=2.5 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.3 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=9.0
+[2026-12-31T18:23:35.621Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:35.622Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.9ms
+[2026-12-31T18:23:35.622Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:35.622Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:35.622Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=7 out=9 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=46264 invocation_charged=16524 history_budget=843 elapsed=40.9 ms module=26.9 ms stages=prefix_guard:0.9 prepare:6.9 wire_build:0.3 wire_messages:7 serialize:0.1 transport:30.9 transport_pages:1 transport_bytes:47557 apply:1.0 other:0.7 work=scanned:0 charged:488847 retained:153560
+[2026-12-31T18:23:35.622Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":41,"daemon_ms":27,"messages":9}
+[2026-12-31T18:23:35.625Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:35.644Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=12000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:35.644Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=14000 percentage=62.2%
+[2026-12-31T18:23:35.654Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=12000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:35.654Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=14000 percentage=62.2%
+[2026-12-31T18:23:35.967Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:35.968Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:35.980Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.6ms phase=capture boundary_index=0 verified=6 taped=true
+[2026-12-31T18:23:35.987Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.1ms
+[2026-12-31T18:23:35.988Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:35.988Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:35.988Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:36.021Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=32.7ms page=1/1
+[2026-12-31T18:23:36.021Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=28.0 apply_once=14.6 request_to_handler=5.0 projection_cache_lookup=0.0 projection=0.5 selection=0.1 build_output=0.8 store_commit=7.0 trigger=9.1 trigger_boundary=0.7 trigger_eval=3.3 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.4 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=11.0
+[2026-12-31T18:23:36.021Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:36.022Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.9ms
+[2026-12-31T18:23:36.022Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:36.022Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:36.022Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=9 out=11 applied=true project_memory_epoch=none row_version=8 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=58092 invocation_charged=20748 history_budget=843 elapsed=42.8 ms module=28.0 ms stages=prefix_guard:1.0 prepare:7.1 wire_build:0.3 wire_messages:9 serialize:0.1 transport:32.7 transport_pages:1 transport_bytes:59375 apply:0.9 other:0.8 work=scanned:0 charged:615403 retained:193094
+[2026-12-31T18:23:36.022Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":43,"daemon_ms":28,"messages":11}
+[2026-12-31T18:23:36.026Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:36.046Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=15000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:36.046Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=17000 percentage=75.6%
+[2026-12-31T18:23:36.057Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=15000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:36.057Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=17000 percentage=75.6%
+[2026-12-31T18:23:36.371Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:36.371Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:36.384Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.6ms phase=capture boundary_index=0 verified=8 taped=true
+[2026-12-31T18:23:36.391Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.8ms
+[2026-12-31T18:23:36.391Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:36.391Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:36.391Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:36.436Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=44.4ms page=1/1
+[2026-12-31T18:23:36.436Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=39.2 apply_once=15.2 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.6 selection=0.2 build_output=1.0 store_commit=7.1 trigger=19.1 trigger_boundary=0.7 trigger_eval=4.3 projection_cache_store=0.0 native_attach=0.4 retained_size=0.0 snapshot_store=0.0 post_attach=0.4 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=13.0
+[2026-12-31T18:23:36.436Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:36.437Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=1.3ms
+[2026-12-31T18:23:36.437Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:36.438Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:36.438Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=13 applied=true project_memory_epoch=none row_version=10 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=69922 invocation_charged=24973 history_budget=843 elapsed=54.9 ms module=39.2 ms stages=prefix_guard:1.1 prepare:6.8 wire_build:0.3 wire_messages:11 serialize:0.1 transport:44.4 transport_pages:1 transport_bytes:71193 apply:1.3 other:0.8 work=scanned:0 charged:741963 retained:232634
+[2026-12-31T18:23:36.438Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":55,"daemon_ms":39,"messages":13}
+[2026-12-31T18:23:36.441Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:36.461Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=18000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:36.461Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=20000 percentage=88.9%
+[2026-12-31T18:23:36.472Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=18000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:36.472Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=20000 percentage=88.9%
+[2026-12-31T18:23:36.783Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:36.783Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:36.795Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.7ms phase=capture boundary_index=0 verified=10 taped=true
+[2026-12-31T18:23:36.802Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.9ms
+[2026-12-31T18:23:36.803Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:36.803Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:36.803Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:36.859Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=55.5ms page=1/1
+[2026-12-31T18:23:36.859Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=49.8 apply_once=23.1 request_to_handler=5.0 projection_cache_lookup=0.0 projection=0.7 selection=0.2 build_output=0.9 store_commit=7.6 trigger=21.7 trigger_boundary=0.7 trigger_eval=3.2 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.4 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=11.0
+[2026-12-31T18:23:36.859Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T18:23:36.861Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=1.5ms
+[2026-12-31T18:23:36.861Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:36.861Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:36.861Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=coverage_fold served_from=transform in=13 out=11 applied=true project_memory_epoch=none row_version=16 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=58150 invocation_charged=20769 history_budget=843 elapsed=66.5 ms module=49.8 ms stages=prefix_guard:1.3 prepare:6.9 wire_build:0.3 wire_messages:13 serialize:0.1 transport:55.5 transport_pages:1 transport_bytes:83011 apply:1.5 other:0.8 work=scanned:0 charged:813239 retained:193308
+[2026-12-31T18:23:36.861Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":66,"daemon_ms":50,"messages":11}
+[2026-12-31T18:23:36.864Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:36.885Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=21000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:36.885Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=23000 percentage=102.2%
+[2026-12-31T18:23:36.894Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=21000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:36.895Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=23000 percentage=102.2%
+[2026-12-31T18:23:37.208Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:37.208Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:37.220Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.7ms phase=capture boundary_index=3 verified=0 taped=false
+[2026-12-31T18:23:37.228Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.2ms
+[2026-12-31T18:23:37.228Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:37.228Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.5ms
+[2026-12-31T18:23:37.229Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:37.361Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=132.2ms page=1/1
+[2026-12-31T18:23:37.361Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=127.1 apply_once=17.2 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.4 selection=0.1 build_output=0.4 store_commit=6.3 trigger=12.9 trigger_boundary=0.7 trigger_eval=1.5 projection_cache_store=0.0 native_attach=0.6 retained_size=0.0 snapshot_store=0.0 post_attach=0.6 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T18:23:37.361Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T18:23:37.363Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=1.6ms
+[2026-12-31T18:23:37.363Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:37.363Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:37.363Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=pressure_refold served_from=transform in=12 out=5 applied=true project_memory_epoch=none row_version=28 emergency_wait=56.9 rediscovered=false admission=fits invocation_bytes=22711 invocation_charged=8112 history_budget=843 elapsed=144.1 ms module=127.1 ms stages=prefix_guard:1.3 prepare:7.2 wire_build:0.5 wire_messages:12 serialize:0.1 transport:132.2 transport_pages:1 transport_bytes:72578 apply:1.7 other:1.2 work=scanned:12 charged:645252 retained:74973
+[2026-12-31T18:23:37.363Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":144,"daemon_ms":127,"messages":5}
+[2026-12-31T18:23:37.367Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:37.385Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=24000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:37.385Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=26000 percentage=115.6%
+[2026-12-31T18:23:37.396Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=24000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:37.396Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=26000 percentage=115.6%
+[2026-12-31T18:23:37.719Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:37.719Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:37.731Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=capture boundary_index=11 verified=0 taped=false
+[2026-12-31T18:23:37.738Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.2ms
+[2026-12-31T18:23:37.738Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:37.738Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:37.739Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:37.852Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=113.3ms page=1/1
+[2026-12-31T18:23:37.852Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=109.6 apply_once=16.6 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.4 selection=0.1 build_output=0.4 store_commit=6.5 trigger=11.7 trigger_boundary=0.7 trigger_eval=1.5 projection_cache_store=0.0 native_attach=0.5 retained_size=0.0 snapshot_store=0.0 post_attach=0.5 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T18:23:37.852Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:37.853Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=1.0ms
+[2026-12-31T18:23:37.853Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:37.853Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:37.853Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=pressure_refold served_from=transform in=6 out=5 applied=true project_memory_epoch=none row_version=35 emergency_wait=53.8 rediscovered=false admission=shrinks invocation_bytes=22712 invocation_charged=8113 history_budget=843 elapsed=123.7 ms module=109.6 ms stages=prefix_guard:0.8 prepare:7.2 wire_build:0.2 wire_messages:6 serialize:0.1 transport:113.3 transport_pages:1 transport_bytes:37130 apply:1.0 other:1.1 work=scanned:6 charged:348650 retained:74880
+[2026-12-31T18:23:37.854Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":124,"daemon_ms":110,"messages":5}
+[2026-12-31T18:23:37.857Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:37.875Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=27000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:37.876Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=29000 percentage=128.9%
+[2026-12-31T18:23:37.886Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=27000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:37.886Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=29000 percentage=128.9%
+[2026-12-31T18:23:38.199Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:38.199Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:38.210Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=capture boundary_index=13 verified=0 taped=false
+[2026-12-31T18:23:38.218Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.6ms
+[2026-12-31T18:23:38.218Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:38.219Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:38.219Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:38.350Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=131.1ms page=1/1
+[2026-12-31T18:23:38.350Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=127.5 apply_once=16.3 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.4 selection=0.1 build_output=0.4 store_commit=6.4 trigger=14.6 trigger_boundary=0.7 trigger_eval=1.5 projection_cache_store=0.0 native_attach=0.5 retained_size=0.0 snapshot_store=0.0 post_attach=0.5 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T18:23:38.350Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:38.351Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.9ms
+[2026-12-31T18:23:38.351Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:38.351Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:38.351Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=pressure_refold served_from=transform in=6 out=5 applied=true project_memory_epoch=none row_version=42 emergency_wait=57.6 rediscovered=false admission=shrinks invocation_bytes=22713 invocation_charged=8113 history_budget=843 elapsed=141.6 ms module=127.5 ms stages=prefix_guard:0.8 prepare:7.6 wire_build:0.2 wire_messages:6 serialize:0.1 transport:131.1 transport_pages:1 transport_bytes:37131 apply:1.0 other:0.8 work=scanned:6 charged:348660 retained:74883
+[2026-12-31T18:23:38.351Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":142,"daemon_ms":127,"messages":5}
+[2026-12-31T18:23:38.355Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:38.373Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=30000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:38.373Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=32000 percentage=142.2%
+[2026-12-31T18:23:38.382Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=30000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:38.382Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=32000 percentage=142.2%
+[2026-12-31T18:23:38.705Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:38.705Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:38.716Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=capture boundary_index=15 verified=0 taped=false
+[2026-12-31T18:23:38.722Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.4ms
+[2026-12-31T18:23:38.722Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:38.723Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:38.723Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:38.830Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=107.0ms page=1/1
+[2026-12-31T18:23:38.830Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=103.7 apply_once=16.7 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.4 selection=0.1 build_output=0.4 store_commit=6.7 trigger=10.4 trigger_boundary=0.3 trigger_eval=0.2 projection_cache_store=0.0 native_attach=0.5 retained_size=0.0 snapshot_store=0.0 post_attach=0.5 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=5.0
+[2026-12-31T18:23:38.830Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:38.831Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T18:23:38.831Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:38.831Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:38.831Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=pressure_refold served_from=transform in=6 out=5 applied=true project_memory_epoch=none row_version=49 emergency_wait=53.3 rediscovered=false admission=shrinks invocation_bytes=12695 invocation_charged=4535 history_budget=843 elapsed=116.1 ms module=103.7 ms stages=prefix_guard:0.8 prepare:6.4 wire_build:0.3 wire_messages:6 serialize:0.0 transport:106.9 transport_pages:1 transport_bytes:27114 apply:0.8 other:0.9 work=scanned:6 charged:248480 retained:44829
+[2026-12-31T18:23:38.831Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":116,"daemon_ms":104,"messages":5}
+[2026-12-31T18:23:38.834Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:38.852Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:38.852Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:38.862Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:38.862Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:39.175Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:39.175Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:39.187Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=capture boundary_index=17 verified=0 taped=false
+[2026-12-31T18:23:39.194Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.6ms
+[2026-12-31T18:23:39.194Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:39.194Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:39.194Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.0ms
+[2026-12-31T18:23:39.228Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=33.8ms page=1/1
+[2026-12-31T18:23:39.228Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=30.6 apply_once=19.2 request_to_handler=2.0 projection_cache_lookup=0.0 projection=0.3 selection=0.0 build_output=0.5 store_commit=8.1 trigger=7.3 trigger_boundary=0.7 trigger_eval=0.1 projection_cache_store=0.0 native_attach=0.2 retained_size=0.0 snapshot_store=0.0 post_attach=0.2 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=7.0
+[2026-12-31T18:23:39.228Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=apply
+[2026-12-31T18:23:39.229Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T18:23:39.229Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:39.229Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:39.229Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=6 out=7 applied=true project_memory_epoch=none row_version=50 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=24523 invocation_charged=8759 history_budget=843 elapsed=42.9 ms module=30.6 ms stages=prefix_guard:0.6 prepare:6.6 wire_build:0.2 wire_messages:6 serialize:0.0 transport:33.8 transport_pages:1 transport_bytes:27111 apply:0.7 other:0.8 work=scanned:6 charged:276184 retained:84339
+[2026-12-31T18:23:39.229Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":43,"daemon_ms":31,"messages":7}
+[2026-12-31T18:23:39.232Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:39.250Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:39.250Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:39.260Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:39.260Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:39.573Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:39.573Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:39.585Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.5ms phase=capture boundary_index=17 verified=5 taped=true
+[2026-12-31T18:23:39.591Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.5ms
+[2026-12-31T18:23:39.592Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:39.592Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:39.592Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:39.628Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=35.9ms page=1/1
+[2026-12-31T18:23:39.628Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=32.1 apply_once=19.1 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.5 selection=0.0 build_output=0.6 store_commit=8.4 trigger=8.8 trigger_boundary=0.7 trigger_eval=1.6 projection_cache_store=0.0 native_attach=0.2 retained_size=0.0 snapshot_store=0.0 post_attach=0.3 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=9.0
+[2026-12-31T18:23:39.628Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:39.629Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.7ms
+[2026-12-31T18:23:39.629Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:39.629Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:39.629Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=8 out=9 applied=true project_memory_epoch=none row_version=52 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=36351 invocation_charged=12983 history_budget=843 elapsed=44.9 ms module=32.1 ms stages=prefix_guard:0.9 prepare:6.5 wire_build:0.2 wire_messages:8 serialize:0.1 transport:35.8 transport_pages:1 transport_bytes:38927 apply:0.8 other:0.7 work=scanned:8 charged:402764 retained:123881
+[2026-12-31T18:23:39.629Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":45,"daemon_ms":32,"messages":9}
+[2026-12-31T18:23:39.633Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:39.650Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:39.650Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:39.659Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:39.660Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:39.973Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:39.973Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:39.985Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.5ms phase=capture boundary_index=17 verified=7 taped=true
+[2026-12-31T18:23:39.992Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.1ms
+[2026-12-31T18:23:39.993Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:39.993Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:39.993Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:40.032Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=39.4ms page=1/1
+[2026-12-31T18:23:40.032Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=34.8 apply_once=20.8 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.5 selection=0.0 build_output=0.7 store_commit=9.8 trigger=9.2 trigger_boundary=0.7 trigger_eval=2.5 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.4 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=11.0
+[2026-12-31T18:23:40.033Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:40.033Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T18:23:40.033Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:40.034Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:40.034Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=10 out=11 applied=true project_memory_epoch=none row_version=54 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=48179 invocation_charged=17208 history_budget=843 elapsed=49.3 ms module=34.8 ms stages=prefix_guard:0.9 prepare:7.1 wire_build:0.2 wire_messages:10 serialize:0.1 transport:39.4 transport_pages:1 transport_bytes:50743 apply:0.9 other:0.7 work=scanned:10 charged:529344 retained:163423
+[2026-12-31T18:23:40.034Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":49,"daemon_ms":35,"messages":11}
+[2026-12-31T18:23:40.037Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:40.055Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:40.055Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:40.064Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:40.064Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:40.377Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:40.377Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:40.388Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.5ms phase=capture boundary_index=17 verified=9 taped=true
+[2026-12-31T18:23:40.395Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.5ms
+[2026-12-31T18:23:40.395Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:40.395Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:40.396Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:40.424Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=28.1ms page=1/1
+[2026-12-31T18:23:40.424Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=23.8 apply_once=16.0 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.6 selection=0.0 build_output=0.8 store_commit=8.0 trigger=3.1 trigger_boundary=0.3 trigger_eval=2.0 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.4 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=13.0
+[2026-12-31T18:23:40.424Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:40.425Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T18:23:40.425Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:40.425Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:40.425Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=12 out=13 applied=true project_memory_epoch=none row_version=56 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=51179 invocation_charged=18279 history_budget=843 elapsed=37.4 ms module=23.8 ms stages=prefix_guard:1.0 prepare:6.5 wire_build:0.2 wire_messages:12 serialize:0.1 transport:28.0 transport_pages:1 transport_bytes:53731 apply:0.9 other:0.7 work=scanned:12 charged:567644 retained:176481
+[2026-12-31T18:23:40.425Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":37,"daemon_ms":24,"messages":13}
+[2026-12-31T18:23:40.428Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:40.446Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=27000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:40.446Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=29000 percentage=128.9%
+[2026-12-31T18:23:40.467Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=27000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:40.467Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=29000 percentage=128.9%
+[2026-12-31T18:23:40.779Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:40.779Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:40.791Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.6ms phase=capture boundary_index=17 verified=11 taped=true
+[2026-12-31T18:23:40.798Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.3ms
+[2026-12-31T18:23:40.798Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:40.799Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:40.799Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:40.945Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=145.8ms page=1/1
+[2026-12-31T18:23:40.945Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=141.5 apply_once=21.6 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.6 selection=0.2 build_output=0.7 store_commit=7.6 trigger=23.4 trigger_boundary=0.3 trigger_eval=3.3 projection_cache_store=0.0 native_attach=0.8 retained_size=0.0 snapshot_store=0.0 post_attach=0.8 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=10.0
+[2026-12-31T18:23:40.945Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.3ms phase=apply
+[2026-12-31T18:23:40.946Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=1.3ms
+[2026-12-31T18:23:40.946Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:40.946Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:40.946Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=HARD reason=pressure_refold served_from=transform in=14 out=10 applied=true project_memory_epoch=none row_version=63 emergency_wait=71.3 rediscovered=false admission=shrinks invocation_bytes=28822 invocation_charged=10294 history_budget=843 elapsed=156.6 ms module=141.5 ms stages=prefix_guard:1.2 prepare:7.3 wire_build:0.2 wire_messages:14 serialize:0.1 transport:145.8 transport_pages:1 transport_bytes:55496 apply:1.3 other:0.8 work=scanned:14 charged:536090 retained:104179
+[2026-12-31T18:23:40.947Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"HARD","served_from":"transform","applied":true,"summary_begun":true,"elapsed_ms":157,"daemon_ms":141,"messages":10}
+[2026-12-31T18:23:40.950Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:40.969Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:40.969Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:40.979Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:40.979Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:41.292Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:41.292Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:41.304Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.4ms phase=capture boundary_index=22 verified=0 taped=false
+[2026-12-31T18:23:41.311Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.0ms
+[2026-12-31T18:23:41.311Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=wire-build
+[2026-12-31T18:23:41.311Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.4ms
+[2026-12-31T18:23:41.311Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:41.345Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=33.8ms page=1/1
+[2026-12-31T18:23:41.345Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=29.9 apply_once=17.2 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.5 selection=0.0 build_output=0.7 store_commit=8.0 trigger=8.1 trigger_boundary=0.3 trigger_eval=1.1 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.3 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=12.0
+[2026-12-31T18:23:41.346Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:41.346Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T18:23:41.347Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:41.347Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-31T18:23:41.347Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=12 applied=true project_memory_epoch=none row_version=64 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=30594 invocation_charged=10928 history_budget=843 elapsed=43.8 ms module=29.9 ms stages=prefix_guard:0.8 prepare:7.0 wire_build:0.4 wire_messages:11 serialize:0.1 transport:33.8 transport_pages:1 transport_bytes:42308 apply:0.9 other:0.8 work=scanned:11 charged:430639 retained:113473
+[2026-12-31T18:23:41.347Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":44,"daemon_ms":30,"messages":12}
+[2026-12-31T18:23:41.350Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:41.368Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:41.368Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:41.378Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:41.378Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:41.701Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:41.701Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:41.713Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.5ms phase=capture boundary_index=22 verified=10 taped=true
+[2026-12-31T18:23:41.720Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=7.0ms
+[2026-12-31T18:23:41.720Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:41.720Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.2ms
+[2026-12-31T18:23:41.720Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:41.747Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=26.4ms page=1/1
+[2026-12-31T18:23:41.747Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=22.6 apply_once=15.8 request_to_handler=3.0 projection_cache_lookup=0.0 projection=0.5 selection=0.1 build_output=0.8 store_commit=7.7 trigger=2.2 trigger_boundary=0.3 trigger_eval=1.1 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.3 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=14.0
+[2026-12-31T18:23:41.747Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:41.748Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.9ms
+[2026-12-31T18:23:41.748Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:41.748Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:41.748Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=13 out=14 applied=true project_memory_epoch=none row_version=66 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=32366 invocation_charged=11560 history_budget=843 elapsed=36.4 ms module=22.6 ms stages=prefix_guard:0.9 prepare:7.0 wire_build:0.2 wire_messages:13 serialize:0.1 transport:26.4 transport_pages:1 transport_bytes:44068 apply:1.0 other:0.8 work=scanned:13 charged:456659 retained:122847
+[2026-12-31T18:23:41.748Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":36,"daemon_ms":23,"messages":14}
+[2026-12-31T18:23:41.751Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:41.769Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:41.769Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:41.778Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:41.778Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:42.091Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=false tokens.input=0 cache.read=0 cache.write=0
+[2026-12-31T18:23:42.091Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: skipping — no usage tokens
+[2026-12-31T18:23:42.102Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.5ms phase=capture boundary_index=22 verified=12 taped=true
+[2026-12-31T18:23:42.109Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prepare elapsed=6.9ms
+[2026-12-31T18:23:42.110Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=wire-build
+[2026-12-31T18:23:42.110Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.wire_build elapsed=0.3ms
+[2026-12-31T18:23:42.110Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.serialize elapsed=0.1ms
+[2026-12-31T18:23:42.137Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.transport elapsed=26.8ms page=1/1
+[2026-12-31T18:23:42.137Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust module stages: handler=23.0 apply_once=16.2 request_to_handler=4.0 projection_cache_lookup=0.0 projection=0.6 selection=0.1 build_output=0.9 store_commit=7.7 trigger=2.2 trigger_boundary=0.3 trigger_eval=1.1 projection_cache_store=0.0 native_attach=0.3 retained_size=0.0 snapshot_store=0.0 post_attach=0.4 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=16.0
+[2026-12-31T18:23:42.137Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.2ms phase=apply
+[2026-12-31T18:23:42.138Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.8ms
+[2026-12-31T18:23:42.138Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.prefix_guard elapsed=0.1ms phase=publish
+[2026-12-31T18:23:42.138Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] transform stage: stage=rust.apply elapsed=0.0ms
+[2026-12-31T18:23:42.138Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] rust pass: decision=SOFT+ reason=none served_from=transform in=15 out=16 applied=true project_memory_epoch=none row_version=67 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=34138 invocation_charged=12193 history_budget=843 elapsed=36.7 ms module=23.0 ms stages=prefix_guard:1.0 prepare:6.9 wire_build:0.3 wire_messages:15 serialize:0.1 transport:26.8 transport_pages:1 transport_bytes:45828 apply:0.8 other:0.7 work=scanned:15 charged:482679 retained:132221
+[2026-12-31T18:23:42.138Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"trigger_false","elapsed_ms":37,"daemon_ms":23,"messages":16}
+[2026-12-31T18:23:42.141Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] injected guidance into system prompt (toolPresent=true, bytes=9424)
+[2026-12-31T18:23:42.159Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:42.159Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%
+[2026-12-31T18:23:42.168Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: provider=mock-anthropic model=mock-sonnet hasUsageTokens=true tokens.input=2000 cache.read=0 cache.write=2000
+[2026-12-31T18:23:42.168Z] [eidnara][ses_d32a8329affenpPqfz6G92U0XF] event message.updated: totalInputTokens=4000 percentage=17.8%

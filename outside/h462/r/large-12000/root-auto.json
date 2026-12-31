@@ -1,0 +1,171 @@
+{
+ "arm": "root-auto",
+ "startDirectory": "<project>",
+ "pluginSaid": [
+  "[eidnara] disabled due to conflicts: OpenCode auto-compaction is enabled (compaction.auto=true)"
+ ],
+ "notes": [],
+ "storedMessages": 26,
+ "storedOwnSummaries": 1,
+ "storedCompactionParts": 1,
+ "ownSummaryCalls": 1,
+ "mainRequests": 0,
+ "mainRequestsWithFold": 0,
+ "passes": [],
+ "rows": [
+  {
+   "turn": "turn-1",
+   "counted": 4065,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 1,
+   "bytes": 8257,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Generate a title for this conversation: \",\"cache_control\":{\"t"
+  },
+  {
+   "turn": "turn-1",
+   "counted": 4039,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 1,
+   "bytes": 8153,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "turn-2",
+   "counted": 6092,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 3,
+   "bytes": 16366,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "turn-3",
+   "counted": 8136,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 5,
+   "bytes": 24542,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "turn-4",
+   "counted": 10180,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 7,
+   "bytes": 32718,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "statement",
+   "counted": 10224,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "eidnaraTools": 0,
+   "messages": 9,
+   "bytes": 32893,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "large",
+   "counted": 22332,
+   "kind": "other",
+   "fold": "",
+   "statement": true,
+   "eidnaraTools": 0,
+   "messages": 11,
+   "bytes": 81328,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"turn-1: boundary. history_summarizer history_segment schedule"
+  },
+  {
+   "turn": "large",
+   "counted": 22562,
+   "kind": "opencode-own-summary",
+   "fold": "",
+   "statement": true,
+   "eidnaraTools": 0,
+   "messages": 1,
+   "bytes": 82246,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Here is the conversation so far:  <conversation> [User]: turn"
+  },
+  {
+   "turn": "large",
+   "counted": 2099,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 3,
+   "bytes": 394,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-1",
+   "counted": 2130,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 5,
+   "bytes": 517,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-2",
+   "counted": 2160,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 7,
+   "bytes": 640,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-3",
+   "counted": 2191,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 9,
+   "bytes": 763,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-4",
+   "counted": 2222,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 11,
+   "bytes": 886,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  },
+  {
+   "turn": "behind-5",
+   "counted": 2253,
+   "kind": "other",
+   "fold": "",
+   "statement": false,
+   "eidnaraTools": 0,
+   "messages": 13,
+   "bytes": 1009,
+   "first": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"What did we do so far?\"}]}"
+  }
+ ]
+}

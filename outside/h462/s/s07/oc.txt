@@ -1,0 +1,7 @@
+exit=0
+effective compaction: "compaction": { "auto": false, "prune": false }
+plugin origins: "plugin_origins": [ { "spec": "oh-my-openagent", "source": "<W>/h/.config/opencode", "scope": "global" }, { "spec": "file://<S>/tip/packages/opencode-plugin", "source": "<W>/h/.config/opencode", "scope": "global" } ]
+plugin's log at this start:
+fact configuration {"state":"admitted","warnings":0,"enabled":true}
+fact fold_authority {"kind":"eidnara"}
+[eidnara] disabled due to conflicts: oh-my-opencode preemptive-compaction hook is active — it triggers compaction that conflicts with history_summarizer; oh-my-opencode context-window-monitor hook is active — it injects usage warnings that overlap with Eidnara nudges; oh-my-opencode anthropic-context-window-limit-recovery hook is active — it triggers emergency compaction that bypasses history_summarizer

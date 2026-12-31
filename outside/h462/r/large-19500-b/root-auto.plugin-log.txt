@@ -1,0 +1,5 @@
+[2026-12-31T18:38:35.894Z] fact configuration {"state":"admitted","warnings":0,"enabled":true}
+[2026-12-31T18:38:35.895Z] fact fold_authority {"kind":"eidnara"}
+[2026-12-31T18:38:35.897Z] [eidnara] disabled due to conflicts: OpenCode auto-compaction is enabled (compaction.auto=true)
+[2026-12-31T18:38:35.898Z] [eidnara] conflict-warning: Desktop state file not found at /data/tsw/tmp/h462.zUcEEk/r/t/opencode-e2e-mybwq9qdqd4u/config/ai.opencode.desktop/opencode.global.dat
+[2026-12-31T18:38:35.898Z] [eidnara] conflict-warning: could not find active session for Desktop warning

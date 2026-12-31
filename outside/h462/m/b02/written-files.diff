@@ -1,0 +1,6 @@
+diff -ru before.files/h/.config/opencode/opencode.jsonc after.files/h/.config/opencode/opencode.jsonc
+--- before.files/h/.config/opencode/opencode.jsonc	2026-12-31 18:12:54.498839456 +0000
++++ after.files/h/.config/opencode/opencode.jsonc	2026-12-31 18:12:55.488841851 +0000
+@@ -1 +1 @@
+-{"$schema": "https://opencode.ai/config.json","plugin": ["file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin", "@tarquinen/opencode-dcp@latest"],"compaction": {"auto":false,"prune":false}}
++{"$schema": "https://opencode.ai/config.json","plugin": ["file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin"],"compaction": {"auto":false,"prune":false}}

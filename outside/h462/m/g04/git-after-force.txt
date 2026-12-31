@@ -1,0 +1,10 @@
+git status --porcelain:
+ M opencode.json
+git diff:
+diff --git a/opencode.json b/opencode.json
+index f447f08..6d6325d 100644
+--- a/opencode.json
++++ b/opencode.json
+@@ -1 +1 @@
+-{"$schema": "https://opencode.ai/config.json", "compaction": {"auto": true}}
++{"$schema": "https://opencode.ai/config.json", "compaction": {"auto": false}}

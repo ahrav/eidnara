@@ -1,0 +1,6 @@
+diff -ru before.files/h/.config/opencode/oh-my-opencode.json after.files/h/.config/opencode/oh-my-opencode.json
+--- before.files/h/.config/opencode/oh-my-opencode.json	2026-12-31 18:17:41.739522892 +0000
++++ after.files/h/.config/opencode/oh-my-opencode.json	2026-12-31 18:17:42.739525272 +0000
+@@ -1 +1 @@
+-{}
++{"disabled_hooks": ["context-window-monitor","preemptive-compaction","anthropic-context-window-limit-recovery"]}

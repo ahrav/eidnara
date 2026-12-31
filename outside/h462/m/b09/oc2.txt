@@ -1,0 +1,8 @@
+exit=0
+effective compaction: "compaction": { "auto": false, "prune": false }
+effective plugin: "plugin": [ "file://<S>/tip/packages/opencode-plugin", "@tarquinen/opencode-dcp@latest" ]
+plugin origins: "plugin_origins": [ { "spec": "file://<S>/tip/packages/opencode-plugin", "source": "<W>/h/.config/opencode", "scope": "global" }, { "spec": "@tarquinen/opencode-dcp@latest", "source": "OPENCODE_CONFIG_CONTENT", "scope": "local" } ]
+plugin's log at this start:
+fact configuration {"state":"admitted","warnings":0,"enabled":true}
+fact fold_authority {"kind":"eidnara"}
+[eidnara] disabled due to conflicts: opencode-dcp plugin is installed — it conflicts with Eidnara's context management

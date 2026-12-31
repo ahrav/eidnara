@@ -1,0 +1,43 @@
+diff -ruN before.files/h/.config/eidnara/eidnara.jsonc after.files/h/.config/eidnara/eidnara.jsonc
+--- before.files/h/.config/eidnara/eidnara.jsonc	1970-01-01 00:00:00.000000000 +0000
++++ after.files/h/.config/eidnara/eidnara.jsonc	2026-12-31 18:25:24.230631184 +0000
+@@ -0,0 +1,14 @@
++{
++  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
++  "history_summarizer": {
++    "model": "anthropic/claude-haiku-4-5"
++  },
++  "memory": {
++    "pasted_text": {
++      "enabled": false
++    }
++  },
++  "context_researcher": {
++    "disable": true
++  }
++}
+diff -ruN before.files/h/.config/opencode/opencode.jsonc after.files/h/.config/opencode/opencode.jsonc
+--- before.files/h/.config/opencode/opencode.jsonc	2026-12-31 18:24:43.010532877 +0000
++++ after.files/h/.config/opencode/opencode.jsonc	2026-12-31 18:25:24.240631206 +0000
+@@ -1,6 +1,6 @@
+ {
+   "$schema": "https://opencode.ai/config.json",
+   "plugin": [
+-    "@tarquinen/opencode-dcp@latest"
+-  ]
++    "file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin"
++  ],"compaction": {"auto":false,"prune":false}
+ }
+\ No newline at end of file
+diff -ruN before.files/h/.config/opencode/tui.json after.files/h/.config/opencode/tui.json
+--- before.files/h/.config/opencode/tui.json	2026-12-31 18:24:43.020532903 +0000
++++ after.files/h/.config/opencode/tui.json	2026-12-31 18:25:24.240631206 +0000
+@@ -1,5 +1,6 @@
+ {
+   "plugin": [
+-    "@tarquinen/opencode-dcp@latest"
++    "@tarquinen/opencode-dcp@latest",
++    "file:///data/tsw/tmp/h462.zUcEEk/tip/packages/opencode-plugin"
+   ]
+ }
+\ No newline at end of file

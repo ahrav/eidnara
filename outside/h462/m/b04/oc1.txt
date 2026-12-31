@@ -1,0 +1,8 @@
+exit=0
+effective compaction: "compaction": { "auto": false, "prune": false }
+effective plugin: "plugin": [ "file://<S>/tip/packages/opencode-plugin", "file://<S>/dcp-local/node_modules/@tarquinen/opencode-dcp" ]
+plugin origins: "plugin_origins": [ { "spec": "file://<S>/tip/packages/opencode-plugin", "source": "<W>/h/.config/opencode", "scope": "global" }, { "spec": "file://<S>/dcp-local/node_modules/@tarquinen/opencode-dcp", "source": "<W>/h/.config/opencode", "scope": "global" } ]
+plugin's log at this start:
+fact configuration {"state":"admitted","warnings":0,"enabled":true}
+fact fold_authority {"kind":"eidnara"}
+[eidnara] no conflicts detected, plugin enabled

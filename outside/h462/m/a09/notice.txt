@@ -1,0 +1,6 @@
+⚠️ Eidnara is disabled due to conflicting configuration:
+
+• OpenCode auto-compaction is enabled (compaction.auto=true)
+• compaction.auto is set by OPENCODE_CONFIG_CONTENT; a config file edit cannot change it to false
+
+Fix: change the listed source; `opencode debug config` shows the resolved values
