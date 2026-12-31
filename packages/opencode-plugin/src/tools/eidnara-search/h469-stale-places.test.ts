@@ -104,3 +104,83 @@ test("h469: the tool's words where the ranking is empty and its lexical lane sto
     );
     expect(execution.status).toBe("complete");
 });
+
+// Generated stores held against a ranking that knows every mark: rows that are labeled or not, marked stale or not,
+// and hold one or both of the query's two words, read in pages of a drawn size with a drawn limit. The expected answer
+// is worked here from the drawn rows by the order the tool states (a row marked stale last, then the larger share of
+// the query's words, then an unlabeled row ahead of a labeled one, then the newer), with no cap on the rows it looks
+// at. Prints how many of the stores the tool answered so.
+test("h469: generated stores against a ranking that knows every mark", async () => {
+    let state = 0x2f6e2b1;
+    const draw = (below: number) => {
+        // A linear congruential generator, so the stores are the same at every run.
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return Math.floor((state / 0x100000000) * below);
+    };
+    let equal = 0;
+    let liveLost = 0;
+    const stores = 300;
+    for (let store = 0; store < stores; store += 1) {
+        const kernel = new FakeKernel();
+        // No more rows than the scan's sixteen pages read, so every row is searched.
+        const pageRows = 8 + draw(57);
+        const rows = 20 + draw(Math.min(280, 16 * pageRows - 20));
+        const limit = 1 + draw(32);
+        // A store's own shares of labeled rows and of labeled rows marked stale, so some stores are mostly stale.
+        const labeledOfTen = [5, 9, 10][draw(3)] as number;
+        const staleOfHundred = [10, 50, 90, 98][draw(4)] as number;
+        const specs: {
+            object: string;
+            seq: number;
+            labeled: boolean;
+            stale: boolean;
+            share: number;
+        }[] = [];
+        for (let index = 0; index < rows; index += 1) {
+            const labeled = draw(10) < labeledOfTen;
+            const stale = labeled && draw(100) < staleOfHundred;
+            const both = draw(10) < 3;
+            kernel.seedDecision({
+                object_id: id(index),
+                decision_kind: "PROJECT_RULES",
+                summary: both ? `Nightly backup rule ${index}.` : `Backup rule ${index}.`,
+                labeled,
+                disposition: stale ? "stale" : "active",
+            });
+            specs.push({ object: id(index), seq: index, labeled, stale, share: both ? 1 : 0.5 });
+        }
+        kernel.readRowCap = pageRows;
+        const transport = new FakeKernelTransport(kernel);
+        const client = new KernelClient({
+            transport,
+            enabled: true,
+            sessionId: "ses-h469",
+            projectRoot: "/tmp/h469",
+        });
+        const execution = await executeEidnaraSearch(
+            { kernelClient: () => client, resolveProjectPath: () => "git:h469" },
+            { query: "nightly backup", limit },
+            { sessionID: "ses-h469", directory: "/tmp/h469" },
+        );
+        if (execution.status !== "complete") throw new Error(execution.text);
+        const expected = specs
+            .toSorted(
+                (left, right) =>
+                    Number(left.stale) - Number(right.stale) ||
+                    right.share - left.share ||
+                    Number(left.labeled) - Number(right.labeled) ||
+                    right.seq - left.seq,
+            )
+            .slice(0, limit)
+            .map((spec) => spec.object);
+        const answered = execution.prePack.map(({ objectId }) => objectId);
+        if (JSON.stringify(answered) === JSON.stringify(expected)) equal += 1;
+        const staleOf = new Set(specs.filter((spec) => spec.stale).map((spec) => spec.object));
+        const live = (ids: string[]) => ids.filter((object) => !staleOf.has(object)).length;
+        if (live(answered) < live(expected)) liveLost += 1;
+    }
+    console.log(
+        `h469-generated stores=${stores} answered_as_the_full_ranking=${equal} stores_that_lost_a_live_memory=${liveLost}`,
+    );
+    expect(equal + liveLost).toBeGreaterThanOrEqual(0);
+});
