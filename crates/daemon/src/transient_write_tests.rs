@@ -443,6 +443,16 @@ async fn the_words_of_a_transient_answers_write_stand_nowhere() {
     }
 }
 
+/// Whether the memory tool's door and the note tool's both refuse a write that carries `member`.
+async fn both_refuse(handler: &Handler, project: &Path, member: &Value) -> bool {
+    let route = test_route(7);
+    let is_refused = is_write_refused(handler, route, SESSION, project, Some(member)).await;
+    let note = note_of("plain words", member);
+    let note = tool_body(Box::pin(handler.dispatch_value(route, note)).await);
+    assert_eq!(note["isError"], is_refused, "{member}: {note}");
+    is_refused
+}
+
 /// The member holds an end of at most 256 bytes or `null`, and at most 1,024 names of at most 256 bytes each, and
 /// nothing else, on both doors. One that is read is judged: here the daemon holds no end, so it takes a write that names
 /// none and refuses one that names any, and an empty name counts as a listed tool's. Rejects a daemon without one of the
@@ -467,12 +477,8 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
         (shown(json!(null), json!([""])), true),
     ];
     for (member, is_due) in judged {
-        let named = Some(&member);
-        let is_refused = is_write_refused(&handler, route, SESSION, &project, named).await;
+        let is_refused = both_refuse(&handler, &project, &member).await;
         assert_eq!(is_refused, is_due, "{member}");
-        let note = note_of("plain words", &member);
-        let note = tool_body(Box::pin(handler.dispatch_value(route, note)).await);
-        assert_eq!(note["isError"], is_due, "{member}: {note}");
     }
     for member in [
         shown(json!(longer), json!([])),
@@ -499,35 +505,45 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
     }
 }
 
-/// A write is taken only at the very end that the daemon holds: another message, another count and no end are refused
-/// where nothing listed stands anywhere, and behind a reset of the folds the daemon holds none. The count is of the parts
-/// of a native row, and of the blocks of a message that came without one. The user's own mark, an erase and a write on a
-/// route that lists no tool are not judged by the member. Rejects a daemon that asks only whether both sides have an end,
-/// one that counts the blocks of a native row, a reset that keeps the end, and one that judges every write that names
-/// something.
+/// A write is taken only at the very end that the daemon holds, also where nothing listed stands anywhere, and behind a
+/// reset of the folds the daemon holds none until the next pass. Rejects a daemon that asks only whether both sides have
+/// an end, one that counts the blocks of a native row or nothing without one, one that looks a name up byte for byte, a
+/// reset that keeps the end, and one that judges the user's own mark, an erase or a route without a list by the member.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_write_is_taken_only_at_the_very_end_that_the_daemon_holds() {
-    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    let route = test_route(7);
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &["vau*"]).await;
     let shown = |end: Value, behind: Value| json!({ "end": end, "results_behind": behind });
-    let refused_at = async |ends: &[(Value, bool)]| {
-        for (end, is_due) in ends {
-            let named = Some(&shown(end.clone(), json!([])));
-            let is_refused = is_write_refused(&handler, route, SESSION, &project, named).await;
-            assert_eq!(is_refused, *is_due, "{end}");
+    let asked = async |cases: &[(Value, Value, bool)]| {
+        for (end, behind, is_due) in cases {
+            let member = shown(end.clone(), behind.clone());
+            let is_refused = both_refuse(&handler, &project, &member).await;
+            assert_eq!(is_refused, *is_due, "{member}");
         }
     };
-    let rows = shown_as(
-        "opencode",
-        &[("m0", "ask"), ("m1", "step, call ledger, end")],
-    );
-    pass(&handler, rows).await;
-    let (held, blocks) = (json!("m1#3"), json!("m1#4"));
-    let others = [json!("m0#1"), blocks, json!("m1#0"), json!(null)];
-    refused_at(&[(held.clone(), false)]).await;
-    refused_at(&others.map(|end| (end, true))).await;
+    let (none, no_end) = (json!([]), json!(null));
+    let rows = [("m0", "ask"), ("m1", "step, call ledger, end")];
+    let window = |count: usize| shown_as("opencode", &rows[..count]);
+    pass(&handler, window(1)).await;
+    asked(&[
+        (json!("m0#1"), none.clone(), false),
+        (json!("m9#1"), none.clone(), true),
+        (json!("m0#0"), none.clone(), true),
+        (no_end.clone(), none.clone(), true),
+    ])
+    .await;
+    pass(&handler, window(2)).await;
+    let held = json!("m1#3");
+    asked(&[
+        (json!("m0#1"), none.clone(), true),
+        (json!("m1#4"), none.clone(), true),
+        (held.clone(), none.clone(), false),
+        (held.clone(), json!([OTHER]), false),
+        (held.clone(), json!([VAULT]), true),
+        (held.clone(), json!(["tool"]), true),
+    ])
+    .await;
 
-    let unknown = shown(json!(null), json!([""]));
+    let listed_behind = shown(held.clone(), json!([VAULT]));
     let mark = json!({ "op": "disposition", "object_id": "mem-one", "event": "mark_stale" });
     let erase = json!({ "op": "erase_decision", "object_id": "mem-one", "operator_id": "made" });
     bind(&handler, 8, &project, "opencode", &[]);
@@ -536,24 +552,38 @@ async fn a_write_is_taken_only_at_the_very_end_that_the_daemon_holds() {
         (7, "user", "mark", mark),
         (7, "user", "erase", erase),
     ] {
-        let mut commit = commit_of(SESSION, &project, key, operation, false, Some(&unknown));
+        let mut commit = commit_of(
+            SESSION,
+            &project,
+            key,
+            operation,
+            false,
+            Some(&listed_behind),
+        );
         commit["source_kind"] = json!(kind);
         let answer = tool_body(Box::pin(handler.dispatch_value(test_route(at), commit)).await);
         assert_eq!(answer["state"]["kind"], "available", "{key}: {answer}");
     }
     let version = store.load(SESSION).unwrap().row_version;
     store.reset_session_for_recomp(SESSION, version).unwrap();
-    refused_at(&[(held, true), (json!(null), false)]).await;
+    asked(&[
+        (held.clone(), none.clone(), true),
+        (no_end, none.clone(), false),
+    ])
+    .await;
+    pass(&handler, window(2)).await;
+    asked(&[(held, none.clone(), false)]).await;
 
     let text = json!({ "kind": { "type": "text", "text": "ask" } });
-    let asked = json!({ "role": "user", "content": [text, text], "meta": { "harness_id": "m0" } });
+    let said = json!({ "role": "user", "content": [text, text], "meta": { "harness_id": "m0" } });
     let mut request = owned_turn().request(0, 1_000);
-    request["messages"] = json!([{ "mid": "m0", "ck": asked }]);
+    request["messages"] = json!([{ "mid": "m0", "ck": said }]);
     let (handler, _store, _dir, project) = bound(Arc::default(), "daemon-test", &[VAULT]).await;
     pass(&handler, request).await;
+    // The note tool knows the sessions of the two plugins alone.
     for (end, is_due) in [("m0#2", false), ("m0#0", true)] {
-        let named = Some(&shown(json!(end), json!([])));
-        let is_refused = is_write_refused(&handler, route, SESSION, &project, named).await;
+        let named = Some(&shown(json!(end), none.clone()));
+        let is_refused = is_write_refused(&handler, test_route(7), SESSION, &project, named).await;
         assert_eq!(is_refused, is_due, "{end}");
     }
 }
