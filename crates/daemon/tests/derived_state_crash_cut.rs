@@ -77,13 +77,16 @@ fn a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_th
         let root = tempfile::tempdir().unwrap();
         let marker = root.path().join("halted-before-promotion");
         let config_home = write_summarizer_user_tier(root.path());
-        let mut halted = Launch::at(root.path().to_path_buf())
-            .config_home(&config_home)
-            .env(
+        // The control of the registry's row sets no halt: the pass answers, and no daemon stands between its commit
+        // and its promotion to be ended there.
+        let mut launch = Launch::at(root.path().to_path_buf()).config_home(&config_home);
+        if !support::fault_control("halt-before-promotion") {
+            launch = launch.env(
                 "EIDNARA_FIXTURE_HALT_BEFORE_DERIVED_PROMOTION",
                 marker.to_str().unwrap(),
-            )
-            .start();
+            );
+        }
+        let mut halted = launch.start();
         let client = halted.client().await;
         let route = halted
             .open_route(&client, "context", TargetKind::ToolProvider, SESSION)

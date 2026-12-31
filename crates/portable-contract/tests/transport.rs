@@ -13,7 +13,7 @@ use portable_contract::{
 };
 use serde_json::Value;
 
-/// The control of a row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field): true where
+/// The control of a row of the fault registry (`crates/eval-core/fault-controls.tsv`): true where
 /// `EIDNARA_FAULT_CONTROL` names `row`. The test then leaves its cancel out, and has to fail.
 fn fault_control(row: &str) -> bool {
     std::env::var("EIDNARA_FAULT_CONTROL").is_ok_and(|named| named == row)

@@ -146,7 +146,10 @@ async fn cancelled_behind(
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(weak.strong_count() > idle, "the work owns the store");
     let cancelled = Instant::now();
-    response.cancel().unwrap();
+    // The control of the registry's row sends no cancel: the read waits on for its reader.
+    if !support::fault_control("no-cancel") {
+        response.cancel().unwrap();
+    }
     let (kind, owners) = watchdog(async {
         loop {
             if let Some((kind, owners)) = terminals.lock().unwrap().first() {

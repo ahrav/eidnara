@@ -1,4 +1,4 @@
-//! The control of a fixture row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field), on the
+//! The control of a fixture row of the fault registry (`crates/eval-core/fault-controls.tsv`), on the
 //! scripted provider. `scripts/fault-controls.ts` writes the row's case file with its fault taken out into a directory
 //! of its own, names the directory in `EIDNARA_FAULT_CONTROL_CASES` and runs this test: a case file that still passes
 //! does not tell its fault from no fault. The script runs the row's own file through the same test first, which has

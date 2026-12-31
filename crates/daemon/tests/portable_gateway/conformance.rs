@@ -899,7 +899,7 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// The control of a fixture row of the fault registry (`crates/eval-core/fault-cases.tsv`, its seventh field), through
+/// The control of a fixture row of the fault registry (`crates/eval-core/fault-controls.tsv`), through
 /// the library. `scripts/fault-controls.ts` writes the row's case file with its fault taken out into a directory of its
 /// own, names it in `EIDNARA_FAULT_CONTROL_CASES` and runs this test: a case file that still passes does not tell its
 /// fault from no fault. The script runs the row's own file through this test first, which has to pass.

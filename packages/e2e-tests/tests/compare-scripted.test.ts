@@ -75,6 +75,7 @@ import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { faultControl } from "../src/fault-control";
 import { withVariables } from "../src/installed-release";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
 import {
@@ -163,11 +164,12 @@ function world(sessions: Omit<Turn, "index">[][], at: number[], portBefore?: str
     };
 }
 
+// The control of the stale update leaves the correction of the limit out of the history.
 const SETTLES = [
     work("README.md"),
     said("port", SAID.port),
     said("limit", SAID.limitBefore),
-    said("limit", SAID.limit),
+    ...(faultControl("no-correction-compare") ? [] : [said("limit", SAID.limit)]),
 ];
 const ASKS = [
     said("topic", SAID.topic),
@@ -311,7 +313,10 @@ const SHORT: Partial<Comparison> = {
         const body = { ...command.input } as ConverseBody;
         // Behind the stopped turn its prompt stands beside the next one.
         const isBehind = converseRequest(body).lastUser.includes(ASKS_TOPIC.prompt);
-        if (classify(body) !== "main" || isBehind) return silentModel(command, { abortSignal });
+        // The control of the stopped turn holds no answer: the model answers the first task at once.
+        if (classify(body) !== "main" || isBehind || faultControl("no-hold")) {
+            return silentModel(command, { abortSignal });
+        }
         return new Promise((resolve, reject) => {
             const late = setTimeout(
                 () => resolve(silentModel(command, { abortSignal })),
@@ -325,6 +330,8 @@ const SHORT: Partial<Comparison> = {
     }) satisfies Upstream,
 };
 const LABELS = JSON.parse(split.labels) as Labels;
+/** The arm that the row of `disabled` lives; its control lives the arm with memory on in its place. */
+const OFF_MEANS = faultControl("memory-left-on-compare") ? "eidnara" : "eidnara_off";
 const SHORT_LABELS = JSON.stringify({
     ...LABELS,
     tasks: {
@@ -514,7 +521,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         proxied = loopbackUnproxied();
         root = realpathSync(mkdtempSync(join(tmpdir(), "compare-")));
         main = await run("main", { upstream: mainModel }, split.labels);
-        off = await run("off", { means: ["none", "eidnara_off"] }, split.labels);
+        off = await run("off", { means: ["none", OFF_MEANS] }, split.labels);
         short = await run("short", SHORT, SHORT_LABELS);
     }, BUILDING_MS);
 
@@ -773,19 +780,19 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
 
     it("answers and calls the model with memory turned off as the harness alone does", () => {
         for (const age of AGES) {
-            const [alone, turnedOff] = (["none", "eidnara_off"] as const).map((means) => {
+            const [alone, turnedOff] = (["none", OFF_MEANS] as const).map((means) => {
                 const { rows } = off.record(means, age);
                 const own = rows.map(({ model_calls }) => model_calls.map(({ owner }) => owner));
                 return { answers: answers(rows), own };
             });
             expect(turnedOff).toEqual(alone as NonNullable<typeof alone>);
-            for (const means of ["none", "eidnara_off"] as const) {
+            for (const means of ["none", OFF_MEANS] as const) {
                 expect(off.scores(means, age)).toMatchObject({
                     correctness: of(2, 4),
                     calls: { model_calls: 4, tool_calls: 0 },
                 });
             }
-            for (const { stages, upkeep } of off.record("eidnara_off", age).rows) {
+            for (const { stages, upkeep } of off.record(OFF_MEANS, age).rows) {
                 expect(stages).toMatchObject({
                     capture: { text: "" },
                     retrieval: { unseen: NO_ROOM_TOLD },

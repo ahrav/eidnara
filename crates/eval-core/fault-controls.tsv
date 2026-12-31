@@ -14,9 +14,10 @@
 #   expects    `fails`, or `passes:<closer>` where the row is known not to tell its fault, with what closes it.
 #
 # Rows of the registry with no row here: the two of `eval_fault.rs`, whose kill is an episode of the campaign's own
-# runner and whose test asserts the signal of the kill itself; the three of `compare-scripted.test.ts`, whose arms
-# the comparison's driver makes; `cassette-replay.test.ts::refuses to persist a planted credential and writes no
-# cassette`, which fails where it runs without the test above it; and the case `adapters-and-old-stores`.
+# runner and whose test asserts the signal of the kill itself; `cassette-replay.test.ts::refuses to persist a planted
+# credential and writes no cassette`, which fails where it runs without the test above it; and the case
+# `adapters-and-old-stores`. Each row of `compare-scripted.test.ts` lives three comparisons ahead of its test, about
+# four minutes a run on the host that measured it.
 crates/daemon/tests/portable_isolation/case1.rs::case1_two_users	case1	The first user binds a second time in the second's place.	fails
 crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.12	1.12	The second route names the first's person.	fails
 crates/daemon/tests/portable_isolation/case6.rs::case6_identical_names	case6	The second organization's host binds a workspace id of its own.	fails
@@ -44,3 +45,9 @@ crates/daemon/tests/portable_isolation/case1.rs::case1_two_users#1.7	1.7	The sec
 crates/daemon/tests/portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	product-off	The user's file leaves the product on.	fails
 crates/daemon/tests/portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	memory-off-bytes	The user's file leaves memory on.	fails
 packages/e2e-tests/tests/opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	eidnara-left-on	Eidnara is left on, with the settings of every other test of the file.	fails
+packages/e2e-tests/tests/compare-scripted.test.ts::answers with the corrected value where a fact was stated and corrected in an earlier session	no-correction-compare	The history leaves the correction of the limit out.	fails
+packages/e2e-tests/tests/compare-scripted.test.ts::stops a turn at its deadline, records it as censored and keeps it in the latency count	no-hold	The model answers the first task at once.	fails
+packages/e2e-tests/tests/compare-scripted.test.ts::answers and calls the model with memory turned off as the harness alone does	memory-left-on-compare	The arm with memory on is lived and read in the place of the arm with memory off.	fails
+crates/daemon/tests/derived_state_crash_cut.rs::a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_the_derived_state	halt-before-promotion	The daemon is not halted between the commit and the promotion.	fails
+crates/daemon/tests/kernel_read_lifetime.rs::a_page_read_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal	no-cancel	The request is not cancelled.	fails
+crates/portable-conformance/fixtures/shared-case-3-replay-and-fresh-work.json	drop:5	The memory is not corrected.	fails
