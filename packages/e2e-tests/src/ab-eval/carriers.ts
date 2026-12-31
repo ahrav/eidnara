@@ -71,12 +71,11 @@ interface Block {
  * for a search hint, `search:<source>` for each result of the product's search by the source that the result's own
  * words name (`write` for a memory that the agent wrote, `capture` for one that capture recorded, `summary` for a
  * summary of the session, `other` else), `tool:<name>` for what else a tool of the product answered, and `history`
- * for all else, which is what
- * the harness shows by itself: what the user typed, what the model said and called, and the answers of the harness's
- * own tools. A frame is cut out of the text around it, which keeps a line break in its place. Behind them stand the
- * two parts that a request offers and does not show, which hold no value and count for what a capability costs:
- * `offer:product`, the names, descriptions and forms of the product's tools as the request lists them, and
- * `offer:harness`, those of every other tool.
+ * for all else, which is what the harness shows by itself: what the user typed, what the model said and called, and
+ * the answers of the harness's own tools. A frame is cut out of the text around it, which keeps a line break in its
+ * place. Behind them stand the two parts that a request offers and does not show, which hold no value and count for
+ * what a capability costs: `offer:product`, the names, descriptions and forms of the product's tools as the request
+ * lists them, and `offer:harness`, those of every other tool.
  */
 export function carriersOf({ system, messages, toolConfig }: ConverseBody): Carried[] {
     const parts = new Map<string, string[]>();
