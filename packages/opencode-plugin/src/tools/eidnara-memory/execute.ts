@@ -280,7 +280,7 @@ function decisionSpec(
     };
 }
 
-/** Whether the daemon keeps the row for the route's person alone. A `spec` of such a memory holds `principal_only`, and one of the project's leaves it out: `false` would change the digest of a write sent again. */
+/** Whether the daemon keeps the row for the route's person alone. A `spec` of such a memory holds `principal_only`, and one of the project's leaves it out. */
 const isOwnRow = (row: ReadRow): boolean => keptFor(row) === "person";
 
 /**
@@ -351,36 +351,8 @@ function unmatchedWriteText(objectId?: string): string {
     const causes =
         "it was sent with other arguments, under another name in the user's configuration or by an earlier build, or what it wrote has been erased.";
     return objectId === undefined
-        ? `An earlier call with this tool-call id has taken effect and could not be matched with this request: ${causes} Look at what the memories concerned hold now before you write again.`
-        : `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request: ${causes} Read ${objectId} with eidnara_memory get before you write again.`;
-}
-
-/**
- * Every mutation target must be a memory this project can read: the daemon
- * resolves ids store-wide and checks only the tokens it is handed, so the
- * project-scoped read is the authorization boundary. Rows follow `targets`
- * order because `revisionArgs` inherits from the caller's first target.
- * `writtenId` is the id that this tool call writes under. Where a row stands
- * under it, the refusal goes by that write and not by `unserved`.
- */
-async function requireVisible(
-    rows: readonly ReadRow[],
-    targets: readonly string[],
-    writtenId: string,
-    unserved: (missing: readonly string[], targets: readonly string[]) => Promise<string>,
-): Promise<ReadRow[]> {
-    const byId = new Map(rows.map((row) => [row.object.object_id, row]));
-    const missing = targets.filter((id) => !byId.has(id));
-    if (missing.length > 0) {
-        if (!byId.has(writtenId)) throw new MemoryInputError(await unserved(missing, targets));
-        const refusal = `memory not found or not visible from this project: ${missing.join(", ")}`;
-        // A committed revise or merge retired every target, so a target that is still served says that this request is another one.
-        const allGone = missing.length === targets.length;
-        throw new MemoryInputError(
-            allGone ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
-        );
-    }
-    return targets.map((id) => byId.get(id) as ReadRow);
+        ? `An earlier call with this tool-call id has taken effect and could not be matched with this request: ${causes} Look at what the memories concerned hold now before you write again, and do not write again what was erased.`
+        : `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request: ${causes} Read ${objectId} with eidnara_memory get before you write again, and do not write again what was erased.`;
 }
 
 function requireTarget(args: EidnaraMemoryArgs): string {
@@ -557,11 +529,6 @@ function renderCommit(
     });
 }
 
-/** Whether the daemon took no write beside a transient result, whatever the call names and whether it was applied earlier. */
-function isRefusedBesideTransient(result: CommitResult): boolean {
-    return !isAvailable(result) && stateKey(result.state) === "invalid:unsupported_retention";
-}
-
 /** The answer to a write whose first read failed; `left` is what an earlier delivery of the same call would have left, with the check to make of it. */
 function notRead(state: MemoryState, targets: readonly string[], left: string): string {
     return renderEidnaraMemoryStateText(state, targets) + earlierDeliveryText(state, left);
@@ -669,7 +636,7 @@ function nextSourceRevision(predecessors: readonly ReadRow[]): number {
     return predecessors.reduce((max, row) => Math.max(max, row.object.source_revision), 0) + 1;
 }
 
-/** A `retire_decision` operation carries no payload, so the caller's reason rides in the commit intent's `cause` after the tool-call id. `cause` is audit text only — the operation key derives from the session and tool-call identity — so a redelivered call keeps its key regardless of the reason text. */
+/** A `retire_decision` operation carries no payload, so the caller's reason rides in the commit intent's `cause` after the tool-call id. `cause` is audit text only — the operation key derives from the session and tool-call identity — so a redelivered call keeps its key regardless of the reason text. Its digest holds the reason as the call states it. */
 function archiveCause(identity: EidnaraMemoryWriteIdentity, reason: string | undefined): string {
     const trimmed = reason?.trim();
     return trimmed ? `${identity.toolCallId} reason: ${trimmed}` : identity.toolCallId;
@@ -709,12 +676,11 @@ function askForReceipt(client: KernelClient, mutation: MutationArgs): Promise<Co
     });
 }
 
-/** What the answer from an earlier delivery's receipt says of the memory that it wrote, where `read` does not serve that memory. A read that failed or was cut does not prove that it is gone. */
-function unservedWritten(objectId: string, read: { ok: boolean; truncated?: boolean }) {
-    const since =
-        read.ok && !read.truncated
-            ? "Another change has replaced it or taken it out since"
-            : "Whether it still stands could not be read";
+/** What the answer from an earlier delivery's receipt says of the memory that it wrote, where no read serves that memory. `isRead` says whether a read of this call asked the same daemon for it. */
+function unservedWritten(objectId: string, isRead: boolean) {
+    const since = isRead
+        ? "Another change has replaced it or taken it out since"
+        : "Whether it still stands could not be read";
     return {
         objectId,
         note: `An earlier delivery of this call wrote it, and this delivery wrote nothing. ${since}: read it with get, which names a newer version where one stands.`,
@@ -735,7 +701,7 @@ function writtenSpec(
     };
 }
 
-/** A caller-supplied anti-memory without an explicit expiry gets the default horizon: kernel writes have no lifecycle expiry, so the horizon rides in the rendered payload and the read sites filter on it. The expiry is day-aligned, as every stored one is; the commit's digest is of the call's own arguments (`statedDigest`), which hold no generated expiry. */
+/** A caller-supplied anti-memory without an explicit expiry gets the default horizon: kernel writes have no lifecycle expiry, so the horizon rides in the rendered payload and the read sites filter on it. The expiry is day-aligned, by which `plausiblyGeneratedExpiry` knows a generated one. */
 function withAntiMemoryExpiry(args: EidnaraMemoryArgs): EidnaraMemoryArgs {
     if (!args.antiMemory || args.antiMemory.expiresAt != null) return args;
     const expiresAt = Math.ceil((Date.now() + ANTI_MEMORY_DEFAULT_TTL_MS) / DAY_MS) * DAY_MS;
@@ -897,7 +863,7 @@ async function readNewestVersions(
     return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
 }
 
-/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, a live id that no read serves, and an earlier id whose newest version is not served are told as one that never was. An id that was retired with no version in its place is told as taken out, also where no read served it before. `readsAsAsked` compares what the call states with the newest version as the read serves it, so a change whose stored text holds a masked secret is told as one that reads otherwise. `connection` is the one that the call's own read was served on; where another daemon answers behind it, nothing of the lookup is told. */
+/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, a live id that no read serves, and an earlier id whose newest version is not served are told as one that never was. An id that was retired with no version in its place is told as taken out, also where no read served it before. `readsAsAsked` compares what the call states with the newest version as the read serves it, so a change whose stored text holds a masked secret is told as one that reads otherwise. `connection` is the one that the call's own read was served on; where another daemon answers behind it, nothing of the lookup is told. `writtenId` is the id that the call writes under: an object that has it is an earlier delivery's, whose receipt another reader has, and it is told ahead of the targets. */
 async function unservedText(
     client: KernelClient,
     missing: readonly string[],
@@ -905,15 +871,18 @@ async function unservedText(
     readsAsAsked: (newest: ReadRow) => boolean,
     signal?: AbortSignal,
     connection = client.connectionIdentity(),
+    writtenId?: string,
 ): Promise<string> {
     const same = () => client.connectionIdentity() === connection;
     const objectIds = same() ? missing.filter((id) => OBJECT_ID.test(id)) : [];
+    if (writtenId && objectIds.length > 0) objectIds.push(writtenId);
     const lookup = objectIds.length > 0 && (await client.chainEnds({ objectIds, signal }));
     const ends = new Map(lookup && isAvailable(lookup) && same() ? lookup.ends : []);
     const heads = [...ends].filter(([id, { head, live }]) => live && head !== id);
     const headIds = [...new Set(heads.map(([, { head }]) => head))];
     const found = await readMemoryRowsChunked(client, headIds, signal);
     if (!same()) ends.clear();
+    if (writtenId && ends.has(writtenId)) return unmatchedWriteText(writtenId);
     const nowMs = Date.now();
     const rows = found.ok ? found.rows.filter((row) => isServedMemoryDecisionRow(row, nowMs)) : [];
     const newest = new Map<string, ReadRow>();
@@ -1095,11 +1064,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const isSpent = key === "invalid:operation_key_reused";
         if (isSpent || (isAvailable(result) && result.receipt.replayed)) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
-            const stands =
-                read.ok && read.rows.some((row) => row.object.object_id === spec.object_id);
+            const stands = read.ok && read.rows.length > 0;
             if (isSpent)
                 return `${renderCommit(action, result, [])} ${unmatchedWriteText(stands ? spec.object_id : undefined)}`;
-            if (!stands) written = unservedWritten(spec.object_id, read);
+            if (!stands) written = unservedWritten(spec.object_id, read.ok);
         }
         // The id derives from this call, so the object that holds it is an earlier delivery's, whose receipt is another reader's.
         if (key === "invalid:already_exists")
@@ -1117,8 +1085,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         action !== "archive" &&
         (rowCategory(newest) === ANTI_MEMORY_CATEGORY ? args.content : args.antiMemory) == null &&
         replayMatchesSuccessor(args, newest, generatedExpiry);
-    const unserved = (gone: readonly string[], targets: readonly string[], connection?: string) =>
-        unservedText(client, gone, targets, readsAsAsked, signal, connection);
+    const unserved = (
+        gone: readonly string[],
+        targets: readonly string[],
+        connection: string | undefined,
+        writtenId?: string,
+    ) => unservedText(client, gone, targets, readsAsAsked, signal, connection, writtenId);
 
     if (action === "archive") {
         const target = requireTarget(args);
@@ -1134,14 +1106,14 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!row) {
             // A committed archive retired its target, so a redelivery's targeted read serves nothing: the receipt tells whether an earlier delivery of this call was what retired it.
             const probe = await askForReceipt(client, archiveMutation);
-            if (isAvailable(probe)) return renderCommit(action, probe, []);
-            if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = stateKey(probe.state);
+            if (isAvailable(probe) || refusal === "invalid:unsupported_retention")
+                return renderCommit(action, probe, []);
             if (refusal === "invalid:operation_key_reused")
                 throw new MemoryInputError(
                     `${renderToolStateText(probe.state)} ${unmatchedWriteText()}`,
                 );
-            if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
+            if (refusal !== "invalid:not_found") {
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger. A store that is busy or not open looks for no receipt either, and a probe that got no answer read none or lost it. So none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
@@ -1152,7 +1124,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     }
 
     const writtenId = derivedId("mem", identity, 0);
-    /** The rows of a revise's or a merge's targets, or the answer to a call that one of them is not served to. A committed revise or merge retired each of its targets, so the receipt tells ahead of the store's present state whether an earlier delivery of this call was what did. */
+    /** The rows of a revise's or a merge's targets in the caller's order, from which `revisionArgs` inherits, or the answer to a call that one of them is not served to. The daemon resolves ids store-wide and checks only the tokens it is handed, so this project-scoped read is the authorization boundary. A committed revise or merge retired each of its targets, so the receipt tells ahead of the store's present state whether an earlier delivery of this call was what did. */
     const servedTargets = async (targets: readonly string[]): Promise<ReadRow[] | string> => {
         // The id that this call writes under rides in the filter, so an answer can say whether the row that an earlier delivery wrote still stands.
         const ids = [...new Set([...targets, writtenId])];
@@ -1160,25 +1132,31 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (!read.ok) return notRead(read.state, targets, itsMemory());
         const connection = client.connectionIdentity();
         const byId = new Map(read.rows.map((row) => [row.object.object_id, row]));
-        if (targets.some((id) => !byId.has(id))) {
-            const probe = await askForReceipt(client, mutation);
-            const row = byId.get(writtenId);
-            if (isAvailable(probe)) {
-                const written = row?.decision
-                    ? writtenMemory(client, writtenSpec(args, row, row.decision), args.reason)
-                    : unservedWritten(writtenId, read);
-                return renderCommit(action, probe, [], written);
-            }
-            const key = stateKey(probe.state);
-            if (key === "invalid:operation_key_reused")
-                throw new MemoryInputError(
-                    `${renderToolStateText(probe.state)} ${unmatchedWriteText(row && writtenId)}`,
-                );
-            // Any other answer stands ahead of the look for a receipt or was lost, so no word of the targets may follow it.
-            if (key !== "invalid:not_found") return notRead(probe.state, [], itsMemory());
+        const missing = targets.filter((id) => !byId.has(id));
+        if (missing.length === 0) return targets.map((id) => byId.get(id) as ReadRow);
+        const probe = await askForReceipt(client, mutation);
+        const row = byId.get(writtenId);
+        const key = stateKey(probe.state);
+        if (isAvailable(probe)) {
+            const written = row?.decision
+                ? writtenMemory(client, writtenSpec(args, row, row.decision), args.reason)
+                : unservedWritten(writtenId, client.connectionIdentity() === connection);
+            return renderCommit(action, probe, [], written);
         }
-        return requireVisible(read.rows, targets, writtenId, (gone, all) =>
-            unserved(gone, all, connection),
+        if (key === "invalid:operation_key_reused")
+            throw new MemoryInputError(
+                `${renderToolStateText(probe.state)} ${unmatchedWriteText(row && writtenId)}`,
+            );
+        // Any other answer stands ahead of the look for a receipt or was lost, so no word of the targets may follow it.
+        if (key !== "invalid:not_found")
+            return (
+                renderCommit(action, probe, [], { objectId: writtenId, note: "" }) +
+                earlierDeliveryText(probe.state, itsMemory())
+            );
+        throw new MemoryInputError(
+            row
+                ? `memory not found or not visible from this project: ${missing.join(", ")}. ${unmatchedWriteText(writtenId)}`
+                : await unserved(missing, targets, connection, writtenId),
         );
     };
     if (action === "revise") {

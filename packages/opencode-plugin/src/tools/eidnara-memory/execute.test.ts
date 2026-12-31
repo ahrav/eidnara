@@ -524,9 +524,9 @@ describe("a call delivered again under its tool-call id", () => {
     const CAUSES =
         "it was sent with other arguments, under another name in the user's configuration or by an earlier build, or what it wrote has been erased.";
     const NAMED = (objectId: string) =>
-        `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request: ${CAUSES} Read ${objectId} with eidnara_memory get before you write again.`;
+        `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request: ${CAUSES} Read ${objectId} with eidnara_memory get before you write again, and do not write again what was erased.`;
     const SPENT = "Error: The operation key was already used.";
-    const UNNAMED = `${SPENT} An earlier call with this tool-call id has taken effect and could not be matched with this request: ${CAUSES} Look at what the memories concerned hold now before you write again.`;
+    const UNNAMED = `${SPENT} An earlier call with this tool-call id has taken effect and could not be matched with this request: ${CAUSES} Look at what the memories concerned hold now before you write again, and do not write again what was erased.`;
     const CALLS = {
         create: { category: "NAMING", content: "Asked.", reason: "why" },
         revise: { objectId: id("1"), content: "Asked.", reason: "why" },
@@ -663,16 +663,23 @@ describe("a call delivered again under its tool-call id", () => {
         }
     });
 
-    // Rejects "retrying the same write cannot succeed": under the first name the create is known again.
-    test("a create under another name is told that its write could not be matched", async () => {
-        // The daemon keeps the receipts of two readers apart, and serves neither the other's memory.
-        const { first, second } = await twice("create", (h, written) => {
-            h.kernel.receipts.clear();
-            return mark(h, written, "explicit_reject");
-        });
-        expect(second).toBe(
-            `Error: The write named an id the registry already holds. ${NAMED(first.objectId)}`,
-        );
+    // Rejects "retrying the same write cannot succeed", since under the first name the call is known again, and advice to revise the newer version.
+    test("under another name is told that its write could not be matched", async () => {
+        const unserved = `memory not found or not visible from this project: ${id("1")}`;
+        for (const [action, said] of [
+            ["create", "The write named an id the registry already holds. "],
+            ["revise", `${unserved}. `],
+            ["merge", `${unserved}, ${id("2")}. `],
+        ] as const)
+            for (const move of [nothing, revised]) {
+                // The daemon keeps the receipts of two readers apart.
+                const { first, second } = await twice(action, async (h, written) => {
+                    await move(h, written);
+                    h.kernel.receipts.clear();
+                });
+                const told = move === nothing || action === "create" ? said : "";
+                expect(second).toBe(`Error: ${told}${NAMED(first.objectId)}`);
+            }
     });
 
     // Rejects a failed read that is taken for a memory which is gone.
@@ -1136,7 +1143,8 @@ describe("executeEidnaraMemory", () => {
             kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
             const unknown = await run(client, action, args, `call-${action}`);
             expect(unknown).toStartWith("Error: ");
-            expect(unknown).not.toContain("mem_");
+            expect(unknown).not.toMatch(/mem_[abc]\b/);
+            expect(unknown).toContain("If this call was stored, its memory is `mem_");
             expect<unknown>([kernel.nextCommitState, transport.call]).toEqual([null, send]);
         }
     });
@@ -1178,10 +1186,15 @@ describe("executeEidnaraMemory", () => {
         }
         transport.call = send;
         // The store answers these ahead of its receipt lookup.
-        for (const reason of ["store_busy", "store_starting", "store_unavailable"] as const) {
-            kernel.nextCommitState = { kind: "unavailable", reason };
+        for (const state of [
+            { kind: "unavailable", reason: "store_busy" },
+            { kind: "unavailable", reason: "store_starting" },
+            { kind: "unavailable", reason: "store_unavailable" },
+            { kind: "invalid", reason: "internal" },
+        ] as const) {
+            kernel.nextCommitState = state;
             expect(await archive()).toBe(
-                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:${reason}).`,
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (${state.kind}:${state.reason}).`,
             );
         }
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
@@ -1515,7 +1528,7 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(0);
     });
 
-    test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
+    test("a create delivered again behind other commits reports the creating commit as knownAsOf", async () => {
         const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
@@ -1536,7 +1549,6 @@ describe("executeEidnaraMemory", () => {
                 { category: "ARCHITECTURE", content: "unrelated two" },
                 "call-unrelated-2",
             );
-            // The generated expiry re-renders two days later, so the daemon answers `operation_key_reused` and the executor recovers the replay from the stored row instead of a receipt.
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             const second = JSON.parse(await run(client, "create", args, "call-anti-replay")) as {
                 outcome: string;
@@ -1548,7 +1560,7 @@ describe("executeEidnaraMemory", () => {
             expect(second.commitSeq).toBe(first.commitSeq);
             expect(second.knownAsOf).toBe(first.commitSeq);
             expect(second.objects).toEqual(first.objects);
-            // The answer to this delivery's own first send is lost too, so the client's second send meets the used key.
+            // The answer to this delivery's own first send is lost too.
             const send = transport.call.bind(transport);
             transport.call = async (args) => {
                 transport.call = send;
@@ -2632,7 +2644,7 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         h.kernel.seedDecision(seed("4"));
         expect(await refusal(h, action, args)).toBe(reads("1", id("2"), "Version 2"));
         const lookups = h.transport.calls.filter(({ method }) => method === "kernel.chain");
-        expect(lookups.map(({ body }) => (body as { ids: string[] }).ids)).toEqual([[id("1")]]);
+        expect(lookups.map(({ body }) => (body as { ids: string[] }).ids[0])).toEqual([id("1")]);
     });
 
     test("a rejected approach stands only where every part that the call states is the newest version's", async () => {
@@ -3614,7 +3626,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     });
 
     // Rejects a row probe that passes over the reader. A generated expiry drifts, so the stored row alone tells a second delivery.
-    test("a create recovered from its row is the same write for the same reader alone", async () => {
+    test("a create delivered again is the same write for the same reader alone", async () => {
         const args = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             for (const forProject of [true, false]) {

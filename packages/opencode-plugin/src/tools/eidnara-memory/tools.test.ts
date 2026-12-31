@@ -333,7 +333,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
         const args = { action: "revise", objectId: "mem_a", content: "A, revised." };
         const first = parseJson<CommitJson>(await tool.execute(args, "call-revise-inherit"));
         expect(first.outcome).toBe("applied");
-        // The omitted fields inherited from the retired predecessor, which no read serves; the probe compares only the stated content and lets the daemon's digest prove the rest.
+        // The omitted fields inherited from the retired predecessor, which no read serves.
         const second = parseJson<CommitJson>(await tool.execute(args, "call-revise-inherit"));
         expect(second).toMatchObject({
             outcome: "already applied",
@@ -375,7 +375,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
         };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
-            // The stored expiry is not day-aligned, so it cannot have been generated; the probe must not substitute it.
+            // The stored expiry is not day-aligned, so it cannot have been generated.
             const misaligned = harness();
             const first = parseJson<CommitJson>(
                 await misaligned.execute(

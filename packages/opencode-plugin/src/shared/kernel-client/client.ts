@@ -177,7 +177,7 @@ export interface IntentArgs {
     actor: string;
     /** Stable identity the operation key hashes together with the producer and actor; a redelivered identity with different request bytes hits `operation_key_reused` instead of committing twice, so caller-controlled free text never rides here — it goes in `cause`. */
     operationId: string;
-    /** Free-text audit trail carried in `intent.cause`; never key or digest material. The daemon records it against the commit that applied, and a redelivery that regenerates the text must still replay that receipt rather than hit `operation_key_reused`. */
+    /** Free-text audit trail carried in `intent.cause`; never part of the key, nor of the digest that this client derives. The daemon records it against the commit that applied. */
     cause: string;
     /** Defaults to the client's producer. */
     producer?: string;
