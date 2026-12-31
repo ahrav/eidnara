@@ -350,6 +350,18 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// PROTOTYPE (outside seat h390): `retrieval.query` for `query` on `route`, the daemon's fused ranking of the route's
+    /// project, which the plugins' `eidnara_search` asks first. The default, for an implementation with no such route,
+    /// answers a failed call, and a Find then orders its rows as it does without the route.
+    fn query(
+        &self,
+        _route: &Self::Route,
+        _query: &str,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::Answered) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -453,6 +465,19 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn query(
+        &self,
+        route: &Route,
+        query: &str,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("retrieval.query");
+        body["query"] = json!(query);
+        body["remaining_ms"] = json!(u64::try_from(limit.as_millis()).unwrap_or(u64::MAX).max(1));
+        body["destination"] = json!("local");
         route.call(&body, limit).await
     }
 }

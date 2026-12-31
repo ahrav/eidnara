@@ -473,6 +473,10 @@ struct Memory {
     /// The scan ended with `read_interrupted` and the memory stood on a page that it did not use, or such a page can have
     /// left out an equal of it or of one ranked ahead of it: the memory holds a place in the ranking and is no result.
     is_undecided: bool,
+    /// PROTOTYPE (outside seat h390): where the daemon's search route ranked the memory, as [`routed`] sets it: the class
+    /// that stands ahead of every other key of the ranking, and the route's position inside it. A row that the scan
+    /// alone holds has none and stands in class 1.
+    routed: Option<(u8, usize)>,
 }
 
 impl Memory {
@@ -489,6 +493,18 @@ impl Memory {
     /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
     /// holds a term of `terms`.
     fn of<R>(row: Row, source: &Source<'_, R>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
+        Self::read(row, source, terms, unix_ms, false)
+    }
+
+    /// PROTOTYPE (outside seat h390): [`Memory::of`], and where `keeps_unmatched` also the memory of a row whose text
+    /// holds no term, as the daemon's search route can rank one.
+    fn read<R>(
+        row: Row,
+        source: &Source<'_, R>,
+        terms: &TermMatcher,
+        unix_ms: u64,
+        keeps_unmatched: bool,
+    ) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let mut decision = row.decision?;
         if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
@@ -500,13 +516,14 @@ impl Memory {
         text.push('\n');
         text.push_str(&rationale);
         let matched = terms.matched(&text);
-        (matched > 0).then_some(Self {
+        (matched > 0 || keeps_unmatched).then_some(Self {
             matched,
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
             attribution,
             is_undecided: false,
+            routed: None,
         })
     }
 }
@@ -824,11 +841,32 @@ pub(crate) async fn search<D: Daemon>(
     let ranked = (candidates.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let of_candidates = has_candidates.then_some(ranked);
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
-    let Ok((memories, mut reports, snapshot)) =
+    let Ok((mut memories, mut reports, snapshot)) =
         memories(daemon, sources, &budget, query, scan_bound).await
     else {
         return unavailable();
     };
+    // PROTOTYPE (outside seat h390): one source's rows in the order of the daemon's search route, where the gateway was
+    // started with an order and the route answers a ranking; a Find of several sources, of a source whose scan answered no
+    // snapshot, and of a route that answers none stays as it is.
+    let order = RouteOrder::of_launch();
+    if order != RouteOrder::Off
+        && snapshot > 0
+        && let [source] = sources
+        && (reports[0] == Report::Decided(COMPLETE) || matches!(reports[0], Report::Open(_)))
+        && let Some(ranked) = routed(daemon, source, &budget, query, snapshot, order).await
+        && !ranked.is_empty()
+    {
+        memories.retain(|(_, held)| {
+            ranked
+                .iter()
+                .all(|memory| memory.object_id != held.object_id)
+        });
+        memories.extend(ranked.into_iter().map(|memory| (0, memory)));
+        if let Report::Decided(_) = reports[0] {
+            reports[0] = Report::Open(None);
+        }
+    }
     let mut waiting: Vec<Vec<(usize, Memory)>> = sources.iter().map(|_| Vec::new()).collect();
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
@@ -940,11 +978,129 @@ pub(crate) async fn search<D: Daemon>(
 fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
+    // PROTOTYPE (outside seat h390): a memory that the search route ranked stands by its class and the route's position
+    // ahead of the count of terms; every other record stands in class 1, in the order it has without the route.
     list.sort_by_key(|record| match record {
-        Ranked::Memory(_, memory) => (Reverse(memory.matched), Reverse(Some(memory.recency))),
-        Ranked::Candidate(matched, _) => (Reverse(*matched), Reverse(None)),
+        Ranked::Memory(_, memory) => (
+            memory.routed.unwrap_or((1, 0)),
+            Reverse(memory.matched),
+            Reverse(Some(memory.recency)),
+        ),
+        Ranked::Candidate(matched, _) => ((1, 0), Reverse(*matched), Reverse(None)),
     });
     list
+}
+
+/// PROTOTYPE (outside seat h390): the order a Find gives one source's rows where the daemon's search route answers a
+/// ranking, set for a gateway process by `EIDNARA_H390_FIND_ORDER` at its launch. Unset, or any other word, is `Off`:
+/// the Find of the default branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RouteOrder {
+    Off,
+    /// The route's order among the rows whose text holds a term of the query, and the scan's rows behind them: every
+    /// result still holds a term, as the contract's rule of matching asks.
+    Matching,
+    /// `Matching`, and behind every row that holds a term the rows that the route ranks and that hold none: the
+    /// contract's second ranking guarantee stands, and its sentence that such a record is no result does not.
+    Append,
+    /// The route's order whole, ahead of the scan's rows, as the plugins' `eidnara_search` renders it.
+    Any,
+}
+
+impl RouteOrder {
+    fn of_launch() -> Self {
+        static ORDER: OnceLock<RouteOrder> = OnceLock::new();
+        *ORDER.get_or_init(
+            || match std::env::var("EIDNARA_H390_FIND_ORDER").as_deref() {
+                Ok("matching") => Self::Matching,
+                Ok("append") => Self::Append,
+                Ok("any") => Self::Any,
+                _ => Self::Off,
+            },
+        )
+    }
+}
+
+/// The answer of `retrieval.query`, with the members the prototype reads.
+#[derive(Deserialize)]
+struct Fused {
+    kind: String,
+    #[serde(default)]
+    entries: Vec<FusedEntry>,
+}
+
+#[derive(Deserialize)]
+struct FusedEntry {
+    #[serde(default)]
+    canonical: Option<Canonical>,
+}
+
+#[derive(Deserialize)]
+struct Canonical {
+    decision_object_id: String,
+}
+
+/// PROTOTYPE (outside seat h390): the memories of `source` that the daemon's search route ranks for the Find's query, in
+/// the route's order, each read by its id at `snapshot`, the state the scan read, and held to the scan's own rule of the
+/// rows a Find serves ([`Row::in_contract`], the expiry rule, and under `Matching` a term in its text). `None` where the
+/// route answers no ranking (a terminal such as `disabled`, a failed call, a spent budget) or the read of the ranked ids
+/// gives no page.
+async fn routed<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    query: &Query<'_>,
+    snapshot: u64,
+    order: RouteOrder,
+) -> Option<Vec<Memory>> {
+    let left = budget.left();
+    if left.is_zero() {
+        return None;
+    }
+    let asked = &query.request.query;
+    let answer = daemon.query(source.route, asked, left).await.ok()?;
+    let fused: Fused = serde_json::from_slice(&answer).ok()?;
+    if fused.kind != "fused" {
+        return None;
+    }
+    let mut ids: Vec<String> = Vec::new();
+    for entry in fused.entries {
+        if let Some(canonical) = entry.canonical
+            && named(&canonical.decision_object_id)
+            && !ids.contains(&canonical.decision_object_id)
+            && ids.len() < LOOKUP_IDS
+        {
+            ids.push(canonical.decision_object_id);
+        }
+    }
+    if ids.is_empty() {
+        return Some(Vec::new());
+    }
+    let named_ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let rows = Rows::Objects {
+        ids: &named_ids,
+        as_of: Some(snapshot),
+    };
+    let page = page(daemon, source, budget, rows).await.ok()??;
+    let terms = &query.terms().1;
+    let keeps_unmatched = order != RouteOrder::Matching;
+    let unix_ms = query.received.unix_ms;
+    let mut read: Vec<Memory> = page
+        .rows
+        .into_iter()
+        .filter(Row::in_contract)
+        .filter_map(|row| Memory::read(row, source, terms, unix_ms, keeps_unmatched))
+        .collect();
+    let mut ranked = Vec::with_capacity(read.len());
+    for (position, id) in ids.iter().enumerate() {
+        if let Some(at) = read.iter().position(|memory| &memory.object_id == id) {
+            let mut memory = read.swap_remove(at);
+            let behind = order == RouteOrder::Append && memory.matched == 0;
+            memory.routed = Some((if behind { 2 } else { 0 }, position));
+            ranked.push(memory);
+        }
+    }
+    Some(ranked)
 }
 
 /// The best rows of each of `sources`, each beside its source's position, laid in the order of `sources` and in one
