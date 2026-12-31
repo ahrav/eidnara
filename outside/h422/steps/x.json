@@ -1,0 +1,4 @@
+[
+ {"label":"X01 create in a Pi started with --no-session","kind":"tool","callId":"toolu_x01","as":"X1","input":{"action":"create","content":"The echidnagrape runner needs 8 GB.","category":"CONFIG_VALUES"}},
+ {"label":"X02 the list","kind":"typed","line":"/eidnara-memory-mark list"}
+]

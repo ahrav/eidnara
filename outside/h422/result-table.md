@@ -1,6 +1,6 @@
 # Seat h422: the result table
 
-The three parts as filed with the lead (`OUTSIDE-use-result-table-1` to `-3`), one behind the other.
+The three parts as filed with the lead (`OUTSIDE-use-result-table-1` to `-3`), one behind the other. `requests/OUTSIDE-use-additions.md` has four cells more.
 
 ## Part 1
 

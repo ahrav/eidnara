@@ -57,6 +57,8 @@ const pi = new PiRpcClient({
     env,
     mockProviderURL: baseURL,
     extraEnv: { PWD: workdir },
+    // Further arguments of Pi's own, such as --no-session, from H422_PI_ARGS.
+    ...(process.env.H422_PI_ARGS ? { extraArgs: process.env.H422_PI_ARGS.split(" ") } : {}),
     eidnaraConfig: {
         host: { connection_file: connectionFile },
         ...(principal === "-" ? {} : { principal }),

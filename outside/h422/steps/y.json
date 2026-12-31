@@ -1,0 +1,4 @@
+[
+ {"label":"Y01 the agent writes a note in the one project that has work in it","kind":"tool","callId":"toolu_y01","input":{"action":"create","content":"The kookaburramelon release is cut from the stable branch.","category":"PROJECT_RULES"}},
+ {"label":"Y02 the list in the session","kind":"typed","line":"/eidnara-memory-mark list"}
+]

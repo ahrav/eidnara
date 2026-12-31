@@ -1,0 +1,16 @@
+# the fifth prototype (where the list is cut, a project that holds something stands ahead of a session root alone): the data root of phase Y under a daemon and a command built from it
+$ eidnara projects | grep -c 'memories stored: 0  waiting: none'
+255
+$ eidnara projects | grep keep-
+/data/tsw/tmp/h422.yRZDYV/wt/keep-2673  directory: here  memories stored: 1  waiting: none
+$ eidnara projects | tail -1
+5 more projects are not shown.
+$ eidnara projects --json | (projects, more, those with a memory, whether the array is in the digests' order)
+256 5 1 true
+$ eidnara projects --directory /data/tsw/tmp/h422.yRZDYV/wt/keep-2673
+Data root: /data/tsw/tmp/h422.yRZDYV/d6
+/data/tsw/tmp/h422.yRZDYV/wt/keep-2673  directory: here  memories stored: 1  waiting: none
+[status 0]
+run 1: 0.15 s
+run 2: 0.16 s
+run 3: 0.15 s

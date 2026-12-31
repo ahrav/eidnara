@@ -1,0 +1,27 @@
+# phase Y: 260 directories in which a real Pi session typed one sentence and stored nothing, and one project (/data/tsw/tmp/h422.yRZDYV/wt/keep-2673) in which the agent wrote a note; data root /data/tsw/tmp/h422.yRZDYV/d6
+## Y01 the agent writes a note in the one project that has work in it
+  call: {"action":"create","content":"The kookaburramelon release is cut from the stable branch.","category":"PROJECT_RULES"} toolCallId=toolu_y01
+  answer: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_13ddad2946848f30e6631ae187a7ee89","served":"search_only","note":"Stored for search. It has no line of its own in <pro
+--
+## Y02 the list in the session
+  typed: /eidnara-memory-mark list
+  answer: ## Eidnara Memory |  | 1 memory of /data/tsw/tmp/h422.yRZDYV/wt/keep-2673, page 1 of 1. |  | - mem_13ddad2946848f30e6631ae187a7ee89 |   not in block (written with the memory tool; a search finds it): 
+$ eidnara projects | grep -c 'memories stored: 0  waiting: none'
+256
+$ eidnara projects | grep -c 'memories stored: [1-9]'
+0
+$ eidnara projects | grep -c keep-
+0
+$ eidnara projects | tail -1
+5 more projects are not shown.
+$ eidnara projects --json | (projects, more, those with a memory)
+256 5 0
+$ eidnara-host workspace show --workspace any --directory /data/tsw/tmp/h422.yRZDYV/wt/keep-2673
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h422.yRZDYV/wt/keep-2673"}
+$ eidnara projects --directory /data/tsw/tmp/h422.yRZDYV/wt/keep-2673   (the seat's third prototype)
+Data root: /data/tsw/tmp/h422.yRZDYV/d6
+This data root holds no memory, no waiting message and no session root for the project of /data/tsw/tmp/h422.yRZDYV/wt/keep-2673 among the projects that the daemon listed; 5 more are not shown, and it can be one of them.
+[status 1]
+d6 (261 projects) run 1: 0.15 s
+d6 (261 projects) run 2: 0.15 s
+d6 (261 projects) run 3: 0.15 s

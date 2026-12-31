@@ -1,0 +1,8 @@
+(skip) findOnPath > prefers .exe over .cmd when both exist
+(skip) envFirstHomeDir > ignores HOME and follows os.homedir() on Windows
+
+ 1061 pass
+ 3 skip
+ 0 fail
+ 6575 expect() calls
+Ran 1064 tests across 48 files. [93.01s]

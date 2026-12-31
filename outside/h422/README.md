@@ -11,7 +11,7 @@ directory is a seat's measurement: it belongs to no tree that a ticket lands.
 | Path | Holds |
 | --- | --- |
 | `result-table.md` | every cell: who, where, what was sent or typed, the answer, the operator's number before and behind, and each sentence of the documents with the cells that hold or contradict it |
-| `records/phase-*.txt`, `phase-*.jsonl` | the cells as the runs printed them, one file a phase (B to W); a `.jsonl` is a real-Pi walk as its driver wrote it, the `.txt` beside it the same as a page |
+| `records/phase-*.txt`, `phase-*.jsonl` | the cells as the runs printed them, one file a phase (B to Y); a `.jsonl` is a real-Pi walk as its driver wrote it, the `.txt` beside it the same as a page |
 | `records/e2e-*.txt`, `e2e-*.record` | the seat's end-to-end tests run by run, at the tip and at each prototype; a `.record` holds every line that `eidnara projects` printed in the run |
 | `records/prototype-*.txt` | the walks' data roots under a command and a daemon built from each prototype, and the crate tests of the fourth |
 | `rig/env.sh`, `rig/tool.ts`, `rig/mcp.ts` | the fixture daemon on a data root of the seat's own, the plugins' own `eidnara_memory` body and the words typed behind `/eidnara-memory-mark` in a process a call (after seats h354, h383 and h395), and a client of the gateway's tool mode (seat h383's) |
@@ -24,7 +24,7 @@ The tests, in `packages/e2e-tests/tests/` (none has an entry in `mode-manifest.j
 | Test file | Harness | Tip | With the prototypes |
 | --- | --- | --- | --- |
 | `operators-count-two-harnesses.test.ts` | OpenCode 1.19.6 and Pi 1.10.0, one daemon, one project | 2 pass, 1 run | 2 pass, 3 runs |
-| `operators-count-findings.test.ts` | Pi 1.10.0, `eidnara-host` | 3 fail, 3 runs of 3 | 3 pass, 3 of 3 at the head |
+| `operators-count-findings.test.ts` | Pi 1.10.0, `eidnara-host` | 3 fail, 3 runs of 3 | 3 pass, 3 of 3 at the fourth prototype and 1 run at the head |
 | `operators-count-deleted-session-opencode.test.ts` | OpenCode 1.19.6, `opencode session delete` | 2 fail (the archived note's case 1 run, the path's case 3 runs) | the archived note's case passes 3 of 3; the path's case fails 3 of 3, since no prototype keeps the path |
 
 The prototypes, each a commit on this branch:
@@ -35,6 +35,8 @@ The prototypes, each a commit on this branch:
 | `42a41d4ac8` | the advice for a gone directory says what a checkout inside another checkout needs |
 | `d3e2393104`, `ab9b60d2a7` | `eidnara projects --directory <dir>` prints the line of the project that holds a directory, also where the store keeps no path for it |
 | `ad1de3c47f` | `host.projects` counts the archived memories whose text is kept, as `retired`, apart from the stored ones; the command prints `archived, text kept: N`, and a project that has one stays in the list |
+| `72339df930` | where the list is cut at 256, a project that holds a memory or a waiting message is chosen ahead of a directory with a session root alone |
+| `4ff3d1b73e` | the README's paragraph on the command says what the prototypes changed |
 
 ## The findings, as filed with the lead
 
@@ -52,8 +54,14 @@ The prototypes, each a commit on this branch:
    for every data home. (`OUTSIDE-use-projects-names-no-data-root`)
 7. The list reads alike for a project that the operator archived and for one that is open.
    (`OUTSIDE-use-list-does-not-say-archived`)
+8. The 256 lines can all be directories with nothing stored, while the one project that holds a memory is among those
+   "not shown". (`OUTSIDE-use-256-lines-of-empty-directories`)
+9. From a shell the operator can count a project's memories and cannot read them: the one command that prints them
+   needs the workspace archived first. (`OUTSIDE-use-shell-counts-and-cannot-read`)
 
-The prototypes and their tests: `OUTSIDE-use-prototype`. The table: `OUTSIDE-use-result-table-1` to `-3`.
+The prototypes and their tests: `OUTSIDE-use-prototype` and `OUTSIDE-use-additions`. The table: `OUTSIDE-use-result-table-1` to `-3`.
+The seat's three test files at the head `72339df930`, one run together: 6 pass, 1 fail (the project's path behind a
+session's delete, which no prototype answers).
 
 ## To run
 

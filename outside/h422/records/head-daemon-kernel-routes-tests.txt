@@ -1,0 +1,3 @@
+     Running tests/kernel_routes.rs (target/debug/deps/kernel_routes-b750551d9f19c05e)
+test result: ok. 180 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 47.95s
+exit 0
