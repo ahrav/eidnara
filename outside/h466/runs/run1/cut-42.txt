@@ -1,0 +1,8 @@
+$ eidnara-host workspace show --workspace w-dst-1cut   (behind 42 of 63 statements)
+{"memories":27,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b
+exit 0
+find "rq00023x" -> {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00008x" -> {"request_id":"f-2","results":[{"source":"memory","key":"mem_2129778f84bbea1662e97e7e75534022","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"rq00008x wording 0 of rule 8: the harbor opens at 8","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+find "rq00015x" -> {"request_id":"f-4","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

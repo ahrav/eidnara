@@ -1,0 +1,13 @@
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+mutant open-takes-staged: rc=100     thread 'archive::a_statement_staged_under_an_archive_is_served_behind_the_restore_alone' (720320) panicked at crates/daemon/tests/workspace_lifecycle/archive.rs:377:5:      Summary [  21.415s] 1 test run: 0 passed, 1 failed, 229 skipped 
+    assertion `left == right` failed: an open workspace takes no staged statement
+      left: (0, "{\"object_id\":\"mem_c50e582c1ae0199f72b57aad4ec4ce2e\",\"revision\":1}\n", "")
+     right: (1, "", "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written\n")
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+mutant no-scope-of-her-own: rc=100     thread 'archive::a_statement_staged_under_an_archive_is_served_behind_the_restore_alone' (722254) panicked at crates/daemon/tests/workspace_lifecycle/archive.rs:357:9:      Summary [  22.093s] 1 test run: 0 passed, 1 failed, 229 skipped 
+    assertion `left == right` failed: 
+      left: (1, "eidnara-host gateway: seeding outcome unknown (unavailable: store_busy); sending the statement again replays it, unless its memory was erased\n")
+     right: (0, "")
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+commit.rs is as committed

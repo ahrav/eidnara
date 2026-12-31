@@ -1,0 +1,9 @@
+== cargo nextest run --profile ci -p portable-gateway --all-features --locked: start 18:31:55
+     Summary [   0.372s] 45 tests run: 45 passed, 0 skipped
+== rc=0 end 18:32:22
+== cargo nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle: start 18:32:22
+     Summary [  73.193s] 230 tests run: 230 passed, 0 skipped
+== rc=0 end 18:33:41
+== cargo nextest run --profile ci -p daemon --all-features --locked --test portable_gateway: start 18:33:41
+     Summary [ 119.056s] 383 tests run: 383 passed (42 slow), 0 skipped
+== rc=0 end 18:36:08

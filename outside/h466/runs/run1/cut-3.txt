@@ -1,0 +1,6 @@
+$ eidnara-host workspace show --workspace w-dst-1cut3   (behind 3 of 63 statements)
+{"memories":3,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b
+exit 0
+find "rq00015x" -> {"request_id":"f-1","results":[{"source":"memory","key":"mem_c02801b5c6db7e1f755687aeb626de8c","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"rq00015x wording 0 of rule 15: the lighthouse opens at 15","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}

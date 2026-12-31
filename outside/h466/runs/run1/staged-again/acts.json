@@ -1,0 +1,26 @@
+[
+ {
+  "line": "eidnara-host workspace archive --workspace w-dst-1 --operator op-h466",
+  "rc": 0,
+  "out": "{\"state\":\"archived\",\"at\":\"2026-12-31T18:29:13Z\"}",
+  "err": "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h466.Y7dddt/c"
+ },
+ {
+  "line": "eidnara-host workspace export --workspace w-dst-1 --operator op-h466 --to /data/tsw/tmp/h466.Y7dddt/out/run1/staged-again/target.mem",
+  "rc": 0,
+  "out": "{\"records\":40,\"revisions\":56,\"retired\":7,\"kept_for_one_person\":0,\"left_out\":{\"hidden\":0,\"disputed\":0,\"stale\":0,\"erased\":0,\"joined\":0,\"daemon_written\":0},\"state\":\"written\"}",
+  "err": "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: /data/tsw/tmp/h466.Y7dddt/c"
+ },
+ {
+  "line": "eidnara-host workspace restore --workspace w-dst-1 --operator op-h466",
+  "rc": 0,
+  "out": "{\"state\":\"open\"}",
+  "err": "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h466.Y7dddt/c"
+ },
+ {
+  "line": "eidnara-host workspace show --workspace w-dst-1",
+  "rc": 0,
+  "out": "{\"memories\":33,\"kept_for_one_person\":0,\"state\":\"open\"}",
+  "err": "eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/c"
+ }
+]

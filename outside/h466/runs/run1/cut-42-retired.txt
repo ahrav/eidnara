@@ -1,0 +1,12 @@
+$ eidnara-host workspace show --workspace w-dst-1cut2   (behind 42 of 63 statements)
+{"memories":27,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b
+exit 0
+find "rq00002x" -> {"request_id":"f-1","results":[{"source":"memory","key":"mem_75dd7de1ac2f9aafe4b01cf7841387f9","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"rq00002x wording 0 of rule 2: the market opens at 2","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+find "rq00014x" -> {"request_id":"f-4","results":[{"source":"memory","key":"mem_db3ff62e3db7e1b0e329ca98bb211ec8","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"FACT","summary":"rq00014x wording 0 of rule 14: the quarry opens at 14","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+find "rq00033x" -> {"request_id":"f-9","results":[{"source":"memory","key":"mem_6aedb0b0d0b7bc4a2cf8bb69857a543e","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"FACT","summary":"rq00033x wording 0 of rule 33: the ferry opens at 33","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+find "rq00030x" -> {"request_id":"f-12","results":[{"source":"memory","key":"mem_ce9aaa06a38d4a45410c59df3e8ce97c","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read -> {"request_id":"r-13","outcome":"content","revision":1,"content":{"category":"FACT","summary":"rq00030x wording 0 of rule 30: the quarry opens at 30","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}

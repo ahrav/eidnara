@@ -1,0 +1,273 @@
+{
+ "1": [
+  {
+   "key": "mem_3c79948748a4e5b682c15776f23c30c7",
+   "revision": 2,
+   "summary": "rq00001x wording 1 of rule 1: the ferry closes at 2",
+   "outcome": "content"
+  }
+ ],
+ "2": [
+  {
+   "key": "mem_524c791d643e6f8299ee941e15c9c03c",
+   "revision": 1,
+   "summary": "rq00002x wording 0 of rule 2: the market opens at 2",
+   "outcome": "content"
+  }
+ ],
+ "3": [
+  {
+   "key": "mem_c12d1766eb07009aeec64075807a6a01",
+   "revision": 3,
+   "summary": "rq00003x wording 2 of rule 3: the bridge moves at 5",
+   "outcome": "content"
+  }
+ ],
+ "4": [],
+ "5": [
+  {
+   "key": "mem_09ecf4e8b9ff125b6bb3de36f6e87300",
+   "revision": 2,
+   "summary": "rq00005x wording 1 of rule 5: the orchard closes at 6",
+   "outcome": "content"
+  }
+ ],
+ "6": [
+  {
+   "key": "mem_15e8787b6162b11980bfd9a98ff2b047",
+   "revision": 1,
+   "summary": "rq00006x wording 0 of rule 6: the quarry opens at 6",
+   "outcome": "content"
+  }
+ ],
+ "7": [
+  {
+   "key": "mem_dc3295a4ad1061979019763dd4b786a5",
+   "revision": 1,
+   "summary": "rq00007x wording 0 of rule 7: the lighthouse opens at 7",
+   "outcome": "content"
+  }
+ ],
+ "8": [
+  {
+   "key": "mem_1e5ae5f74aa43f0fec8df4cbc7dd7bef",
+   "revision": 2,
+   "summary": "rq00008x wording 1 of rule 8: the harbor closes at 9",
+   "outcome": "content"
+  }
+ ],
+ "9": [
+  {
+   "key": "mem_dd6f6ac0d931e2f4a01485fc2f27ebd4",
+   "revision": 1,
+   "summary": "rq00009x wording 0 of rule 9: the ferry opens at 9",
+   "outcome": "content"
+  }
+ ],
+ "10": [
+  {
+   "key": "mem_3e32febdffc616a41bf2618c16b2487a",
+   "revision": 1,
+   "summary": "rq00010x wording 0 of rule 10: the market opens at 10",
+   "outcome": "content"
+  }
+ ],
+ "11": [
+  {
+   "key": "mem_5aec68d377ab0ceb7971d1ceb8b67b1e",
+   "revision": 1,
+   "summary": "rq00011x wording 0 of rule 11: the bridge opens at 11",
+   "outcome": "content"
+  }
+ ],
+ "12": [],
+ "13": [
+  {
+   "key": "mem_462cf73def0665d489299d1b97d2a5b6",
+   "revision": 2,
+   "summary": "rq00013x wording 1 of rule 13: the orchard closes at 14",
+   "outcome": "content"
+  }
+ ],
+ "14": [
+  {
+   "key": "mem_2455c93e3c69f8d385d9b4517a8abf1d",
+   "revision": 1,
+   "summary": "rq00014x wording 0 of rule 14: the quarry opens at 14",
+   "outcome": "content"
+  }
+ ],
+ "15": [],
+ "16": [],
+ "17": [
+  {
+   "key": "mem_3f5d7c59c097d96cac91f9af686adcb8",
+   "revision": 1,
+   "summary": "rq00017x wording 0 of rule 17: the ferry opens at 17",
+   "outcome": "content"
+  }
+ ],
+ "18": [
+  {
+   "key": "mem_7b6861658a141689cefd672f39247eed",
+   "revision": 2,
+   "summary": "rq00018x wording 1 of rule 18: the market closes at 19",
+   "outcome": "content"
+  }
+ ],
+ "19": [
+  {
+   "key": "mem_74df90a17771f581260fe219f1d0b2fc",
+   "revision": 1,
+   "summary": "rq00019x wording 0 of rule 19: the bridge opens at 19",
+   "outcome": "content"
+  }
+ ],
+ "20": [
+  {
+   "key": "mem_026f8703f12fc50a282022cffe48558d",
+   "revision": 3,
+   "summary": "rq00020x wording 2 of rule 20: the mill moves at 22",
+   "outcome": "content"
+  }
+ ],
+ "21": [
+  {
+   "key": "mem_897bcb190f53d25711cdf6c87b314b52",
+   "revision": 1,
+   "summary": "rq00021x wording 0 of rule 21: the orchard opens at 21",
+   "outcome": "content"
+  }
+ ],
+ "22": [
+  {
+   "key": "mem_3914c448f4fc3ca50d834bd04d27ae09",
+   "revision": 2,
+   "summary": "rq00022x wording 1 of rule 22: the quarry closes at 23",
+   "outcome": "content"
+  }
+ ],
+ "23": [],
+ "24": [
+  {
+   "key": "mem_94de8ee109b660ced986f715326d9349",
+   "revision": 1,
+   "summary": "rq00024x wording 0 of rule 24: the harbor opens at 24",
+   "outcome": "content"
+  }
+ ],
+ "25": [
+  {
+   "key": "mem_b539bafcd16533c585bc11df6937c43d",
+   "revision": 1,
+   "summary": "rq00025x wording 0 of rule 25: the ferry opens at 25",
+   "outcome": "content"
+  }
+ ],
+ "26": [
+  {
+   "key": "mem_61da2b7208e8c9a48293e5dc1a1571b9",
+   "revision": 2,
+   "summary": "rq00026x wording 1 of rule 26: the market closes at 27",
+   "outcome": "content"
+  }
+ ],
+ "27": [
+  {
+   "key": "mem_164a3358cd3fb712bfea5a5bee56b7dd",
+   "revision": 1,
+   "summary": "rq00027x wording 0 of rule 27: the bridge opens at 27",
+   "outcome": "content"
+  }
+ ],
+ "28": [
+  {
+   "key": "mem_8a2a7245d5d4a89f00f572c33db54124",
+   "revision": 2,
+   "summary": "rq00028x wording 1 of rule 28: the mill closes at 29",
+   "outcome": "content"
+  }
+ ],
+ "29": [
+  {
+   "key": "mem_a15418d59340b4ae80762bcd3b530810",
+   "revision": 2,
+   "summary": "rq00029x wording 1 of rule 29: the orchard closes at 30",
+   "outcome": "content"
+  }
+ ],
+ "30": [
+  {
+   "key": "mem_7397d74f08862fac9755caa862b025c4",
+   "revision": 1,
+   "summary": "rq00030x wording 0 of rule 30: the quarry opens at 30",
+   "outcome": "content"
+  }
+ ],
+ "31": [
+  {
+   "key": "mem_2c63d6e83b6c7c9293ffe37eb7f60f38",
+   "revision": 1,
+   "summary": "rq00031x wording 0 of rule 31: the lighthouse opens at 31",
+   "outcome": "content"
+  }
+ ],
+ "32": [
+  {
+   "key": "mem_6ddc4b16b34312f0913b76b9904e98f2",
+   "revision": 1,
+   "summary": "rq00032x wording 0 of rule 32: the harbor opens at 32",
+   "outcome": "content"
+  }
+ ],
+ "33": [
+  {
+   "key": "mem_462688ec48b20b9179123ae1e72bf680",
+   "revision": 1,
+   "summary": "rq00033x wording 0 of rule 33: the ferry opens at 33",
+   "outcome": "content"
+  }
+ ],
+ "34": [],
+ "35": [],
+ "36": [
+  {
+   "key": "mem_cb0edc0363bcb9af884641a85b2f8723",
+   "revision": 1,
+   "summary": "rq00036x wording 0 of rule 36: the mill opens at 36",
+   "outcome": "content"
+  }
+ ],
+ "37": [
+  {
+   "key": "mem_a13ca08b7cc8a8f7490991d6c7c07c79",
+   "revision": 1,
+   "summary": "rq00037x wording 0 of rule 37: the orchard opens at 37",
+   "outcome": "content"
+  }
+ ],
+ "38": [
+  {
+   "key": "mem_3c0841c07e9be3ff13b20cd4161eea8e",
+   "revision": 2,
+   "summary": "rq00038x wording 1 of rule 38: the quarry closes at 39",
+   "outcome": "content"
+  }
+ ],
+ "39": [
+  {
+   "key": "mem_09305846d7862d70d26bdf6640a8d6b9",
+   "revision": 1,
+   "summary": "rq00039x wording 0 of rule 39: the lighthouse opens at 39",
+   "outcome": "content"
+  }
+ ],
+ "40": [
+  {
+   "key": "mem_2f00c1295cb7cebf29af92e205215329",
+   "revision": 3,
+   "summary": "rq00040x wording 2 of rule 40: the harbor moves at 42",
+   "outcome": "content"
+  }
+ ]
+}

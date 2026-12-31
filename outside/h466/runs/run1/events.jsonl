@@ -1,0 +1,63 @@
+{"at":0.0005264388862997293,"rec":37,"kind":"put","version":0,"summary":"rq00037x wording 0 of rule 37: the orchard opens at 37"}
+{"at":0.007240106724202632,"rec":21,"kind":"put","version":0,"summary":"rq00021x wording 0 of rule 21: the orchard opens at 21"}
+{"at":0.023165449476800857,"rec":15,"kind":"put","version":0,"summary":"rq00015x wording 0 of rule 15: the lighthouse opens at 15"}
+{"at":0.02379397554323077,"rec":9,"kind":"put","version":0,"summary":"rq00009x wording 0 of rule 9: the ferry opens at 9"}
+{"at":0.043299987679347396,"rec":29,"kind":"put","version":0,"summary":"rq00029x wording 0 of rule 29: the orchard opens at 29"}
+{"at":0.04741648384369909,"rec":38,"kind":"put","version":0,"summary":"rq00038x wording 0 of rule 38: the quarry opens at 38"}
+{"at":0.06828414145857095,"rec":24,"kind":"put","version":0,"summary":"rq00024x wording 0 of rule 24: the harbor opens at 24"}
+{"at":0.08255734890699386,"rec":4,"kind":"put","version":0,"summary":"rq00004x wording 0 of rule 4: the mill opens at 4"}
+{"at":0.09325086730532348,"rec":5,"kind":"put","version":0,"summary":"rq00005x wording 0 of rule 5: the orchard opens at 5"}
+{"at":0.09595556370913982,"rec":11,"kind":"put","version":0,"summary":"rq00011x wording 0 of rule 11: the bridge opens at 11"}
+{"at":0.1151112783467397,"rec":7,"kind":"put","version":0,"summary":"rq00007x wording 0 of rule 7: the lighthouse opens at 7"}
+{"at":0.16635820097289977,"rec":28,"kind":"put","version":0,"summary":"rq00028x wording 0 of rule 28: the mill opens at 28"}
+{"at":0.17801135089248418,"rec":35,"kind":"put","version":0,"summary":"rq00035x wording 0 of rule 35: the bridge opens at 35"}
+{"at":0.18725235399324447,"rec":10,"kind":"put","version":0,"summary":"rq00010x wording 0 of rule 10: the market opens at 10"}
+{"at":0.20135116151068358,"rec":13,"kind":"put","version":0,"summary":"rq00013x wording 0 of rule 13: the orchard opens at 13"}
+{"at":0.20282233639154582,"rec":14,"kind":"put","version":0,"summary":"rq00014x wording 0 of rule 14: the quarry opens at 14"}
+{"at":0.20558456117287277,"rec":30,"kind":"put","version":0,"summary":"rq00030x wording 0 of rule 30: the quarry opens at 30"}
+{"at":0.2563707287450382,"rec":29,"kind":"correct","version":1,"summary":"rq00029x wording 1 of rule 29: the orchard closes at 30"}
+{"at":0.26724856492967924,"rec":28,"kind":"correct","version":1,"summary":"rq00028x wording 1 of rule 28: the mill closes at 29"}
+{"at":0.26811256108339876,"rec":32,"kind":"put","version":0,"summary":"rq00032x wording 0 of rule 32: the harbor opens at 32"}
+{"at":0.29893951819647796,"rec":5,"kind":"correct","version":1,"summary":"rq00005x wording 1 of rule 5: the orchard closes at 6"}
+{"at":0.3006068217102438,"rec":19,"kind":"put","version":0,"summary":"rq00019x wording 0 of rule 19: the bridge opens at 19"}
+{"at":0.32203698225785043,"rec":39,"kind":"put","version":0,"summary":"rq00039x wording 0 of rule 39: the lighthouse opens at 39"}
+{"at":0.3289229324790916,"rec":13,"kind":"correct","version":1,"summary":"rq00013x wording 1 of rule 13: the orchard closes at 14"}
+{"at":0.33648597009014336,"rec":33,"kind":"put","version":0,"summary":"rq00033x wording 0 of rule 33: the ferry opens at 33"}
+{"at":0.36636362774297593,"rec":2,"kind":"put","version":0,"summary":"rq00002x wording 0 of rule 2: the market opens at 2"}
+{"at":0.3727113821128676,"rec":38,"kind":"correct","version":1,"summary":"rq00038x wording 1 of rule 38: the quarry closes at 39"}
+{"at":0.3940548916812986,"rec":23,"kind":"put","version":0,"summary":"rq00023x wording 0 of rule 23: the lighthouse opens at 23"}
+{"at":0.40244636961724606,"rec":12,"kind":"put","version":0,"summary":"rq00012x wording 0 of rule 12: the mill opens at 12"}
+{"at":0.43948760165367273,"rec":40,"kind":"put","version":0,"summary":"rq00040x wording 0 of rule 40: the harbor opens at 40"}
+{"at":0.46787490015696176,"rec":12,"kind":"retire","version":0,"summary":""}
+{"at":0.47731533237493506,"rec":23,"kind":"retire","version":0,"summary":""}
+{"at":0.47815842702984807,"rec":20,"kind":"put","version":0,"summary":"rq00020x wording 0 of rule 20: the mill opens at 20"}
+{"at":0.5080453633796423,"rec":22,"kind":"put","version":0,"summary":"rq00022x wording 0 of rule 22: the quarry opens at 22"}
+{"at":0.5092744294786825,"rec":36,"kind":"put","version":0,"summary":"rq00036x wording 0 of rule 36: the mill opens at 36"}
+{"at":0.5183322904029811,"rec":4,"kind":"retire","version":0,"summary":""}
+{"at":0.5351076129591092,"rec":8,"kind":"put","version":0,"summary":"rq00008x wording 0 of rule 8: the harbor opens at 8"}
+{"at":0.5396588567644357,"rec":27,"kind":"put","version":0,"summary":"rq00027x wording 0 of rule 27: the bridge opens at 27"}
+{"at":0.5524695744505151,"rec":26,"kind":"put","version":0,"summary":"rq00026x wording 0 of rule 26: the market opens at 26"}
+{"at":0.5579718210501596,"rec":34,"kind":"put","version":0,"summary":"rq00034x wording 0 of rule 34: the market opens at 34"}
+{"at":0.5707372659118846,"rec":16,"kind":"put","version":0,"summary":"rq00016x wording 0 of rule 16: the harbor opens at 16"}
+{"at":0.583256856639283,"rec":20,"kind":"correct","version":1,"summary":"rq00020x wording 1 of rule 20: the mill closes at 21"}
+{"at":0.5936975058753572,"rec":20,"kind":"correct","version":2,"summary":"rq00020x wording 2 of rule 20: the mill moves at 22"}
+{"at":0.5945567820497325,"rec":16,"kind":"retire","version":0,"summary":""}
+{"at":0.5968941271619079,"rec":15,"kind":"retire","version":0,"summary":""}
+{"at":0.6126222758553922,"rec":25,"kind":"put","version":0,"summary":"rq00025x wording 0 of rule 25: the ferry opens at 25"}
+{"at":0.6186702516628428,"rec":18,"kind":"put","version":0,"summary":"rq00018x wording 0 of rule 18: the market opens at 18"}
+{"at":0.633357053456761,"rec":8,"kind":"correct","version":1,"summary":"rq00008x wording 1 of rule 8: the harbor closes at 9"}
+{"at":0.642191103357636,"rec":35,"kind":"retire","version":0,"summary":""}
+{"at":0.6463876886293292,"rec":6,"kind":"put","version":0,"summary":"rq00006x wording 0 of rule 6: the quarry opens at 6"}
+{"at":0.6536734596593305,"rec":1,"kind":"put","version":0,"summary":"rq00001x wording 0 of rule 1: the ferry opens at 1"}
+{"at":0.6548843055982612,"rec":18,"kind":"correct","version":1,"summary":"rq00018x wording 1 of rule 18: the market closes at 19"}
+{"at":0.6646534881810564,"rec":34,"kind":"retire","version":0,"summary":""}
+{"at":0.6672106145182624,"rec":17,"kind":"put","version":0,"summary":"rq00017x wording 0 of rule 17: the ferry opens at 17"}
+{"at":0.6691264135530218,"rec":31,"kind":"put","version":0,"summary":"rq00031x wording 0 of rule 31: the lighthouse opens at 31"}
+{"at":0.6775561694754287,"rec":3,"kind":"put","version":0,"summary":"rq00003x wording 0 of rule 3: the bridge opens at 3"}
+{"at":0.7195909338504873,"rec":40,"kind":"correct","version":1,"summary":"rq00040x wording 1 of rule 40: the harbor closes at 41"}
+{"at":0.730538660622561,"rec":3,"kind":"correct","version":1,"summary":"rq00003x wording 1 of rule 3: the bridge closes at 4"}
+{"at":0.7680951456346014,"rec":22,"kind":"correct","version":1,"summary":"rq00022x wording 1 of rule 22: the quarry closes at 23"}
+{"at":0.8146907450961749,"rec":26,"kind":"correct","version":1,"summary":"rq00026x wording 1 of rule 26: the market closes at 27"}
+{"at":0.8189720554123745,"rec":1,"kind":"correct","version":1,"summary":"rq00001x wording 1 of rule 1: the ferry closes at 2"}
+{"at":0.8323431375493199,"rec":3,"kind":"correct","version":2,"summary":"rq00003x wording 2 of rule 3: the bridge moves at 5"}
+{"at":0.860303521750416,"rec":40,"kind":"correct","version":2,"summary":"rq00040x wording 2 of rule 40: the harbor moves at 42"}

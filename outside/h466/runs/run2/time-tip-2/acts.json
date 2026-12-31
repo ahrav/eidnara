@@ -1,0 +1,8 @@
+[
+ {
+  "line": "eidnara-host workspace show --workspace w-time-t2",
+  "rc": 0,
+  "out": "{\"memories\":4492,\"kept_for_one_person\":0,\"state\":\"open\"}",
+  "err": "eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b"
+ }
+]

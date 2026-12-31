@@ -1,0 +1,8 @@
+== archived
+alice (version 2): []
+bob (version 2): []
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h466.Y7dddt/c
+{"state":"open"}
+== restored
+alice (version 2): ["zqown the shared ferry rule that alice wrote","zqown alice keeps her own harbor rule"]
+bob (version 2): ["zqown the shared ferry rule that alice wrote"]

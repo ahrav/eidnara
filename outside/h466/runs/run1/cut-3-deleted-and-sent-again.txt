@@ -1,0 +1,21 @@
+$ eidnara-host workspace delete-memory --workspace w-dst-1cut3 --operator op-h466
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h466.Y7dddt/b
+exit 0
+$ eidnara-host workspace show --workspace w-dst-1cut3
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/b
+exit 0
+$ bun cut.ts b w-dst-1cut3 source.mem 3 rq00015x   (the same three statements, sent again)
+15 |   const write =
+16 |     kind === "put" ? { put: { name: `from-${line.object_id}`, memory } }
+17 |     : kind === "correct" ? { correct: { predecessor: written.get(line.replaces), memory } }
+18 |     : { retire: { memory: written.get(line.object_id) } };
+19 |   const answer = seed(root, workspace, write, process.env.H466_STAGED ? { under_archive: process.env.H466_STAGED } : {});
+20 |   if ("refused" in answer) throw new Error(answer.refused);
+                                          ^
+error: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+      at /data/tsw/tmp/h466.Y7dddt/rig/cut.ts:20:38
+
+Bun v1.3.14 (Linux x64)
+exit 1

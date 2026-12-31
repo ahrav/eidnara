@@ -1,0 +1,7 @@
+$ eidnara-host workspace show --workspace w-dst-1k   (behind 30 of 63 statements)
+{"memories":19,"kept_for_one_person":0,"state":"archived","operator":"op-h466","at":"2026-12-31T18:29:15Z"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h466.Y7dddt/c
+exit 0
+find "rq00008x" -> {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00015x" -> {"request_id":"f-2","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find "rq00037x" -> {"request_id":"f-3","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
