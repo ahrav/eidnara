@@ -47,7 +47,7 @@ export type DeferredHistoryRefreshSessions = Set<string>;
 
 /**
  * A `SystemPromptRefreshSessions` entry requires re-reading system-prompt adjuncts from disk on the next system-transform call.
- * System-prompt adjuncts include project docs, the user profile, key files, and the sticky date.
+ * System-prompt adjuncts are the daemon's guidance and the sticky date.
  * `system-prompt-hash.ts` consumes `SystemPromptRefreshSessions` entries.
  * `system-prompt-hash.ts` drains each entry after refreshing.
  *

@@ -11,7 +11,7 @@
  * The subagent entry is unguarded because child Pi processes must load its scoped tools.
  *
  * The full entry must not load in subagents because its handlers can recursively spawn subagents and alter subagent prompts.
- * The full entry injects key files, project documentation, user profiles, and session history into subagent prompts.
+ * The full entry injects project documentation, project memory, and session history into subagent prompts.
  *
  * `--no-session` children receive `eidnara_search`; `todowrite` is enabled unless configuration disables it.
  * `eidnara_search` provides read-only search over shared project memories.
