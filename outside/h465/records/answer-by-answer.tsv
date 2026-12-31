@@ -1,0 +1,134 @@
+v1	authority.json	not carried	step 3 is a Find with an undefined member
+v1	behind-the-end.json	alike	11 steps
+v1	bind-accepted.json	alike	4 steps
+v1	bind-second.json	not carried	step 6 is a Bind with an undefined member
+v1	bind-unknown-version.json	alike	5 steps
+v1	changed-after-two-corrections.json	alike	7 steps
+v1	denied.json	alike	27 steps
+v1	find-expiry.json	alike	12 steps
+v1	find-limit.json	alike	15 steps
+v1	find-matched-text.json	alike	13 steps
+v1	find-no-match.json	alike	5 steps
+v1	find-no-term.json	alike	5 steps
+v1	find-prefix.json	alike	13 steps
+v1	find-scan-bound-lifted.json	alike	9 steps
+v1	find-scan-bound-visible.json	alike	11 steps
+v1	find-scan-bound.json	alike	11 steps
+v1	find-stale-corrected.json	not carried	step 4 is a source put behind
+v1	find-stale-retired.json	not carried	step 7 is a source put behind
+v1	find-stale-scan-bound.json	not carried	step 7 is a source put behind
+v1	find-stale.json	not carried	step 9 is a source put behind
+v1	find-term-ranks-ahead.json	alike	6 steps
+v1	hide.json	not carried	step 8 is a hide
+v1	host-records-behind-a-restart.json	alike	8 steps
+v1	host-records-beside-hidden.json	not carried	step 5 is a hide
+v1	host-records-beside-memory.json	alike	9 steps
+v1	host-records-withheld.json	alike	14 steps
+v1	identity-project.json	alike	26 steps
+v1	label-cautioned.json	not carried	step 5 is a caution
+v1	label-inferred.json	alike	5 steps
+v1	out-of-range.json	not carried	step 5 is a Find's deadline out of range
+v1	pair-equal-directories.json	alike	65 steps
+v1	pair-no-directory.json	alike	65 steps
+v1	pair-one-mapped.json	alike	65 steps
+v1	read-changed.json	alike	12 steps
+v1	read-missing.json	alike	15 steps
+v1	read-out-of-bounds.json	refused by the lane	step 2 of sequence 36 is a text field over its bound, which the lane does not draw (the contract document's sentence that a provider serves no record whose field falls outside its bound, where a build's store refuses the put)
+v1	read-restart.json	alike	9 steps
+v1	rebind-to-another-workspace.json	alike	9 steps
+v1	restart-under-a-binding.json	alike	14 steps
+v1	retired-behind-a-restart.json	alike	23 steps
+v1	return-behind-a-loss.json	alike	15 steps
+v1	round-trip.json	alike	5 steps
+v1	shared-case-2-delayed-search.json	not carried	step 5 is a source put behind
+v1	shared-case-2-in-a-repository-shared-record.json	alike	12 steps
+v1	shared-case-2-outside-a-repository.json	alike	23 steps
+v1	shared-case-3-fresh-run-behind-a-hide.json	not carried	step 7 is a hide
+v1	shared-case-3-fresh-run-behind-a-retirement.json	alike	13 steps
+v1	shared-case-3-replay-and-fresh-work.json	alike	16 steps
+v1	unavailable.json	alike	30 steps
+v1	workspaces-that-read-alike.json	alike	48 steps
+v1	writers.json	alike	7 steps
+v2	author-of-a-note.json	alike	12 steps
+v2	candidates-under-both-versions.json	alike	7 steps
+v2	capture-alone.json	alike	11 steps
+v2	capture-answered.json	not carried	step 2 is a capture
+v2	capture-before-bind.json	not carried	step 4 is a capture
+v2	capture-by-no-author.json	not carried	step 4 is a capture
+v2	capture-by-tool-and-assistant.json	not carried	step 2 is a capture
+v2	capture-by-user.json	not carried	step 2 is a capture
+v2	capture-not-listed.json	not carried	step 4 is a capture
+v2	capture-of-an-alias-binding.json	not carried	step 7 is a capture
+v2	capture-offer-twice.json	not carried	step 4 is a capture
+v2	capture-on-version-1.json	not carried	step 4 is a capture
+v2	capture-result-twice.json	not carried	step 6 is a capture
+v2	capture-with-a-member-that-turns-a-word-on.json	not carried	step 4 is a capture
+v2	capture-without-infer.json	not carried	step 9 is a capture
+v2	capture-work-of-another-binding.json	not carried	step 6 is a capture
+v2	class-of-each-source.json	not carried	step 2 is a Bind with an undefined member
+v2	coverage-of-each-source.json	not carried	step 7 is a reach
+v2	deleted-beside-a-workspace.json	not carried	step 18 is a delete
+v2	edit-alone.json	alike	11 steps
+v2	end-ahead-of-a-reach.json	not carried	step 6 is an end
+v2	end-denied.json	not carried	step 4 is an end
+v2	end-of-a-binding.json	not carried	step 6 is a reach
+v2	end-of-an-alias.json	not carried	step 11 is a reach
+v2	erased-behind-a-restart.json	not carried	step 16 is an erase
+v2	existing-project.json	not carried	step 7 is a reach
+v2	four-workspaces.json	not carried	step 11 is a reach
+v2	host-records-change-between-finds.json	not carried	step 5 is a reach
+v2	host-records-key-and-revision.json	alike	5 steps
+v2	members-name-no-workspace.json	not carried	step 6 is a reach
+v2	own-note.json	not carried	step 6 is a reach
+v2	principals-that-read-alike.json	alike	41 steps
+v2	reach-denied.json	not carried	step 4 is a reach
+v2	reach-of-a-host-name.json	not carried	step 8 is a reach
+v2	reach-once.json	not carried	step 6 is a reach
+v2	reach-refused-sets-nothing.json	not carried	step 12 is a reach
+v2	records-of-an-alias.json	not carried	step 6 is a reach
+v2	reference-beside-a-memory.json	not carried	step 3 is a write
+v2	reference-capability.json	not carried	step 2 is a write
+v2	reference-fields-bound.json	not carried	step 2 is a write
+v2	reference-forms-of-each-source.json	not carried	step 4 is a reach
+v2	reference-handed-in-again.json	not carried	step 2 is a write
+v2	reference-of-its-principal.json	not carried	step 6 is a write
+v2	reference-order.json	not carried	step 2 is a write
+v2	reference-read.json	not carried	step 3 is a write
+v2	reference-stale.json	not carried	step 4 is a write
+v2	reference-under-a-scan-bound.json	not carried	step 3 is a write
+v2	select-alone.json	alike	11 steps
+v2	select-and-edit-without-infer.json	alike	8 steps
+v2	shared-case-2-in-a-repository-under-a-scan-bound.json	alike	12 steps
+v2	shared-case-2-in-a-repository.json	alike	30 steps
+v2	shared-case-2-second-harness-write.json	not carried	step 6 is a write
+v2	shared-case-3-fresh-run-behind-an-end.json	not carried	step 4 is a reach
+v2	shared-case-3-transient-input.json	alike	14 steps
+v2	sources-not-reached.json	not carried	step 8 is a reach
+v2	summarize-alone.json	alike	11 steps
+v2	summarize-without-infer.json	alike	8 steps
+v2	version-1-binding.json	not carried	step 5 is a reach
+v2	words-on-version-1.json	alike	11 steps
+v2	write-acceptance-in-a-repository.json	not carried	step 3 is a write
+v2	write-acceptance-of-an-unmapped-workspace.json	not carried	step 3 is a write
+v2	write-acceptance-reversed.json	not carried	step 3 is a write
+v2	write-acceptance-without-a-repository.json	not carried	step 4 is a write
+v2	write-again-behind-a-later-correct.json	not carried	step 4 is a write
+v2	write-again-by-two-principals.json	not carried	step 5 is a write
+v2	write-again-correct.json	not carried	step 3 is a write
+v2	write-again-put.json	not carried	step 2 is a write
+v2	write-again-retire.json	not carried	step 4 is a write
+v2	write-again-with-other-members.json	not carried	step 3 is a write
+v2	write-at-a-later-revision.json	not carried	step 5 is a write
+v2	write-at-an-older-revision.json	not carried	step 5 is a write
+v2	write-before-bind.json	not carried	step 4 is a write
+v2	write-behind-an-end.json	not carried	step 7 is an end
+v2	write-correct.json	not carried	step 4 is a write
+v2	write-not-listed.json	not carried	step 6 is a write
+v2	write-of-a-key-out-of-reach.json	not carried	step 7 is a write
+v2	write-of-an-alias.json	not carried	step 6 is a write
+v2	write-of-host-records.json	not carried	step 6 is a write
+v2	write-of-memory-not-listed.json	not carried	step 7 is a write
+v2	write-on-version-1.json	not carried	step 6 is a write
+v2	write-put.json	not carried	step 4 is a write
+v2	write-retire.json	not carried	step 6 is a write
+v2	write-under-another-handle.json	not carried	step 7 is a write

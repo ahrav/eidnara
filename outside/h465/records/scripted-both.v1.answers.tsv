@@ -1,0 +1,830 @@
+v1	authority.json	pass	seed	-	workspace none
+v1	authority.json	pass	seed	-	put K1 r1
+v1	authority.json	pass	find	u	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	u	{"refusal":"malformed_request"}
+v1	authority.json	pass	read	u	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	u	{"refusal":"malformed_request"}
+v1	authority.json	pass	read	u	{"refusal":"malformed_request"}
+v1	authority.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-0-a"},"version":1}
+v1	authority.json	pass	find	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	read	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	read	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	read	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	read	g	{"refusal":"malformed_request"}
+v1	authority.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	authority.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the memory the refused requests aim at","summary":"bravo"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	behind-the-end.json	pass	seed	-	workspace none
+v1	behind-the-end.json	pass	seed	-	put K1 r1
+v1	behind-the-end.json	pass	bind	f	{"handle":"H1","scope":{"principal":"p","workspace":"case-1-a"},"version":1}
+v1	behind-the-end.json	pass	read	f	{"content":{"category":"DECISION","rationale":"a memory read before the store goes down","summary":"victor"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	behind-the-end.json	pass	store	-	state unavailable
+v1	behind-the-end.json	pass	find	f	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	behind-the-end.json	pass	find	f	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	behind-the-end.json	pass	read	f	{"outcome":"unavailable"}
+v1	behind-the-end.json	pass	find	f	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	behind-the-end.json	pass	bind	f	{"refusal":"daemon_unreachable"}
+v1	bind-accepted.json	pass	seed	-	workspace none
+v1	bind-accepted.json	pass	seed	-	put K1 r1
+v1	bind-accepted.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-2-a"},"version":1}
+v1	bind-accepted.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	bind-second.json	pass	seed	-	workspace none
+v1	bind-second.json	pass	seed	-	workspace none
+v1	bind-second.json	pass	seed	-	put K1 r1
+v1	bind-second.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-3-a"},"version":1}
+v1	bind-second.json	pass	bind	g	{"refusal":"already_bound"}
+v1	bind-second.json	pass	bind	g	{"refusal":"already_bound"}
+v1	bind-second.json	pass	bind	g	{"refusal":"malformed_request"}
+v1	bind-second.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	bind-second.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the first binding's memory","summary":"delta"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	bind-second.json	pass	bind	h	{"refusal":"malformed_request"}
+v1	bind-second.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-3-a"},"version":1}
+v1	bind-second.json	pass	find	h	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	bind-unknown-version.json	pass	seed	-	workspace none
+v1	bind-unknown-version.json	pass	seed	-	put K1 r1
+v1	bind-unknown-version.json	pass	bind	g	{"refusal":"unsupported_version","versions":[1,2]}
+v1	bind-unknown-version.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	bind-unknown-version.json	pass	read	g	{"outcome":"denied"}
+v1	changed-after-two-corrections.json	pass	seed	-	workspace none
+v1	changed-after-two-corrections.json	pass	seed	-	put K1 r1
+v1	changed-after-two-corrections.json	pass	seed	-	correct K1 r2
+v1	changed-after-two-corrections.json	pass	seed	-	correct K1 r3
+v1	changed-after-two-corrections.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-5-a"},"version":1}
+v1	changed-after-two-corrections.json	pass	read	g	{"key":"K1","outcome":"changed","revision":"r3"}
+v1	changed-after-two-corrections.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the third text","summary":"sierra three"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r3"}
+v1	denied.json	pass	seed	-	workspace none
+v1	denied.json	pass	seed	-	put K1 r1
+v1	denied.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	denied.json	pass	read	g	{"outcome":"denied"}
+v1	denied.json	pass	bind	i	{"handle":"H1","scope":{"principal":"p","workspace":"case-6-a"},"version":1}
+v1	denied.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-6-a"},"version":1}
+v1	denied.json	pass	bind	h	{"handle":"H3","scope":{"principal":"p","workspace":"case-6-a"},"version":1}
+v1	denied.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"outcome":"denied","source":"derived"},{"freshness":"current","outcome":"complete","source":"memory"},{"outcome":"denied","source":"elsewhere"}]}
+v1	denied.json	pass	read	g	{"outcome":"denied"}
+v1	denied.json	pass	read	g	{"outcome":"denied"}
+v1	denied.json	pass	read	h	{"outcome":"denied"}
+v1	denied.json	pass	find	h	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	denied.json	pass	read	h	{"content":{"category":"DECISION","rationale":"the memory the requests aim at","summary":"uniform"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	denied.json	pass	read	i	{"outcome":"denied"}
+v1	denied.json	pass	bind	j	{"handle":"H4","scope":{"principal":"p","workspace":"case-6-a"},"version":1}
+v1	denied.json	pass	find	j	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	denied.json	pass	find	j	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	denied.json	pass	read	j	{"outcome":"denied"}
+v1	denied.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	denied.json	pass	read	g	{"outcome":"denied"}
+v1	denied.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the memory the requests aim at","summary":"uniform"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	denied.json	pass	find	j	{"results":[],"sources":[{"outcome":"denied","source":"elsewhere"}]}
+v1	denied.json	pass	read	j	{"outcome":"denied"}
+v1	denied.json	pass	read	u	{"outcome":"denied"}
+v1	denied.json	pass	read	g	{"outcome":"denied"}
+v1	denied.json	pass	read	i	{"outcome":"denied"}
+v1	denied.json	pass	read	g	{"outcome":"denied"}
+v1	find-expiry.json	pass	seed	-	workspace none
+v1	find-expiry.json	pass	seed	-	put K1 r1
+v1	find-expiry.json	pass	seed	-	put K2 r1
+v1	find-expiry.json	pass	seed	-	put K3 r1
+v1	find-expiry.json	pass	seed	-	put K4 r1
+v1	find-expiry.json	pass	seed	-	put K5 r1
+v1	find-expiry.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-7-a"},"version":1}
+v1	find-expiry.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-expiry.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-expiry.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-expiry.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-expiry.json	pass	read	g	{"content":{"category":"REJECTED_APPROACH","rationale":"the newest memory, which holds every term and expired long ago","summary":"Trigger: romeo sierra\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1000000000000"},"outcome":"content","provenance":{"label":"inferred","lineage":"lapsed","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	find-limit.json	pass	seed	-	workspace none
+v1	find-limit.json	pass	seed	-	put K1 r1
+v1	find-limit.json	pass	seed	-	put K2 r1
+v1	find-limit.json	pass	seed	-	put K3 r1
+v1	find-limit.json	pass	seed	-	put K4 r1
+v1	find-limit.json	pass	seed	-	put K5 r1
+v1	find-limit.json	pass	seed	-	put K6 r1
+v1	find-limit.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-8-a"},"version":1}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-limit.json	pass	find	g	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-matched-text.json	pass	seed	-	workspace none
+v1	find-matched-text.json	pass	seed	-	put K1 r1
+v1	find-matched-text.json	pass	seed	-	put K2 r1
+v1	find-matched-text.json	pass	seed	-	put K3 r1
+v1	find-matched-text.json	pass	seed	-	put K4 r1
+v1	find-matched-text.json	pass	seed	-	put K5 r1
+v1	find-matched-text.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-9-a"},"version":1}
+v1	find-matched-text.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-matched-text.json	pass	find	g	{"results":[{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-matched-text.json	pass	find	g	{"results":[{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-matched-text.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-matched-text.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-matched-text.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-no-match.json	pass	seed	-	workspace none
+v1	find-no-match.json	pass	seed	-	put K1 r1
+v1	find-no-match.json	pass	seed	-	put K2 r1
+v1	find-no-match.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-10-a"},"version":1}
+v1	find-no-match.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-no-term.json	pass	seed	-	workspace none
+v1	find-no-term.json	pass	seed	-	put K1 r1
+v1	find-no-term.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-11-a"},"version":1}
+v1	find-no-term.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-no-term.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-prefix.json	pass	seed	-	workspace none
+v1	find-prefix.json	pass	seed	-	put K1 r1
+v1	find-prefix.json	pass	seed	-	put K2 r1
+v1	find-prefix.json	pass	seed	-	put K3 r1
+v1	find-prefix.json	pass	seed	-	put K4 r1
+v1	find-prefix.json	pass	seed	-	put K5 r1
+v1	find-prefix.json	pass	seed	-	put K6 r1
+v1	find-prefix.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-12-a"},"version":1}
+v1	find-prefix.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-prefix.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-prefix.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-prefix.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-prefix.json	pass	find	g	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-scan-bound-lifted.json	pass	seed	-	workspace none
+v1	find-scan-bound-lifted.json	pass	seed	-	workspace none
+v1	find-scan-bound-lifted.json	pass	seed	-	put K1 r1
+v1	find-scan-bound-lifted.json	pass	seed	-	put K2 r1
+v1	find-scan-bound-lifted.json	pass	seed	-	put K3 r1
+v1	find-scan-bound-lifted.json	pass	seed	-	put K4 r1
+v1	find-scan-bound-lifted.json	pass	seed	-	put K5 r1
+v1	find-scan-bound-lifted.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-13-a"},"version":1}
+v1	find-scan-bound-lifted.json	pass	find	g	{"results":[{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-scan-bound-visible.json	pass	seed	-	workspace none
+v1	find-scan-bound-visible.json	pass	seed	-	workspace none
+v1	find-scan-bound-visible.json	pass	seed	-	put K1 r1
+v1	find-scan-bound-visible.json	pass	seed	-	put K2 r1
+v1	find-scan-bound-visible.json	pass	seed	-	put K3 r1
+v1	find-scan-bound-visible.json	pass	seed	-	put K4 r1
+v1	find-scan-bound-visible.json	pass	seed	-	put K5 r1
+v1	find-scan-bound-visible.json	pass	seed	-	retire none
+v1	find-scan-bound-visible.json	pass	seed	-	retire none
+v1	find-scan-bound-visible.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-14-a"},"version":1}
+v1	find-scan-bound-visible.json	pass	find	g	{"results":[{"key":"K5","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-scan-bound.json	pass	seed	-	workspace none
+v1	find-scan-bound.json	pass	seed	-	workspace none
+v1	find-scan-bound.json	pass	seed	-	put K1 r1
+v1	find-scan-bound.json	pass	seed	-	put K2 r1
+v1	find-scan-bound.json	pass	seed	-	put K3 r1
+v1	find-scan-bound.json	pass	seed	-	put K4 r1
+v1	find-scan-bound.json	pass	seed	-	put K5 r1
+v1	find-scan-bound.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-15-a"},"version":1}
+v1	find-scan-bound.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"memory"}]}
+v1	find-scan-bound.json	pass	seed	-	correct K1 r2
+v1	find-scan-bound.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"memory"}]}
+v1	find-stale-corrected.json	pass	seed	-	workspace none
+v1	find-stale-corrected.json	pass	seed	-	put K1 r1
+v1	find-stale-corrected.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-16-a"},"version":1}
+v1	find-stale-corrected.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale-corrected.json	pass	store	-	state behind:derived
+v1	find-stale-corrected.json	pass	seed	-	correct K1 r2
+v1	find-stale-corrected.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-corrected.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-corrected.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-corrected.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-stale-corrected.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-stale-retired.json	pass	seed	-	workspace none
+v1	find-stale-retired.json	pass	seed	-	put K1 r1
+v1	find-stale-retired.json	pass	seed	-	put K2 r1
+v1	find-stale-retired.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-17-a"},"version":1}
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"derived"},{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	store	-	state behind:derived
+v1	find-stale-retired.json	pass	seed	-	retire none
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-retired.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-stale-scan-bound.json	pass	seed	-	workspace none
+v1	find-stale-scan-bound.json	pass	seed	-	put K1 r1
+v1	find-stale-scan-bound.json	pass	seed	-	put K2 r1
+v1	find-stale-scan-bound.json	pass	seed	-	put K3 r1
+v1	find-stale-scan-bound.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-18-a"},"version":1}
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"},{"key":"K2","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	store	-	state behind:derived
+v1	find-stale-scan-bound.json	pass	seed	-	put K4 r1
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"},{"key":"K2","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","gap":"scan_bound","outcome":"partial","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	seed	-	retire none
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"derived"},{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale-scan-bound.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	seed	-	workspace none
+v1	find-stale.json	pass	seed	-	workspace none
+v1	find-stale.json	pass	seed	-	put K1 r1
+v1	find-stale.json	pass	seed	-	put K2 r1
+v1	find-stale.json	pass	seed	-	put K3 r1
+v1	find-stale.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-19-a"},"version":1}
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	store	-	state behind:derived
+v1	find-stale.json	pass	seed	-	put K4 r1
+v1	find-stale.json	pass	seed	-	correct K1 r2
+v1	find-stale.json	pass	seed	-	retire none
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	seed	-	put K5 r1
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	seed	-	put K6 r1
+v1	find-stale.json	pass	seed	-	retire none
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	seed	-	put K7 r1
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-stale.json	pass	find	g	{"results":[{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	find	g	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	find-stale.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"derived"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	find-term-ranks-ahead.json	pass	seed	-	workspace none
+v1	find-term-ranks-ahead.json	pass	seed	-	put K1 r1
+v1	find-term-ranks-ahead.json	pass	seed	-	put K2 r1
+v1	find-term-ranks-ahead.json	pass	seed	-	put K3 r1
+v1	find-term-ranks-ahead.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-20-a"},"version":1}
+v1	find-term-ranks-ahead.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	hide.json	pass	seed	-	workspace none
+v1	hide.json	pass	seed	-	put K1 r1
+v1	hide.json	pass	seed	-	put K2 r1
+v1	hide.json	pass	seed	-	correct K2 r2
+v1	hide.json	pass	seed	-	put K3 r1
+v1	hide.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-21-a"},"version":1}
+v1	hide.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","gap":"scan_bound","outcome":"partial","source":"memory"}]}
+v1	hide.json	pass	read	g	{"content":{"category":"DECISION","rationale":"one text that two memories hold","summary":"yankee"},"outcome":"content","provenance":{"label":"inferred","lineage":"hidden","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	hide.json	pass	seed	-	hide none
+v1	hide.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	hide.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	hide.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"cautioned"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"cautioned"}]}
+v1	hide.json	pass	read	g	{"outcome":"missing"}
+v1	hide.json	pass	read	g	{"outcome":"missing"}
+v1	hide.json	pass	read	g	{"content":{"category":"DECISION","rationale":"one text that two memories hold","summary":"yankee"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	hide.json	pass	read	g	{"outcome":"missing"}
+v1	hide.json	pass	read	g	{"outcome":"missing"}
+v1	hide.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-21-a"},"version":1}
+v1	hide.json	pass	find	h	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	hide.json	pass	read	h	{"outcome":"missing"}
+v1	hide.json	pass	read	h	{"outcome":"missing"}
+v1	host-records-behind-a-restart.json	pass	seed	-	workspace none
+v1	host-records-behind-a-restart.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-22-a"},"version":1}
+v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"K1","revision":"r2","source":"host_records"},{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-behind-a-restart.json	pass	store	-	state restarted
+v1	host-records-behind-a-restart.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-22-a"},"version":1}
+v1	host-records-behind-a-restart.json	pass	find	g	{"results":[{"key":"K1","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-beside-hidden.json	pass	seed	-	workspace none
+v1	host-records-beside-hidden.json	pass	seed	-	put K1 r1
+v1	host-records-beside-hidden.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-23-a"},"version":1}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	seed	-	put K3 r1
+v1	host-records-beside-hidden.json	pass	seed	-	hide none
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-hidden.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	seed	-	workspace none
+v1	host-records-beside-memory.json	pass	seed	-	workspace none
+v1	host-records-beside-memory.json	pass	seed	-	put K1 r1
+v1	host-records-beside-memory.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-24-a"},"version":1}
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-beside-memory.json	pass	seed	-	put K3 r1
+v1	host-records-beside-memory.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	host-records-withheld.json	pass	seed	-	workspace none
+v1	host-records-withheld.json	pass	seed	-	put K1 r1
+v1	host-records-withheld.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-25-a"},"version":1}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K3","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K3","revision":"r1","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	host-records-withheld.json	pass	read	g	{"outcome":"denied"}
+v1	host-records-withheld.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-25-a"},"version":1}
+v1	host-records-withheld.json	pass	find	g	{"results":[{"key":"K2","revision":"r2","source":"host_records"}],"sources":[{"freshness":"current","outcome":"complete","source":"host_records"}]}
+v1	identity-project.json	pass	seed	-	workspace none
+v1	identity-project.json	pass	seed	-	workspace none
+v1	identity-project.json	pass	seed	-	workspace none
+v1	identity-project.json	pass	seed	-	put K1 r1
+v1	identity-project.json	pass	bind	g	{"handle":"H1","scope":{"principal":"q","workspace":"case-26-c"},"version":1}
+v1	identity-project.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	identity-project.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory of the project that both workspaces reach","summary":"alpha project"},"outcome":"content","provenance":{"label":"inferred","lineage":"shared","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	identity-project.json	pass	bind	u	{"refusal":"directory_unresolved"}
+v1	identity-project.json	pass	read	u	{"outcome":"denied"}
+v1	identity-project.json	pass	seed	-	workspace none
+v1	identity-project.json	pass	seed	-	workspace none
+v1	identity-project.json	pass	seed	-	put K2 r1
+v1	identity-project.json	pass	seed	-	put K3 r1
+v1	identity-project.json	pass	bind	w	{"handle":"H2","scope":{"principal":"p","workspace":"case-26-e"},"version":1}
+v1	identity-project.json	pass	find	w	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	identity-project.json	pass	read	w	{"content":{"category":"DECISION","rationale":"a memory of a workspace at a directory that does not resolve, with no mapping","summary":"alpha project"},"outcome":"content","provenance":{"label":"inferred","lineage":"own","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	identity-project.json	pass	bind	x	{"handle":"H3","scope":{"principal":"p","workspace":"case-26-f"},"version":1}
+v1	identity-project.json	pass	find	x	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	identity-project.json	pass	read	x	{"content":{"category":"DECISION","rationale":"a memory of a second project","summary":"alpha project"},"outcome":"content","provenance":{"label":"inferred","lineage":"other-project","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	identity-project.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	identity-project.json	pass	read	g	{"outcome":"missing"}
+v1	identity-project.json	pass	read	g	{"outcome":"missing"}
+v1	identity-project.json	pass	read	w	{"outcome":"missing"}
+v1	identity-project.json	pass	read	w	{"outcome":"missing"}
+v1	identity-project.json	pass	read	x	{"outcome":"missing"}
+v1	identity-project.json	pass	read	x	{"outcome":"missing"}
+v1	label-cautioned.json	pass	seed	-	workspace none
+v1	label-cautioned.json	pass	seed	-	put K1 r1
+v1	label-cautioned.json	pass	seed	-	put K2 r1
+v1	label-cautioned.json	pass	seed	-	put K3 r1
+v1	label-cautioned.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-27-a"},"version":1}
+v1	label-cautioned.json	pass	seed	-	caution none
+v1	label-cautioned.json	pass	seed	-	caution none
+v1	label-cautioned.json	pass	find	g	{"results":[{"key":"K3","label":"disputed","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"outdated","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	label-cautioned.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory the store serves as outdated","summary":"whiskey"},"outcome":"content","provenance":{"label":"outdated","lineage":"old","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	label-cautioned.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory the store serves as disputed","summary":"whiskey"},"outcome":"content","provenance":{"label":"disputed","lineage":"doubted","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	label-cautioned.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory the store serves with no caution","summary":"whiskey"},"outcome":"content","provenance":{"label":"inferred","lineage":"plain","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	label-cautioned.json	pass	seed	-	correct K1 r2
+v1	label-cautioned.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"},{"key":"K3","label":"disputed","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	label-cautioned.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the corrected memory, a fresh record with no caution","summary":"whiskey"},"outcome":"content","provenance":{"label":"inferred","lineage":"old","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	label-cautioned.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-27-a"},"version":1}
+v1	label-cautioned.json	pass	find	h	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"},{"key":"K3","label":"disputed","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	label-cautioned.json	pass	read	h	{"content":{"category":"DECISION","rationale":"a memory the store serves as disputed","summary":"whiskey"},"outcome":"content","provenance":{"label":"disputed","lineage":"doubted","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	label-inferred.json	pass	seed	-	workspace none
+v1	label-inferred.json	pass	seed	-	put K1 r1
+v1	label-inferred.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-28-a"},"version":1}
+v1	label-inferred.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	label-inferred.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory written with no caution","summary":"victor"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	out-of-range.json	pass	seed	-	workspace none
+v1	out-of-range.json	pass	seed	-	put K1 r1
+v1	out-of-range.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-29-a"},"version":1}
+v1	out-of-range.json	pass	find	g	{"refusal":"malformed_request"}
+v1	out-of-range.json	pass	find	g	{"refusal":"malformed_request"}
+v1	out-of-range.json	pass	find	g	{"refusal":"malformed_request"}
+v1	out-of-range.json	pass	find	g	{"refusal":"malformed_request"}
+v1	out-of-range.json	pass	read	g	{"refusal":"malformed_request"}
+v1	out-of-range.json	pass	read	g	{"refusal":"malformed_request"}
+v1	out-of-range.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	out-of-range.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory the requests aim at","summary":"india"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	pair-equal-directories.json	pass	seed	-	workspace none
+v1	pair-equal-directories.json	pass	seed	-	workspace none
+v1	pair-equal-directories.json	pass	seed	-	put K1 r1
+v1	pair-equal-directories.json	pass	seed	-	put K2 r1
+v1	pair-equal-directories.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-30-a"},"version":1}
+v1	pair-equal-directories.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-30-b"},"version":1}
+v1	pair-equal-directories.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	read	g	{"outcome":"missing"}
+v1	pair-equal-directories.json	pass	find	h	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	read	h	{"outcome":"missing"}
+v1	pair-equal-directories.json	pass	read	h	{"outcome":"missing"}
+v1	pair-equal-directories.json	pass	seed	-	put K3 r1
+v1	pair-equal-directories.json	pass	seed	-	put K4 r1
+v1	pair-equal-directories.json	pass	seed	-	put K5 r1
+v1	pair-equal-directories.json	pass	seed	-	put K6 r1
+v1	pair-equal-directories.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	seed	-	put K7 r1
+v1	pair-equal-directories.json	pass	seed	-	put K8 r1
+v1	pair-equal-directories.json	pass	seed	-	put K9 r1
+v1	pair-equal-directories.json	pass	seed	-	put K10 r1
+v1	pair-equal-directories.json	pass	seed	-	put K11 r1
+v1	pair-equal-directories.json	pass	seed	-	put K12 r1
+v1	pair-equal-directories.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	read	g	{"outcome":"missing"}
+v1	pair-equal-directories.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"},{"key":"K11","label":"inferred","revision":"r1","source":"memory"},{"key":"K10","label":"inferred","revision":"r1","source":"memory"},{"key":"K9","label":"inferred","revision":"r1","source":"memory"},{"key":"K8","label":"inferred","revision":"r1","source":"memory"},{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	seed	-	put K13 r1
+v1	pair-equal-directories.json	pass	seed	-	put K14 r1
+v1	pair-equal-directories.json	pass	seed	-	put K15 r1
+v1	pair-equal-directories.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"},{"key":"K11","label":"inferred","revision":"r1","source":"memory"},{"key":"K10","label":"inferred","revision":"r1","source":"memory"},{"key":"K9","label":"inferred","revision":"r1","source":"memory"},{"key":"K8","label":"inferred","revision":"r1","source":"memory"},{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	read	h	{"outcome":"missing"}
+v1	pair-equal-directories.json	pass	find	g	{"results":[{"key":"K15","label":"inferred","revision":"r1","source":"memory"},{"key":"K14","label":"inferred","revision":"r1","source":"memory"},{"key":"K13","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	seed	-	correct K1 r2
+v1	pair-equal-directories.json	pass	read	h	{"outcome":"missing"}
+v1	pair-equal-directories.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the first workspace's corrected memory","summary":"notes kept apart"},"outcome":"content","provenance":{"label":"inferred","lineage":"notes","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	pair-equal-directories.json	pass	read	h	{"content":{"category":"DECISION","rationale":"the second workspace's memory number 1, newer than the first's and matching the first's newer term","summary":"a build log"},"outcome":"content","provenance":{"label":"inferred","lineage":"notes","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	pair-equal-directories.json	pass	seed	-	workspace none
+v1	pair-equal-directories.json	pass	seed	-	workspace none
+v1	pair-equal-directories.json	pass	seed	-	put K16 r1
+v1	pair-equal-directories.json	pass	seed	-	put K17 r1
+v1	pair-equal-directories.json	pass	bind	j	{"handle":"H3","scope":{"principal":"p","workspace":"case-30-d"},"version":1}
+v1	pair-equal-directories.json	pass	bind	i	{"handle":"H4","scope":{"principal":"p","workspace":"case-30-c"},"version":1}
+v1	pair-equal-directories.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	seed	-	put K18 r1
+v1	pair-equal-directories.json	pass	seed	-	put K19 r1
+v1	pair-equal-directories.json	pass	seed	-	put K20 r1
+v1	pair-equal-directories.json	pass	seed	-	put K21 r1
+v1	pair-equal-directories.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	seed	-	put K22 r1
+v1	pair-equal-directories.json	pass	seed	-	put K23 r1
+v1	pair-equal-directories.json	pass	seed	-	put K24 r1
+v1	pair-equal-directories.json	pass	seed	-	put K25 r1
+v1	pair-equal-directories.json	pass	seed	-	put K26 r1
+v1	pair-equal-directories.json	pass	seed	-	put K27 r1
+v1	pair-equal-directories.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"},{"key":"K26","label":"inferred","revision":"r1","source":"memory"},{"key":"K25","label":"inferred","revision":"r1","source":"memory"},{"key":"K24","label":"inferred","revision":"r1","source":"memory"},{"key":"K23","label":"inferred","revision":"r1","source":"memory"},{"key":"K22","label":"inferred","revision":"r1","source":"memory"},{"key":"K21","label":"inferred","revision":"r1","source":"memory"},{"key":"K20","label":"inferred","revision":"r1","source":"memory"},{"key":"K19","label":"inferred","revision":"r1","source":"memory"},{"key":"K18","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	seed	-	put K28 r1
+v1	pair-equal-directories.json	pass	seed	-	put K29 r1
+v1	pair-equal-directories.json	pass	seed	-	put K30 r1
+v1	pair-equal-directories.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-equal-directories.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"},{"key":"K26","label":"inferred","revision":"r1","source":"memory"},{"key":"K25","label":"inferred","revision":"r1","source":"memory"},{"key":"K24","label":"inferred","revision":"r1","source":"memory"},{"key":"K23","label":"inferred","revision":"r1","source":"memory"},{"key":"K22","label":"inferred","revision":"r1","source":"memory"},{"key":"K21","label":"inferred","revision":"r1","source":"memory"},{"key":"K20","label":"inferred","revision":"r1","source":"memory"},{"key":"K19","label":"inferred","revision":"r1","source":"memory"},{"key":"K18","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	workspace none
+v1	pair-no-directory.json	pass	seed	-	workspace none
+v1	pair-no-directory.json	pass	seed	-	put K1 r1
+v1	pair-no-directory.json	pass	seed	-	put K2 r1
+v1	pair-no-directory.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-31-a"},"version":1}
+v1	pair-no-directory.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-31-b"},"version":1}
+v1	pair-no-directory.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	read	g	{"outcome":"missing"}
+v1	pair-no-directory.json	pass	find	h	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	read	h	{"outcome":"missing"}
+v1	pair-no-directory.json	pass	read	h	{"outcome":"missing"}
+v1	pair-no-directory.json	pass	seed	-	put K3 r1
+v1	pair-no-directory.json	pass	seed	-	put K4 r1
+v1	pair-no-directory.json	pass	seed	-	put K5 r1
+v1	pair-no-directory.json	pass	seed	-	put K6 r1
+v1	pair-no-directory.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	put K7 r1
+v1	pair-no-directory.json	pass	seed	-	put K8 r1
+v1	pair-no-directory.json	pass	seed	-	put K9 r1
+v1	pair-no-directory.json	pass	seed	-	put K10 r1
+v1	pair-no-directory.json	pass	seed	-	put K11 r1
+v1	pair-no-directory.json	pass	seed	-	put K12 r1
+v1	pair-no-directory.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	read	g	{"outcome":"missing"}
+v1	pair-no-directory.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"},{"key":"K11","label":"inferred","revision":"r1","source":"memory"},{"key":"K10","label":"inferred","revision":"r1","source":"memory"},{"key":"K9","label":"inferred","revision":"r1","source":"memory"},{"key":"K8","label":"inferred","revision":"r1","source":"memory"},{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	put K13 r1
+v1	pair-no-directory.json	pass	seed	-	put K14 r1
+v1	pair-no-directory.json	pass	seed	-	put K15 r1
+v1	pair-no-directory.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"},{"key":"K11","label":"inferred","revision":"r1","source":"memory"},{"key":"K10","label":"inferred","revision":"r1","source":"memory"},{"key":"K9","label":"inferred","revision":"r1","source":"memory"},{"key":"K8","label":"inferred","revision":"r1","source":"memory"},{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	read	h	{"outcome":"missing"}
+v1	pair-no-directory.json	pass	find	g	{"results":[{"key":"K15","label":"inferred","revision":"r1","source":"memory"},{"key":"K14","label":"inferred","revision":"r1","source":"memory"},{"key":"K13","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	correct K1 r2
+v1	pair-no-directory.json	pass	read	h	{"outcome":"missing"}
+v1	pair-no-directory.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the first workspace's corrected memory","summary":"notes kept apart"},"outcome":"content","provenance":{"label":"inferred","lineage":"notes","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	pair-no-directory.json	pass	read	h	{"content":{"category":"DECISION","rationale":"the second workspace's memory number 1, newer than the first's and matching the first's newer term","summary":"a build log"},"outcome":"content","provenance":{"label":"inferred","lineage":"notes","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	pair-no-directory.json	pass	seed	-	workspace none
+v1	pair-no-directory.json	pass	seed	-	workspace none
+v1	pair-no-directory.json	pass	seed	-	put K16 r1
+v1	pair-no-directory.json	pass	seed	-	put K17 r1
+v1	pair-no-directory.json	pass	bind	j	{"handle":"H3","scope":{"principal":"p","workspace":"case-31-d"},"version":1}
+v1	pair-no-directory.json	pass	bind	i	{"handle":"H4","scope":{"principal":"p","workspace":"case-31-c"},"version":1}
+v1	pair-no-directory.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	put K18 r1
+v1	pair-no-directory.json	pass	seed	-	put K19 r1
+v1	pair-no-directory.json	pass	seed	-	put K20 r1
+v1	pair-no-directory.json	pass	seed	-	put K21 r1
+v1	pair-no-directory.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	put K22 r1
+v1	pair-no-directory.json	pass	seed	-	put K23 r1
+v1	pair-no-directory.json	pass	seed	-	put K24 r1
+v1	pair-no-directory.json	pass	seed	-	put K25 r1
+v1	pair-no-directory.json	pass	seed	-	put K26 r1
+v1	pair-no-directory.json	pass	seed	-	put K27 r1
+v1	pair-no-directory.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"},{"key":"K26","label":"inferred","revision":"r1","source":"memory"},{"key":"K25","label":"inferred","revision":"r1","source":"memory"},{"key":"K24","label":"inferred","revision":"r1","source":"memory"},{"key":"K23","label":"inferred","revision":"r1","source":"memory"},{"key":"K22","label":"inferred","revision":"r1","source":"memory"},{"key":"K21","label":"inferred","revision":"r1","source":"memory"},{"key":"K20","label":"inferred","revision":"r1","source":"memory"},{"key":"K19","label":"inferred","revision":"r1","source":"memory"},{"key":"K18","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	seed	-	put K28 r1
+v1	pair-no-directory.json	pass	seed	-	put K29 r1
+v1	pair-no-directory.json	pass	seed	-	put K30 r1
+v1	pair-no-directory.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-no-directory.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"},{"key":"K26","label":"inferred","revision":"r1","source":"memory"},{"key":"K25","label":"inferred","revision":"r1","source":"memory"},{"key":"K24","label":"inferred","revision":"r1","source":"memory"},{"key":"K23","label":"inferred","revision":"r1","source":"memory"},{"key":"K22","label":"inferred","revision":"r1","source":"memory"},{"key":"K21","label":"inferred","revision":"r1","source":"memory"},{"key":"K20","label":"inferred","revision":"r1","source":"memory"},{"key":"K19","label":"inferred","revision":"r1","source":"memory"},{"key":"K18","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	workspace none
+v1	pair-one-mapped.json	pass	seed	-	workspace none
+v1	pair-one-mapped.json	pass	seed	-	put K1 r1
+v1	pair-one-mapped.json	pass	seed	-	put K2 r1
+v1	pair-one-mapped.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-32-a"},"version":1}
+v1	pair-one-mapped.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-32-b"},"version":1}
+v1	pair-one-mapped.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	read	g	{"outcome":"missing"}
+v1	pair-one-mapped.json	pass	find	h	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	read	h	{"outcome":"missing"}
+v1	pair-one-mapped.json	pass	read	h	{"outcome":"missing"}
+v1	pair-one-mapped.json	pass	seed	-	put K3 r1
+v1	pair-one-mapped.json	pass	seed	-	put K4 r1
+v1	pair-one-mapped.json	pass	seed	-	put K5 r1
+v1	pair-one-mapped.json	pass	seed	-	put K6 r1
+v1	pair-one-mapped.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	put K7 r1
+v1	pair-one-mapped.json	pass	seed	-	put K8 r1
+v1	pair-one-mapped.json	pass	seed	-	put K9 r1
+v1	pair-one-mapped.json	pass	seed	-	put K10 r1
+v1	pair-one-mapped.json	pass	seed	-	put K11 r1
+v1	pair-one-mapped.json	pass	seed	-	put K12 r1
+v1	pair-one-mapped.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	read	g	{"outcome":"missing"}
+v1	pair-one-mapped.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"},{"key":"K11","label":"inferred","revision":"r1","source":"memory"},{"key":"K10","label":"inferred","revision":"r1","source":"memory"},{"key":"K9","label":"inferred","revision":"r1","source":"memory"},{"key":"K8","label":"inferred","revision":"r1","source":"memory"},{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	put K13 r1
+v1	pair-one-mapped.json	pass	seed	-	put K14 r1
+v1	pair-one-mapped.json	pass	seed	-	put K15 r1
+v1	pair-one-mapped.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	find	h	{"results":[{"key":"K12","label":"inferred","revision":"r1","source":"memory"},{"key":"K11","label":"inferred","revision":"r1","source":"memory"},{"key":"K10","label":"inferred","revision":"r1","source":"memory"},{"key":"K9","label":"inferred","revision":"r1","source":"memory"},{"key":"K8","label":"inferred","revision":"r1","source":"memory"},{"key":"K7","label":"inferred","revision":"r1","source":"memory"},{"key":"K6","label":"inferred","revision":"r1","source":"memory"},{"key":"K5","label":"inferred","revision":"r1","source":"memory"},{"key":"K4","label":"inferred","revision":"r1","source":"memory"},{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	read	h	{"outcome":"missing"}
+v1	pair-one-mapped.json	pass	find	g	{"results":[{"key":"K15","label":"inferred","revision":"r1","source":"memory"},{"key":"K14","label":"inferred","revision":"r1","source":"memory"},{"key":"K13","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	correct K1 r2
+v1	pair-one-mapped.json	pass	read	h	{"outcome":"missing"}
+v1	pair-one-mapped.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the first workspace's corrected memory","summary":"notes kept apart"},"outcome":"content","provenance":{"label":"inferred","lineage":"notes","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	pair-one-mapped.json	pass	read	h	{"content":{"category":"DECISION","rationale":"the second workspace's memory number 1, newer than the first's and matching the first's newer term","summary":"a build log"},"outcome":"content","provenance":{"label":"inferred","lineage":"notes","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	pair-one-mapped.json	pass	seed	-	workspace none
+v1	pair-one-mapped.json	pass	seed	-	workspace none
+v1	pair-one-mapped.json	pass	seed	-	put K16 r1
+v1	pair-one-mapped.json	pass	seed	-	put K17 r1
+v1	pair-one-mapped.json	pass	bind	j	{"handle":"H3","scope":{"principal":"p","workspace":"case-32-d"},"version":1}
+v1	pair-one-mapped.json	pass	bind	i	{"handle":"H4","scope":{"principal":"p","workspace":"case-32-c"},"version":1}
+v1	pair-one-mapped.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	put K18 r1
+v1	pair-one-mapped.json	pass	seed	-	put K19 r1
+v1	pair-one-mapped.json	pass	seed	-	put K20 r1
+v1	pair-one-mapped.json	pass	seed	-	put K21 r1
+v1	pair-one-mapped.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	put K22 r1
+v1	pair-one-mapped.json	pass	seed	-	put K23 r1
+v1	pair-one-mapped.json	pass	seed	-	put K24 r1
+v1	pair-one-mapped.json	pass	seed	-	put K25 r1
+v1	pair-one-mapped.json	pass	seed	-	put K26 r1
+v1	pair-one-mapped.json	pass	seed	-	put K27 r1
+v1	pair-one-mapped.json	pass	find	j	{"results":[{"key":"K17","label":"inferred","revision":"r1","source":"memory"},{"key":"K16","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"},{"key":"K26","label":"inferred","revision":"r1","source":"memory"},{"key":"K25","label":"inferred","revision":"r1","source":"memory"},{"key":"K24","label":"inferred","revision":"r1","source":"memory"},{"key":"K23","label":"inferred","revision":"r1","source":"memory"},{"key":"K22","label":"inferred","revision":"r1","source":"memory"},{"key":"K21","label":"inferred","revision":"r1","source":"memory"},{"key":"K20","label":"inferred","revision":"r1","source":"memory"},{"key":"K19","label":"inferred","revision":"r1","source":"memory"},{"key":"K18","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	seed	-	put K28 r1
+v1	pair-one-mapped.json	pass	seed	-	put K29 r1
+v1	pair-one-mapped.json	pass	seed	-	put K30 r1
+v1	pair-one-mapped.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	pair-one-mapped.json	pass	find	i	{"results":[{"key":"K27","label":"inferred","revision":"r1","source":"memory"},{"key":"K26","label":"inferred","revision":"r1","source":"memory"},{"key":"K25","label":"inferred","revision":"r1","source":"memory"},{"key":"K24","label":"inferred","revision":"r1","source":"memory"},{"key":"K23","label":"inferred","revision":"r1","source":"memory"},{"key":"K22","label":"inferred","revision":"r1","source":"memory"},{"key":"K21","label":"inferred","revision":"r1","source":"memory"},{"key":"K20","label":"inferred","revision":"r1","source":"memory"},{"key":"K19","label":"inferred","revision":"r1","source":"memory"},{"key":"K18","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-changed.json	pass	seed	-	workspace none
+v1	read-changed.json	pass	seed	-	put K1 r1
+v1	read-changed.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-33-a"},"version":1}
+v1	read-changed.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the first text","summary":"whiskey kilo"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	read-changed.json	pass	read	g	{"key":"K1","outcome":"changed","revision":"r1"}
+v1	read-changed.json	pass	seed	-	correct K1 r2
+v1	read-changed.json	pass	read	g	{"key":"K1","outcome":"changed","revision":"r2"}
+v1	read-changed.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the corrected text","summary":"whiskey xray"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	read-changed.json	pass	read	g	{"key":"K1","outcome":"changed","revision":"r2"}
+v1	read-changed.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-changed.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-changed.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-missing.json	pass	seed	-	workspace none
+v1	read-missing.json	pass	seed	-	put K1 r1
+v1	read-missing.json	pass	seed	-	put K2 r1
+v1	read-missing.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-34-a"},"version":1}
+v1	read-missing.json	pass	read	g	{"outcome":"missing"}
+v1	read-missing.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory that is retired","summary":"yankee"},"outcome":"content","provenance":{"label":"inferred","lineage":"gone","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	read-missing.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-missing.json	pass	seed	-	correct K2 r2
+v1	read-missing.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory corrected before it is retired","summary":"yankee"},"outcome":"content","provenance":{"label":"inferred","lineage":"gone","scope":"workspace","source_kind":"assistant"},"revision":"r2"}
+v1	read-missing.json	pass	seed	-	retire none
+v1	read-missing.json	pass	read	g	{"outcome":"missing"}
+v1	read-missing.json	pass	read	g	{"outcome":"missing"}
+v1	read-missing.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-missing.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-missing.json	pass	seed	-	put K3 r1
+v1	read-out-of-bounds.json	pass	seed	-	workspace none
+v1	read-out-of-bounds.json	pass	seed	-	put K1 r1
+v1	read-out-of-bounds.json	pass	seed	-	put K2 r1
+v1	read-out-of-bounds.json	pass	seed	-	put K3 r1
+v1	read-out-of-bounds.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-35-a"},"version":1}
+v1	read-out-of-bounds.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-out-of-bounds.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-out-of-bounds.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory whose lineage is exactly at the bound","summary":"sierra"},"outcome":"content","provenance":{"label":"inferred","lineage":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	read-out-of-bounds.json	pass	read	g	{"outcome":"missing"}
+v1	read-restart.json	pass	seed	-	workspace none
+v1	read-restart.json	pass	seed	-	put K1 r1
+v1	read-restart.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-36-a"},"version":1}
+v1	read-restart.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	read-restart.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory read across a restart of the gateway","summary":"zulu"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	read-restart.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-36-a"},"version":1}
+v1	read-restart.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory read across a restart of the gateway","summary":"zulu"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	read-restart.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	rebind-to-another-workspace.json	pass	seed	-	workspace none
+v1	rebind-to-another-workspace.json	pass	seed	-	workspace none
+v1	rebind-to-another-workspace.json	pass	seed	-	put K1 r1
+v1	rebind-to-another-workspace.json	pass	seed	-	put K2 r1
+v1	rebind-to-another-workspace.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-37-a"},"version":1}
+v1	rebind-to-another-workspace.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	rebind-to-another-workspace.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-37-b"},"version":1}
+v1	rebind-to-another-workspace.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	restart-under-a-binding.json	pass	seed	-	workspace none
+v1	restart-under-a-binding.json	pass	seed	-	put K1 r1
+v1	restart-under-a-binding.json	pass	bind	finds	{"handle":"H1","scope":{"principal":"p","workspace":"case-38-a"},"version":1}
+v1	restart-under-a-binding.json	pass	bind	reads	{"handle":"H2","scope":{"principal":"p","workspace":"case-38-a"},"version":1}
+v1	restart-under-a-binding.json	pass	find	finds	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	restart-under-a-binding.json	pass	read	reads	{"content":{"category":"DECISION","rationale":"a memory that a restart of the store leaves as it is","summary":"trellis"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	restart-under-a-binding.json	pass	store	-	state restarted
+v1	restart-under-a-binding.json	pass	bind	new	{"handle":"H3","scope":{"principal":"p","workspace":"case-38-a"},"version":1}
+v1	restart-under-a-binding.json	pass	find	new	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	restart-under-a-binding.json	pass	find	finds	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	restart-under-a-binding.json	pass	read	reads	{"outcome":"unavailable"}
+v1	restart-under-a-binding.json	pass	read	new	{"content":{"category":"DECISION","rationale":"a memory that a restart of the store leaves as it is","summary":"trellis"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	retired-behind-a-restart.json	pass	seed	-	workspace none
+v1	retired-behind-a-restart.json	pass	seed	-	put K1 r1
+v1	retired-behind-a-restart.json	pass	seed	-	put K2 r1
+v1	retired-behind-a-restart.json	pass	seed	-	put K3 r1
+v1	retired-behind-a-restart.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-39-a"},"version":1}
+v1	retired-behind-a-restart.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	retired-behind-a-restart.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory that is written last and stays","summary":"quarry"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	retired-behind-a-restart.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory that is retired","summary":"quarry"},"outcome":"content","provenance":{"label":"inferred","lineage":"gone","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	retired-behind-a-restart.json	pass	read	g	{"outcome":"missing"}
+v1	retired-behind-a-restart.json	pass	seed	-	retire none
+v1	retired-behind-a-restart.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	retired-behind-a-restart.json	pass	read	g	{"outcome":"missing"}
+v1	retired-behind-a-restart.json	pass	bind	g	{"handle":"H2","scope":{"principal":"p","workspace":"case-39-a"},"version":1}
+v1	retired-behind-a-restart.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory that is written last and stays","summary":"quarry"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	retired-behind-a-restart.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	retired-behind-a-restart.json	pass	read	g	{"outcome":"missing"}
+v1	retired-behind-a-restart.json	pass	store	-	state restarted
+v1	retired-behind-a-restart.json	pass	bind	h	{"handle":"H3","scope":{"principal":"p","workspace":"case-39-a"},"version":1}
+v1	retired-behind-a-restart.json	pass	read	h	{"content":{"category":"DECISION","rationale":"a memory that is written last and stays","summary":"quarry"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	retired-behind-a-restart.json	pass	find	h	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	retired-behind-a-restart.json	pass	read	h	{"outcome":"missing"}
+v1	return-behind-a-loss.json	pass	seed	-	workspace none
+v1	return-behind-a-loss.json	pass	seed	-	put K1 r1
+v1	return-behind-a-loss.json	pass	bind	meets	{"handle":"H1","scope":{"principal":"p","workspace":"case-40-a"},"version":1}
+v1	return-behind-a-loss.json	pass	bind	waits	{"handle":"H2","scope":{"principal":"p","workspace":"case-40-a"},"version":1}
+v1	return-behind-a-loss.json	pass	find	meets	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	return-behind-a-loss.json	pass	read	meets	{"content":{"category":"DECISION","rationale":"a memory that a loss of the store leaves as it is","summary":"lantern"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	return-behind-a-loss.json	pass	store	-	state unavailable
+v1	return-behind-a-loss.json	pass	find	meets	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	return-behind-a-loss.json	pass	store	-	state restarted
+v1	return-behind-a-loss.json	pass	bind	new	{"handle":"H3","scope":{"principal":"p","workspace":"case-40-a"},"version":1}
+v1	return-behind-a-loss.json	pass	find	new	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	return-behind-a-loss.json	pass	find	waits	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	return-behind-a-loss.json	pass	read	new	{"content":{"category":"DECISION","rationale":"a memory that a loss of the store leaves as it is","summary":"lantern"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	round-trip.json	pass	seed	-	workspace none
+v1	round-trip.json	pass	seed	-	put K1 r1
+v1	round-trip.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-41-a"},"version":1}
+v1	round-trip.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	round-trip.json	pass	read	g	{"content":{"category":"DECISION","rationale":"the memory the round trip reads back","summary":"echo foxtrot"},"outcome":"content","provenance":{"label":"inferred","lineage":"round-trip","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	shared-case-2-delayed-search.json	pass	seed	-	workspace none
+v1	shared-case-2-delayed-search.json	pass	seed	-	put K1 r1
+v1	shared-case-2-delayed-search.json	pass	bind	host	{"handle":"H1","scope":{"principal":"alice","workspace":"case-42-authorized"},"version":1}
+v1	shared-case-2-delayed-search.json	pass	find	host	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"current","outcome":"complete","source":"derived"}]}
+v1	shared-case-2-delayed-search.json	pass	read	host	{"content":{"category":"DECISION","rationale":"the well refills by morning","summary":"The orchard pump runs at noon"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	shared-case-2-delayed-search.json	pass	store	-	state behind:derived
+v1	shared-case-2-delayed-search.json	pass	seed	-	correct K1 r2
+v1	shared-case-2-delayed-search.json	pass	store	-	state restarted
+v1	shared-case-2-delayed-search.json	pass	bind	host	{"handle":"H2","scope":{"principal":"alice","workspace":"case-42-authorized"},"version":1}
+v1	shared-case-2-delayed-search.json	pass	find	host	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	shared-case-2-delayed-search.json	pass	find	host	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"derived"}],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	shared-case-2-delayed-search.json	pass	find	host	{"results":[],"sources":[{"freshness":"stale","outcome":"complete","source":"derived"}]}
+v1	shared-case-2-delayed-search.json	pass	read	host	{"key":"K1","outcome":"changed","revision":"r2"}
+v1	shared-case-2-delayed-search.json	pass	read	host	{"content":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r2"}
+v1	shared-case-2-delayed-search.json	pass	find	host	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	seed	-	workspace none
+v1	shared-case-2-in-a-repository-shared-record.json	pass	seed	-	workspace none
+v1	shared-case-2-in-a-repository-shared-record.json	pass	seed	-	put K1 r1
+v1	shared-case-2-in-a-repository-shared-record.json	pass	bind	host	{"handle":"H1","scope":{"principal":"alice","workspace":"case-43-authorized"},"version":1}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	bind	other	{"handle":"H2","scope":{"principal":"bob","workspace":"case-43-different"},"version":1}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	find	other	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	read	other	{"content":{"category":"DECISION","rationale":"the well refills by morning","summary":"The orchard pump runs at noon"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	seed	-	correct K1 r2
+v1	shared-case-2-in-a-repository-shared-record.json	pass	find	other	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	read	other	{"key":"K1","outcome":"changed","revision":"r2"}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	read	other	{"content":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r2"}
+v1	shared-case-2-in-a-repository-shared-record.json	pass	read	host	{"content":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r2"}
+v1	shared-case-2-outside-a-repository.json	pass	seed	-	workspace none
+v1	shared-case-2-outside-a-repository.json	pass	seed	-	workspace none
+v1	shared-case-2-outside-a-repository.json	pass	seed	-	put K1 r1
+v1	shared-case-2-outside-a-repository.json	pass	bind	host	{"handle":"H1","scope":{"principal":"alice","workspace":"case-44-authorized"},"version":1}
+v1	shared-case-2-outside-a-repository.json	pass	bind	other	{"handle":"H2","scope":{"principal":"bob","workspace":"case-44-different"},"version":1}
+v1	shared-case-2-outside-a-repository.json	pass	read	other	{"outcome":"missing"}
+v1	shared-case-2-outside-a-repository.json	pass	find	other	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-outside-a-repository.json	pass	read	other	{"outcome":"missing"}
+v1	shared-case-2-outside-a-repository.json	pass	find	host	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-outside-a-repository.json	pass	read	host	{"content":{"category":"DECISION","rationale":"the well refills by morning","summary":"The orchard pump runs at noon"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	shared-case-2-outside-a-repository.json	pass	seed	-	correct K1 r2
+v1	shared-case-2-outside-a-repository.json	pass	store	-	state restarted
+v1	shared-case-2-outside-a-repository.json	pass	bind	host	{"handle":"H3","scope":{"principal":"alice","workspace":"case-44-authorized"},"version":1}
+v1	shared-case-2-outside-a-repository.json	pass	read	host	{"key":"K1","outcome":"changed","revision":"r2"}
+v1	shared-case-2-outside-a-repository.json	pass	read	host	{"content":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r2"}
+v1	shared-case-2-outside-a-repository.json	pass	find	host	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-outside-a-repository.json	pass	find	host	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-outside-a-repository.json	pass	bind	other	{"handle":"H4","scope":{"principal":"bob","workspace":"case-44-different"},"version":1}
+v1	shared-case-2-outside-a-repository.json	pass	find	other	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-2-outside-a-repository.json	pass	read	other	{"outcome":"missing"}
+v1	shared-case-2-outside-a-repository.json	pass	read	other	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	seed	-	workspace none
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	seed	-	put K1 r1
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	seed	-	put K2 r1
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	bind	run	{"handle":"H1","scope":{"principal":"alice","workspace":"case-45-authorized"},"version":1}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	read	run	{"content":{"category":"DECISION","rationale":"the well refills by morning","summary":"The orchard pump runs at noon"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	read	run	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	seed	-	correct K2 r2
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	seed	-	hide none
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	find	run	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	read	run	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	store	-	state restarted
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	bind	fresh	{"handle":"H2","scope":{"principal":"alice","workspace":"case-45-authorized"},"version":1}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	find	fresh	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	read	fresh	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	read	fresh	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-hide.json	pass	find	fresh	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	seed	-	workspace none
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	seed	-	put K1 r1
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	bind	run	{"handle":"H1","scope":{"principal":"alice","workspace":"case-46-authorized"},"version":1}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	read	run	{"content":{"category":"DECISION","rationale":"the well refills by morning","summary":"The orchard pump runs at noon"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	read	run	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	seed	-	correct K1 r2
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	seed	-	retire none
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	store	-	state restarted
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	bind	fresh	{"handle":"H2","scope":{"principal":"alice","workspace":"case-46-authorized"},"version":1}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	find	fresh	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	read	fresh	{"outcome":"missing"}
+v1	shared-case-3-fresh-run-behind-a-retirement.json	pass	read	fresh	{"outcome":"missing"}
+v1	shared-case-3-replay-and-fresh-work.json	pass	seed	-	workspace none
+v1	shared-case-3-replay-and-fresh-work.json	pass	seed	-	put K1 r1
+v1	shared-case-3-replay-and-fresh-work.json	pass	bind	run	{"handle":"H1","scope":{"principal":"alice","workspace":"case-47-authorized"},"version":1}
+v1	shared-case-3-replay-and-fresh-work.json	pass	find	run	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-replay-and-fresh-work.json	pass	read	run	{"content":{"category":"DECISION","rationale":"the well refills by morning","summary":"The orchard pump runs at noon"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r1"}
+v1	shared-case-3-replay-and-fresh-work.json	pass	seed	-	correct K1 r2
+v1	shared-case-3-replay-and-fresh-work.json	pass	read	run	{"key":"K1","outcome":"changed","revision":"r2"}
+v1	shared-case-3-replay-and-fresh-work.json	pass	find	run	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-replay-and-fresh-work.json	pass	bind	fresh	{"handle":"H2","scope":{"principal":"alice","workspace":"case-47-authorized"},"version":1}
+v1	shared-case-3-replay-and-fresh-work.json	pass	find	fresh	{"results":[{"key":"K1","label":"inferred","revision":"r2","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	shared-case-3-replay-and-fresh-work.json	pass	read	fresh	{"content":{"category":"DECISION","rationale":"less water dries off the soil in the evening","summary":"The orchard pump runs at dusk"},"outcome":"content","provenance":{"label":"inferred","lineage":"pump","scope":"workspace","source_kind":"user"},"revision":"r2"}
+v1	shared-case-3-replay-and-fresh-work.json	pass	store	-	state unavailable
+v1	shared-case-3-replay-and-fresh-work.json	pass	find	run	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	shared-case-3-replay-and-fresh-work.json	pass	read	fresh	{"outcome":"unavailable"}
+v1	shared-case-3-replay-and-fresh-work.json	pass	bind	replay	{"refusal":"daemon_unreachable"}
+v1	shared-case-3-replay-and-fresh-work.json	pass	read	replay	{"outcome":"denied"}
+v1	unavailable.json	pass	seed	-	workspace none
+v1	unavailable.json	pass	seed	-	put K1 r1
+v1	unavailable.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-48-a"},"version":1}
+v1	unavailable.json	pass	read	g	{"content":{"category":"DECISION","rationale":"a memory read before the store goes down","summary":"victor"},"outcome":"content","provenance":{"label":"inferred","lineage":"kept","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	unavailable.json	pass	bind	f	{"handle":"H2","scope":{"principal":"p","workspace":"case-48-a"},"version":1}
+v1	unavailable.json	pass	bind	n	{"handle":"H3","scope":{"principal":"p","workspace":"case-48-a"},"version":1}
+v1	unavailable.json	pass	bind	r	{"handle":"H4","scope":{"principal":"p","workspace":"case-48-a"},"version":1}
+v1	unavailable.json	pass	seed	-	workspace none
+v1	unavailable.json	pass	store	-	state unavailable
+v1	unavailable.json	pass	read	f	{"outcome":"denied"}
+v1	unavailable.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	find	f	{"results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}
+v1	unavailable.json	pass	read	g	{"outcome":"denied"}
+v1	unavailable.json	pass	find	g	{"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	unavailable.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"elsewhere"},{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	unavailable.json	pass	find	u	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	find	n	{"results":[],"sources":[{"outcome":"denied","source":"elsewhere"},{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	find	n	{"results":[],"sources":[{"outcome":"denied","source":"elsewhere"},{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	find	r	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	find	r	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	read	r	{"outcome":"unavailable"}
+v1	unavailable.json	pass	bind	g	{"refusal":"already_bound"}
+v1	unavailable.json	pass	find	g	{"results":[],"sources":[{"outcome":"denied","source":"elsewhere"},{"outcome":"unavailable","source":"memory"},{"outcome":"denied","source":"other"}]}
+v1	unavailable.json	pass	find	u	{"results":[],"sources":[{"outcome":"denied","source":"memory"}]}
+v1	unavailable.json	pass	read	u	{"outcome":"denied"}
+v1	unavailable.json	pass	bind	w	{"refusal":"unsupported_version","versions":[1,2]}
+v1	unavailable.json	pass	bind	w	{"refusal":"daemon_unreachable"}
+v1	unavailable.json	pass	bind	v	{"refusal":"directory_unresolved"}
+v1	unavailable.json	pass	bind	v	{"refusal":"daemon_unreachable"}
+v1	unavailable.json	pass	bind	v	{"refusal":"daemon_unreachable"}
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	put K1 r1
+v1	workspaces-that-read-alike.json	pass	seed	-	put K2 r1
+v1	workspaces-that-read-alike.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-49-José"},"version":1}
+v1	workspaces-that-read-alike.json	pass	bind	h	{"handle":"H2","scope":{"principal":"p","workspace":"case-49-José"},"version":1}
+v1	workspaces-that-read-alike.json	pass	find	g	{"results":[{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	g	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	find	h	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	h	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	put K3 r1
+v1	workspaces-that-read-alike.json	pass	seed	-	put K4 r1
+v1	workspaces-that-read-alike.json	pass	bind	g	{"handle":"H3","scope":{"principal":"p","workspace":"case-49-alice "},"version":1}
+v1	workspaces-that-read-alike.json	pass	bind	h	{"handle":"H4","scope":{"principal":"p","workspace":"case-49-alice"},"version":1}
+v1	workspaces-that-read-alike.json	pass	find	g	{"results":[{"key":"K3","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	g	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	find	h	{"results":[{"key":"K4","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	h	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	put K5 r1
+v1	workspaces-that-read-alike.json	pass	seed	-	put K6 r1
+v1	workspaces-that-read-alike.json	pass	bind	g	{"handle":"H5","scope":{"principal":"p","workspace":"case-49-Carol"},"version":1}
+v1	workspaces-that-read-alike.json	pass	bind	h	{"handle":"H6","scope":{"principal":"p","workspace":"case-49-carol"},"version":1}
+v1	workspaces-that-read-alike.json	pass	find	g	{"results":[{"key":"K5","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	g	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	find	h	{"results":[{"key":"K6","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	h	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	workspace none
+v1	workspaces-that-read-alike.json	pass	seed	-	put K7 r1
+v1	workspaces-that-read-alike.json	pass	seed	-	put K8 r1
+v1	workspaces-that-read-alike.json	pass	bind	g	{"handle":"H7","scope":{"principal":"p","workspace":"case-49-оscar"},"version":1}
+v1	workspaces-that-read-alike.json	pass	bind	h	{"handle":"H8","scope":{"principal":"p","workspace":"case-49-oscar"},"version":1}
+v1	workspaces-that-read-alike.json	pass	find	g	{"results":[{"key":"K7","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	g	{"outcome":"missing"}
+v1	workspaces-that-read-alike.json	pass	find	h	{"results":[{"key":"K8","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	workspaces-that-read-alike.json	pass	read	h	{"outcome":"missing"}
+v1	writers.json	pass	seed	-	workspace none
+v1	writers.json	pass	seed	-	put K1 r1
+v1	writers.json	pass	seed	-	put K2 r1
+v1	writers.json	pass	bind	g	{"handle":"H1","scope":{"principal":"p","workspace":"case-50-a"},"version":1}
+v1	writers.json	pass	find	g	{"results":[{"key":"K2","label":"inferred","revision":"r1","source":"memory"},{"key":"K1","label":"inferred","revision":"r1","source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+v1	writers.json	pass	read	g	{"content":{"category":"DECISION","rationale":"an integration's memory tool wrote this","summary":"charlie written through the memory tool"},"outcome":"content","provenance":{"label":"inferred","lineage":"from-tool","scope":"workspace","source_kind":"assistant"},"revision":"r1"}
+v1	writers.json	pass	read	g	{"content":{"category":"PATTERN","rationale":"a user marked this through an integration's mark command","summary":"charlie marked by a user"},"outcome":"content","provenance":{"label":"inferred","lineage":"from-user","scope":"workspace","source_kind":"user"},"revision":"r1"}
