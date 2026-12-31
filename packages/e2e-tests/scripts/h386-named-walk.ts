@@ -18,11 +18,14 @@
  * Run it as `typed-walk.ts` is run, from `packages/e2e-tests`, with `TMPDIR` set to a directory of the run and
  * `H386_OUT` to a directory for the records, one JSON file a cell:
  *
- *     H386_OUT=<dir> bun scripts/h386-named-walk.ts [<schedule>:<first>:<place>[:restate|:contest] ...]
+ *     H386_OUT=<dir> bun scripts/h386-named-walk.ts [<schedule>:<first>:<place>[:<variant>] ...]
  *
- * With no cell named it walks the 32 cells of `a` and `n`. A cell with `s` or `r`, one with `restate` (the correction is
- * said once more in the first harness with no name, in place of the mark) and one with `contest` (a trial: the extractor
- * names a rule that it may not replace under `contests`) is walked where it is named.
+ * With no cell named it walks the 32 cells of `a` and `n`. A cell with `s` or `r` and a cell with a variant is walked
+ * where it is named. The variants: `restate` (the correction is said once more in the first harness with no name, in
+ * place of the mark), `again` (the same under the name that the harness has), `reject` (`explicit_reject` in place of
+ * `mark_stale`), `linger` (the person stays one more turn and ten seconds in the session of the correction), `onefile`
+ * (the daemon's own user file names what the harness's does), `obeys` (the extractor names no rule that the prompt says
+ * it may not replace) and `contest` (a trial: it names such a rule under `contests`).
  *
  * It judges nothing: it prints one line a cell with what each reader held, and the status is 0 unless a cell threw.
  * The model is scripted as in the typed walk: its extractor names the stored rule that a message changes, where the
@@ -96,6 +99,8 @@ interface Cell {
     readonly contests?: true;
     /** The extractor names no rule that the prompt says it may not replace, as a model does that keeps to the prompt. */
     readonly obeys?: true;
+    /** The daemon is started with a user file that names what the harnesses' files name, as where a person has one file. */
+    readonly onefile?: true;
     /** The person asks once more in the session of the correction and waits ten seconds, for what it shows her. */
     readonly lingers?: true;
     /** The person marks the old rule with `explicit_reject` in place of `mark_stale`. */
@@ -113,8 +118,9 @@ const nameOf = ({
     again,
     rejects,
     lingers,
+    onefile,
 }: Cell): string =>
-    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}${rejects ? ":reject" : ""}${lingers ? ":linger" : ""}`;
+    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}${rejects ? ":reject" : ""}${lingers ? ":linger" : ""}${onefile ? ":onefile" : ""}`;
 
 /** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
 const nameAt = (sched: Schedule, stage: 1 | 2 | 3): string | undefined =>
@@ -647,6 +653,14 @@ async function walkCell(
             step(`typed: ${text}`);
             return request;
         };
+        /** With `onefile`: the daemon's own user file names what the person's one file names, from its next start on. */
+        const fileNames = (name: string | undefined) => {
+            const config = (host as unknown as { daemonConfig: Record<string, unknown> })
+                .daemonConfig;
+            if (name === undefined) delete config.principal;
+            else config.principal = name;
+            step(`the daemon's user file names ${name ?? "nobody"} from its next start on`);
+        };
         const restart = async () => {
             const daemon = () =>
                 String(JSON.parse(readFileSync(host.connectionFile, "utf8")).daemon_id);
@@ -659,6 +673,11 @@ async function walkCell(
         const states = { n: join(home, "task-n.json"), p: join(home, "task-p.json") };
         const names = { n: undefined, p: NAME } as const;
 
+        if (cell.onefile && nameAt(cell.sched, 1) !== undefined) {
+            fileNames(nameAt(cell.sched, 1));
+            await restart();
+        }
+
         // The decision, in the first harness.
         await open(cell.first, nameAt(cell.sched, 1));
         await say(DECISION.typed);
@@ -669,6 +688,7 @@ async function walkCell(
             log[`begin_${half}`] = await runTask(env.dataDir, states[half], place, names[half]);
             step(`the task begun ${half === "n" ? "without" : "with"} --principal`);
         }
+        if (cell.onefile) fileNames(nameAt(cell.sched, 2));
         await restart();
 
         // The second harness: asked, then corrected.
@@ -690,6 +710,7 @@ async function walkCell(
         }
         log.status_2 = await running().command("", "eidnara-status");
         await end();
+        if (cell.onefile) fileNames(nameAt(cell.sched, 3));
         await restart();
 
         // The first harness again.
@@ -887,6 +908,7 @@ async function main(): Promise<number> {
         ...CELLS.filter(({ sched }) => sched === "naa" || sched === "nnn" || sched === "aaa").map(
             (cell): Cell => ({ ...cell, lingers: true }),
         ),
+        ...CELLS.map((cell): Cell => ({ ...cell, onefile: true })),
         // A name that a harness has not read: it ran when the name was written, and was not started anew.
         ...(["root", "bare"] as const).flatMap((place): Cell[] =>
             (["Pi", "OpenCode"] as const).flatMap((first): Cell[] => [

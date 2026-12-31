@@ -6,7 +6,8 @@ campaign's requests `OUTSIDE-use-*.md`. Host x86_64, 31 December 2026, default b
 
 The instrument is `packages/e2e-tests/scripts/h386-named-walk.ts`: the story of `typed-walk.ts` for one person who
 names herself in the user file (`"principal": "alice"`), with the name set at each moment of the story. Its header says
-how it is run. A cell is `<schedule>:<first harness>:<place>`; the schedule has a letter for each of the three sessions:
+how it is run and names each variant. A cell is `<schedule>:<first harness>:<place>`; the schedule has a letter for each
+of the three sessions:
 `a` where the user file names alice, `n` where it names nobody, `s` where the harness ran while the name was written,
 and `r` the same with a restart of the daemon behind the writing. A fourth part of a cell's name is `restate` (the
 correction said once more with no name) or `contest` (a trial of the extractor's answer).
@@ -30,8 +31,10 @@ correction said once more with no name) or `contest` (a trial of the extractor's
   goes on under one, and a task that was begun under a name is refused under another or under none.
 - `runs/run12/`: eight cells in which the person stays one more turn and ten seconds in the session of the correction
   (`*-linger.json`), with what that session showed her in `told_2`.
+- `runs/run13/`: the 32 cells of `a` and `n` with a daemon whose own user file names alice wherever the harness's file
+  does (`*-onefile.json`).
 - `typed-walk-at-the-tip/`: one run of the tree's own `typed-walk.ts` at the same tip, as a control.
-- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 12): one line a
+- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 13, 169 records): one line a
   record, counted, as `for f in runs/run*/*.json; do jq -r -f summary.jq $f; done | sort | uniq -c` gives it.
 - `resumed-task-checks-its-name.patch`: the two commits of this branch on the example and its tests as one patch against
   the default branch's tip.
