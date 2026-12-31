@@ -308,7 +308,7 @@ Check: `always` - the renderer emits one line per counter, one line that repeats
 Fault/timing angle: none
 Required faults and enabling state: a `ready` block with several populated counters
 Confidence: high - [evidence](evidence/status-counts-preserve-overlapping-ledger-populations.md). Verified the output has no derived line and no route open
-Existing check: `packages/cli/src/commands/review.test.ts`::`review status`
+Existing check: `packages/cli/src/commands/review.test.ts`::`review status` and `the session review in the status`
 Impact: A total or ratio over overlapping populations would misstate the store's work
 Open questions: None.
 

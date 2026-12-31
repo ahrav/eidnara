@@ -588,8 +588,8 @@ fn parse_opencode_transcript(
     let Some(mut terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
-    // A model that wrote text or finished a step was reached, and so was a provider whose filter stopped the answer. The connection was lost behind that.
-    if (was_filtered || !events.is_empty() || step_report.is_some())
+    // A model that wrote text was reached, and so was a provider whose filter stopped the answer. The connection was lost behind that.
+    if (was_filtered || !events.is_empty())
         && let BackendTerminal::Failed(error) = &mut terminal
         && backend::is_provider_unreached(&error.message)
     {

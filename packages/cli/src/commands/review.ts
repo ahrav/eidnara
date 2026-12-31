@@ -75,6 +75,7 @@ export function defaultResolveProjectRoot(path: string): string {
     return resolveProjectRootDirectory(realpathSync.native(path));
 }
 
+/** The home is looked at on both sides of making the path, as the plugins' loaders do, since a link can come or go between. */
 export function defaultUserConfigFile(): string | undefined {
     const before = homeFault();
     const base = eidnaraUserConfigBasePath();

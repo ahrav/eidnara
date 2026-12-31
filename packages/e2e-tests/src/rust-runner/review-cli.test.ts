@@ -106,17 +106,16 @@ describe("review command against the direct host", () => {
                     };
                 };
                 // The first sample lands moments after the start, and one that fails comes again after five seconds.
-                let snapshot = await readStatus();
-                for (
-                    let look = 0;
-                    look < 60 && snapshot.memory_reviewer_state !== "ready";
-                    look++
-                ) {
-                    await Bun.sleep(500);
-                    snapshot = await readStatus();
-                }
+                const snapshot = await waitFor(
+                    "the first sample of the review's store",
+                    async () => {
+                        const read = await readStatus();
+                        return read.memory_reviewer_state === "ready" ? read : undefined;
+                    },
+                    30_000,
+                    () => stack.hostLog(),
+                );
                 expect(snapshot.kind).toBe("status");
-                expect(snapshot.memory_reviewer_state).toBe("ready");
                 expect(Object.keys(snapshot.counters)).toHaveLength(40);
                 expect(snapshot.counters).toMatchObject({
                     jobs_ready: 0,
