@@ -176,8 +176,14 @@ describe("summarizerNotice", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
         // A session of the release brings a daemon that runs its copy.
         expect(harness).toEndWith(
-            "It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by " +
-                "itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.",
+            "The daemon could not call `openai/gpt-6`: it has no verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0. " +
+                "A slow disk can hold the check of a copy back. Eidnara tries again by itself. If this stays, run " +
+                "`eidnara setup --harness pi`, which can fetch both, and open Pi again.",
+        );
+        expect(text("OpenCode", ["openai/gpt-6", "harness_unavailable"])).toEndWith(
+            "The daemon could not call `openai/gpt-6`: it has no verified copy of OpenCode 1.19.6. A slow disk can hold the check of " +
+                "a copy back. Eidnara tries again by itself. If this stays, install it with `npm install -g opencode-ai@1.19.6`, and " +
+                "open OpenCode again.",
         );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
@@ -488,7 +494,7 @@ describe("summarizerNotice", () => {
             chain,
         );
         // The daemon answers another address as another credential, so this one is a missing copy.
-        expect(refused).toContain("It can lack a verified copy of OpenCode");
+        expect(refused).toContain("it has no verified copy of OpenCode");
         expect(refused).not.toContain("you moved");
         expect(summarizerDoctorText({ pi: failed.pi }, "OpenCode", chain)).toBeUndefined();
         expect(summarizerDoctorText(undefined, "Pi", chain)).toBeUndefined();

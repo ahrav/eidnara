@@ -27,7 +27,7 @@ const OPENCODE = pinnedReleases(harnesses.opencode);
 const PI = pinnedReleases(harnesses.pi);
 
 /** `byItself` is what a user sets so that the harness compacts and Eidnara does not. */
-const RUNNERS: Readonly<
+export const RUNNERS: Readonly<
     Record<HarnessId, { name: string; release: string; install: string; byItself: string }>
 > = {
     opencode: {

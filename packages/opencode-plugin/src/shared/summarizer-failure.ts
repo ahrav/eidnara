@@ -16,6 +16,7 @@ import {
     type UnservedAddresses,
 } from "./moved-address";
 import { isRecord } from "./record-type-guard";
+import { RUNNERS } from "./runner-notice";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 
 export type SummarizerHost = "OpenCode" | "Pi";
@@ -92,6 +93,8 @@ interface Words {
     readonly otherModel: boolean | "first";
 }
 
+const runnerOf = (host: SummarizerHost) => RUNNERS[host === "Pi" ? "pi" : "opencode"];
+
 const UNKNOWN_CAUSE: Words = {
     short: (model) => `the call to ${model} failed`,
     fact: (model) => `The call to ${model} failed.`,
@@ -158,9 +161,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     harness_unavailable: {
         short: (model) => `the daemon could not call ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}. It can lack a verified copy of ${host}, or a slow disk kept it from verifying one in time.`,
+            `The daemon could not call ${model}: it has no verified copy of ${runnerOf(host).release}. A slow disk can hold the check of a copy back.`,
         step: (host) =>
-            `${TRIES_AGAIN}. If this stays, install the release of ${host} that Eidnara's README names, and open ${host} again`,
+            `${TRIES_AGAIN}. If this stays, ${runnerOf(host).install.replace(/^./, (first) => first.toLowerCase())}, and open ${host} again`,
         otherModel: false,
     },
     too_long: {
