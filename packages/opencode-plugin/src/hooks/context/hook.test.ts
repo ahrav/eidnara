@@ -13892,6 +13892,7 @@ describe("rust-mode guidance fetch", () => {
                     processArgv?: string[];
                     /** What the instances of one process share. */
                     live?: ReturnType<typeof createLiveSessionState>;
+                    withholdsResults?: boolean;
                 } = {},
             ) {
                 const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
@@ -13901,13 +13902,18 @@ describe("rust-mode guidance fetch", () => {
                 const daemon = { answers: Promise.resolve(), claimed: Promise.resolve() };
                 /** What reached the daemon, each with its session. */
                 const sent: string[] = [];
+                /** What each note named of its request. */
+                const named: unknown[] = [];
                 const fake = createFakeModuleClient((call) => {
                     const { method, sessionId } = call;
                     sent.push(`${method} ${sessionId}`);
                     // No daemon answers within the call.
                     if (method === "session.status")
                         return Promise.resolve().then(() => client.status?.(call));
-                    if (method === "eidnara_note") return { result: "Noted." };
+                    if (method === "eidnara_note") {
+                        named.push((call.body as { request_shown?: unknown }).request_shown);
+                        return { result: "Noted." };
+                    }
                     if (method !== "memory.capture.next") return { state: "accepted" };
                     return daemon.claimed.then(() => ({ state: "ready" }));
                 });
@@ -13917,7 +13923,7 @@ describe("rust-mode guidance fetch", () => {
                     const failure = failing.get(sessionId);
                     if (failure) throw failure;
                 };
-                const { store, processArgv, live } = client;
+                const { store, processArgv, live, withholdsResults } = client;
                 const host = createClientMock(undefined, project);
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
@@ -13934,6 +13940,7 @@ describe("rust-mode guidance fetch", () => {
                             rustModeModuleClient,
                             ...(processArgv && { processArgv }),
                             ...(live && { liveSessionState: live }),
+                            ...(withholdsResults && { withholdsResults }),
                         }),
                     ),
                 );
@@ -13945,6 +13952,7 @@ describe("rust-mode guidance fetch", () => {
                     home,
                     failing,
                     daemon,
+                    named,
                     /** What was sent since it was asked last. */
                     sent: () => sent.splice(0),
                     told: () => showToast.mock.calls.map(([{ body }]) => body.message),
@@ -14115,6 +14123,22 @@ describe("rust-mode guidance fetch", () => {
                     expect(behind).toContain(`${method} ${BACK}`);
                 expect(behind).not.toContain(`session.delete ${BACK}`);
                 expect([noted(), told().includes(HELD)]).toEqual([1, false]);
+            });
+
+            // Rejects a hook that begins the names of a request only for a session that is not held: the note waits for the
+            // answer on the deletion, and the daemon was shown nothing of its request.
+            it("names one unknown result in a note whose request went out while its session was held", async () => {
+                const { daemon, note, requests, writes, named } = laterProcess({
+                    withholdsResults: true,
+                });
+                await note(BACK);
+                const answer = Promise.withResolvers<void>();
+                daemon.answers = answer.promise;
+                await requests(BACK);
+                const written = writes(BACK);
+                answer.resolve();
+                expect(await written).toBe("Noted.");
+                expect(named).toEqual([{ end: null, results_behind: [""] }]);
             });
 
             // Rejects a prompt that is lost to a deletion under way, and a second one beside that.

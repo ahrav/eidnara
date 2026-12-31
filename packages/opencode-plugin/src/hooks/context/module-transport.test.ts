@@ -5405,7 +5405,8 @@ describe("call policy is keyed off the body it forwards", () => {
         });
         const facadeBody = { name: facade, arguments: { action: "read" } };
         const request_shown = { end: "m1#0", results_behind: [] };
-        expect(isModuleCallBodyValid(facade, { ...facadeBody, request_shown })).toBe(true);
+        const isNote = facade === "eidnara_note";
+        expect(isModuleCallBodyValid(facade, { ...facadeBody, request_shown })).toBe(isNote);
         const normalBody = { method: "session.status" };
 
         await expect(

@@ -58,8 +58,8 @@
 //! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
 //! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
-//! erase, while the newest committed window of the session holds a transient result that no message answers,
-//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
+//! erase, while the newest committed window of the session holds a transient result that no message answers, or where its
+//! `request_shown` leaves room for one (`transient::may_answer`), `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
 //! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
 //! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
 //! operator's orders from `cli`: an erase of a record or of the project, and an `archive_project`.

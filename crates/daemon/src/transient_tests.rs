@@ -235,7 +235,7 @@ pub(super) fn opencode_row(id: &str, role: &str, at_ms: u64, parts: Value) -> Va
 }
 
 /// The output kinds that neither codec builds, which a caller of the daemon's own message form can send.
-fn owned_turn() -> Turn {
+pub(super) fn owned_turn() -> Turn {
     let row = |mid: &str, role: &str, content: Value| json!({ "mid": mid, "ck": { "role": role, "content": content, "meta": { "harness_id": mid } } });
     let text = |text: String| json!([{ "kind": { "type": "text", "text": text } }]);
     let call = |id: &str, name: &str| json!({ "kind": { "type": "tool_call", "id": id, "name": name, "input": { "command": "make coins" } } });

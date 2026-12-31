@@ -504,8 +504,20 @@ describe("transform session client over plain data", () => {
             host.values.push(result("m5", "read"));
             expect(await send()).toEqual({ end: "m3#0", results_behind: ["vault", "read"] });
             expect(await send()).toEqual({ end: "m5#0", results_behind: [] });
+            // Pi clears a session ahead of a switch that can still be called off, and the step under way goes on.
             client.clear("ses");
-            expect(requestShownOf("ses")).toBeUndefined();
+            expect(requestShownOf("ses")).toEqual({ end: "m5#0", results_behind: [] });
+        });
+
+        it("takes the end of a window that the daemon has answered for, also where the answer does not go out", async () => {
+            const broken: Reply = (body) => ({
+                ...(foldReply(null)(body) as object),
+                operations: [{ op: "none" }],
+            });
+            const { client, admission, host } = session([broken]);
+            noteRequestBegun("ses", true);
+            expect((await pass(client, admission, host)).kind).toBe("declined");
+            expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [] });
         });
 
         it("names one unknown result where a pass fails ahead of its capture", async () => {
@@ -528,11 +540,18 @@ describe("transform session client over plain data", () => {
 
         it("leaves what a newer request names to that request", async () => {
             const answer = Promise.withResolvers<never>();
-            const { admission, host, send } = session([foldReply(null), () => answer.promise]);
+            const sent = Promise.withResolvers<void>();
+            const { admission, host, send } = session([
+                foldReply(null),
+                () => {
+                    sent.resolve();
+                    return answer.promise;
+                },
+            ]);
             await send();
             host.values.push(result("m4", "vault"));
             const older = send();
-            await Bun.sleep(1);
+            await sent.promise;
             noteRequestBegun("ses", true);
             admission.requestCancel("ses", "a newer request");
             await older;
@@ -4728,6 +4747,8 @@ describe("an answer with a placeholder in the place of the history", () => {
 });
 
 describe("transform session client over a host longer than the window cap", () => {
+    afterEach(() => forgetRequestShown("ses"));
+
     /** A source whose every slot is one CK block. */
     function sizedSource(host: PlainHost): TransformPassSource {
         return { ...source(host), measure: () => () => ({ blocks: 1, bytes: 10 }) };
@@ -4810,6 +4831,33 @@ describe("transform session client over a host longer than the window cap", () =
                 end: `${host.values[to - 1]?.id}#0`,
                 results_behind: to < host.values.length ? ["vault"] : [],
             });
+        }
+    });
+
+    it("names one unknown result for the rest of a window that was cut where its pass failed, and reads the rest ahead of the publication", async () => {
+        const host = plainHost(CAP_BLOCKS + 10);
+        for (const value of host.values) Object.assign(value, { message: { role: "assistant" } });
+        Object.assign(host.values.at(-1) ?? {}, {
+            message: { role: "toolResult", toolName: "vault" },
+        });
+        const { client, admission } = walk(["lost", null]);
+        const from = {
+            ...sizedSource(host),
+            // As OpenCode's does, it writes into the host's own array.
+            publish: () => {
+                host.values.length = 1;
+                return undefined;
+            },
+        };
+        for (const named of [
+            { end: null, results_behind: [""] },
+            { end: `m${CAP_BLOCKS}#0`, results_behind: ["vault"] },
+        ]) {
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            noteRequestBegun("ses", true);
+            await client.run("ses", admitted.lease, from);
+            expect(requestShownOf("ses")).toEqual(named);
         }
     });
 

@@ -76,6 +76,7 @@ describe.skipIf(!prereqs.ok)(
                 );
             };
             const steps: Promise<unknown>[] = [];
+            let goneAfterMs = Number.POSITIVE_INFINITY;
             const back = async () => {
                 await h.host.restartHost();
                 await awaitStore(h.host, h.env.workdir);
@@ -86,7 +87,11 @@ describe.skipIf(!prereqs.ok)(
                 const sent = JSON.stringify(body.messages ?? []);
                 if (!sent.includes("toolu_look")) {
                     // The daemon was shown the typed message, and ends while the model asks for the file.
-                    steps.push(h.host.crashHost());
+                    const asked = performance.now();
+                    const gone = () => {
+                        goneAfterMs = performance.now() - asked;
+                    };
+                    steps.push(h.host.crashHost().then(gone));
                     return use([["toolu_look", "read", { filePath: file }]], GONE_WITHIN_MS);
                 }
                 if (!sent.includes("toolu_answer")) {
@@ -103,11 +108,13 @@ describe.skipIf(!prereqs.ok)(
             await h.sendPrompt(session, "Read lamps.txt and remember what it holds.");
             await Promise.all(steps);
             expect(steps).toHaveLength(2);
+            // Else the pass could have shown the daemon the result.
+            expect(goneAfterMs).toBeLessThan(GONE_WITHIN_MS);
             expect(findToolResultText(h, "toolu_look")).toContain(MARKER);
             expect(findToolResultText(h, "toolu_answer")).toContain(REFUSED);
             expect(findToolResultText(h, "toolu_answer_note")).toContain(REFUSED);
             expect(findToolResultText(h, "toolu_later")).toContain('"outcome":"applied"');
-            expect(findToolResultText(h, "toolu_later_note")).not.toContain(REFUSED);
+            expect(findToolResultText(h, "toolu_later_note")).toContain("Saved session note");
         }, 300_000);
     },
 );

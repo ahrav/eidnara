@@ -3,7 +3,7 @@
 
 use super::transient_tests::{
     AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, found_below, hex,
-    keeping, listed, opencode_row, pi_row, settled, store_file,
+    keeping, listed, opencode_row, owned_turn, pi_row, settled, store_file,
 };
 use super::*;
 use crate::injection::id_digest;

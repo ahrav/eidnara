@@ -509,7 +509,9 @@ pub(crate) struct RequestShown {
 pub(crate) fn read_shown<'de, D: Deserializer<'de>>(
     member: D,
 ) -> Result<Option<RequestShown>, D::Error> {
-    let shown = RequestShown::deserialize(member)?;
+    // By itself a struct is read from an array too.
+    let member = Value::Object(Deserialize::deserialize(member)?);
+    let shown: RequestShown = serde_json::from_value(member).map_err(D::Error::custom)?;
     let mut strings = shown.end.iter().chain(&shown.results_behind);
     let is_bounded = shown.results_behind.len() <= MAX_RESULTS_BEHIND
         && strings.all(|string| string.len() <= MAX_ENTRY_BYTES);

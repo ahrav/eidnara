@@ -2925,7 +2925,7 @@ exception and no precedent.
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
 
-### D135. A memory or note write whose request the daemon was not shown whole is refused where that can hide a listed result
+### D136. A memory or note write whose request the daemon was not shown whole is refused where that can hide a listed result
 
 - State: in force with the pull request that adds this entry. The member is described in Section 7.21 of
   `docs/host-wire-protocol.md`.
@@ -2936,17 +2936,20 @@ exception and no precedent.
   a pass that commits, fails or is cut, 96 beginnings end in a transient answer, and 60 of those writes were taken. Now
   none is. Of four requests it was 744 of 1,230, and now none.
 - Cost: of the 218 other writes at three requests 18 are refused, where 4 were, and of the 2,540 at four 342, where 84
-  were. Each stands in a request with a listed result that waited at the shown end or came behind it. The next request
-  that a pass shows whole ends the refusal.
-- What the plugin reads behind a failed pass: the window that it had captured for that pass, and no message anew. To name
-  nothing there refused 61 more writes of the 218. A pass that failed ahead of its capture leaves one unknown result, so
-  each write of its step is refused.
+  were. In these histories each stands in a request with a listed result that waited at the shown end or came behind it.
+  The next request that a pass shows whole ends the refusal.
+- What the plugin reads behind a failed pass: the window that it had captured for that pass, and no message anew. To leave
+  one unknown result there refused 61 more writes of the 218. A pass that failed ahead of its capture leaves just that,
+  so each write of its step is refused.
+- A window that the daemon has answered for is the shown end, also where the plugin then declines the answer, as over the
+  invocation budget. The daemon holds that end by then, and a session that stays over the budget would lose every write.
 - The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
   sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
-- Rejected: to refuse a write that names nothing. A client that does not know the member would lose writes that it has.
+- Rejected: to refuse a write without the member. A client that does not know it would lose writes that it has.
 - Known limits: a result that the provider brought inside the step, a session that never reaches the daemon, and two
-  processes on one session file.
-- Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the two tests behind
+  processes on one session file. Where the daemon committed a pass and its answer was lost, the two hold different ends,
+  so each write of that step is refused, also with no listed result anywhere.
+- Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the three tests behind
   it in `crates/daemon/src/transient_write_tests.rs`, `packages/opencode-plugin/src/shared/request-shown.test.ts`, and
   `transient-write-pi.test.ts` and `transient-write-opencode.test.ts` in `packages/e2e-tests/tests`. The counts of four
-  requests are of a run outside the repository.
+  requests and the 61 are of runs outside the repository.

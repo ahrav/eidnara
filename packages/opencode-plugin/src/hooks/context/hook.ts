@@ -75,7 +75,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import { noteRequestBegun, requestShownOf } from "../../shared/request-shown";
+import { forgetRequestShown, noteRequestBegun, requestShownOf } from "../../shared/request-shown";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -1456,6 +1456,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             offset,
             noteId,
         }) => {
+            // Ahead of each wait, in which the user can stop the turn and send the next request.
             const shown = requestShownOf(sessionId);
             const projectRoot = await projectRootForLiveSession(sessionId);
             const memoryProject = resolveProjectIdentityForSession(
@@ -1847,8 +1848,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (!sessionId) return;
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
-        if (deletedSessions.has(sessionId)) return;
+        // A held session's request goes out as well, and its writes wait for the answer on its deletion.
         noteRequestBegun(sessionId, deps.withholdsResults === true);
+        if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
@@ -1953,6 +1955,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 sessionDirectoryBySession.set(sessionId, directory);
             }
             rustTransform.clearSession(sessionId);
+            forgetRequestShown(sessionId);
             foreignWarned.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);

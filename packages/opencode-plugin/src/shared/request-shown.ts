@@ -57,8 +57,8 @@ export function noteRequestBegun(sessionId: string, withholdsResults: boolean): 
 
 /**
  * The pass of the request has captured `window`, and `behind` are the rows that follow it, `undefined` where nobody has
- * read them. Where the daemon `isShown` the window its last message is the end. Behind a failed pass the end that was
- * served last stands, and the results behind it in the window are named, all of them where it is not there.
+ * read them. Where the daemon has answered for the window, `isShown`, its last message is the end. Behind any other pass
+ * the end before it stands, and the results behind that in the window are named, all of them where it is not there.
  */
 export function noteRequestWindow(
     sessionId: string,
@@ -69,7 +69,7 @@ export function noteRequestWindow(
     const last = kept.get(sessionId);
     if (!last) return;
     const end = isShown ? endAt(window.at(-1)) : last.end;
-    const at = end === null ? -1 : window.findIndex((row) => endAt(row) === end);
+    const at = isShown || end === null ? -1 : window.findIndex((row) => endAt(row) === end);
     const rest = isShown ? [] : window.slice(at + 1);
     const results = [...rest.flatMap(resultsIn), ...(behind?.flatMap(resultsIn) ?? [UNKNOWN])];
     const isTooMany = results.length > MAX_RESULTS_BEHIND;

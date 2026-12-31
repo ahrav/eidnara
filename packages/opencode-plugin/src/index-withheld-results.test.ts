@@ -132,7 +132,6 @@ test.each([
         retention: { transient_tools },
     };
     writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
-    for (const spy of spies.splice(1)) spy.mockRestore();
     const kernel = new FakeKernel();
     let isAway = false;
     const written: unknown[] = [];

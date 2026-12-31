@@ -15,7 +15,7 @@ import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notic
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
 import type { NamedPerson } from "../../shared/named-person";
-import { forgetRequestShown, noteRequestWindow, requestShownOf } from "../../shared/request-shown";
+import { noteRequestWindow, requestShownOf } from "../../shared/request-shown";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -995,8 +995,8 @@ export interface TransformPassPreparation {
  * Each attempt calls, in order: `preflight`, `sessionFlags`, `measure` and `restStart` for the window's end,
  * `readWindow` on the newest slots behind the window and on the window, `idOf` on the window,
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
- * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
- * `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
+ * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, `liveWindow` on the
+ * slots behind the window where a tool is listed, and `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
  * and one whose answer lacks the history, may call `textAhead`, `withTextAhead`, `liveWindow`, `userBytesAt`, `publicationRejection`,
  * and `publish` after `contextLimit` to fail open.
  */
@@ -1033,7 +1033,7 @@ export interface TransformPassSource {
      */
     isRefused?(): boolean;
     /**
-     * Copies the same window from the live host for a recheck; `undefined` when the host's
+     * Copies the same window from the live host for a recheck, or the slots behind it; `undefined` when the host's
      * container, its length from `hostLength`, or its readability changed.
      */
     liveWindow(start: number, end: number, hostLength: number): unknown[] | undefined;
@@ -2139,6 +2139,8 @@ export function createTransformSessionClient(
         let sentMembers: readonly unknown[] = [];
         /** Whether the request holds more than `sentMembers`. */
         let goesOn = true;
+        /** Whether the daemon has answered for `sentMembers` as the session's window, also where that does not go out. */
+        let isShown = false;
         /** What the last output stood for where it went out again, as the record of a request has it. */
         let servedAs: SentRequest["window"];
         let failOpenSource:
@@ -2933,6 +2935,8 @@ export function createTransformSessionClient(
                     toEnd: true,
                 });
             }
+            // The daemon keeps nothing of a window that it hands through.
+            isShown = response.action !== "PASSTHROUGH";
             // A missing or malformed boundary says as little as no answer.
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
@@ -3191,8 +3195,6 @@ export function createTransformSessionClient(
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
-                // The daemon keeps nothing of a window that it hands through.
-                const isShown = response.action !== "PASSTHROUGH";
                 noteRequestWindow(sessionId, messages, behind, isShown);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
@@ -3296,7 +3298,7 @@ export function createTransformSessionClient(
             }
             // The request of a pass that a newer one took the place of is over.
             if (!lease.signal.aborted)
-                noteRequestWindow(sessionId, sentMembers, goesOn ? undefined : [], false);
+                noteRequestWindow(sessionId, sentMembers, goesOn ? undefined : [], isShown);
             servedFrom = "raw";
             materializeReason = "none";
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
@@ -3510,7 +3512,6 @@ export function createTransformSessionClient(
         clear(sessionId) {
             const routeRoot = states.get(sessionId)?.routeRoot ?? null;
             states.delete(sessionId);
-            forgetRequestShown(sessionId);
             retainedOutputs.release(sessionId);
             return routeRoot;
         },

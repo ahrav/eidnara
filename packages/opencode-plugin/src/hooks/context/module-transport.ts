@@ -837,7 +837,8 @@ const isFacade = (method: ModuleMethod): boolean =>
 export function isModuleCallBodyValid(method: ModuleMethod, body: unknown): boolean {
     if (!isRecord(body)) return false;
     if (isFacade(method)) {
-        const { name, arguments: given, request_shown: _, ...others } = body;
+        const { name, arguments: given, ...others } = body;
+        if (method === "eidnara_note") delete others.request_shown;
         return Object.keys(others).length === 0 && name === method && isRecord(given);
     }
     return body.method === method;
@@ -1165,7 +1166,7 @@ export class HostModuleTransport {
         if (!isModuleCallBodyValid(args.method, args.body)) {
             throw new TypeError(
                 isFacade(args.method)
-                    ? `module transport ${args.method} body must be exactly { name: "${args.method}", arguments: {...} }`
+                    ? `module transport ${args.method} body must be exactly { name: "${args.method}", arguments: {...} }, and request_shown on a note`
                     : `module transport body must carry method ${JSON.stringify(args.method)}`,
             );
         }

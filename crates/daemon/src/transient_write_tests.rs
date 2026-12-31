@@ -1,7 +1,7 @@
 //! A memory or note write of each step in every short history of a session, held against a reference that reads the
 //! documents alone, and the member `request_shown` by which a write names what its host has shown of its request.
 //!
-//! The reference (README, Configuration; `docs/host-wire-protocol.md`, Sections 7.4 and 7.21): the first step of the
+//! The reference (README, Configuration; `docs/host-wire-protocol.md`, Sections 7.9 and 7.21): the first step of the
 //! model that ends behind a listed tool's result is the transient answer, a step that broke off is none, and what the
 //! person types between them changes nothing.
 
@@ -150,7 +150,8 @@ enum Host {
     NamesNothing,
     /// The end that it was served last, and each result behind it in the array of the request.
     NamesEachResult,
-    /// What the plugins' session client keeps from pass to pass ([`Kept`]).
+    /// What the plugins' session client keeps from pass to pass ([`Kept`]). In these histories, where no message changes
+    /// and no window of a failed pass is cut, that is the same as what the host above names.
     ReadsAsAPlugin,
 }
 
@@ -300,7 +301,7 @@ async fn is_write_refused(
 /// writes is a transient answer. Each beginning of a history is asked once for each host, and each verdict is held
 /// against the reference: for a write that names nothing, Section 7.21's first paragraphs; for one that names what its
 /// host has shown, a refusal exactly where the request may hide a result that waits.
-async fn verdicts(hosts: &[Host], requests: usize) -> BTreeMap<(Host, bool), Verdicts> {
+async fn verdicts(requests: usize) -> BTreeMap<(Host, bool), Verdicts> {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
     let mut table: BTreeMap<(Host, bool), Verdicts> = BTreeMap::new();
     let mut asked = BTreeSet::new();
@@ -328,9 +329,8 @@ async fn verdicts(hosts: &[Host], requests: usize) -> BTreeMap<(Host, bool), Ver
                 let each = json!({ "end": end, "results_behind": tools_of(&rows[from..]) });
                 let may_hide = conversation.may_hide_a_wait(served);
                 let is_refused_unnamed = conversation.waits_in_the_newest_window(served);
-                // The member lets no write in that is refused without it, so a host gives itself no authority by it.
-                assert!(may_hide || !is_refused_unnamed);
-                for host in hosts {
+                let mut refused_by = Vec::new();
+                for host in HOSTS {
                     let (member, is_due) = match host {
                         Host::NamesNothing => (None, is_refused_unnamed),
                         Host::NamesEachResult => (Some(each.clone()), may_hide),
@@ -341,10 +341,13 @@ async fn verdicts(hosts: &[Host], requests: usize) -> BTreeMap<(Host, bool), Ver
                         is_write_refused(&handler, route, &session, &project, member).await;
                     assert_eq!(is_refused, is_due, "{host:?} at {begun:?}");
                     let is_answer = is_an_answer(&conversation.said);
-                    let verdicts = table.entry((*host, is_answer)).or_default();
+                    let verdicts = table.entry((host, is_answer)).or_default();
                     verdicts.asked += 1;
                     verdicts.refused += usize::from(is_refused);
+                    refused_by.push(is_refused);
                 }
+                // The member lets no write in that is refused without it, so a host gives itself no authority by it.
+                assert!(!refused_by[0] || !refused_by.contains(&false), "{begun:?}");
             }
             if let Some(step) = step {
                 conversation.step(step);
@@ -362,8 +365,7 @@ async fn verdicts(hosts: &[Host], requests: usize) -> BTreeMap<(Host, bool), Ver
 /// end where it was cut; one that refuses a host which names nothing; and one that takes any write for its member.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown() {
-    let table = verdicts(&HOSTS, 3).await;
-    println!("{table:#?}");
+    let table = verdicts(3).await;
     for (host, answers_refused, others_refused) in [
         (Host::NamesNothing, 96 - 60, 4),
         (Host::NamesEachResult, 96, 18),
@@ -417,7 +419,9 @@ async fn the_words_of_a_transient_answers_write_stand_nowhere() {
             assert_eq!(send(commit(operation, &member)).await, refusal());
         }
         let refused = send(note_of(WORDS, &member)).await;
-        assert_eq!(refused["isError"], true, "{refused}");
+        let said = refused["content"][0]["text"].as_str().unwrap();
+        let path = "Error: unsupported_retention (note_write).";
+        assert!(said.starts_with(path), "{refused}");
         assert_eq!(send(note_of("other", &member)).await, refused);
         assert_eq!(found_below(dir.path(), &words), BTreeSet::new(), "{pass:?}");
 
@@ -448,7 +452,8 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
     let route = test_route(7);
     let shown = |end: Value, behind: Value| json!({ "end": end, "results_behind": behind });
-    let (longest, longer) = ("x".repeat(256), "x".repeat(257));
+    // The bound is on bytes, and each of these letters has two.
+    let (longest, longer) = ("é".repeat(128), "é".repeat(128) + "x");
     let error = |answered: PreparedOutcome| match answered {
         PreparedOutcome::Error { code, .. } => Some(code),
         _ => None,
@@ -482,6 +487,7 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
         json!({}),
         json!(null),
         json!("m0#0"),
+        json!([null, []]),
     ] {
         let words = create("one", "plain words");
         let commit = commit_of(SESSION, &project, "one", words, false, Some(&member));
@@ -490,5 +496,64 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
             let code = error(answered);
             assert_eq!(code.as_deref(), Some("invalid_params"), "{member}");
         }
+    }
+}
+
+/// A write is taken only at the very end that the daemon holds: another message, another count and no end are refused
+/// where nothing listed stands anywhere, and behind a reset of the folds the daemon holds none. The count is of the parts
+/// of a native row, and of the blocks of a message that came without one. The user's own mark, an erase and a write on a
+/// route that lists no tool are not judged by the member. Rejects a daemon that asks only whether both sides have an end,
+/// one that counts the blocks of a native row, a reset that keeps the end, and one that judges every write that names
+/// something.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_is_taken_only_at_the_very_end_that_the_daemon_holds() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let route = test_route(7);
+    let shown = |end: Value, behind: Value| json!({ "end": end, "results_behind": behind });
+    let refused_at = async |ends: &[(Value, bool)]| {
+        for (end, is_due) in ends {
+            let named = Some(&shown(end.clone(), json!([])));
+            let is_refused = is_write_refused(&handler, route, SESSION, &project, named).await;
+            assert_eq!(is_refused, *is_due, "{end}");
+        }
+    };
+    let rows = shown_as(
+        "opencode",
+        &[("m0", "ask"), ("m1", "step, call ledger, end")],
+    );
+    pass(&handler, rows).await;
+    let (held, blocks) = (json!("m1#3"), json!("m1#4"));
+    let others = [json!("m0#1"), blocks, json!("m1#0"), json!(null)];
+    refused_at(&[(held.clone(), false)]).await;
+    refused_at(&others.map(|end| (end, true))).await;
+
+    let unknown = shown(json!(null), json!([""]));
+    let mark = json!({ "op": "disposition", "object_id": "mem-one", "event": "mark_stale" });
+    let erase = json!({ "op": "erase_decision", "object_id": "mem-one", "operator_id": "made" });
+    bind(&handler, 8, &project, "opencode", &[]);
+    for (at, kind, key, operation) in [
+        (8, "assistant", "one", create("one", "plain words")),
+        (7, "user", "mark", mark),
+        (7, "user", "erase", erase),
+    ] {
+        let mut commit = commit_of(SESSION, &project, key, operation, false, Some(&unknown));
+        commit["source_kind"] = json!(kind);
+        let answer = tool_body(Box::pin(handler.dispatch_value(test_route(at), commit)).await);
+        assert_eq!(answer["state"]["kind"], "available", "{key}: {answer}");
+    }
+    let version = store.load(SESSION).unwrap().row_version;
+    store.reset_session_for_recomp(SESSION, version).unwrap();
+    refused_at(&[(held, true), (json!(null), false)]).await;
+
+    let text = json!({ "kind": { "type": "text", "text": "ask" } });
+    let asked = json!({ "role": "user", "content": [text, text], "meta": { "harness_id": "m0" } });
+    let mut request = owned_turn().request(0, 1_000);
+    request["messages"] = json!([{ "mid": "m0", "ck": asked }]);
+    let (handler, _store, _dir, project) = bound(Arc::default(), "daemon-test", &[VAULT]).await;
+    pass(&handler, request).await;
+    for (end, is_due) in [("m0#2", false), ("m0#0", true)] {
+        let named = Some(&shown(json!(end), json!([])));
+        let is_refused = is_write_refused(&handler, route, SESSION, &project, named).await;
+        assert_eq!(is_refused, is_due, "{end}");
     }
 }

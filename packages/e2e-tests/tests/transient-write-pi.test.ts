@@ -123,7 +123,7 @@ describe.skipIf(!active)("a memory and a note of Pi's model beside a listed tool
             expect(result("answer")).toContain(REFUSED);
             expect(result("answer-note")).toContain(REFUSED);
             expect(result("later")).toContain('"outcome":"applied"');
-            expect(result("later-note")).not.toContain(REFUSED);
+            expect(result("later-note")).toContain("Saved session note");
         } finally {
             await h.dispose();
         }
