@@ -404,20 +404,26 @@ pub struct Binding<D: Daemon = Wire> {
     opening: Vec<D::Route>,
 }
 
-/// The memory of one workspace as a binding reaches it: its route, and the scope of its shared rows, as
-/// [`Source::shared_scope`] holds it.
+/// The memory of one workspace as a binding reaches it: its route, and the scopes that the rows it serves stand under,
+/// as [`Source::shared_scope`] and [`Source::own_scope`] hold them. The gateway derives both from the root and the
+/// principal that it opened the route with, and from nothing that the daemon answers.
 struct Reached<R> {
     route: R,
-    shared_scope: Option<String>,
+    shared_scope: String,
+    own_scope: Option<String>,
 }
 
 impl<R> Reached<R> {
     /// The memory at `root` that `route`, opened for `identity`, reaches.
     fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
-        let names_principal = identity.route_principal().is_some();
+        let shared_scope = identity::shared_scope(root);
+        let own_scope = identity
+            .route_principal()
+            .map(|principal| identity::principal_scope(&shared_scope, principal));
         Self {
             route,
-            shared_scope: names_principal.then(|| identity::shared_scope(root)),
+            shared_scope,
+            own_scope,
         }
     }
 }
@@ -478,7 +484,8 @@ impl<D: Daemon> Binding<D> {
             name,
             route: &memory.route,
             is_own,
-            shared_scope: memory.shared_scope.as_deref(),
+            shared_scope: &memory.shared_scope,
+            own_scope: memory.own_scope.as_deref(),
         })
     }
 

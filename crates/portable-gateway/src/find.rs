@@ -697,36 +697,38 @@ pub(crate) struct Source<'a, R> {
     /// Whether the route is the Bind's own, whose end the gateway takes for the daemon's loss. The end of a route that a
     /// `reach` opened is the loss of its source alone.
     pub(crate) is_own: bool,
-    /// The scope id of the rows that every principal of the source's workspace reads, on a version 2 binding, whose
-    /// routes name its principal; `None` on a version 1 binding, which is sent no attribution.
-    pub(crate) shared_scope: Option<&'a str>,
+    /// The scope id of the rows that every principal of the source's workspace reads, as the gateway derives it from
+    /// the root that it opened the route with.
+    pub(crate) shared_scope: &'a str,
+    /// The scope id of the rows that the route's principal alone reads, as the gateway derives it from the principal
+    /// that it opened the route with, on a version 2 binding, whose routes name its principal; `None` on a version 1
+    /// binding, whose routes name none and which is sent no attribution.
+    pub(crate) own_scope: Option<&'a str>,
 }
 
 impl<R> Source<'_, R> {
-    /// Whether each row of `page` stands under a scope that an answer can name on a version 2 binding: the shared one, or
-    /// one of the form that the daemon gives a principal's own. A row under any other, as of a root that the daemon
-    /// resolved elsewhere than the gateway, makes the page one that the gateway cannot use.
+    /// Whether each row of `page` stands under a scope of the binding's own: the shared one, or the one of the route's
+    /// principal's own rows. A row under any other, as of a root that the daemon resolved elsewhere than the gateway, of
+    /// another principal or of another workspace, makes the page one that the gateway cannot use, on a binding of
+    /// either version: the gateway holds each row to the scope that it derived itself, whatever filtered the row below
+    /// it.
     fn names_scopes_of(&self, page: &Page) -> bool {
-        self.shared_scope.is_none_or(|shared| {
-            let mut ids = page
-                .rows
-                .iter()
-                .map(|row| row.scope_id.strip_prefix(shared));
-            ids.all(|own| own.is_some_and(|own| own.is_empty() || own.starts_with(":principal:")))
-        })
+        let is_own =
+            |scope_id: &str| scope_id == self.shared_scope || self.own_scope == Some(scope_id);
+        page.rows.iter().all(|row| is_own(&row.scope_id))
     }
 
     /// What an answer says of the scope, the author and the applicability of a served row under `scope_id`, with the names
-    /// taken out of its `payload`; `None` on a version 1 binding. The daemon serves the route no row of another principal,
-    /// and [`page`] takes no row under a third scope, so a row that stands under another scope than the shared one is the binding's principal's own.
+    /// taken out of its `payload`; `None` on a version 1 binding. [`page`] takes no row under a scope that is not the
+    /// binding's own, so a row that stands under another scope than the shared one is the binding's principal's own.
     pub(crate) fn take_attribution(
         &self,
         scope_id: &str,
         payload: &mut Payload,
     ) -> Option<Attribution> {
-        let shared = self.shared_scope?;
+        self.own_scope?;
         Some(Attribution {
-            scope: if scope_id == shared {
+            scope: if scope_id == self.shared_scope {
                 Scope::Workspace
             } else {
                 Scope::Principal
@@ -1266,8 +1268,8 @@ pub(crate) enum Lost {
 }
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page, or one with a row under a scope that no answer
-/// names ([`Source::names_scopes_of`]). A ranked page whose call fails is asked for
+/// it, the daemon answers it with an error, or the answer holds no page, or one with a row under a scope that is not
+/// the binding's own ([`Source::names_scopes_of`]). A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
 /// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
@@ -1590,6 +1592,74 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+
+    /// `printf '/work/app' | sha256sum`, the digest of the root `/work/app`.
+    const APP: &str = "70467eff2e0a236497f0693901c782c674520c598f57e72b22e636e00311bd81";
+    /// `printf '/work/other' | sha256sum`.
+    const OTHER: &str = "b243c00cfdc9b86dbdb2ed92d2ec635eeb4eb45bb22f528cb25677a16cfc08e6";
+    /// The digest in the `entity` value that Section 7.2 of `docs/host-wire-protocol.md` works out for `alice`.
+    const ALICE: &str = "87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+    /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\003bob' | sha256sum`.
+    const BOB: &str = "7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+
+    /// A whole page as `kernel.read` answers one, with one row under each of `scope_ids`.
+    fn page_under(scope_ids: &[String]) -> Page {
+        let rows: Vec<serde_json::Value> = (scope_ids.iter())
+            .map(|scope_id| {
+                serde_json::json!({
+                    "decision": null,
+                    "labeled": false,
+                    "object": {
+                        "created_commit_seq": 1, "domain_id": "memory", "object_id": "o",
+                        "object_kind": "observation", "sensitivity": "normal", "source_id": "s",
+                        "source_kind": "k", "source_revision": 1,
+                    },
+                    "scope_id": scope_id,
+                    "visibility": "visible",
+                })
+            })
+            .collect();
+        let page = serde_json::json!({
+            "state": {"kind": "available"}, "known_as_of": 1, "rows": rows, "truncated": false,
+        });
+        serde_json::from_value(page).expect("a page decodes")
+    }
+
+    /// The gateway derives the two scopes of a binding as the documents give them, from the root and the principal
+    /// alone, and holds each row of a page to them on a binding of either version. The expected ids are worked by
+    /// `sha256sum` and taken from the wire document's own example. It fails a check that takes every scope of the form
+    /// `:principal:` as the binding's principal's own, which the build of `0c8b9e4804` did on a version 2 binding, and a
+    /// check that reads no scope on a version 1 binding, which that build did too.
+    #[test]
+    fn a_page_is_held_to_the_scopes_that_the_gateway_derives() {
+        let shared = crate::identity::shared_scope(std::path::Path::new("/work/app"));
+        assert_eq!(shared, format!("project:{APP}"));
+        let alice = crate::identity::principal_scope(&shared, "alice");
+        assert_eq!(alice, format!("project:{APP}:principal:{ALICE}"));
+        let bob = format!("project:{APP}:principal:{BOB}");
+        let other = format!("project:{OTHER}");
+        let others_alice = format!("project:{OTHER}:principal:{ALICE}");
+
+        let source = |own_scope| Source {
+            name: "memory",
+            route: &(),
+            is_own: true,
+            shared_scope: &shared,
+            own_scope,
+        };
+        let (named, unnamed) = (source(Some(alice.as_str())), source(None));
+        let both = [shared.clone(), alice.clone()];
+        assert!(named.names_scopes_of(&page_under(&both)));
+        assert!(named.names_scopes_of(&page_under(&[])));
+        assert!(unnamed.names_scopes_of(&page_under(std::slice::from_ref(&shared))));
+        for foreign in [&bob, &other, &others_alice] {
+            let mixed = [shared.clone(), foreign.clone()];
+            assert!(!named.names_scopes_of(&page_under(&mixed)), "{foreign}");
+            assert!(!unnamed.names_scopes_of(&page_under(&mixed)), "{foreign}");
+        }
+        // A route that names no principal is served no principal's rows, its own Bind's principal's among them.
+        assert!(!unnamed.names_scopes_of(&page_under(&both)));
+    }
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
     /// [`scan_query`] holds the kept terms to, so neither changes alone.

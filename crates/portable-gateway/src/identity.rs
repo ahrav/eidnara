@@ -57,10 +57,25 @@ pub(crate) fn tagged_digest(tag: &[u8], parts: &[&str]) -> String {
 }
 
 /// The scope id under which the daemon keeps the rows that every principal of the project at `root` reads: `project:` and
-/// the lower-case SHA-256 of the root's bytes. A row that one principal alone reads stands under another.
+/// the lower-case SHA-256 of the root's bytes. A row that one principal alone reads stands under
+/// [`principal_scope`].
 pub(crate) fn shared_scope(root: &Path) -> String {
     let digest = Sha256::digest(root.as_os_str().as_bytes());
     format!("project:{digest:x}")
+}
+
+/// The domain tag of a principal's `entity` term, as Section 7.2 of `docs/host-wire-protocol.md` gives it.
+const PRINCIPAL_TAG: &[u8] = b"eidnara.principal.v1";
+
+/// The scope id under which the daemon keeps the rows that `principal` alone reads in the project whose shared rows
+/// stand under `shared`: `shared`, `:principal:` and the lower-case SHA-256 of the bytes `eidnara.principal.v1`, the
+/// name's length in bytes as eight big-endian bytes, and the name. The gateway works it out apart from the daemon, from
+/// the principal it sent, so that a row under another principal's scope is one it can tell.
+pub(crate) fn principal_scope(shared: &str, principal: &str) -> String {
+    format!(
+        "{shared}:principal:{}",
+        tagged_digest(PRINCIPAL_TAG, &[principal])
+    )
 }
 
 /// A handle: 256 bits from the operating system's random source, as 64 lower-case hexadecimal characters. It
