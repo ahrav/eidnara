@@ -5,10 +5,10 @@ use std::os::unix::ffi::OsStrExt as _;
 
 use kernel::source_identity::Occurrence;
 use kernel::{
-    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, CommitIntent,
-    DomainSpec, Envelope, KernelError, KernelStore, ObservationPayload, ObservationSpec,
-    ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy,
-    SourceDescriptorRequest,
+    ArtifactDestination, ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest,
+    ArtifactStorageStep, CommitIntent, DomainSpec, Envelope, KernelError, KernelStore,
+    ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec,
+    Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
@@ -553,6 +553,206 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
     // A descriptor that stands under an object id which its own identity does not encode is no writer's word.
     let renamed = store.evidence_holder("renamed");
     assert_eq!(renamed, Err(KernelError::CorruptCanonicalRow));
+
+    // A project that holds none of these bytes is refused nothing for the damage. Each refused row names no holder, so
+    // where it alone is live its class is read by that project as by every one.
+    let neither = ProjectScope::new(&"f".repeat(64)).unwrap();
+    let handle = ArtifactHandle {
+        digest: format!("{:x}", Sha256::digest(TEXT)),
+        evidence_id: "other".to_owned(),
+    };
+    for refused in ["other", "renamed"] {
+        db.execute(
+            "UPDATE evidence_meta SET invalidated_commit_seq=
+                 CASE WHEN evidence_id<>?1 THEN (SELECT MAX(commit_seq)+1 FROM commit_log) END",
+            [refused],
+        )
+        .unwrap();
+        let facts = store.artifact_egress_facts_for(&neither, &handle, ArtifactDestination::Local);
+        let class = Some((Sensitivity::Sensitive, ProviderEgress::LocalOnly));
+        assert_eq!(facts.unwrap().stored_class, class, "{refused}");
+    }
+
+    // Nor does an ingest settle one of them by what is left of it, the key of either copy of a commit, a commit that is
+    // gone, or a descriptor that is not its own: it governs a project's next reference. A publication that names such a
+    // row beside the damaged descriptor commits.
+    db.execute_batch(
+        "UPDATE evidence_meta SET invalidated_commit_seq=NULL;
+         UPDATE evidence_meta SET created_commit_seq=9999 WHERE evidence_id='theirs'",
+    )
+    .unwrap();
+    for (index, damaged) in ["ours", "theirs", "other", "renamed"].iter().enumerate() {
+        let lay =
+            "UPDATE evidence_meta SET sensitivity_class=iif(evidence_id=?1,'secret','normal')";
+        db.execute(lay, [damaged]).unwrap();
+        let project = ProjectScope::new(&format!("{index}").repeat(64)).unwrap();
+        let next = format!("next-{index}");
+        let key = format!("{}:artifact_ingest:{next}", project.digest());
+        let ingested = store.ingest_artifact_held_by(request(&key, &next), &project);
+        ingested.unwrap();
+        let class = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+        let class = |id: &str| -> String { db.query_row(class, [id], |row| row.get(0)).unwrap() };
+        assert_eq!(class(&next), "secret", "{damaged}");
+    }
+    let beside = store.commit(intent("source-descriptor:beside"), |envelope| {
+        describe(envelope, "renamed", "beside", Some("theirs"))
+    });
+    beside.unwrap();
+}
+
+/// A descriptor gives its row a holder at the commit's end, whatever stood while the commit was at work. A row of an
+/// earlier commit that is described ahead of another project's new and stricter row takes nothing of it. Where two
+/// projects' descriptors name one row, it is nobody's and keeps its class, in either order. A row that its writer named
+/// no holder for, and that the same commit describes, has the class of its project's other row. It rejects a fold behind
+/// each descriptor, and one that passes over the rows of its own commit.
+#[test]
+fn a_descriptor_folds_its_row_by_the_holder_that_the_commit_leaves() {
+    let stored = |fixture: &Fixture, id: &str| -> String {
+        let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+        let sql = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+        db.query_row(sql, [id], |row| row.get(0)).unwrap()
+    };
+    let classed = |key: &str, id: &str, class| ArtifactIngestRequest {
+        asserted_sensitivity: class,
+        ..request(key, id)
+    };
+    let batch = |fixture: &Fixture,
+                 brings: Vec<(&str, Option<&str>, Sensitivity)>,
+                 describes: &[(&str, &str)]| {
+        let brings = brings.into_iter().map(|(id, holder, class)| {
+            let holder = holder.map(|holder| ProjectScope::new(holder).unwrap());
+            (classed(&format!("source-evidence:{id}"), id, class), holder)
+        });
+        let committed = fixture.store.ingest_exact_artifacts_held_with(
+            intent("source-descriptor:batch"),
+            brings.collect(),
+            None,
+            &mut None,
+            |envelope, _: &[ArtifactHandle]| {
+                for (id, scope) in describes {
+                    describe(envelope, id, &format!("{id}-{scope}"), Some(scope))?;
+                }
+                Ok(String::new())
+            },
+        );
+        committed.unwrap();
+    };
+    let retained = |fixture: &Fixture| {
+        let alone = request("source-evidence:retained", "retained");
+        fixture.store.ingest_artifact(alone).unwrap();
+        assert_eq!(stored(fixture, "retained"), "sensitive");
+    };
+
+    let fixture = Fixture::open();
+    retained(&fixture);
+    batch(
+        &fixture,
+        vec![("new", Some(fixture.theirs.as_str()), Sensitivity::Secret)],
+        &[("retained", "ours"), ("new", "theirs")],
+    );
+    assert_eq!(fixture.holder("retained"), Some(fixture.ours.clone()));
+    assert_eq!(stored(&fixture, "retained"), "sensitive");
+    assert_eq!(stored(&fixture, "new"), "secret");
+
+    for (scopes, class) in [
+        (vec!["ours", "theirs"], "sensitive"),
+        (vec!["theirs", "ours"], "sensitive"),
+        (vec!["ours"], "secret"),
+    ] {
+        let fixture = Fixture::open();
+        retained(&fixture);
+        let ours = ProjectScope::new(&fixture.ours).unwrap();
+        let key = format!("{}:artifact_ingest:strict", fixture.ours);
+        let strict = classed(&key, "strict", Sensitivity::Secret);
+        let held = fixture.store.ingest_artifact_held_by(strict, &ours);
+        held.unwrap();
+        let described = Vec::from_iter(scopes.iter().map(|scope| ("retained", *scope)));
+        batch(&fixture, vec![], &described);
+        assert_eq!(fixture.holder("retained").is_some(), scopes.len() == 1);
+        assert_eq!(stored(&fixture, "retained"), class, "{scopes:?}");
+    }
+
+    let fixture = Fixture::open();
+    batch(
+        &fixture,
+        vec![
+            ("unnamed", None, Sensitivity::Normal),
+            ("named", Some(fixture.ours.as_str()), Sensitivity::Secret),
+        ],
+        &[("unnamed", "ours"), ("named", "ours")],
+    );
+    assert_eq!(fixture.holder("unnamed"), Some(fixture.ours.clone()));
+    assert_eq!(stored(&fixture, "unnamed"), "secret");
+}
+
+/// Rows of one batch are read for no project until its descriptors stand, so the batch folds them by the holders that
+/// its writer named: the two of one project share the strictest class of the two on each axis, whichever comes first,
+/// and the other project's row between them shares it with neither. A later ingest of the other project folds its own row of
+/// the batch, which its descriptor alone names. It rejects a fold that asks the store alone for the holder of a row of its
+/// batch: that one counts for each and is written by none. It rejects one that asks a standing row's key alone, too.
+#[test]
+fn a_batch_folds_its_own_rows_by_the_holders_its_writer_named() {
+    use ProviderEgress::{LocalOnly, RemoteAllowed};
+    let fixture = Fixture::open();
+    let [ours, theirs] =
+        [&fixture.ours, &fixture.theirs].map(|digest| ProjectScope::new(digest).unwrap());
+    let hers = ours.clone().with_entity("principal:hers");
+    let declared = [
+        ("one", &ours, "ours", Sensitivity::Secret, RemoteAllowed),
+        (
+            "two",
+            &theirs,
+            "theirs",
+            Sensitivity::Sensitive,
+            RemoteAllowed,
+        ),
+        ("three", &hers, "ours", Sensitivity::Sensitive, LocalOnly),
+    ];
+    let batch = declared.map(|(id, holder, _, sensitivity, egress)| {
+        let request = ArtifactIngestRequest {
+            asserted_sensitivity: sensitivity,
+            provider_egress: egress,
+            ..request(&format!("source-evidence:{id}"), id)
+        };
+        (request, Some(holder.clone()))
+    });
+    let committed = fixture.store.ingest_exact_artifacts_held_with(
+        intent("source-descriptor:batch"),
+        batch.to_vec(),
+        None,
+        &mut None,
+        |envelope, handles: &[ArtifactHandle]| {
+            for (handle, (id, _, scope, _, _)) in handles.iter().zip(&declared) {
+                describe(envelope, &handle.evidence_id, id, Some(scope))?;
+            }
+            Ok(String::new())
+        },
+    );
+    committed.unwrap();
+    let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let holds = |ids: &[&str], sensitivity: &str, egress: &str| {
+        for id in ids {
+            let class: (String, String) = db
+                .query_row(
+                    "SELECT sensitivity_class,provider_egress_class FROM evidence_meta WHERE evidence_id=?1",
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(class, (sensitivity.to_owned(), egress.to_owned()), "{id}");
+        }
+    };
+    holds(&["one", "three"], "secret", "local_only");
+    holds(&["two"], "sensitive", "remote_allowed");
+    // Each is born at its class but the first, which the third tightened.
+    let told = "SELECT COUNT(*) FROM change_event WHERE change_kind='classify'";
+    assert_eq!(db.query_row(told, [], |row| row.get(0)), Ok(1));
+    // With no provenance its `Normal` is stored as `Sensitive`, beside the `LocalOnly` that it declares.
+    let late = format!("{}:artifact_ingest:late", fixture.theirs);
+    let late = (fixture.store).ingest_artifact_held_by(request(&late, "late"), &theirs);
+    late.unwrap();
+    holds(&["one", "three"], "secret", "local_only");
+    holds(&["two", "late"], "sensitive", "local_only");
 }
 
 /// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent
@@ -625,4 +825,30 @@ fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
         assert_eq!(ingest(&mut None, &|| None), (Ok(()), None));
         assert_eq!(fixture.holder("held"), Some(fixture.ours.clone()));
     }
+}
+
+/// A descriptor whose commit is gone can have named another project, so its row is nobody's beside a descriptor that can
+/// be read. It rejects a read that passes over the descriptor it cannot place.
+#[test]
+fn a_descriptor_whose_commit_is_missing_names_nobody() {
+    let fixture = Fixture::open();
+    let retained = request("source-evidence:unit", "unit");
+    fixture.store.ingest_artifact(retained).unwrap();
+    let mut published = Vec::new();
+    for id in ["first", "second"] {
+        let described =
+            fixture
+                .store
+                .commit(intent(&format!("source-descriptor:{id}")), |envelope| {
+                    published.push(describe(envelope, "unit", id, Some("ours"))?);
+                    Ok(String::new())
+                });
+        described.unwrap();
+    }
+    assert_eq!(fixture.holder("unit"), Some(fixture.ours.clone()));
+    let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+    db.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    let lay = "UPDATE observations SET created_commit_seq=9999 WHERE object_id=?1";
+    assert_eq!(db.execute(lay, [&published[1]]), Ok(1));
+    assert_eq!(fixture.holder("unit"), None);
 }

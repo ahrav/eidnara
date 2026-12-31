@@ -119,7 +119,8 @@ impl Canceller {
 /// which reads the latch before each write; a write that had passed the writer's check before the latch was set is
 /// in flight and may still reach the gateway, and an answer to a line already handed over is still delivered. The
 /// caller keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys
-/// the answers name, and no field of a later build that Bind did not list.
+/// the answers name; no field of a later build that Bind did not list; and, where it kept a pair for a task that
+/// starts again, a Read of that pair on the new binding before it uses the memory.
 ///
 /// It keeps the contract's rule on held content too: a Read of what it holds is sent as any other, and none is
 /// answered from content it holds. What a Read answered it holds, up to a bound, as [`Client::held`] states,
@@ -917,6 +918,28 @@ impl Paired for EndAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ReferForm, WriteForm, WriteRequest};
+
+    /// A `refer` built in Rust, which no decoder has counted, is in range with 16 fields and out of it with 17, at no bytes.
+    #[test]
+    fn a_refer_of_a_seventeenth_field_is_out_of_range_ahead_of_its_line() {
+        for (count, is_in_range) in [(16, true), (17, false)] {
+            let request = Request::Write(WriteRequest {
+                request_id: "w".into(),
+                handle: "h".into(),
+                source: "host_references".into(),
+                write_id: "a-lamp".into(),
+                deadline_ms: 1000,
+                form: WriteForm::Refer(ReferForm {
+                    key: "k".into(),
+                    revision: 7,
+                    order: 1,
+                    fields: vec![String::new(); count],
+                }),
+            });
+            assert_eq!(request.in_range(), is_in_range, "{count}");
+        }
+    }
 
     /// The reader sends no line longer than the bound, and reads on after the newline of a longer one.
     #[test]

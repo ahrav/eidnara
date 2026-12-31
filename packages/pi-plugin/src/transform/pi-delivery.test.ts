@@ -20,6 +20,7 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
@@ -51,6 +52,7 @@ let harness: TestAgentSession | undefined;
 let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
+const EDITS = { compaction: { edits: true } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
 const COMPACTION_OFF_MODES: [string, Json][] = [
     ["an empty summarizer chain", {}],
@@ -358,6 +360,11 @@ describe("Pi context handler in compaction-off mode", () => {
         const home = await firstPass();
         expect(home.serializer_profile).toBe("pi");
         expect("working_directory" in home).toBe(false);
+        // So does one that has the tool without summaries.
+        writeUserConfig(EDITS);
+        const edits = await firstPass();
+        expect(edits.tool_present).toBe(true);
+        expect("working_directory" in edits).toBe(false);
     });
 
     it("carries the same pass fields for sessions the daemon binds differently", async () => {
@@ -718,7 +725,7 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    it("shows one notice in each session whose stored state the daemon does not know, and none for another failure", async () => {
+    it("shows one notice in each session whose stored state the daemon does not know or that it refuses on this root, and none for another failure", async () => {
         writeUserConfig(CHAIN);
         let code = "transform_failed";
         const { call } = daemon(() => {
@@ -726,14 +733,18 @@ describe("Pi context handler in compaction-off mode", () => {
         });
         const elsewhere: string[] = [];
         const other = { hasUI: true, ui: { notify: (notice: string) => elsewhere.push(notice) } };
+        const unresolved = `${SESSION_UNRESOLVED_NOTICE} refused`;
+        const rows = [
+            [1, "transform_failed", []],
+            [3, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
+            [2, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
+            [3, "session_unresolved", [unresolved]],
+            [2, "session_unresolved", [unresolved]],
+        ] as const;
         const told = (notices: string[]): string[] =>
-            notices.filter((notice) => notice.includes("session_state_unsupported"));
+            notices.filter((notice) => rows.some(([, named]) => notice.includes(named)));
         try {
-            for (const [passes, pass, expected] of [
-                [1, "transform_failed", []],
-                [3, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
-                [2, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
-            ] as const) {
+            for (const [passes, pass, expected] of rows) {
                 code = pass;
                 const notices: string[] = [];
                 harness = await createTestAgentSession({
@@ -747,6 +758,54 @@ describe("Pi context handler in compaction-off mode", () => {
             }
             showPendingStartNotices(other as never);
             expect(told(elsewhere)).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a notice that an answer of the daemon makes due again, and one that stays with a session that was let go.
+    it("tells a session that it is refused on this root once, also behind a pass that is applied, and once more behind a switch that was called off", async () => {
+        writeUserConfig(CHAIN);
+        let code: string | undefined;
+        const { call } = daemon((body) => {
+            if (!code) return additive(body);
+            throw new HostCallError("terminal", "start anew.", code);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const notice = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+            for (const [before, expected] of [
+                ["applied", []],
+                ["refused", [notice]],
+                ["applied", [notice]],
+                ["refused", [notice]],
+                ["let go", [notice, notice]],
+            ] as const) {
+                code = before === "applied" ? undefined : "session_unresolved";
+                if (before === "let go")
+                    await harness.session.extensionRunner?.emit({
+                        type: "session_before_switch",
+                        reason: "new",
+                    });
+                await harness.session.prompt("go on");
+                expect(notices.filter((said) => said.includes("session_unresolved"))).toEqual([
+                    ...expected,
+                ]);
+                // The daemon's block is in the request of an applied pass alone.
+                const sent = served(harness.requests.at(-1)).join();
+                expect(sent.includes(M0)).toBe(before === "applied");
+            }
+            // The notice for another refusal of the same session is due all the same.
+            code = "session_state_unsupported";
+            await harness.session.prompt("go on");
+            expect(
+                notices.filter((said) => said === SESSION_STATE_UNSUPPORTED_NOTICE),
+            ).toHaveLength(1);
         } finally {
             call.mockRestore();
         }
@@ -2181,11 +2240,12 @@ describe("Pi tag strips at the edges of a message", () => {
 
 describe("Pi's tool list and the pass", () => {
     it.each([
-        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true]],
-        ["neither", ["read", "eidnara_search"], [false, false]],
-        ["the task list alone", ["read", "todowrite"], [false, true]],
-    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept) => {
-        writeUserConfig(CHAIN);
+        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true], CHAIN],
+        ["neither", ["read", "eidnara_search"], [false, false], CHAIN],
+        ["the task list alone", ["read", "todowrite"], [false, true], CHAIN],
+        ["both, for drops alone", ["eidnara_reduce", "todowrite"], [true, true], EDITS],
+    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept, config) => {
+        writeUserConfig(config);
         const { call, transforms } = daemon(keepWindow);
         try {
             harness = await createTestAgentSession({
@@ -2205,10 +2265,11 @@ describe("Pi's tool list and the pass", () => {
     });
 
     it.each([
-        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN],
-        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED],
-    ])("streams and saves a folding session's answer %s", async (_, tools, shown) => {
-        writeUserConfig(CHAIN);
+        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN, CHAIN],
+        ["without its marks where it has drops alone", ["read", "eidnara_reduce"], SHOWN, EDITS],
+        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED, CHAIN],
+    ])("streams and saves a session's answer %s", async (_, tools, shown, config) => {
+        writeUserConfig(config);
         const { call } = daemon((body) =>
             additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 }),
         );

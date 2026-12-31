@@ -62,10 +62,10 @@ Do not build a second fixture or a second three-way disposition oracle.
   ends the search ahead of the scan. The result still carries the label and the
   whole rationale, and its rendered field cuts the two texts together at 1,024
   bytes. [Its results](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#memoryResultFromRow)
-  render rejected approaches distinctly and carry their rationale. Since #2144, also later than the inspected revision, a finding's nonempty rationale is a field of its own behind its text, cut at 1,024 bytes by itself.
+  render rejected approaches distinctly and carry their rationale. Since #2144, also later than the inspected revision, a finding's nonempty rationale is a field of its own behind its text, cut at 1,024 bytes by itself. Since #2184, later as well, the stored text of a memory other than a rejected approach, and the separate rationale of a finding or a rejected approach, keep fewer than 1,024 of their bytes where they are longer than that: inside the 1,024 bytes the field ends in the search tool's own `… [truncated]`, and where the plugin offers the read, in words behind it that name the `get` of the memory's id. A rationale that is cut in the field it shares with stored text that fits has no such end, and no other field has one.
 - The delivery, in the same `executeEidnaraSearch`,
   separates pre-pack ranking from delivered results. The
-  [search tests, lines 218-255, 497-517](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts#L218)
+  [search tests, lines 352-389, 703-724](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts#L352)
   assert memory text, rationale, and packing behavior using a fake kernel.
 - [Hint rendering, lines 8609-8634](../../../../../crates/daemon/src/transform.rs#L8610)
   compresses snippets and offers a project-memory search for their topic.

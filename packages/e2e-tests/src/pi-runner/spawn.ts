@@ -220,6 +220,8 @@ export interface PiRunnerOptions {
         env: Record<string, string>;
         anthropicSentinelUrl?: string;
     };
+    /** What the user types behind `pi` beside the arguments that the runner gives. */
+    extraArgs?: readonly string[];
     /** The file of the session that Pi goes on with; a new session when unset. */
     sessionFile?: string;
     /** Pi begins a fork of `sessionFile` (`pi --fork`) and leaves that session as it is. */

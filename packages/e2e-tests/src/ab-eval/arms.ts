@@ -629,24 +629,33 @@ export class PiArm extends Arm {
         const rpc = this.rpc as PiRpcProcess;
         const started = performance.now();
         const cancel = new AbortController();
-        const end = rpc.waitForEvent((event: PiRpcEvent) => event.type === "agent_end", {
-            timeoutMs: timeoutMs + 2 * DRAIN_MS,
-            label: "agent_end",
-            signal: cancel.signal,
-        });
-        end.catch(() => undefined);
-        // The command's own deadline sits past the turn's, so a Pi that stops answering the
-        // prompt command is aborted and drained by settleWithin rather than reported as a row
-        // error while its run may continue.
-        const work = this.command("prompt", { message: text }, timeoutMs + 2 * DRAIN_MS).then(
-            () => end,
-        );
-        try {
-            const outcome = await settleWithin(work, timeoutMs, {
-                abort: () => this.command("abort", {}, DRAIN_MS),
-                drainMs: DRAIN_MS,
+        const next = (type: string, ms: number) =>
+            rpc.waitForEvent((event: PiRpcEvent) => event.type === type, {
+                timeoutMs: ms,
+                label: type,
+                signal: cancel.signal,
             });
+        // The command and each event are waited for past what settleWithin gives them: the deadline, the
+        // abort and its drain, and for `agent_settled` all three once more. A wait that gave up first
+        // would pass a Pi that may still run for one that has stopped.
+        const pastDrain = timeoutMs + 3 * DRAIN_MS;
+        const end = next("agent_end", pastDrain);
+        end.catch(() => undefined);
+        // A Pi that exits behind `agent_end` leaves the turn's record whole, and `assertAlive` ends the arm.
+        const settled = next("agent_settled", 2 * pastDrain).catch(() => undefined);
+        const sent = this.command<{ disposition?: string }>("prompt", { message: text }, pastDrain);
+        let ended: PiRpcEvent | undefined;
+        const work = sent.then(async ({ disposition }) => {
+            // Pi starts no run for a prompt that an extension handled, and sends neither event.
+            if (disposition !== "handled") ended = await end;
+        });
+        const stop = { abort: () => this.command("abort", {}, DRAIN_MS), drainMs: DRAIN_MS };
+        try {
+            const outcome = await settleWithin(work, timeoutMs, stop);
+            // The turn's answer, failure and time stand from here. Pi refuses a prompt until it has settled,
+            // so it gets the deadline once more to settle in, and past that the abort and the drain.
             const ms = performance.now() - started;
+            if (ended) await settleWithin(settled, timeoutMs, stop);
             // A line outside the RPC protocol on Pi's stdout, during startup or this turn, means
             // the plugin or the CLI broke the channel the arm reads its results through.
             const malformed = rpc.getMalformedLines();
@@ -656,8 +665,7 @@ export class PiArm extends Arm {
                 );
             }
             if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
-            const messages =
-                (outcome.value.messages as Array<Record<string, unknown>> | undefined) ?? [];
+            const messages = (ended?.messages as Array<Record<string, unknown>> | undefined) ?? [];
             return { ms, ...piOutcome(messages) };
         } catch (error) {
             if (error instanceof StillRunningError || error instanceof RpcOutputError) throw error;
@@ -788,6 +796,16 @@ export class OpencodeArm extends Arm {
                 // server on 1.19.6 then reads the compiled one.
                 OPENCODE_DISABLE_MODELS_FETCH: "1",
                 OPENCODE_MODELS_PATH: "/dev/null",
+                // OpenCode asks npm's registry at its first start in an arm and installs packages that no arm loads:
+                // an arm that waits for them lives by what the registry serves in that minute. With the member the
+                // start fetches nothing there and can install only what npm's cache already holds, the caller's
+                // cache where its environment names one. The member stands in the environment of `opencode
+                // serve`, so every process that the arm starts has it for the arm's whole life, a task's own `npm`
+                // or `npx` among them, which then read npm's cache alone; those of a Pi arm do not. It is a setting
+                // of npm's, which a command's own word on it overrides, and it closes no network. Where the
+                // caller's npm user and global configuration name one file, npm's load throws, OpenCode goes on
+                // with no npm options, and the switch then does nothing.
+                npm_config_offline: "true",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),

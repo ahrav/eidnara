@@ -95,6 +95,8 @@ export interface LoadResultDetailed {
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
     person: NamedPerson | undefined;
+    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
+    withholdsResults: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -759,6 +761,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
         person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
+        withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,
