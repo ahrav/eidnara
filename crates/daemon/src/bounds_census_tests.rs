@@ -464,3 +464,121 @@ async fn a_series_of_another_reader_takes_no_pass_from_the_sessions_own_route() 
         );
     }
 }
+
+/// Capture's two bounds, which the wire document writes out: 1,024 waiting sources a reader inside 8,192 for the data
+/// root. Eight readers at one root fill the total, and a ninth reader, and a route of another root, are refused.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_eight_full_readers_refuse_a_ninth() {
+    let bound = "capture queue/1,024 a reader inside 8,192 a data root";
+    let (handler, store, dir, first) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let named = |root: &Path, person: Option<&str>, session: &str| SessionBinding {
+        principal: person.map(str::to_owned),
+        session: session.to_owned(),
+        ..capture_binding(root, "pi")
+    };
+    let batch = |session: &str, from: usize, count: usize| {
+        let messages: Vec<Value> = (from..from + count)
+            .map(|n| json!({ "id": format!("u{n}"), "role": "user", "text": format!("Always run suite number {n} of {session} before a release.") }))
+            .collect();
+        json!({ "method": "memory.capture", "session_id": session, "messages": messages })
+    };
+    let status =
+        |session: &str| json!({ "method": "memory.capture.status", "session_id": session });
+    let per_reader = memory_store::memory_capture::MAX_PENDING_CAPTURE_PER_PROJECT as usize;
+    for reader in 0..8u16 {
+        let (person, session) = (format!("p{reader}"), format!("s-{reader}"));
+        handler.bind_route(
+            test_route(20 + reader),
+            named(&first, Some(&person), &session),
+        );
+        let mut last = String::new();
+        for from in (0..per_reader).step_by(32) {
+            last = said(&handler, 20 + reader, batch(&session, from, 32)).await;
+            assert!(
+                last.contains("\"state\":\"accepted\""),
+                "{reader} {from}: {last}"
+            );
+        }
+        if reader == 0 || reader == 7 {
+            out(
+                bound,
+                &format!("1 reader p{reader}: the last of 32 requests of 32 messages"),
+                &last,
+            );
+            out(
+                bound,
+                &format!("1a reader p{reader}: one message more"),
+                &said(&handler, 20 + reader, batch(&session, per_reader, 1)).await,
+            );
+            out(
+                bound,
+                &format!("1b reader p{reader}: status"),
+                &said(&handler, 20 + reader, status(&session)).await,
+            );
+        }
+    }
+    handler.bind_route(test_route(40), named(&first, Some("p8"), "s-8"));
+    handler.bind_route(test_route(41), named(&other, None, "s-9"));
+    out(
+        bound,
+        "2 a ninth reader at the same root: one message",
+        &said(&handler, 40, batch("s-8", 0, 1)).await,
+    );
+    out(
+        bound,
+        "2a the ninth reader: status",
+        &said(&handler, 40, status("s-8")).await,
+    );
+    out(
+        bound,
+        "3 a route of another root, no name: one message",
+        &said(&handler, 41, batch("s-9", 0, 1)).await,
+    );
+    let rows: i64 = store
+        .with_conn_for_test(|conn| conn.query_row("SELECT COUNT(*) FROM memory_capture_jobs WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL", [], |row| row.get(0)))
+        .unwrap();
+    println!("BOUND\t{bound}\t4 waiting rows of memory_capture_jobs\t{rows}");
+}
+
+/// The other collector of the two: a seed batch asks the lineage rule ahead of its decode, so a route of a second root,
+/// or of another person, stages nothing under the session's id, and the owner's pending seed stands.
+#[tokio::test(flavor = "current_thread")]
+async fn bounds_census_a_foreign_seed_batch_is_refused_ahead_of_the_collector() {
+    for (owner, foreign, who) in [
+        (None, 8, "second root, no names"),
+        (Some("alice"), 9, "same root, another person"),
+    ] {
+        let bound = format!("seed-collector/{who}");
+        let (handler, _store, _dir, _roots) = page_site(owner).await;
+        let pending = |handler: &Handler| {
+            let seeds = handler.state_sync_seeds.lock().unwrap();
+            format!(
+                "sessions={} total_staged_bytes={}",
+                seeds.sessions.len(),
+                seeds.total_staged_bytes
+            )
+        };
+        out(
+            &bound,
+            "1 the owner's seed batch 0 of 2",
+            &said(&handler, 7, seed_batch(0, 2, 0, 0)).await,
+        );
+        println!("BOUND\t{bound}\t1a the collector\t{}", pending(&handler));
+        let mut theirs = seed_batch(0, 2, 0, 0);
+        theirs["seed_id"] = json!("seed-theirs");
+        out(
+            &bound,
+            "2 the foreign route's seed batch 0 of 2, a seed id of its own",
+            &said(&handler, foreign, theirs).await,
+        );
+        println!("BOUND\t{bound}\t2a the collector\t{}", pending(&handler));
+        out(
+            &bound,
+            "3 the owner's seed batch 1 of 2",
+            &said(&handler, 7, seed_batch(1, 2, 0, 0)).await,
+        );
+    }
+}
