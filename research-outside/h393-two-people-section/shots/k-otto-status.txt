@@ -1,0 +1,49 @@
+
+ Understood. (scripted answer 2)
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+                                    ╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+ What do you know about the conventi│                                                                            │
+                                    │ Context  2.0% · 3K / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+ Understood. (scripted answer 3)    │ Hygiene 0.0% · 0 / 51 tok                                                  │
+                                    │ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   467 (15.6%)                                                       │
+ Every commit message in this reposi│ HistorySegments (0)   5 (0.2%)                                             │
+                                    │ Tool Defs   2.5K (84.3%)                                                   │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+ Understood. (scripted answer 4)    │ Name: none                                                                 │
+                                    │ Counts: 0 history_segments · memories 2                                    │
+                                    │ Memory of /data/tsw/tmp/h393.sltjlF/work/harbor                            │
+ Run the linter named thistledown be│ This checkout was made today. Memory is kept by path: anything that was    │
+                                    │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                    │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+ Understood. (scripted answer 5)    │ out of the block.                                                          │
+                                    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+  [/eidnara-memory-mark]            │ AWS credentials: environment ready                                         │
+  ## Eidnara Memory                 │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+  2 memories of /data/tsw/tmp/h393.s│ Context                                                                    │
+                                    │ Execute threshold 65%                                                      │
+  - mem_722e3f936d02757317dd0b4ba102│ Protected tags 20 · Subagent no · History block ~5 tok                     │
+    block: User stated: Run the lint│ History compression budget ~14.6K tok (0% used)                            │
+  - mem_c998ea0ee2b6d17422f9bd0b8d12│                                                                            │
+    block: User stated: Every commit│ Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:52 AM     │
+                                    │ Reading of messages for memory, as reported by harnesses, for the whole    │
+  This checkout was made today. Memo│ project: 3 calls, 30 tokens read, 30 output tokens, with the model's       │d by /eidnara-memory-mark list and
+  can be given to the agent. /eidnar│ reasoning.                                                                 │
+  "block": the agent can be given it│ Not counted: the other calls that your harness makes itself, such as       │
+  Find one by words of its text or b│ /eidnara-aug. One call here can be more than one request, since a harness  │
+  /eidnara-memory-mark list WORDS   │ tries a failed request again, and a call or a report can be missing, so    │
+  Take one out of the block. You con│ this is no bill.                                                           │
+  /eidnara-memory-mark mark_stale ID│                                                                            │
+                                    │ Press Escape to close                                                      │
+                                    ╰────────────────────────────────────────────────────────────────────────────╯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+↑15k ↓50 $0.017 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

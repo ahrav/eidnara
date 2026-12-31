@@ -1,0 +1,37 @@
+
+ Understood. (scripted answer 12)
+
+ Write a note that the release waits for the tide table
+
+ eidnara_note action="write" content="The release waits for the tide table named vesperlane."
+ Saved session note #1.
+
+ Understood. (scripted answer 14)
+
+ Remember with the memory tool that the cache is named rookwood.
+
+ eidnara_memory action="create" category="CONFIG_VALUES" content="The cache of this project is named rookwood."
+ {"action":"create","outcome":"applied","commitSeq":9,"knownAsOf":9,"objectId":"mem_68f6f0ea8f899ae2b7447db67f9bb68d","served":"search_only","note":"
+ Kept for mira alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of
+ its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture
+ and the block are on.","objects":["mem_68f6f0ea8f899ae2b7447db67f9bb68d"]}
+
+ Understood. (scripted answer 16)
+
+ Read your notes
+
+ eidnara_note action="read"
+ ## Session Notes
+
+ - **#1**: The release waits for the tide table named vesperlane.
+
+ To dismiss a stale note: eidnara_note(action="dismiss", note_id=N)
+
+ Understood. (scripted answer 18)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+↑24k ↓80 $0.027 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

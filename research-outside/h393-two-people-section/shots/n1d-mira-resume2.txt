@@ -1,0 +1,40 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+
+  Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor
+  one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Resume Session (Current Folder)                                                                    ◉ Current Folder | ○ All  Name: All  Sort: Threaded
+tab scope · re:<pattern> regex · "phrase" exact
+ctrl+s sort · ctrl+n named · ctrl+d delete · ctrl+p path (off) · ctrl+r rename
+
+>
+
+› daily                                                                                                                                           3 4m
+  daily                                                                                                                                           3 6m
+  daily                                                                                                                                           3 6m
+  daily                                                                                                                                           3 7m
+  daily                                                                                                                                          7 11m
+  daily                                                                                                                                         13 12m
+  daily                                                                                                                                         13 20m
+  daily                                                                                                                                          3 23m
+  daily                                                                                                                                          7 27m
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

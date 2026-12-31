@@ -1,0 +1,3 @@
+{"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h393.sltjlF/work/harbor"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h393.sltjlF/sn
+exit 0

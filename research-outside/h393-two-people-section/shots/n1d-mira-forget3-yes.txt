@@ -1,0 +1,35 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+
+  Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor
+  one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted.
+
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+
+  Nothing was deleted. Only a yes, typed at the question, deletes.
+
+  [/eidnara-forget]
+  ## Eidnara: Deleted Session
+
+  Deleted: 2. /data/tsw/tmp/h393.sltjlF/pi/otto/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T02-00-06-008Z_standup-n1.jsonl and
+  /data/tsw/tmp/h393.sltjlF/pi/mira/sessions/--data-tsw-tmp-h393.sltjlF-work-harbor--/2026-12-31T01-59-25-403Z_standup-n1.jsonl
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)

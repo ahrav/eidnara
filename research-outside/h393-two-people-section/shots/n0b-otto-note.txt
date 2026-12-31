@@ -1,0 +1,37 @@
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ What do you know about the conventions of this place.
+
+ Understood. (scripted answer 6)
+
+ Read your notes
+
+ eidnara_note action="read"
+ ## Session Notes
+
+ - **#1**: The release waits for the tide table named vesperlane.
+   The user has taken back the turn in which this note was written, so it may not hold any more.
+
+ To dismiss a stale note: eidnara_note(action="dismiss", note_id=N)
+
+ Understood. (scripted answer 8)
+
+ Every commit message in this repository starts with the word brackenmoor.
+
+ Understood. (scripted answer 9)
+
+ Write a note that the demo moved to the pier
+
+ eidnara_note action="write" content="The demo moved to the pier named wrenfield."
+ Saved session note #2.
+
+ Understood. (scripted answer 11)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+↑18k ↓60 $0.020 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

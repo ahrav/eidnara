@@ -1,0 +1,50 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+[Extensions]                        │                                                                            │
+  dist                              │ Context  2.0% · 3K / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                    │ Hygiene 0.0% · 0 / 15 tok                                                  │
+ Warning: tmux extended-keys is off.│ ██████████████████████████████████████████████████████████████████████████ │nf and restart tmux.
+                                    │ System   467 (15.6%)                                                       │
+                                    │ HistorySegments (0)   5 (0.2%)                                             │
+ Every commit message in this reposi│ Tool Defs   2.5K (84.3%)                                                   │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                    │ Name: none                                                                 │
+ Understood. (scripted answer 1)    │ Counts: 0 history_segments · memories 3                                    │
+                                    │ Memory of /data/tsw/tmp/h393.sltjlF/work/harbor                            │
+                                    │ This checkout was made today. Memory is kept by path: anything that was    │
+ Run the linter named saltmarsh befo│ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                    │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+                                    │ out of the block.                                                          │
+ Understood. (scripted answer 2)    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+                                    │ AWS credentials: environment ready                                         │
+ Print every timestamp in the zone n│ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+ Understood. (scripted answer 3)    │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                    │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+                                    │ Model calls of Eidnara since its daemon started, Dec 31, 2026, 1:50 AM     │
+                                    │ Reading of messages for memory, as reported by harnesses, for the whole    │
+                                    │ project: 3 calls, 30 tokens read, 30 output tokens, with the model's       │
+                                    │ reasoning.                                                                 │
+                                    │ Not counted: the other calls that your harness makes itself, such as       │
+                                    │ /eidnara-aug. One call here can be more than one request, since a harness  │
+                                    │ tries a failed request again, and a call or a report can be missing, so    │
+                                    │ this is no bill.                                                           │
+                                    │                                                                            │
+                                    │ Press Escape to close                                                      │
+                                    ╰────────────────────────────────────────────────────────────────────────────╯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h393.sltjlF/work/harbor (master) • daily
+↑9.0k ↓30 $0.010 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
