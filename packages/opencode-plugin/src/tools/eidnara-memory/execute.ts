@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -259,6 +260,72 @@ function contentOf(args: EidnaraMemoryArgs): string {
     const content = args.content?.trim() ?? "";
     if (!content) throw new MemoryInputError("content is required");
     return content;
+}
+
+/**
+ * How many memories of equal words a create looks for before it writes under the id of its own call, as the build
+ * before this one did. Each archive, replacement, rejection, erase or stale mark of such a memory uses one.
+ */
+const WORDS_SLOTS = 8;
+
+/**
+ * The digest by which a create that states a text is known: its category, its text, its reason, whom it is kept for
+ * and the source kind it is filed under. The call, the session and the harness are no part of it, so the same words
+ * said again by a new call, another session or the other harness name the same memory. A rejected approach is not
+ * known this way: its text holds an expiry that the day sets.
+ */
+function wordsDigest(
+    spec: DecisionSpecInput,
+    person: string | undefined,
+    sourceKind: SourceKind | undefined,
+): string {
+    return sha256Hex(
+        JSON.stringify([
+            spec.decision_kind,
+            spec.payload.summary,
+            spec.payload.rationale,
+            person ?? null,
+            sourceKind ?? "assistant",
+        ]),
+    );
+}
+
+/** The id of the `slot`th memory of these words in this project. The store holds an id once, so of two creates of equal words that arrive together one is refused with `already_exists`. */
+function wordsId(prefix: string, projectRoot: string, digest: string, slot: number): string {
+    return deriveObjectId(prefix, sha256Hex(projectRoot), "words", digest, prefix, `${slot}`);
+}
+
+/** Whether a memory that this project's read serves stands under `objectId` and is not marked stale; a state where the daemon did not say. A memory that was archived, replaced, rejected or erased is served by no read. */
+async function standsUnder(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<{ row: ReadRow | undefined } | { state: MemoryState } | { unsaid: true }> {
+    const read = await readMemoryRows(client, signal, [objectId]);
+    if (!read.ok) return { state: read.state };
+    const nowMs = Date.now();
+    const row = read.rows.find(
+        (candidate) =>
+            candidate.object.object_id === objectId && isServedMemoryDecisionRow(candidate, nowMs),
+    );
+    if (!row) return { row: undefined };
+    // The way back from a stale mark is to state the rule again, which stores it under a new id.
+    const stale = await readStaleMarks(client, [row], signal);
+    if (stale === undefined) return { unsaid: true };
+    return { row: stale.has(objectId) ? undefined : row };
+}
+
+/** The answer to a create whose words a memory of this project holds already: it names that memory and writes nothing. */
+function renderAlreadyStored(row: ReadRow, written: object): string {
+    return JSON.stringify({
+        action: "create",
+        outcome: "already stored",
+        commitSeq: row.object.created_commit_seq,
+        knownAsOf: row.object.created_commit_seq,
+        ...written,
+        stored: "A memory with these words, this category and this reason stands already under this id, so nothing was written. To change it, revise it.",
+        objects: [row.object.object_id],
+    });
 }
 
 /** The store holds one text beside a summary, so evidence stands ahead of a reason. */
@@ -1007,7 +1074,52 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         });
         if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        const result = await client.create(spec, createMutation);
+        // A create that states a text writes under an id of its words, so the same words said again write nothing: see `wordsDigest`.
+        const digest =
+            args.antiMemory === undefined
+                ? wordsDigest(spec, isOwn ? client.person()?.name : undefined, sourceKind)
+                : undefined;
+        for (let slot = 0; digest !== undefined && slot < WORDS_SLOTS; slot += 1) {
+            const slotSpec = {
+                ...spec,
+                decision_id: wordsId("dec", client.projectRoot, digest, slot),
+                object_id: wordsId("mem", client.projectRoot, digest, slot),
+            };
+            // One key a slot: a delivery that found the first slot used commits under the next, and its redelivery finds that receipt.
+            const slotMutation =
+                slot === 0
+                    ? createMutation
+                    : {
+                          ...createMutation,
+                          operationId: `${operationId}${OPERATION_KEY_SEPARATOR}${slot}`,
+                      };
+            const slotResult = await client.create(slotSpec, slotMutation);
+            const slotWritten = writtenMemory(client, slotSpec);
+            const slotMemory = () => `its memory is \`${slotSpec.object_id}\`: read it`;
+            if (isAvailable(slotResult) || stateKey(slotResult.state) !== "invalid:already_exists") {
+                const slotAnswer = renderCommit(action, slotResult, [], slotWritten);
+                const isUnknown = stateKey(slotResult.state) === "unavailable:outcome_unknown";
+                return isOwn && slotResult.state.kind === "unavailable" && !isUnknown
+                    ? `${slotAnswer} If an earlier delivery of this call was stored, ${slotMemory()} before you send the call again.`
+                    : slotAnswer + earlierDeliveryText(slotResult.state, slotMemory(), true);
+            }
+            // The store holds the id. Its memory stands, or it was taken out and the words are stored anew under the next id.
+            const standing = await standsUnder(client, slotSpec.object_id, signal);
+            if ("state" in standing)
+                return notRead(standing.state, [], `${slotMemory()}`);
+            if ("unsaid" in standing)
+                return `Error: A memory with these words stands under \`${slotSpec.object_id}\`, and the daemon did not say whether it is marked stale. Nothing was written. Read it with eidnara_memory get before you write again.`;
+            if (standing.row) return renderAlreadyStored(standing.row, slotWritten);
+        }
+        // Every id of these words is used: the call's own id, under a key that no slot took.
+        const lastMutation =
+            digest === undefined
+                ? createMutation
+                : {
+                      ...createMutation,
+                      operationId: `${operationId}${OPERATION_KEY_SEPARATOR}${WORDS_SLOTS}`,
+                  };
+        const result = await client.create(spec, lastMutation);
         const written = writtenMemory(client, spec);
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
