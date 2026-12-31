@@ -21,6 +21,13 @@ ocport=$(jq -r .ocPort "$out/where.json")
 O=http://127.0.0.1:$ocport
 MODEL=us.anthropic.claude-haiku-4-5-20251001-v1:0
 # With LIMIT set, the person's own limit on a request stands in OpenCode's configuration before the server starts.
+# With CHUNK set, the person's limit on the wait between two pieces of a streamed answer stands there as well
+# (`provider.<id>.options.chunkTimeout`), and with STALL=1 the supplier writes half of each extraction's answer and
+# then holds it, where it otherwise holds the whole answer.
+if [ -n "${CHUNK:-}" ]; then
+    confdir=$(sed -n "s/^export OPENCODE_CONFIG_DIR='\(.*\)'$/\1/p" "$out/launch.sh")
+    jq --argjson ms "$CHUNK" '.provider["amazon-bedrock"].options.chunkTimeout=$ms' "$confdir/opencode.json" > "$out/opencode.new" && cp "$out/opencode.new" "$confdir/opencode.json"
+fi
 if [ -n "${LIMIT:-}" ]; then
     confdir=$(sed -n "s/^export OPENCODE_CONFIG_DIR='\(.*\)'$/\1/p" "$out/launch.sh")
     jq --argjson ms "$LIMIT" '.provider["amazon-bedrock"].options.timeout=$ms' "$confdir/opencode.json" > "$out/opencode.new" && cp "$out/opencode.new" "$confdir/opencode.json"
@@ -46,7 +53,7 @@ status() {
     note "/eidnara-status ($1): HTTP $code; its lines on memory and on model calls: $(grep -E 'Memor|wait|given up|Model calls|Reading of|Answers among|Not counted' "$out/status-$1.txt" | tr '\n' '|' | cut -c1-1400)"
 }
 note "cell $C up; opencode serve; session $SID; every extraction is held ${HOLD:-10000} ms at the supplier; the watcher is ${NOWATCH:+off}${NOWATCH:-on}; the configured limit of a request: ${LIMIT:-none}"
-ctl ".hold={capture_extraction:{ms:${HOLD:-10000},times:100000}}"
+if [ -n "${STALL:-}" ]; then ctl ".stallMidStream={capture_extraction:{ms:${HOLD:-10000},times:100000}}"; else ctl ".hold={capture_extraction:{ms:${HOLD:-10000},times:100000}}"; fi
 [ -z "${NOWATCH:-}" ] && touch "$out/aborting"
 (
     while [ -f "$out/aborting" ]; do
@@ -68,7 +75,7 @@ while [ $r -lt "$ROUNDS" ]; do
     note "20 s behind turn $r: extraction requests at the supplier: $(jq -c 'select(.purpose=="capture_extraction" and .outcome!="arrived") | .outcome' "$out/meter.jsonl" | sort | uniq -c | tr '\n' ' '); the daemon's capture status: $(capture_status "round$r")"
 done
 rm -f "$out/aborting"
-ctl '.hold={}'
+ctl ".hold={} | .stallMidStream={}"
 note "the watcher is off and the supplier answers at once"
 for r in 4 5; do
     turn "Standing rule $r: Keep every file of kind zq$r out of the repository."

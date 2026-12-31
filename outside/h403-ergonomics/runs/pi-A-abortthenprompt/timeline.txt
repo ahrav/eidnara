@@ -1,0 +1,15 @@
+05:47:32.830 cell pi-A-abortthenprompt up; data root /data/tsw/tmp/h403-d-IpBWWi; pi --mode rpc, pid 74597
+05:47:33.299 get_session_stats (before): {"sessionId":"01a2caa3-a7a9-758c-8a13-33978fe562e5","userMessages":1,"assistantMessages":1,"toolCalls":0,"toolResults":0,"totalMessages":3,"tokens":{"input":3000,"output":7,"cacheRead":0,"cacheWrite":0,"total":3007},"cost":0.0033385,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:47:34.348 the researcher's request stands at the supplier; records of the command so far: ["extension_ui_request","notify","🔍 Preparing augmentation…"] 
+05:47:36.362 ACT abortthenprompt
+05:47:36.381 abort's answer: ["2026-12-31T05:47:36.374Z",{"id":"abort-1","type":"response","command":"abort","success":true}]
+05:47:36.437 the new prompt's turn settled
+05:47:39.450 3 s behind the act: process {"alive":true,"code":null,"pid":74597}; the product's call at the supplier: [3,"arrived",null,null] 
+05:48:29.492 settled, 50 s later: process {"alive":true,"code":null,"pid":74597}; the product's call: [3,"arrived",null,null] [3,"cut_by_caller_before_answer",29224,29224] 
+05:48:29.498 the process's end, if it ended: 
+05:48:29.544 get_session_stats (settled): {"sessionId":"01a2caa3-a7a9-758c-8a13-33978fe562e5","userMessages":3,"assistantMessages":3,"toolCalls":0,"toolResults":0,"totalMessages":7,"tokens":{"input":9000,"output":21,"cacheRead":0,"cacheWrite":0,"total":9021},"cost":0.0100155,"contextUsage":{"tokens":3007,"contextWindow":30000,"percent":10.023333333333333}}
+05:48:54.620 get_session_stats (later): {"sessionId":"01a2caa3-a7a9-758c-8a13-33978fe562e5","userMessages":4,"assistantMessages":4,"toolCalls":0,"toolResults":0,"totalMessages":9,"tokens":{"input":9500,"output":28,"cacheRead":0,"cacheWrite":0,"total":9528},"cost":0.010604,"contextUsage":{"tokens":507,"contextWindow":30000,"percent":1.69}}
+05:48:54.661 /eidnara-status (later), its lines on model calls: ### Model calls of Eidnara since its daemon started, Dec 31, 2026, 5:47 AM|- Reading of messages for memory, as reported by harnesses, for the whole project: 4 calls, 11,608 tokens read, 158 output tokens, with the model's reasoning.|- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.|
+05:48:54.680 the session's user messages in order (get_messages): ["Standing rule 1: Keep every temporary file out of the reposi","A new question, sent behind the cancel: which linter runs he","Which prefix do temporary files take here?","after that: go on."]
+05:48:54.711 later read; cell ends
+down pi-A-abortthenprompt

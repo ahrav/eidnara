@@ -130,6 +130,13 @@ abort)
     note "abort's answer: $(waitrec "type=response&command=abort&after=$a1" 30000 | jq -c '[.at, .rec]')"
     state after-abort
     ;;
+abortthenprompt)
+    # The program cancels, reads the answer, and sends its next prompt at once.
+    send '{"id":"abort-1","type":"abort"}' > /dev/null
+    note "abort's answer: $(waitrec "type=response&command=abort&after=$a1" 30000 | jq -c '[.at, .rec]')"
+    turn "A new question, sent behind the cancel: which linter runs here?"
+    note "the new prompt's turn settled"
+    ;;
 newsession)
     send '{"id":"new-1","type":"new_session"}' > /dev/null
     note "new_session's answer: $(waitrec "type=response&command=new_session&after=$a1" 30000 | jq -c '[.at, .rec]')"
@@ -162,6 +169,10 @@ turn "after that: go on."
 sleep 25
 stats later
 status later
+a=$(recs)
+send '{"id":"msgs","type":"get_messages"}' > /dev/null
+waitrec "type=response&command=get_messages&after=$a" 15000 | jq -c '[.rec.data.messages[] | select(.role=="user") | (.content | if type=="string" then . else (map(.text // "") | join(" ")) end | .[0:60])]' > "$out/messages-later.json"
+note "the session's user messages in order (get_messages): $(cat "$out/messages-later.json")"
 stage /sessions > "$out/sessions-later.json"
 sids2=$(jq -r 'map("sid=" + .) | join("&")' "$out/sessions-later.json")
 stage "/read?label=later&$sids2" > /dev/null

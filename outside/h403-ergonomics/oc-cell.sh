@@ -132,6 +132,12 @@ stats) ;;
 abort)
     note "POST /session/<the person's>/abort: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST "$O/session/$SID/abort?directory=$W")"
     ;;
+abortthenprompt)
+    # The program cancels, reads the answer, and sends its next message at once.
+    note "POST /session/<the person's>/abort: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST "$O/session/$SID/abort?directory=$W")"
+    turn "A new question, sent behind the cancel: which linter runs here?"
+    note "the new message's answer: HTTP $(cat "$out/last-code.txt"), $(jq -c '.info | {tokens, finish, error}' "$out/last-answer.json" | cut -c1-200)"
+    ;;
 abortown)
     note "POST /session/<the product's>/abort: $(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST "$O/session/$CAP/abort?directory=$CAPDIR")"
     ;;
@@ -163,6 +169,8 @@ note "the later turn: HTTP $(cat "$out/last-code.txt"), $(jq -c '.info | {cost, 
 sleep 25
 books later
 status later
+curl -s --max-time 20 "$O/session/$SID/message?directory=$W" | jq -c '[.[] | select(.info.role=="user") | ([.parts[] | select(.type=="text" and (.synthetic != true)) | .text] | join(" ") | .[0:60])]' > "$out/messages-later.json" 2> /dev/null
+note "the session's user messages in order (GET /session/<id>/message): $(cat "$out/messages-later.json")"
 stage /sessions > "$out/sessions-later.json"
 sids2=$(jq -r 'map("sid=" + .) | join("&")' "$out/sessions-later.json")
 stage "/read?label=later&$sids2" > /dev/null
@@ -170,7 +178,7 @@ meter > "$out/meter.tsv"
 grep -o '"type":"session\.[a-z]*"' "$out/global-event.sse" | sort | uniq -c | tr '\n' ' ' > "$out/global-session-events.txt"
 note "session events on /global/event: $(cat "$out/global-session-events.txt")"
 note "later read; cell ends"
-kill "$(servepid)" 2> /dev/null
+kill -"${ENDSIG:-TERM}" "$(servepid)" 2> /dev/null # the server's end: SIGTERM, or the signal that ENDSIG names
 kill "$(cat "$out/harness-sse.pid")" 2> /dev/null
 sleep 2
 $here/down.sh "$C" >> "$out/timeline.txt" 2>&1

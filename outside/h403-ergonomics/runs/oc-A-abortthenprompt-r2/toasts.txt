@@ -1,0 +1,3 @@
+"type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"Preparing augmentation…","variant":"info","duration":5000}}}
+"type":"tui.toast.show","properties":{"title":"/eidnara-aug","message":"context_researcher gave no answer, so your prompt went out without anything from it. Eidnara's log has the reason.","variant":"warning","duration":5000}}}
+"type":"tui.toast.show","properties":{"title":"Eidnara Status","message":"/eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor","variant":"info","duration":5000}}}
