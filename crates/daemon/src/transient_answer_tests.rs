@@ -2170,6 +2170,63 @@ async fn a_held_fragment_said_behind_a_deletion_is_queued() {
     assert_eq!(held(&handler, 7), [""; 0]);
 }
 
+/// A deletion empties what its routes hold under its gate, with its mark, and its purge behind the gate leaves the holds
+/// alone. The deletion here has let its gate go and waits ahead of its purge, for a lock that the test holds. What the
+/// route's agent said behind the mark is handed in meanwhile and held. The purge leaves it there, and the pass that shows
+/// it durable queues it. Fails for a deletion that empties the holds behind its gate's release: the hand-in was answered
+/// `accepted`, so no harness offers the message again, and it is lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    // Behind its gate's release and ahead of its purge, the deletion takes this lock.
+    let (holds, held_it) = std::sync::mpsc::channel();
+    let (let_go, waits) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn({
+        let recomps = Arc::clone(&handler.recomp_sessions);
+        move || {
+            let _recomps = recomps.lock().unwrap();
+            holds.send(()).unwrap();
+            // Ends where the test lets go, and where it fails and drops its end.
+            let _ = waits.recv();
+        }
+    });
+    held_it.recv().unwrap();
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deletion = handler.dispatch_value(test_route(7), delete);
+    let meanwhile = async {
+        // The store's delete lays the mark under the gate, so a hand-in from here on waits for the gate's release.
+        let mut marked = None;
+        for _ in 0..3_000 {
+            let read = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+            marked = read.unwrap();
+            if marked.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let marked = marked.expect("the deletion came to its mark");
+        let mut said = assistant("m1", "say");
+        said["created_at_ms"] = json!(marked + 1);
+        let request =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [said] });
+        let answer = handler.handle_memory_capture(test_route(7), &request);
+        assert_eq!(
+            tool_body(answer.await),
+            json!({ "state": "accepted", "jobs": [] })
+        );
+        assert_eq!(held(&handler, 7), ["m1"]);
+        drop(let_go);
+    };
+    let (deleted, ()) = tokio::join!(deletion, meanwhile);
+    holder.join().unwrap();
+    assert_eq!(tool_body(deleted)["ok"], true);
+    assert_eq!(held(&handler, 7), ["m1"], "behind the purge");
+    pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["", "m1"]);
+    assert_eq!(held(&handler, 7), [""; 0]);
+}
+
 /// What a route holds waits where the store cannot say when its session was deleted, and is queued once it can. Where the
 /// user's file says no, it is dropped with no look at the mark. Fails for a hold that queues behind a failed read, one
 /// that drops what it could not judge, and one that a failed read keeps from the user's no.
@@ -2302,8 +2359,8 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
 }
 
 /// A route bound through a link, behind its directory's removal, queues under the link's spelling, and its session is the
-/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. A pass on that
-/// route that waits behind the deletion comes ahead of the delete's end of the holds, and queues nothing that the link's
+/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. Where that
+/// deletion's end of the holds has not reached the link's route, a pass on that route behind it queues nothing that the
 /// route holds: the hold asks the list of deleted sessions with both queues of its route, as the hand-in does. A hold that
 /// asks with the link's queue alone stores the fragment behind the deletion, one with a time by the store's mark and one with
 /// none by the list.
@@ -2319,7 +2376,7 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
 async fn what_a_links_route_holds_is_kept_out(said_at_ms: Option<i64>) {
     let (handler, dir) = a_links_route_holds_a_fragment(said_at_ms).await;
 
-    // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
+    // The hold as the deletion's end of the holds has not reached it: it is out of the route for the delete and back behind it.
     let hold = handler.route_hold(test_route(8)).unwrap();
     let held_there = std::mem::take(&mut *memory_capture::lock_hold(&hold));
     let delete = json!({ "method": "session.delete", "session_id": SESSION });

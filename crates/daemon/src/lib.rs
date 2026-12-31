@@ -571,6 +571,20 @@ impl RouteBindings {
         }
     }
 
+    /// Empties the hold of each route of `session` that a deletion for the projects `deleted_for` is for. By each queue of
+    /// the route, as the gate is asked: one bound through a link behind its directory's removal is of the directory's own
+    /// name too.
+    fn empty_holds_of(&self, session: &str, deleted_for: &BTreeSet<String>) {
+        use memory_store::memory_capture::queue_project;
+        for route in self.by_route.values() {
+            let queues = memory_capture::capture_queues(&route.binding);
+            let is_for = |key: &String| deleted_for.contains(queue_project(key));
+            if route.binding.session == session && queues.iter().any(is_for) {
+                *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+            }
+        }
+    }
+
     fn values(&self) -> impl Iterator<Item = &SessionBinding> {
         self.by_route.values().map(|route| &route.binding)
     }
@@ -5828,22 +5842,13 @@ impl HandlerCore {
         // A route can close right after its last transform, before that
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
-        // The deletion has committed by then, so it goes on past the memo's poison.
+        // The deletion has committed by then, so it goes on past the memo's poison. What the session's routes hold has
+        // gone under the gate of the delete, with its mark: what a hand-in leaves there since was said behind it.
         if trigger == "session_delete" {
-            use memory_store::memory_capture::queue_project;
             self.capture_memo
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session, deleted_for);
-            let bindings = self.bindings.lock().expect("bindings mutex");
-            // By each queue of the route, as the gate is asked: one bound through a link behind its directory's removal is of the directory's own name too.
-            for route in bindings.by_route.values() {
-                let queues = || memory_capture::capture_queues(&route.binding);
-                let is_for = |key: &String| deleted_for.contains(queue_project(key));
-                if route.binding.session == session && queues().iter().any(is_for) {
-                    *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
-                }
-            }
         }
         self.prompt_surface_epochs
             .lock()
@@ -8995,6 +9000,13 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .remove_session(&session_id, &deleted.projects);
+                // What the session's routes hold goes here, under the gate and with the mark, past a poisoned lock as the
+                // memos are. A hand-in that comes behind the gate's release leaves in a hold only what was said behind the
+                // deletion, and that stays for the pass that shows it.
+                core.bindings
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .empty_holds_of(&session_id, &deleted.projects);
                 // The second advance fences a pass observed ahead of it, while this delete held the gate.
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
