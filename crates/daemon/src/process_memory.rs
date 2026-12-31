@@ -172,6 +172,51 @@ fn arena_limit_is_operator_set(
         || glibc_tunables.is_some_and(|tunables| tunables.split(':').any(sets_arena_max))
 }
 
+/// An allocator that writes zeros over a block before it gives the block back to `A`.
+///
+/// A window's text stands in the process only while a value holds it: what the daemon drops (a pass's request, a
+/// session's kept window at the route's end, a listed tool's result behind the fold) would otherwise stay readable
+/// in freed memory until other work wrote over it, and a core record of the process would take it. A reallocation
+/// is an allocation, a copy and a cleared free, since `A` may move the block and leave the old bytes behind.
+pub struct ClearOnFree<A>(pub A);
+
+// SAFETY: every block comes from `A` and goes back to `A` with the layout it was allocated with. The caller of
+// `dealloc` and of `realloc` guarantees that `ptr` is a live block of `layout`, so the zeros stay inside the block;
+// the copy reads no more than the old block holds and writes no more than the new one does, and the two blocks are
+// distinct allocations.
+#[allow(unsafe_code)]
+unsafe impl<A: std::alloc::GlobalAlloc> std::alloc::GlobalAlloc for ClearOnFree<A> {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        unsafe { self.0.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        unsafe { self.0.alloc_zeroed(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        unsafe {
+            std::ptr::write_bytes(ptr, 0, layout.size());
+            self.0.dealloc(ptr, layout);
+        }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        let Ok(new_layout) = std::alloc::Layout::from_size_align(new_size, layout.align()) else {
+            return std::ptr::null_mut();
+        };
+        let new = unsafe { self.0.alloc(new_layout) };
+        if !new.is_null() {
+            unsafe {
+                std::ptr::copy_nonoverlapping(ptr, new, layout.size().min(new_size));
+                std::ptr::write_bytes(ptr, 0, layout.size());
+                self.0.dealloc(ptr, layout);
+            }
+        }
+        new
+    }
+}
+
 fn lowered(floor: &AtomicU64, now: u64) -> u64 {
     floor.fetch_min(now, Ordering::Relaxed).min(now)
 }
@@ -477,5 +522,68 @@ mod tests {
             None,
             Some("glibc.malloc.arena_maximum=8:glibc.malloc.arena_max=")
         ));
+    }
+
+    /// Gives out the system allocator's blocks and takes down, of each block that comes back, its size and whether
+    /// every byte of it read zero.
+    struct Witness<'a>(&'a std::sync::Mutex<Vec<(usize, bool)>>);
+
+    // SAFETY: each block is the system allocator's and goes back to it with its layout; the read covers the
+    // `layout.size()` bytes of a block that is still live when `dealloc` is entered.
+    #[allow(unsafe_code)]
+    unsafe impl std::alloc::GlobalAlloc for Witness<'_> {
+        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+            unsafe { std::alloc::System.alloc(layout) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+            let cleared = unsafe { std::slice::from_raw_parts(ptr, layout.size()) }
+                .iter()
+                .all(|byte| *byte == 0);
+            self.0
+                .lock()
+                .expect("witness")
+                .push((layout.size(), cleared));
+            unsafe { std::alloc::System.dealloc(ptr, layout) }
+        }
+    }
+
+    /// Fails for an allocator that hands a free or a reallocation on as it came: the inner allocator then gets the
+    /// 64 bytes, or the 4,096 that a reallocation left, with what the block held.
+    #[test]
+    #[allow(unsafe_code)]
+    fn a_block_goes_back_to_its_allocator_as_zeros_also_where_a_reallocation_moved_it() {
+        use std::alloc::{GlobalAlloc, Layout};
+
+        let returned = std::sync::Mutex::new(Vec::new());
+        let allocator = ClearOnFree(Witness(&returned));
+        let layout = |size| Layout::from_size_align(size, 8).expect("layout");
+        // SAFETY: each block is written within its size, read within what was written, and given back once with
+        // the layout it has.
+        unsafe {
+            let block = allocator.alloc(layout(64));
+            assert!(!block.is_null());
+            std::ptr::write_bytes(block, 0xA5, 64);
+            let grown = allocator.realloc(block, layout(64), 4096);
+            assert!(!grown.is_null());
+            assert!(
+                std::slice::from_raw_parts(grown, 64)
+                    .iter()
+                    .all(|byte| *byte == 0xA5)
+            );
+            std::ptr::write_bytes(grown, 0x5A, 4096);
+            let shrunk = allocator.realloc(grown, layout(4096), 16);
+            assert!(!shrunk.is_null());
+            assert!(
+                std::slice::from_raw_parts(shrunk, 16)
+                    .iter()
+                    .all(|byte| *byte == 0x5A)
+            );
+            allocator.dealloc(shrunk, layout(16));
+        }
+        assert_eq!(
+            *returned.lock().expect("witness"),
+            [(64, true), (4096, true), (16, true)]
+        );
     }
 }

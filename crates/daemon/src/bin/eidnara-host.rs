@@ -21,9 +21,11 @@
 #![deny(unsafe_code, clippy::print_stderr)]
 
 /// A transform pass allocates and frees its window's strings across the unit thread and the
-/// per-block map's workers; mimalloc keeps those frees on per-thread pages.
+/// per-block map's workers; mimalloc keeps those frees on per-thread pages. Each block is cleared as it is freed, so
+/// that what a pass or a session dropped does not stand on in the process (`ClearOnFree`).
 #[global_allocator]
-static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL_ALLOCATOR: daemon::process_memory::ClearOnFree<mimalloc::MiMalloc> =
+    daemon::process_memory::ClearOnFree(mimalloc::MiMalloc);
 
 /// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
 /// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
@@ -936,7 +938,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         }
     };
     // The reader starts ahead of the look at the directories, so a line that arrives during the look is stamped then.
-    let input = std::io::BufReader::new(std::io::stdin());
+    let input = portable_gateway::ClearedInput::new(std::io::stdin());
     let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
         runtime.shutdown_background();
         let _ =

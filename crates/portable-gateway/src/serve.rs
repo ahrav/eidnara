@@ -371,6 +371,61 @@ impl Room {
     }
 }
 
+/// A buffered reader of the gateway's input that writes zeros over each byte once the gateway has taken it.
+///
+/// A `std::io::BufReader` keeps what it read until a later read writes over it, so the last request's line, a host's
+/// own records among it, would stand in the process for as long as the gateway waits for the next one.
+#[derive(Debug)]
+pub struct ClearedInput<R> {
+    input: R,
+    buffer: Box<[u8]>,
+    taken: usize,
+    filled: usize,
+}
+
+impl<R: Read> ClearedInput<R> {
+    /// Reads `input` through 8 KiB, the size of the standard library's own buffer for standard input: a read of
+    /// that size goes past that buffer while it is empty, and this reader makes no other.
+    pub fn new(input: R) -> Self {
+        Self {
+            input,
+            buffer: vec![0; 8 * 1024].into_boxed_slice(),
+            taken: 0,
+            filled: 0,
+        }
+    }
+}
+
+impl<R: Read> Read for ClearedInput<R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let available = self.fill_buf()?;
+        let count = available.len().min(out.len());
+        out.get_mut(..count)
+            .unwrap_or_default()
+            .copy_from_slice(available.get(..count).unwrap_or_default());
+        self.consume(count);
+        Ok(count)
+    }
+}
+
+impl<R: Read> BufRead for ClearedInput<R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.taken == self.filled {
+            (self.taken, self.filled) = (0, 0);
+            self.filled = self.input.read(&mut self.buffer)?;
+        }
+        Ok(self.buffer.get(self.taken..self.filled).unwrap_or_default())
+    }
+
+    fn consume(&mut self, amount: usize) {
+        let end = self.taken.saturating_add(amount).min(self.filled);
+        if let Some(taken) = self.buffer.get_mut(self.taken..end) {
+            taken.fill(0);
+        }
+        self.taken = end;
+    }
+}
+
 /// What [`next_line`] read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Line {
@@ -383,6 +438,9 @@ enum Line {
 /// `Some(Line::Within)` leaves the line in `line` with its line feed removed, and `None` marks the end of the input
 /// before a new line's first byte.
 fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<Line>> {
+    // The buffer is kept from line to line, and `clear` leaves its bytes where they were: the line before this one
+    // goes first, so that a request's content stands in it no longer than until the read of the next line begins.
+    line.fill(0);
     line.clear();
     line.reserve_exact(MAX_LINE_BYTES);
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
@@ -397,6 +455,7 @@ fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<
     if read < MAX_LINE_BYTES {
         return Ok(Some(Line::Within));
     }
+    line.fill(0);
     line.clear();
     input.skip_until(b'\n')?;
     Ok(Some(Line::Over))
@@ -647,7 +706,7 @@ mod tests {
     use portable_contract::{CLIENT_GRACE_MS, MAX_LINE_BYTES};
     use serde_json::{Value, json};
 
-    use super::{Arrival, Ingress, Line, Served, next_line, serve, serve_arrivals};
+    use super::{Arrival, ClearedInput, Ingress, Line, Served, next_line, serve, serve_arrivals};
     use crate::{Gateway, GatewayConfig};
 
     /// The lines `next_line` reads from `input` through a buffer of 4,096 bytes, each as its length and whether it
@@ -662,6 +721,28 @@ mod tests {
             read.push((line.len(), kind == Line::Within));
         }
         (read, held)
+    }
+
+    /// Two lines read through [`ClearedInput`] come out as they went in. Once the first is taken, its eleven bytes
+    /// stand in the reader's buffer no longer, while the second line still waits there; at the input's end the
+    /// buffer holds zeros alone. A `BufReader` in its place keeps both lines until a later read writes over them.
+    #[test]
+    fn the_input_reader_keeps_no_byte_that_the_gateway_has_taken() {
+        let mut reader = ClearedInput::new(b"first line\nsecond\n".as_slice());
+        let mut line = Vec::new();
+        assert_eq!(
+            next_line(&mut reader, &mut line).unwrap(),
+            Some(Line::Within)
+        );
+        assert_eq!(line, b"first line");
+        assert_eq!(&reader.buffer[..18], b"\0\0\0\0\0\0\0\0\0\0\0second\n");
+        assert_eq!(
+            next_line(&mut reader, &mut line).unwrap(),
+            Some(Line::Within)
+        );
+        assert_eq!(line, b"second");
+        assert_eq!(next_line(&mut reader, &mut line).unwrap(), None);
+        assert!(reader.buffer.iter().all(|byte| *byte == 0));
     }
 
     /// The contract's bound counts the line feed: 16,777,215 bytes and a line feed fit, one byte more does not, and

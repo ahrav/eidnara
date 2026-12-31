@@ -1959,7 +1959,8 @@ mod unix {
 /// The fixture allocates as `eidnara-host` does, so its passes measure the shipped allocator.
 #[cfg(unix)]
 #[global_allocator]
-static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL_ALLOCATOR: daemon::process_memory::ClearOnFree<mimalloc::MiMalloc> =
+    daemon::process_memory::ClearOnFree(mimalloc::MiMalloc);
 
 #[cfg(unix)]
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
