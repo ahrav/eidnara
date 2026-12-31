@@ -1,0 +1,16 @@
+reference	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.6 s
+planted-none	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.5 s
+planted-no_own_unavailable	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.5 s
+planted-no_grace	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.5 s
+planted-late_unavailable	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.6 s
+planted-fixed_request_id	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.7 s
+planted-any_id	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.6 s
+planted-needs_line_feed	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.6 s
+planted-no_line_bound	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.4 s
+planted-drops_lines_behind_end	release-place	run passed: false	cases 51: pass 38, fail 1, not served 12	differ or fail: 1	36.9 s
+    a store that is down answers unavailable to find and read, and a new bind cannot reach it (step Some(22)): a source is reported denied exactly where the binding does not allow Find on it
+planted-takes_unoffered_version	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.6 s
+planted-dies_behind_end	release-place	run passed: false	cases 51: pass 38, fail 1, not served 12	differ or fail: 1	17.5 s
+    a find and a read sent behind the answer that found the store down answer unavailable too, and a new bind behind a close cannot reach the store (step Some(6)): the provider failed: the gateway's output ended before it answered
+planted-clock_behind_write	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	29.5 s
+passthrough	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	11.6 s

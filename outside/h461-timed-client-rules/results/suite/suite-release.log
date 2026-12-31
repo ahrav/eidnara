@@ -1,0 +1,13 @@
+reference	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.6 s
+planted-none	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.5 s
+planted-no_own_unavailable	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.5 s
+planted-no_grace	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.4 s
+planted-late_unavailable	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.6 s
+planted-fixed_request_id	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.5 s
+planted-any_id	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.5 s
+planted-needs_line_feed	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.6 s
+planted-no_line_bound	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.5 s
+planted-drops_lines_behind_end	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	20.1 s
+planted-takes_unoffered_version	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.5 s
+planted-dies_behind_end	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.4 s
+passthrough	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	12.2 s

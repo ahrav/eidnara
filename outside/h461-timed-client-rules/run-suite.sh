@@ -1,6 +1,8 @@
 #!/bin/sh
 # Runs the published release set through the reference client's filter, the planted filter with no fault, each planted
-# fault and a pass-through, on the suite's scripted provider as sent and varied. Usage: run-suite.sh <target dir> <out dir> [mode...]
+# fault and a pass-through. Usage: run-suite.sh <target dir> <out dir> [mode...], with the modes of suite-run; with
+# none, the suite's scripted provider as sent and varied. The mode release-place needs H461_PINNED_HOST,
+# H461_PINNED_PAYLOAD and H461_PINNED_DIGEST, as suite-run says.
 set -u
 target="$1"; out="$2"; shift 2
 modes="${*:-scripted-plain scripted-varied}"

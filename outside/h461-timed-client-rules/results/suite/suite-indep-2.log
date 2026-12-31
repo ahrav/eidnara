@@ -1,0 +1,10 @@
+indep-h414	scripted-plain	run passed: true	cases 51: pass 51, fail 0, not served 0	differ or fail: 0	5.8 s
+indep-h414	scripted-varied	run passed: true	cases 51: pass 51, fail 0, not served 0	differ or fail: 0	6.4 s
+indep-h414	release	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	16.6 s
+indep-h414	release-varied	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	17.2 s
+indep-h133	release-varied	run passed: false	cases 51: pass 0, fail 51, not served 0	differ or fail: 51	6.4 s
+indep-h325	release-varied	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	17.0 s
+indep-h133	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	33.0 s
+indep-h325	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	15.3 s
+indep-h414	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	33.5 s
+indep-h414-ends-with-gateway	release-place	run passed: true	cases 51: pass 39, fail 0, not served 12	differ or fail: 0	15.4 s

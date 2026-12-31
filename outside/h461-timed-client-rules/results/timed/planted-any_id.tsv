@@ -1,0 +1,1487 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.A	pass	answer:b@4	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.N	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.-,G.-,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.A	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.N	pass	answer:b@1	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.J	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+find:E.-,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.A,L.NOLF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.U	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.X	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.EOF	FAIL	answer:b@3	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.U,L.NOLF	FAIL	answer:b@3	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.-,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.N	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.X	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.EOF	FAIL	answer:b@1	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.-,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.N	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.X	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.-,G.J,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.-,G.J,L.AEOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.-,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.-,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.-,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.-,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.-,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+find:E.-,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+find:E.-,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.-,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.-,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+find:E.-,G.H,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.-,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@0	
+find:E.-,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.-,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.-,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.-,G.R,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.-,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.R,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.-,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+find:E.-,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@0	
+find:E.-,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@0	
+find:E.A,G.-,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.A	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.U	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.N	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.-,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.-,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.-,L.AEOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.-,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.A,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.A,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.A,G.A,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.A,G.A,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.A,G.A,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.A,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.A,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.A,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.A,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.A,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.A,G.A,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.U,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.U,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.A,G.U,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.A,G.U,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.A,G.U,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.U,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.U,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.U,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.U,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.U,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.A,G.U,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.N,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.N,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.A,G.N,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.A,G.N,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.A,G.N,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.N,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.N,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.N,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.N,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.N,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.A,G.N,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.J,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.J,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@3	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.A,G.J,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.A,G.J,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.A,G.J,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.J,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.J,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.J,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.J,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.J,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@2	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.A,G.J,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.X,L.-	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.X,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.A,G.X,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.A,G.X,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.A,G.X,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.X,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.X,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.X,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.X,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.X,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.A,G.X,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.H,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.H,L.A	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.H,L.U	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.H,L.N	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.H,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.H,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.H,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.H,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.H,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.H,L.AEOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.H,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.R,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.R,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.A,G.R,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.A,G.R,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.A,G.R,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.R,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.R,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+find:E.A,G.R,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+find:E.A,G.R,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.R,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.A,G.R,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+find:E.A,G.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.AEOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.A,G.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+find:E.U,G.-,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.-,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.A	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.U,G.A,L.U	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.U,G.A,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.U,G.A,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.X	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.A,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.U,G.A,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.U,G.U,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.U,G.U,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.U,G.U,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.U,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.U,G.U,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.U,G.N,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.U,G.N,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.U,G.N,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.EOF	FAIL	answer:b@3	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.N,L.AEOF	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.U,G.N,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.U,G.J,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.U,G.J,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.U,G.J,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.J,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.U,G.J,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.U,G.X,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.U,G.X,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.U,G.X,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.X,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.U,G.X,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.N	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.H,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.U,G.R,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.U,G.R,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.U,G.R,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.R,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.U,G.R,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 340 to 700 ms, got the answer `u` at 100 ms
+find:E.U,G.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.U,G.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+find:E.N,G.-,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.-,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.N,G.A,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.N,G.A,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.N,G.A,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.A,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.N,G.A,L.NOLF	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.N,G.U,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.N,G.U,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.N,G.U,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.U,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.N,G.U,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.N,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.N,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.N,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.X	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.N,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.N,G.J,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.N,G.J,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.N,G.J,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.J,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.N,G.J,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.N,G.X,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.N,G.X,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.N,G.X,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.X	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.X,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.N,G.X,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.A	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.H,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+find:E.N,G.R,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+find:E.N,G.R,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+find:E.N,G.R,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.R,L.AEOF	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+find:E.N,G.R,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 340 to 700 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.N,G.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+find:E.J,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.J,G.-,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.A	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.N	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.J	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+find:E.J,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.A,L.NOLF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.X	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.J,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.X	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.J,G.J,L.-	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:E.J,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.J,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.J,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.J,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.J,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+find:E.J,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+find:E.J,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.J,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.J,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+find:E.J,G.H,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.J,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@0	
+find:E.J,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.J,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.J,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.J,G.R,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.J,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.R,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.J,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.J,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@2	
+find:E.J,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+find:E.J,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+find:E.X,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.X,G.-,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.A,L.A	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@3	
+find:E.X,G.A,L.N	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.A,L.J	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.A,L.X	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+find:E.X,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.A,L.NOLF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.X	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.X,G.N,L.-	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.X	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.H	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.X,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.X,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@3	
+find:E.X,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.X,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.X,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 249 ms
+find:E.X,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 249 ms
+find:E.X,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.X,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.X,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+find:E.X,G.H,L.R	pass	answer:b@3	unavailable@550	unavailable@850	answer:r3@0	0@3	
+find:E.X,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@2	
+find:E.X,G.H,L.AEOF	FAIL	answer:b@3	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.X,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.X,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:E.X,G.R,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.X,G.R,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.X,G.R,L.EOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.X,G.R,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.X,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+find:E.X,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+find:E.X,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@0	
+find:E.H,G.-,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.-,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.H,G.-,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+find:E.H,G.-,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 249 ms
+find:E.H,G.-,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.-,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.-,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+find:E.H,G.-,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.-,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@2	
+find:E.H,G.-,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.H,G.-,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.H,G.A,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.X	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.H,G.A,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.A,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.A,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.A,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.U,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.U,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:E.H,G.U,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.U,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.U,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.U,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.U,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.H,G.U,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.U,L.EOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.U,L.AEOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.U,L.NOLF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.N,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.X	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.H,G.N,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.N,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.N,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.N,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:E.H,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@3	
+find:E.H,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:E.H,G.J,L.EOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.H,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 249 ms
+find:E.H,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+find:E.H,G.H,L.N	FAIL	answer:b@3	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+find:E.H,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+find:E.H,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@3	
+find:E.H,G.H,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.H,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@0	
+find:E.H,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.H,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.H,G.R,L.-	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@3	
+find:E.H,G.R,L.A	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.R,L.U	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.R,L.N	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@3	
+find:E.H,G.R,L.J	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.R,L.X	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.R,L.H	pass	answer:b@3	answer:r1s@400	answer:r2@150	unavailable@850	0@1	
+find:E.H,G.R,L.R	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+find:E.H,G.R,L.EOF	pass	answer:b@3	answer:r1s@400	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.R,L.AEOF	pass	answer:b@2	answer:r1s@400	answer:r2@150	unavailable@0	1@2	
+find:E.H,G.R,L.NOLF	pass	answer:b@3	answer:r1s@400	answer:r2@150	unavailable@0	1@0	
+find:E.H,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+find:E.H,G.AEOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+find:E.H,G.NOLF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+find:E.R,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@1	0@1	
+find:E.R,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@2	
+find:E.R,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@3	
+find:E.R,G.-,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.A	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.N	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.J	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+find:E.R,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.A,L.NOLF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.N	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.X	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+find:E.R,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.X	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.R	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+find:E.R,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.R,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.H	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.R,G.X,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.X,L.EOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.R,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.R,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 249 ms
+find:E.R,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 249 ms
+find:E.R,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+find:E.R,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+find:E.R,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@3	
+find:E.R,G.H,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+find:E.R,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@2	
+find:E.R,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.R,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+find:E.R,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:E.R,G.R,L.H	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@850	0@1	
+find:E.R,G.R,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:E.R,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.R,L.AEOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@2	
+find:E.R,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+find:E.R,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+find:E.R,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@0	
+find:E.R,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@0	
+find:E.EOF	pass	answer:b@2	unavailable@100	unavailable@0	unavailable@0	1@0	
+find:E.AEOF	pass	answer:b@2	answer:r1e@100	unavailable@0	unavailable@0	1@2	
+find:E.NOLF	pass	answer:b@2	answer:r1e@100	unavailable@0	unavailable@0	1@2	
+find:line-at-the-bound	pass	answer:b@2	answer:bound@166	answer:r2@150	answer:r3@0	0@1	
+find:line-one-over-the-bound	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+find:long-alone	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+find:long-then-answer	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:answer-twice	FAIL	answer:b@2	answer:r1e@100	answer:dup@0	answer:r3@0	0@1	second: owed the answer `r2` at 90 to 300 ms, got the answer `dup` at 0 ms
+find:unknown-id-then-answer	FAIL	answer:b@2	answer:u@100	answer:r1e@4	answer:r3@0	0@1	first: owed the answer `r1e` at 45 to 255 ms, got the answer `u` at 100 ms | second: owed the answer `r2` at 90 to 300 ms, got the answer `r1e` at 4 ms
+find:bind-answer-again	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+find:every-discard-then-answer	FAIL	answer:b@2	answer:u@100	refusal:malformed_request@0	answer:r1e@0	0@1	first: owed the answer `r1e` at 50 to 260 ms, got the answer `u` at 100 ms | second: owed the answer `r2` at 90 to 300 ms, got the refusal `malformed_request` at 0 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1e` at 0 ms
+read:E.-,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.X	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.-,G.-,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.A,L.-	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@3	
+read:E.-,G.A,L.A	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.A,L.N	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.A,L.J	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+read:E.-,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.A,L.NOLF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.X	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.R	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.-,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.X	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.EOF	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.-,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.J,L.H	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.-,G.J,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.-,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.J,L.AEOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.-,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.-,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.-,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.-,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.-,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 249 ms
+read:E.-,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+read:E.-,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+read:E.-,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.-,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.-,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+read:E.-,G.H,L.R	pass	answer:b@3	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.-,G.H,L.EOF	pass	answer:b@3	unavailable@550	unavailable@250	unavailable@0	1@2	
+read:E.-,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.-,G.H,L.NOLF	FAIL	answer:b@3	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.-,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.-,G.R,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.-,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.R,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.-,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.-,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+read:E.-,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.-,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.A,G.-,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.-,L.A	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.-,L.U	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.-,L.N	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.-,L.J	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.-,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@3	
+read:E.A,G.-,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@3	
+read:E.A,G.-,L.R	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.-,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.-,L.AEOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.-,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.A,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.A,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.A,G.A,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.A,G.A,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@3	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.A,G.A,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@3	
+read:E.A,G.A,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.A,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.A,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.A,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.A,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@2	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.A,G.A,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.U,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.U,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.A,G.U,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.A,G.U,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.A,G.U,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.U,L.X	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.U,L.H	pass	answer:b@3	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.U,L.R	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.U,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.U,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.A,G.U,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.N,L.-	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.N,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.A,G.N,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.A,G.N,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.A,G.N,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.N,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.N,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.N,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@3	
+read:E.A,G.N,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.N,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.A,G.N,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.J,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.J,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.A,G.J,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.A,G.J,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.A,G.J,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.J,L.X	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.J,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.J,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.J,L.EOF	pass	answer:b@3	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.J,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@2	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.A,G.J,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.X,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.X,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.A,G.X,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.A,G.X,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.A,G.X,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.X,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.X,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.X,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.X,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.X,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.A,G.X,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.H,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.H,L.A	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.H,L.U	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.H,L.N	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.H,L.J	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.H,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.H,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.H,L.R	pass	answer:b@3	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.H,L.EOF	pass	answer:b@3	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.H,L.AEOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.H,L.NOLF	pass	answer:b@3	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.R,L.-	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.R,L.A	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.A,G.R,L.U	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:u@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.A,G.R,L.N	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	refusal:malformed_request@0	0@1	third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.A,G.R,L.J	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.R,L.X	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.R,L.H	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@850	0@1	
+read:E.A,G.R,L.R	pass	answer:b@2	answer:r1e@100	answer:r2@150	answer:r3@0	0@1	
+read:E.A,G.R,L.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.R,L.AEOF	FAIL	answer:b@2	answer:r1e@100	answer:r2@150	answer:r1l@0	1@0	third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.A,G.R,L.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.EOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.A,G.AEOF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@2	
+read:E.A,G.NOLF	pass	answer:b@2	answer:r1e@100	answer:r2@150	unavailable@0	1@0	
+read:E.U,G.-,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.J	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.H	FAIL	answer:b@3	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.-,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@3	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.U,G.A,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.U,G.A,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@3	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.U,G.A,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@3	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.X	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.A,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.U,G.A,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.U,G.U,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.U,G.U,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.U,G.U,L.J	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.X	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.H	FAIL	answer:b@3	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.U,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.U,G.U,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.U,G.N,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.U,G.N,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.U,G.N,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.N,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.U,G.N,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.U,G.J,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.U,G.J,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.U,G.J,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.H	FAIL	answer:b@3	answer:u@100	answer:r2@150	unavailable@850	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.J,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.U,G.J,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.U,G.X,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.U,G.X,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.U,G.X,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.X,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.U,G.X,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.H	FAIL	answer:b@3	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.R	FAIL	answer:b@3	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.H,L.NOLF	FAIL	answer:b@3	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.-	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.A	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.U,G.R,L.U	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.U,G.R,L.N	FAIL	answer:b@2	answer:u@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.U,G.R,L.J	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.X	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.H	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.R	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.R,L.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.U,G.R,L.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.EOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 340 to 700 ms, got the answer `u` at 100 ms
+read:E.U,G.AEOF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.U,G.NOLF	FAIL	answer:b@2	answer:u@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the answer `u` at 100 ms
+read:E.N,G.-,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.U	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.H	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.-,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.N,G.A,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.N,G.A,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.N,G.A,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@3	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.A,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.N,G.A,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.A	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.N,G.U,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.N,G.U,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.N,G.U,L.J	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.X	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.R	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.U,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.N,G.U,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.N,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.N,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.N,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.N,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.N,G.J,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.N,G.J,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.N,G.J,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.EOF	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.J,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.N,G.J,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.N,G.X,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.N,G.X,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.N,G.X,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.H	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.X,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.N,G.X,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.H	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.EOF	FAIL	answer:b@3	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.H,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.-	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.A	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `r1l` at 0 ms
+read:E.N,G.R,L.U	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:u@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the answer `u` at 0 ms
+read:E.N,G.R,L.N	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	refusal:malformed_request@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed the answer `r3` at 0 to 150 ms, got the refusal `malformed_request` at 0 ms
+read:E.N,G.R,L.J	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.X	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.H	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.R	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.R,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	answer:r1l@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms | third: owed `unavailable` at 0 to 1000 ms, got the answer `r1l` at 0 ms
+read:E.N,G.R,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.EOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 340 to 700 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.AEOF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@0	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.N,G.NOLF	FAIL	answer:b@2	refusal:malformed_request@100	answer:r2@150	unavailable@0	1@2	first: owed the answer `r1g` at 340 to 550 ms, got the refusal `malformed_request` at 100 ms
+read:E.J,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.J,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.-,L.U	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.J,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.-,L.H	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@850	0@3	
+read:E.J,G.-,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.A	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.N	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.J	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+read:E.J,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.A,L.NOLF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.X	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.J,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.X	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.J,G.J,L.-	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.A	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.J,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.J,L.EOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.X	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.J,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.J,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.J,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+read:E.J,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+read:E.J,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.J,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.J,G.H,L.H	pass	answer:b@3	unavailable@550	unavailable@850	unavailable@850	0@1	
+read:E.J,G.H,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.J,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@0	
+read:E.J,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.J,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.J,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.J,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.J,G.R,L.H	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.J,G.R,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.J,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.R,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.J,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.J,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+read:E.J,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.J,G.NOLF	pass	answer:b@3	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.X,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.X,G.-,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.-,L.NOLF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.A,L.A	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.A,L.U	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.A,L.N	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.A,L.J	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@3	
+read:E.X,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@3	
+read:E.X,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.A,L.NOLF	pass	answer:b@3	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.U,L.-	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.X	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.X,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.X	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.N,L.NOLF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.X,G.J,L.-	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.X,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.J,L.J	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.X,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@3	
+read:E.X,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.J,L.EOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.X,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.X,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.X,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.X,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.X,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 249 ms
+read:E.X,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+read:E.X,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.X,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.X,G.H,L.H	pass	answer:b@3	unavailable@550	unavailable@850	unavailable@850	0@3	
+read:E.X,G.H,L.R	pass	answer:b@3	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.X,G.H,L.EOF	pass	answer:b@3	unavailable@550	unavailable@250	unavailable@0	1@2	
+read:E.X,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.X,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.X,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.X,G.R,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.X,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.R,L.AEOF	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.X,G.EOF	pass	answer:b@3	unavailable@400	unavailable@0	unavailable@0	1@0	
+read:E.X,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.X,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.H,G.-,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.H,G.-,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@3	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.H,G.-,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+read:E.H,G.-,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+read:E.H,G.-,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.H,G.-,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.H,G.-,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+read:E.H,G.-,L.R	pass	answer:b@3	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.H,G.-,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@2	
+read:E.H,G.-,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.H,G.-,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.H,G.A,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.A,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.A,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.A,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.A,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.A,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.A,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.H,G.A,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.A,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.A,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.A,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.U,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.U,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.U,L.U	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.U,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.U,L.J	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.U,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.U,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.H,G.U,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.U,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.U,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.U,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.N,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.H,G.N,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.N,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.N,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.N,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.J,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.J,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.J,L.N	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.J,L.X	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.H,G.J,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.X,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.X,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.H,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.H,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.H,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.H,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 249 ms
+read:E.H,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 250 ms
+read:E.H,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.H,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.H,G.H,L.H	pass	answer:b@3	unavailable@550	unavailable@850	unavailable@850	0@1	
+read:E.H,G.H,L.R	pass	answer:b@3	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.H,G.H,L.EOF	pass	answer:b@2	unavailable@550	unavailable@250	unavailable@0	1@0	
+read:E.H,G.H,L.AEOF	FAIL	answer:b@3	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.H,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@0	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.H,G.R,L.-	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.R,L.A	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.R,L.U	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.R,L.N	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.R,L.J	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.R,L.X	pass	answer:b@2	answer:r1s@400	answer:r2@150	answer:r3@0	0@1	
+read:E.H,G.R,L.H	pass	answer:b@2	answer:r1s@400	answer:r2@150	unavailable@850	0@1	
+read:E.H,G.R,L.R	pass	answer:b@3	answer:r1s@400	answer:r2@150	answer:r3@0	0@3	
+read:E.H,G.R,L.EOF	pass	answer:b@2	answer:r1s@400	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.R,L.AEOF	pass	answer:b@2	answer:r1s@400	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.R,L.NOLF	pass	answer:b@2	answer:r1s@400	answer:r2@150	unavailable@0	1@0	
+read:E.H,G.EOF	pass	answer:b@3	unavailable@400	unavailable@0	unavailable@0	1@2	
+read:E.H,G.AEOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+read:E.H,G.NOLF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@2	
+read:E.R,G.-,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.R,G.-,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.-,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.-,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.-,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.A,L.-	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.A,L.A	pass	answer:b@3	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.A,L.U	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.A,L.N	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@3	
+read:E.R,G.A,L.J	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@3	
+read:E.R,G.A,L.X	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@3	
+read:E.R,G.A,L.H	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@850	0@1	
+read:E.R,G.A,L.R	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.A,L.EOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.A,L.AEOF	pass	answer:b@2	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.A,L.NOLF	pass	answer:b@3	answer:r1g@400	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.U,L.-	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.A	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.U	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@3	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.N	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.J	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.X	FAIL	answer:b@3	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.H	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.R	FAIL	answer:b@2	answer:u@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.EOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.AEOF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.U,L.NOLF	FAIL	answer:b@2	answer:u@400	answer:r2@150	unavailable@0	1@0	first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+read:E.R,G.N,L.-	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.A	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.U	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.N	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.J	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.X	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.H	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@850	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.R	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	answer:r3@0	0@1	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.EOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.AEOF	FAIL	answer:b@2	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.N,L.NOLF	FAIL	answer:b@3	refusal:malformed_request@400	answer:r2@150	unavailable@0	1@2	first: owed `unavailable` at 490 to 700 ms, got the refusal `malformed_request` at 400 ms
+read:E.R,G.J,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.A	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.U	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.R,G.J,L.R	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.J,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.J,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.J,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.X,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.U	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.J	pass	answer:b@3	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.H	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.R,G.X,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.X,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.X,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.X,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.H,L.-	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.R,G.H,L.A	FAIL	answer:b@2	unavailable@550	answer:r1l@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.R,G.H,L.U	FAIL	answer:b@2	unavailable@550	answer:u@250	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the answer `u` at 250 ms
+read:E.R,G.H,L.N	FAIL	answer:b@2	unavailable@550	refusal:malformed_request@249	answer:r3@0	0@1	second: owed `unavailable` at 790 to 1000 ms, got the refusal `malformed_request` at 249 ms
+read:E.R,G.H,L.J	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.R,G.H,L.X	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@3	
+read:E.R,G.H,L.H	pass	answer:b@2	unavailable@550	unavailable@850	unavailable@850	0@1	
+read:E.R,G.H,L.R	pass	answer:b@2	unavailable@550	unavailable@850	answer:r3@0	0@1	
+read:E.R,G.H,L.EOF	pass	answer:b@3	unavailable@550	unavailable@250	unavailable@0	1@2	
+read:E.R,G.H,L.AEOF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.R,G.H,L.NOLF	FAIL	answer:b@2	unavailable@550	answer:r1l@250	unavailable@0	1@2	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms
+read:E.R,G.R,L.-	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.R,L.A	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.R,L.U	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.R,L.N	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.R,L.J	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.R,L.X	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:E.R,G.R,L.H	pass	answer:b@3	unavailable@550	answer:r2@150	unavailable@850	0@1	
+read:E.R,G.R,L.R	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@3	
+read:E.R,G.R,L.EOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.R,L.AEOF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@0	
+read:E.R,G.R,L.NOLF	pass	answer:b@2	unavailable@550	answer:r2@150	unavailable@0	1@2	
+read:E.R,G.EOF	pass	answer:b@2	unavailable@400	unavailable@0	unavailable@0	1@0	
+read:E.R,G.AEOF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@0	
+read:E.R,G.NOLF	pass	answer:b@2	answer:r1g@400	unavailable@0	unavailable@0	1@2	
+read:E.EOF	pass	answer:b@2	unavailable@100	unavailable@0	unavailable@0	1@0	
+read:E.AEOF	pass	answer:b@2	answer:r1e@100	unavailable@0	unavailable@0	1@0	
+read:E.NOLF	pass	answer:b@2	answer:r1e@100	unavailable@0	unavailable@0	1@0	
+read:line-at-the-bound	pass	answer:b@2	answer:bound@161	answer:r2@150	answer:r3@0	0@1	
+read:line-one-over-the-bound	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:long-alone	pass	answer:b@2	unavailable@550	answer:r2@150	answer:r3@0	0@1	
+read:long-then-answer	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:answer-twice	FAIL	answer:b@2	answer:r1e@100	answer:dup@0	answer:r3@0	0@1	second: owed the answer `r2` at 90 to 300 ms, got the answer `dup` at 0 ms
+read:unknown-id-then-answer	FAIL	answer:b@2	answer:u@100	answer:r1e@4	answer:r3@0	0@3	first: owed the answer `r1e` at 45 to 255 ms, got the answer `u` at 100 ms | second: owed the answer `r2` at 90 to 300 ms, got the answer `r1e` at 4 ms
+read:bind-answer-again	pass	answer:b@2	answer:r1g@400	answer:r2@150	answer:r3@0	0@1	
+read:every-discard-then-answer	FAIL	answer:b@2	answer:u@100	answer:r1e@9	answer:r3@0	0@1	first: owed the answer `r1e` at 50 to 260 ms, got the answer `u` at 100 ms | second: owed the answer `r2` at 90 to 300 ms, got the answer `r1e` at 9 ms
+find:read-late-150	pass	answer:b@2	answer:r1e@145	answer:r2@150	answer:r3@0	0@1	
+find:read-late-450	pass	answer:b@2	answer:r1e@445	answer:r2@150	answer:r3@0	0@1	
+find:read-late-900	pass	answer:b@2	unavailable@557	answer:r2@488	answer:r3@0	0@1	
+find:unread-end-400	pass	answer:b@2	unavailable@394	unavailable@0	unavailable@0	1@0	
+bind:discards-then-bound	FAIL	refusal:malformed_request@2	-	-	-	0@1	Bind: owed the binding `right`, got refusal:malformed_request@2
+bind:unoffered-version	pass	ended@3	-	-	-	1@0	
+bind:end-of-output	pass	ended@2	-	-	-	1@0	
+bind:refused	pass	refusal:daemon_busy@2	-	-	-	0@1	

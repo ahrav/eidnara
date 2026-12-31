@@ -1,0 +1,3 @@
+indep-h414: 739 schedules, 739 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 23.1 s
+indep-h414-ends-with-gateway: 739 schedules, 739 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 219 in which the program ended behind its gateway's end, 22.7 s
+indep-h325: 739 schedules, 739 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 219 in which the program ended behind its gateway's end, 22.7 s

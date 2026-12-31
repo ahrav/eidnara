@@ -1,6 +1,6 @@
 //! A lower tester for the portable contract's client rules on time and on a provider that fails.
 //!
-//! `timed-tester run <out dir> <label> [--jobs N] [--only <text>] -- <program> [<argument>...]` starts the client
+//! `timed-tester run <out dir> <label> [--jobs N] [--only <text>] [--version-2] -- <program> [<argument>...]` starts the client
 //! program once for each schedule, as `ThroughProgram` of `portable-conformance` starts it: with a gateway command
 //! behind the program's own arguments. That command is this binary, `timed-tester gateway <spec file>`, which reads
 //! the program's request lines and plays one schedule of a provider's behaviour in time: answers inside the deadline,
@@ -52,14 +52,14 @@ fn main() {
         Some("gateway") if args.len() == 3 => gateway(Path::new(&args[2])),
         Some("run") => run(&args[2..]),
         Some("list") => {
-            for schedule in schedules() {
+            for schedule in schedules(args.iter().any(|arg| arg == "--version-2")) {
                 println!("{}", schedule.name);
             }
             0
         }
         _ => {
             eprintln!(
-                "usage: timed-tester run <out dir> <label> [--jobs N] [--only <text>] -- <program> [<argument>...]\n       timed-tester list\n       timed-tester gateway <spec file>"
+                "usage: timed-tester run <out dir> <label> [--jobs N] [--only <text>] [--version-2] -- <program> [<argument>...]\n       timed-tester list [--version-2]\n       timed-tester gateway <spec file>"
             );
             2
         }
@@ -79,6 +79,21 @@ fn fitting(request: &Value, mark: &str, id: Option<&str>) -> Value {
     };
     let id = id.map_or_else(|| body["request_id"].clone(), Value::from);
     match operation.as_str() {
+        // A Bind that offers version 2 is bound at it, and its capabilities list `write` for `memory`.
+        "bind"
+            if body["versions"]
+                .as_array()
+                .is_some_and(|offer| offer.contains(&json!(2))) =>
+        {
+            json!({
+                "request_id": id, "version": 2, "handle": format!("h-{mark}"),
+                "capabilities": [
+                    {"source": "memory", "operations": ["find", "read", "write"]},
+                    {"source": "host_records", "operations": ["find"], "candidates": true},
+                ],
+                "scope": {"workspace": body["workspace"], "principal": body["principal"]},
+            })
+        }
         "bind" => json!({
             "request_id": id, "version": 1, "handle": format!("h-{mark}"),
             "capabilities": [
@@ -101,6 +116,10 @@ fn fitting(request: &Value, mark: &str, id: Option<&str>) -> Value {
         "read" => json!({
             "request_id": id, "outcome": "changed", "key": format!("m-{mark}"),
             "revision": body["revision"].as_u64().unwrap_or(0) + 1,
+        }),
+        // A `put` of version 2: a new key and its first revision.
+        "write" => json!({
+            "request_id": id, "outcome": "written", "key": format!("m-{mark}"), "revision": 1,
         }),
         _ => json!({"request_id": id, "refusal": "malformed_request"}),
     }
@@ -187,6 +206,10 @@ fn tag(request: &Value) -> String {
         "bind" => "bind".to_owned(),
         "find" => text("query").rsplit(' ').next().unwrap_or("").to_owned(),
         "read" => text("key").trim_start_matches("k-").to_owned(),
+        "write" => {
+            let summary = body["put"]["content"]["summary"].as_str().unwrap_or("");
+            summary.rsplit(' ').next().unwrap_or("").to_owned()
+        }
         _ => String::new(),
     }
 }
@@ -473,7 +496,7 @@ fn action(at: u64, kind: &str, mark: &str) -> Value {
 
 /// Every schedule: for each operation, each choice of one event or none at each of the three instants, where an
 /// event that ends the output is the last, and the schedules written by hand below.
-fn schedules() -> Vec<Schedule> {
+fn schedules(version_2: bool) -> Vec<Schedule> {
     let free = ["-", "A", "U", "N", "J", "X", "H", "R"];
     let last = ["EOF", "AEOF", "NOLF"];
     let event = |slot: usize, letter: &str| -> Option<Value> {
@@ -496,7 +519,12 @@ fn schedules() -> Vec<Schedule> {
     };
     let prompt = json!([action(0, "answer", "b")]);
     let mut all = Vec::new();
-    for operation in ["find", "read"] {
+    // The schedules of `write`, a `put` of version 2, are run where the caller asks for them: the program is then a
+    // client of version 2, which the contract crate's own client is not.
+    for operation in ["find", "read", "write"] {
+        if operation == "write" && !version_2 {
+            continue;
+        }
         let mut letters: Vec<Vec<&str>> = Vec::new();
         for e in free.iter().chain(&last) {
             if last.contains(e) {
@@ -690,7 +718,7 @@ fn read_line(line: &[u8], id: &str) -> Option<Got> {
     }
     Some(match answer.get("outcome").and_then(Value::as_str) {
         Some("unavailable") => Got::Unavailable,
-        Some("changed") => {
+        Some("changed" | "written") => {
             marked(answer.get("key")).map_or_else(|| Got::Other(short()), Got::Answer)
         }
         _ => Got::Other(short()),
@@ -783,7 +811,8 @@ fn held(owed: &Owed, got: &Got, at: u64, name: &str) -> Option<String> {
     }
 }
 
-/// The line of a request that carries `tag`, by which the gateway knows it: in a Find's query and in a Read's key.
+/// The line of a request that carries `tag`, by which the gateway knows it: in a Find's query, in a Read's key and
+/// in the summary of a `write`'s `put`.
 /// A `long` Find carries candidates of `host_records` that make its line longer than a pipe takes whole.
 fn request_line(
     operation: &str,
@@ -801,6 +830,9 @@ fn request_line(
         json!({"find": {"request_id": id, "handle": handle, "query": format!("h461 {tag}"), "sources": ["memory", "host_records"], "limit": 4, "deadline_ms": deadline, "candidates": candidates}})
     } else if operation == "find" {
         json!({"find": {"request_id": id, "handle": handle, "query": format!("h461 {tag}"), "sources": ["memory"], "limit": 4, "deadline_ms": deadline}})
+    } else if operation == "write" {
+        json!({"write": {"request_id": id, "handle": handle, "source": "memory", "write_id": format!("w-{tag}"), "deadline_ms": deadline,
+            "put": {"content": {"category": "note", "summary": format!("h461 {tag}"), "rationale": ""}}}})
     } else {
         json!({"read": {"request_id": id, "handle": handle, "source": "memory", "key": format!("k-{tag}"), "revision": 3, "deadline_ms": deadline}})
     };
@@ -900,8 +932,13 @@ fn play(program: &[String], schedule: &Schedule, dir: &Path) -> Trace {
         Instant::now()
     };
     let wait = |ms: u64| Duration::from_millis(ms);
-    let bind = json!({"bind": {"request_id": "b-1", "versions": [1], "workspace": "ws-h461", "principal": "p-h461",
-        "host_session": "s-1", "sources": ["memory", "host_records"], "operations": ["find", "read"]}});
+    let (versions, operations) = if schedule.operation == "write" {
+        (json!([2]), json!(["find", "read", "write"]))
+    } else {
+        (json!([1]), json!(["find", "read"]))
+    };
+    let bind = json!({"bind": {"request_id": "b-1", "versions": versions, "workspace": "ws-h461", "principal": "p-h461",
+        "host_session": "s-1", "sources": ["memory", "host_records"], "operations": operations}});
     let sent = write(format!("{bind}\n"));
     let (got, at) = awaited(&lines, "b-1", sent, sent + wait(8000), &mut extras);
     trace.seen.push(("bind".to_owned(), got.clone(), at));
@@ -1068,7 +1105,7 @@ fn run(args: &[String]) -> i32 {
         .and_then(|jobs| jobs.parse().ok())
         .unwrap_or(32);
     let only = option("--only").cloned().unwrap_or_default();
-    let all: Vec<Schedule> = schedules()
+    let all: Vec<Schedule> = schedules(own.iter().any(|arg| arg == "--version-2"))
         .into_iter()
         .filter(|schedule| schedule.name.contains(&only))
         .collect();

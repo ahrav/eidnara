@@ -1,0 +1,98 @@
+reference: 1486 schedules, 1486 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 43.8 s
+planted-none: 1486 schedules, 1486 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 43.8 s
+planted-no_own_unavailable: 1486 schedules, 371 passed, 1115 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 257.0 s
+  find:E.-,G.-,L.-: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.A: first: owed `unavailable` at 490 to 700 ms, got the answer `r1l` at 800 ms
+  find:E.-,G.-,L.U: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.N: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.J: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.X: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.H: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.R: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+planted-no_grace: 1486 schedules, 183 passed, 1303 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 117.4 s
+  find:E.-,G.-,L.-: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.A: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.U: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.N: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.J: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.X: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.H: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms | third: `unavailable` came early, at 600 ms, owed at 790 to 1000 ms
+  find:E.-,G.-,L.R: first: `unavailable` came early, at 300 ms, owed at 490 to 700 ms
+planted-late_unavailable: 1486 schedules, 371 passed, 1115 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 193.4 s
+  find:E.-,G.-,L.-: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.A: first: owed `unavailable` at 490 to 700 ms, got the answer `r1l` at 800 ms
+  find:E.-,G.-,L.U: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.N: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.J: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.X: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms
+  find:E.-,G.-,L.H: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms | second: `unavailable` came late, at 2850 ms, owed at 790 to 1000 ms
+  find:E.-,G.-,L.R: first: `unavailable` came late, at 2550 ms, owed at 490 to 700 ms
+planted-fixed_request_id: 1486 schedules, 4 passed, 1482 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 130.1 s
+  find:E.-,G.-,L.-: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.A: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.U: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.N: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.J: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.X: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.H: ids: the request id `q` stands on 4 lines to one gateway process
+  find:E.-,G.-,L.R: ids: the request id `q` stands on 4 lines to one gateway process
+planted-any_id: 1486 schedules, 831 passed, 655 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 81.9 s
+  find:E.-,G.U,L.-: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.A: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.U: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.N: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.J: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.X: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.H: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+  find:E.-,G.U,L.R: first: owed `unavailable` at 490 to 700 ms, got the answer `u` at 400 ms
+planted-needs_line_feed: 1486 schedules, 1472 passed, 14 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 45.1 s
+  find:E.-,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+  find:E.U,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+  find:E.N,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+  find:E.J,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+  find:E.X,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+  find:E.R,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+  find:E.NOLF: first: owed the answer `r1e` at 40 to 250 ms, got `unavailable` at 100 ms
+  read:E.-,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 400 ms
+planted-no_line_bound: 1486 schedules, 1480 passed, 6 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 45.1 s
+  find:line-one-over-the-bound: first: owed `unavailable` at 490 to 700 ms, got the answer `over` at 161 ms
+  find:long-alone: first: owed `unavailable` at 490 to 700 ms, got the answer `long` at 191 ms
+  find:long-then-answer: first: owed the answer `r1g` at 340 to 550 ms, got the answer `long` at 191 ms
+  read:line-one-over-the-bound: first: owed `unavailable` at 490 to 700 ms, got the answer `over` at 162 ms
+  read:long-alone: first: owed `unavailable` at 490 to 700 ms, got the answer `long` at 189 ms
+  read:long-then-answer: first: owed the answer `r1g` at 340 to 550 ms, got the answer `long` at 191 ms
+planted-drops_lines_behind_end: 1486 schedules, 1458 passed, 28 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 47.5 s
+  find:E.-,G.AEOF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.-,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.U,G.AEOF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.U,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.N,G.AEOF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.N,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.J,G.AEOF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+  find:E.J,G.NOLF: first: owed the answer `r1g` at 340 to 550 ms, got `unavailable` at 420 ms
+planted-takes_unoffered_version: 1486 schedules, 1485 passed, 1 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 43.8 s
+  bind:unoffered-version: Bind: owed no line and the program's end, got answer:seven@3
+planted-dies_behind_end: 1486 schedules, 1417 passed, 69 failed, 0 passed only on the second run, 0 later requests not judged, 370 in which the program ended behind its gateway's end, 45.0 s
+  find:E.-,G.H,L.EOF: second: owed `unavailable` at 190 to 1000 ms, got the end of the program's output at 250 ms
+  find:E.-,G.H,L.AEOF: second: owed `unavailable` at 190 to 1000 ms, got the end of the program's output at 250 ms
+  find:E.-,G.H,L.NOLF: second: owed `unavailable` at 190 to 1000 ms, got the end of the program's output at 250 ms
+  find:E.-,G.EOF: first: owed `unavailable` at 340 to 700 ms, got the end of the program's output at 400 ms
+  find:E.U,G.H,L.EOF: second: owed `unavailable` at 190 to 1000 ms, got the end of the program's output at 250 ms
+  find:E.U,G.H,L.AEOF: second: owed `unavailable` at 190 to 1000 ms, got the end of the program's output at 250 ms
+  find:E.U,G.H,L.NOLF: second: owed `unavailable` at 190 to 1000 ms, got the end of the program's output at 250 ms
+  find:E.U,G.EOF: first: owed `unavailable` at 340 to 700 ms, got the end of the program's output at 400 ms
+planted-clock_behind_write: 1486 schedules, 1485 passed, 1 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 45.1 s
+  find:read-late-900: first: owed `unavailable` at 490 to 700 ms, got the answer `r1e` at 896 ms
+passthrough: 1486 schedules, 26 passed, 1460 failed, 0 passed only on the second run, 0 later requests not judged, 316 in which the program ended behind its gateway's end, 131.5 s
+  find:E.-,G.-,L.-: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms
+  find:E.-,G.-,L.A: first: owed `unavailable` at 490 to 700 ms, got the answer `r1l` at 800 ms
+  find:E.-,G.-,L.U: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms | extra: 1 line(s) that answer no request, the first: {"request_id":"zz-never-sent","results":[{"key":"m-u","revision":1,"source":"memory"}],"sources":[{"freshness":"current"
+  find:E.-,G.-,L.N: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms | extra: 1 line(s) that answer no request, the first: {"refusal":"malformed_request"} 
+  find:E.-,G.-,L.J: first: owed `unavailable` at 490 to 700 ms, got the line this is no JSON at 800 ms
+  find:E.-,G.-,L.X: first: owed `unavailable` at 490 to 700 ms, got the line ��{"request_id":"x"} at 800 ms
+  find:E.-,G.-,L.H: first: owed `unavailable` at 490 to 700 ms, got no line at 3550 ms | extra: 1 line(s) that answer no request, the first: {"request_id":"r-1","results":[{"key":"m-r1s","revision":1,"source":"memory"}
+  find:E.-,G.-,L.R: first: owed `unavailable` at 490 to 700 ms, got the line ],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]} at 800 ms
+indep-h133: 1486 schedules, 1486 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 44.9 s
+indep-h325: 1486 schedules, 1486 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 439 in which the program ended behind its gateway's end, 44.3 s
+indep-h414: 1486 schedules, 1486 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 0 in which the program ended behind its gateway's end, 45.2 s
+indep-h414-ends-with-gateway: 1486 schedules, 1486 passed, 0 failed, 0 passed only on the second run, 0 later requests not judged, 439 in which the program ended behind its gateway's end, 44.4 s

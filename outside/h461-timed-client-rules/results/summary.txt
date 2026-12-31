@@ -1,0 +1,26 @@
+program	schedules	failed	passed on the second run	first	second	third	Bind	ids	extra	end
+indep-h133	1486	0	0	0	0	0	0	0	0	0
+indep-h325	1486	0	0	0	0	0	0	0	0	0
+indep-h414-ends-with-gateway	1486	0	0	0	0	0	0	0	0	0
+indep-h414	1486	0	0	0	0	0	0	0	0	0
+passthrough	1486	1460	0	1420	5	616	2	0	1154	0
+planted-any_id	1486	655	0	544	66	145	1	0	0	0
+planted-clock_behind_write	1486	1	0	1	0	0	0	0	0	0
+planted-dies_behind_end	1486	69	0	21	48	0	0	0	0	0
+planted-drops_lines_behind_end	1486	28	0	28	0	0	0	0	0	0
+planted-fixed_request_id	1486	1482	0	0	50	24	0	1482	0	0
+planted-late_unavailable	1486	1115	0	1083	114	32	0	0	0	0
+planted-needs_line_feed	1486	14	0	14	0	0	0	0	0	0
+planted-no_grace	1486	1303	0	1285	128	130	0	0	0	0
+planted-no_line_bound	1486	6	0	6	0	0	0	0	0	0
+planted-no_own_unavailable	1486	1115	0	1083	0	32	0	0	0	0
+planted-none	1486	0	0	0	0	0	0	0	0	0
+planted-takes_unoffered_version	1486	1	0	0	0	0	1	0	0	0
+reference	1486	0	0	0	0	0	0	0	0	0
+
+a smallest set of schedules, found greedily, that fails every planted fault:
+  find:E.-,G.H,L.AEOF: planted-any_id planted-no_grace planted-dies_behind_end planted-late_unavailable planted-no_own_unavailable planted-fixed_request_id
+  find:E.-,G.NOLF: planted-needs_line_feed planted-drops_lines_behind_end
+  bind:unoffered-version: planted-takes_unoffered_version
+  find:line-one-over-the-bound: planted-no_line_bound
+  find:read-late-900: planted-clock_behind_write
