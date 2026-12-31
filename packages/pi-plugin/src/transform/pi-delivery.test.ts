@@ -857,6 +857,30 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("tells a person who has memory off of no memory where the requests are refused", async () => {
+        writeUserConfig({ ...CHAIN, memory: { enabled: false } });
+        const { call } = daemon(() => {
+            throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            await harness.session.prompt("first");
+            await harness.session.prompt("second");
+            expect(notices.filter((said) => said.includes("nothing more of this session"))).toEqual(
+                [
+                    "Eidnara can take in nothing more of this session, since something in it has a form that Eidnara does not read. It gets no new summary from here on; the conversation itself stays as it was. A new session has summaries again; where it says the same, another plugin is the cause. Eidnara's log says what it is.",
+                ],
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     // Rejects a way out that the notice names and that does not lead out.
     it("goes on with memory and summaries once /tree has left a message with half of a character behind", async () => {
         writeUserConfig(CHAIN);

@@ -1203,12 +1203,18 @@ const REFUSED_REMEDIES = {
 
 /**
  * What the user reads where `outcome` names a cause for which the session's requests are refused, shown once in the
- * session, and in its status for as long as it stands so.
+ * session, and in its status for as long as it stands so. Where `memoryEnabled`, the instance's own reading of
+ * `memory.enabled`, is `false`, it tells of the summaries alone.
  */
 export function refusedNotice(
     outcome: TransformPassOutcome,
     harness: keyof typeof HALF_REMEDIES,
+    memoryEnabled?: boolean,
 ): string | undefined {
+    if (memoryEnabled === false)
+        return refusedNotice(outcome, harness)
+            ?.replace(/ and (?:the |no )?memory|, also what you mark[^,]*/g, "")
+            .replace("has both again", "has summaries again");
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "failed") {

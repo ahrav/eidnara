@@ -12318,6 +12318,61 @@ describe("eidnara hook", () => {
         expect(causes).toStrictEqual([undefined, said("form"), undefined, undefined]);
     });
 
+    // The daemon here is one of an earlier build, which answers with a block all the same.
+    it("tells a person who has memory off of no memory where the requests are refused", async () => {
+        useTempDataHome("hook-refused-memory-off-");
+        const liveSessionState = createLiveSessionState();
+        let code: string | undefined;
+        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+        const text = `${HISTORY}\n\n<project-memory>\nmem_1: A rule.\n</project-memory>`;
+        const fake = createFakeModuleClient(({ body }) => {
+            if (code) throw new HostCallError("terminal", "refused", code);
+            return recipeResponse(body, [
+                { info: { role: "user" }, parts: [{ type: "text", text }] },
+            ]);
+        });
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            history_summarizer: FOLDING_SUMMARIZER,
+            memory: { enabled: false },
+        } as unknown as EidnaraDeps["config"];
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ liveSessionState, config, rustModeModuleClient: fake.client }),
+            ),
+        );
+        const messages = installOneRawMessage("ses-off");
+        const told: unknown[] = [];
+        for (const says of [
+            undefined,
+            "transform_failed",
+            "transform_failed",
+            "transform_failed",
+        ]) {
+            code = says;
+            const info = { id: `m-${messages.length + 1}`, role: "user", sessionID: "ses-off" };
+            messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
+            expect(JSON.stringify(output).includes("project-memory")).toBe(says === undefined);
+            told.push(liveSessionState.standingNotices.get("ses-off"));
+        }
+        expect(told).toEqual([
+            undefined,
+            undefined,
+            undefined,
+            "Eidnara could not prepare the last three requests of this session, so they went out with the summary that it had, and nothing new. The conversation itself stays as it was. Where a message in it is the cause, a new session has summaries again. Eidnara's log has the reason.",
+        ]);
+        const said = (refusedFor: "form" | "changed" | "failed", servedLastApplied: boolean) =>
+            refusedNotice({ kind: "declined", servedLastApplied, refusedFor }, "pi", false);
+        expect([said("form", true), said("changed", false), said("failed", false)]).toEqual([
+            "Eidnara can take in nothing more of this session, since something in it has a form that Eidnara does not read. It keeps the summary that it has, and gets nothing new. A new session has summaries again; where it says the same, another plugin is the cause. Eidnara's log says what it is.",
+            "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary from here on; the conversation itself stays as it was. Without that extension the session has summaries again.",
+            "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries. The conversation itself stays as it was. Where a message in it is the cause, a new session has summaries again. Eidnara's log has the reason.",
+        ]);
+    });
+
     describe("a session whose summaries keep failing", () => {
         const SESSION = "ses-failing";
         /** A hook whose `pass` sends a request of `sessionID` that the daemon answers with `says`. */
@@ -12933,7 +12988,10 @@ describe("eidnara hook", () => {
         }
     });
 
-    it("says behind a mark that a refused session keeps the block that it was served, and in no other", async () => {
+    it.each([
+        [undefined, true],
+        [false, false],
+    ])("says behind a mark that a refused session keeps the block that it was served, and in no other: memory.enabled %p", async (enabled, keeps) => {
         const connectionFile = join(useTempDataHome("hook-mark-refused-"), "host.json");
         writeFileSync(connectionFile, "{}");
         const kernel = new FakeKernel();
@@ -12965,6 +13023,7 @@ describe("eidnara hook", () => {
                         protected_tags: 3,
                         cache_ttl: "5m",
                         host: { connection_file: connectionFile },
+                        ...(enabled === undefined ? {} : { memory: { enabled } }),
                     },
                 }),
             ),
@@ -12992,7 +13051,8 @@ describe("eidnara hook", () => {
             await ask(true);
             expect(await mark(`mark_stale ${object_id} --yes`)).not.toContain(BLOCK_STAYS);
             for (const _ of [1, 2]) await ask(false);
-            expect(await mark(`mark_stale ${object_id}`)).toEndWith(`\n\n${BLOCK_STAYS}`);
+            const behind = await mark(`mark_stale ${object_id}`);
+            expect(behind.endsWith(`\n\n${BLOCK_STAYS}`)).toBe(keeps);
             await ask(true);
             expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
         } finally {

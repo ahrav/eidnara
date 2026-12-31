@@ -1462,7 +1462,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            const refused = outcome && refusedNotice(outcome, "pi");
+            const refused = outcome && refusedNotice(outcome, "pi", deps.config.memory.enabled);
             const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
             if (refused && !ctx.signal?.aborted) {

@@ -1874,7 +1874,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             return;
         }
-        const refused = refusedNotice(outcome, "opencode");
+        const refused = refusedNotice(outcome, "opencode", deps.config.memory?.enabled);
         const before = declined.peek(sessionId);
         // The status names the present cause, and the one before it no longer.
         if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
@@ -2005,6 +2005,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         offersCapture: (sessionId) => !captureDisabled(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
+            if (deps.config.memory?.enabled === false) return false;
             const last = declined.peek(sessionId);
             return last?.refusedFor !== undefined && last.servedLastApplied;
         },
