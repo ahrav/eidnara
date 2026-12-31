@@ -211,3 +211,29 @@ fn every_source_class_names_a_publisher_and_an_end_as_the_binary_holds_them() {
         );
     }
 }
+
+/// What the daemon writes for a reader that it does not ship, as writer and reader. The pair fails when either side
+/// changes, so the change that gives a reader its first caller reads the writer's row again.
+const WRITTEN_FOR_A_READER_NOT_SHIPPED: &[(&str, &str)] = &[
+    // The `reachable_from` anchor of a captured memory, and the engine that holds a memory to its anchor.
+    (
+        "daemon::memory_capture::cite::anchor_spec",
+        "kernel::applicability::engine::ApplicabilityEngine::evaluate",
+    ),
+    // The alignment projection, which a commit that changes a decision rebuilds, and its read.
+    (
+        "kernel::slice::alignment::rebuild_alignment_tx",
+        "kernel::open::KernelStore::alignment_as_of",
+    ),
+];
+
+/// It fails a pair whose writer the binary no longer holds, which is then a row to take out, and one whose reader it
+/// holds, which is then no such pair.
+#[test]
+fn what_the_daemon_writes_for_a_reader_that_it_does_not_ship_is_named() {
+    let linked = linked();
+    for (writer, reader) in WRITTEN_FOR_A_READER_NOT_SHIPPED {
+        assert!(holds(&linked, writer), "the binary does not hold {writer}");
+        assert!(!holds(&linked, reader), "the binary holds {reader}");
+    }
+}
