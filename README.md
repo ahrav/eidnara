@@ -325,7 +325,8 @@ sessions, and a long session keeps working inside its context window where the h
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
   statements. `opencode session delete` at a shell does so too in a folder where the plugin is on, and waits two seconds
-  at most for the daemon's answer.
+  at most for the daemon's answer. The session's id stays with these statements, and, for at least 30 days, in a note of
+  the delete that holds no text.
   Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
@@ -662,7 +663,9 @@ directory you start in, or in your own. Releases up to `eidnara-2026.12.29` do n
 [another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
 the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
-you use the newer release again.
+you use the newer release again. A release from before this one does not read the note of a delete: a session that you
+deleted and brought back can have its earlier messages read for memory again, or its new ones refused. Begin a new
+session in its place.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does: answer `Choose a summarizer
@@ -890,7 +893,7 @@ What a fresh install does:
   Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
-  that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
+  that session can offer the messages again. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
   said from the store of sources, which keeps it that long and which a drop leaves as it is, so they can send what you
   dropped and change a memory by it. The review of one memory that is under way at that moment goes on. What a model has
@@ -1645,7 +1648,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
   of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
   as memories of the project, and can quote what a command printed. The session's id stays with these memories, with
-  the paths of files that the session used, and in a record without text of which memories it was shown. [Erasing one
+  the paths of files that the session used, and in a record without text of which memories it was shown, and, for at
+  least 30 days, in a note of the delete that holds no text. [Erasing one
   memory](#erasing-one-memory) says how one of these memories goes. A session that you made of this one by `/fork` or
   `/clone` has the messages up to that point as its own: delete it in the same way.
 - What it leaves out: a session that you used in two projects, and it says how many those are; one whose folder is
@@ -1657,7 +1661,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.
 - A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you
-  type there until its daemon starts again, or 4,096 other sessions were deleted. That Pi also writes a file at the
+  typed there ahead of the delete, and takes what you type behind it as new. It knows the delete for at least 30 days:
+  what the agent said in a file that you put back later than that can be read again. That Pi also writes a file at the
   old place, which Pi itself does not list. The command shows the session again once you have closed that Pi and
   removed that file by hand.
 
