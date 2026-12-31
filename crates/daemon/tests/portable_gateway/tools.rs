@@ -952,8 +952,11 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
 /// and `end`. No tool and no method sends either: each as a tool's name is an unknown tool, as a method an unknown
 /// method, and the contract's own line of each is no request of the protocol, where a mode that hands the line on to the
 /// gateway answers the contract's word. Behind them the alias still answers `denied` and no record, and the Find of the
-/// bound workspace the same results and reports. A mode that takes `reach` or `end` for a tool or a method, with the
-/// handle it holds itself, serves the alias or ends the binding.
+/// bound workspace the same results and reports. The launch's binding keeps `memory` alone, so the gateway denies a
+/// `reach` of the alias whoever sends it, and the alias's report cannot tell a `reach` that was handed on from none: the
+/// log does, which holds an `answered` line for the launch and for each Find and for no line between them. A mode that
+/// takes `reach` or `end` for a tool or a method, with the handle it holds itself, logs the gateway's answer to it, and
+/// one that takes `end` ends the binding too.
 #[tokio::test]
 async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let daemon = Daemon::start().await;
@@ -1005,7 +1008,10 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
         (&behind["results"], &behind["sources"]),
         (&ahead["results"], &ahead["sources"])
     );
-    assert_eq!(server.finish().0, 0);
+    let (status, _, log) = server.finish();
+    assert_eq!(status, 0, "{log}");
+    let words = ["bound", "complete", "denied", "complete"];
+    assert_eq!(outcomes(&log), words, "{log}");
 }
 
 /// A statement that `alice` keeps for herself in a project is found and read only through a launch that maps the
