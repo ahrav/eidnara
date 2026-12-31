@@ -13,7 +13,7 @@
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -540,12 +540,106 @@ enum Ranked {
     Candidate(usize, FindResult),
 }
 
+/// How [`ranking`] orders the records of a version 2 Find that hold equally many terms. A prototype of the outside
+/// seat h451, for measurement alone: the variable `EIDNARA_PROTOTYPE_MERGE` of the gateway's process chooses the rule,
+/// and with no such variable, with another value or on a version 1 binding the order is the one the contract document
+/// states of this build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Merge {
+    /// Every memory ahead of every candidate, and the candidates by their keys.
+    Tip,
+    /// The records of the source that stands earlier in the Find's `sources` first, the candidates in the order they
+    /// were sent in.
+    Sources,
+    /// One record of each source in turn, the sources in the order of the Find's `sources`, the candidates in the order
+    /// they were sent in.
+    RoundRobin,
+    /// The next record of the source that has the fewest records in the list so far, of two such sources the one that
+    /// stands earlier in the Find's `sources`, the candidates in the order they were sent in.
+    LeastServed,
+}
+
+impl Merge {
+    /// The rule of this process, read once.
+    fn chosen() -> Self {
+        static CHOSEN: OnceLock<Merge> = OnceLock::new();
+        *CHOSEN.get_or_init(
+            || match std::env::var("EIDNARA_PROTOTYPE_MERGE").as_deref() {
+                Ok("sources") => Self::Sources,
+                Ok("round-robin") => Self::RoundRobin,
+                Ok("least-served") => Self::LeastServed,
+                _ => Self::Tip,
+            },
+        )
+    }
+}
+
+/// The order of one list under another rule than [`Merge::Tip`], as positions of `records`. Each entry of
+/// `records` is a record's count of terms and the place of its source in the Find's `sources`; the records are laid
+/// source by source, each source's in that source's own order. More terms stand first under each rule. Of records
+/// that hold equally many, [`Merge::Sources`] puts those of the earlier source first, and [`Merge::RoundRobin`] takes
+/// the first of each source, then the second of each, and so on, the earlier source first in each turn.
+/// [`Merge::LeastServed`] takes, record by record, the next one of the source that has the fewest records in the list
+/// so far, those of more terms among them, and of two such sources the earlier one. A source's own records keep their
+/// order under each.
+fn merged(merge: Merge, records: &[(usize, usize)]) -> Vec<usize> {
+    if merge == Merge::LeastServed {
+        return least_served(records);
+    }
+    let mut turns: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    let turn_of: Vec<usize> = records
+        .iter()
+        .map(|&record| {
+            let turn = turns.entry(record).or_default();
+            *turn += 1;
+            *turn
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..records.len()).collect();
+    order.sort_by_key(|&position| {
+        let (matched, place) = records[position];
+        let turn = if merge == Merge::RoundRobin {
+            turn_of[position]
+        } else {
+            0
+        };
+        (Reverse(matched), turn, place)
+    });
+    order
+}
+
+/// The order of [`Merge::LeastServed`], as [`merged`] states it. So where two sources each hold a record with as many
+/// terms as the last record of a cut of two or more, the cut holds a record of each: the source with none so far takes
+/// the first place of that count, or where neither has one, the two first places are one of each.
+fn least_served(records: &[(usize, usize)]) -> Vec<usize> {
+    // The positions of the records of each count, more terms first, by the place of their source and in the list's order.
+    let mut waiting: BTreeMap<Reverse<usize>, BTreeMap<usize, VecDeque<usize>>> = BTreeMap::new();
+    for (position, &(matched, place)) in records.iter().enumerate() {
+        let of_count = waiting.entry(Reverse(matched)).or_default();
+        of_count.entry(place).or_default().push_back(position);
+    }
+    let mut served: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut order = Vec::with_capacity(records.len());
+    for of_count in waiting.values_mut() {
+        while let Some((&place, queue)) = of_count
+            .iter_mut()
+            .filter(|(_, queue)| !queue.is_empty())
+            .min_by_key(|(place, _)| (served.get(*place).copied().unwrap_or(0), **place))
+        {
+            order.extend(queue.pop_front());
+            *served.entry(place).or_default() += 1;
+        }
+    }
+    order
+}
+
 /// The best of the candidates of `query`, within its limit, in rank order, each under the key and at the revision it was
 /// sent with, or `None` where the budget ended before they were decided. A candidate that holds none of the terms is no
-/// result, and of two that hold equally many the one with the lower key in byte order stands first. The budget is read
+/// result, and of two that hold equally many the one with the lower key in byte order stands first, or under another
+/// `merge` than [`Merge::Tip`] the one that was sent first. The budget is read
 /// ahead of the query's terms, before each candidate and once behind the ranking. Nothing is sent to the daemon and
 /// nothing is kept.
-fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
+fn candidates(query: &Query<'_>, budget: &Budget<'_>, merge: Merge) -> Option<Vec<Ranked>> {
     let lasts = || (!budget.left().is_zero()).then_some(());
     lasts()?;
     let sent = query.request.candidates.as_deref().unwrap_or_default();
@@ -563,7 +657,18 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
             id: candidate.key.as_bytes(),
         });
     }
-    let ranked = rank_counted(query.limit(), &counted)
+    let order = if merge == Merge::Tip {
+        rank_counted(query.limit(), &counted)
+    } else {
+        // The order they were sent in is the host's own ranking of them, and a stable sort by the count keeps it.
+        let mut order: Vec<usize> = (0..counted.len())
+            .filter(|&position| counted[position].matched > 0)
+            .collect();
+        order.sort_by_key(|&position| Reverse(counted[position].matched));
+        order.truncate(query.limit());
+        order
+    };
+    let ranked = order
         .into_iter()
         .map(|position| {
             let result = FindResult {
@@ -820,7 +925,14 @@ pub(crate) async fn search<D: Daemon>(
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
         return unavailable();
     };
-    let candidates = has_candidates.then(|| candidates(query, &budget)).flatten();
+    let merge = if query.orders_by_key {
+        Merge::chosen()
+    } else {
+        Merge::Tip
+    };
+    let candidates = has_candidates
+        .then(|| candidates(query, &budget, merge))
+        .flatten();
     let of_candidates = (candidates.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
     let Ok((memories, mut reports, snapshot)) =
@@ -831,7 +943,18 @@ pub(crate) async fn search<D: Daemon>(
     let mut waiting: Vec<Vec<(usize, Memory)>> = sources.iter().map(|_| Vec::new()).collect();
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
-    let list = ranking(memories, candidates.unwrap_or_default());
+    let place_of = |name: &str| {
+        let named = query.request.sources.iter().position(|it| it == name);
+        named.unwrap_or(usize::MAX)
+    };
+    let places: Vec<usize> = sources.iter().map(|it| place_of(it.name)).collect();
+    let list = ranking(
+        memories,
+        candidates.unwrap_or_default(),
+        merge,
+        &places,
+        place_of,
+    );
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
     let parted = match list.get(limit.saturating_sub(1)..=limit) {
         Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
@@ -936,9 +1059,34 @@ pub(crate) async fn search<D: Daemon>(
 /// the lower object id, which on a version 2 binding [`keys`] replaces by the key.
 /// The candidates keep the order they are given in. `memories` are laid in the order of their
 /// sources, each source's in rank order, and the sort is stable.
-fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) -> Vec<Ranked> {
+///
+/// Under another `merge` than [`Merge::Tip`] the order is [`merged`]'s: `places` holds the place of each source of
+/// memory in the Find's `sources` and `place_of` gives that of a candidate's source. Two equal memories of one source
+/// then stand apart wherever another source's record takes the turn between them, and [`search`] looks up the equal
+/// memories that the cut parts only where they stand next to each other: the prototype leaves that case as it is.
+fn ranking(
+    memories: Vec<(usize, Memory)>,
+    candidates: Vec<Ranked>,
+    merge: Merge,
+    places: &[usize],
+    place_of: impl Fn(&str) -> usize,
+) -> Vec<Ranked> {
     let ranked = |(position, memory)| Ranked::Memory(position, memory);
     let mut list: Vec<Ranked> = memories.into_iter().map(ranked).chain(candidates).collect();
+    if merge != Merge::Tip {
+        let records: Vec<(usize, usize)> = list
+            .iter()
+            .map(|record| match record {
+                Ranked::Memory(position, memory) => (memory.matched, places[*position]),
+                Ranked::Candidate(matched, result) => (*matched, place_of(&result.source)),
+            })
+            .collect();
+        let mut slots: Vec<Option<Ranked>> = list.into_iter().map(Some).collect();
+        let order = merged(merge, &records).into_iter();
+        return order
+            .filter_map(|position| slots[position].take())
+            .collect();
+    }
     list.sort_by_key(|record| match record {
         Ranked::Memory(_, memory) => (Reverse(memory.matched), Reverse(Some(memory.recency))),
         Ranked::Candidate(matched, _) => (Reverse(*matched), Reverse(None)),
@@ -1609,5 +1757,25 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// Three memories that hold one term, a candidate that holds two and two candidates that hold one, laid as
+    /// [`ranking`] lays them: the memories of the source in place 0, then the candidates of the source in place 1, each
+    /// source's in its own order. The expected orders are worked by hand from the three rules' sentences. A rule that
+    /// let the count of terms fall behind the source or the turn would not put position 3 first, one that took the
+    /// turns by position in the whole list would not alternate, and one that forgot the places a source took among the
+    /// records of more terms would give `LeastServed` the order of `RoundRobin`.
+    #[test]
+    fn equal_counts_stand_by_source_in_turn_or_by_fewest_places_and_more_terms_stand_first() {
+        let records = [(1, 0), (1, 0), (1, 0), (2, 1), (1, 1), (1, 1)];
+        assert_eq!(merged(Merge::Sources, &records), [3, 0, 1, 2, 4, 5]);
+        assert_eq!(merged(Merge::RoundRobin, &records), [3, 0, 4, 1, 5, 2]);
+        // The candidate of two terms is the first record of its source, so the memories take the two places behind it.
+        assert_eq!(merged(Merge::LeastServed, &records), [3, 0, 1, 4, 2, 5]);
+        // The same records with the candidates' source named first in the Find.
+        let swapped = [(1, 1), (1, 1), (1, 1), (2, 0), (1, 0), (1, 0)];
+        assert_eq!(merged(Merge::Sources, &swapped), [3, 4, 5, 0, 1, 2]);
+        assert_eq!(merged(Merge::RoundRobin, &swapped), [3, 4, 0, 5, 1, 2]);
+        assert_eq!(merged(Merge::LeastServed, &swapped), [3, 0, 4, 1, 5, 2]);
     }
 }
