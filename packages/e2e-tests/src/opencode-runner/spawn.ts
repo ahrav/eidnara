@@ -125,12 +125,12 @@ export interface SpawnOptions {
     bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
-/** The ports to pick from. They lie below those that Linux (from 32768) and macOS (from 49152) give to a listener on port 0. */
+/** The ports to pick from. By default Linux gives a listener on port 0 one from 32768 on, and macOS one from 49152 on. */
 const SERVE_PORTS = { from: 20_000, count: 12_000 };
 
 /**
- * A free port for an `opencode serve`, which binds it seconds later. A peer that listens on port 0 in between cannot take
- * it, and `waitForReady` would take that peer's 404 for a server that is up.
+ * A free port for an `opencode serve`, which binds it seconds later. A peer that listens on port 0 in between does not
+ * get it, where the system has its default range, and `waitForReady` would take that peer's 404 for a server that is up.
  */
 async function pickFreePort(): Promise<number> {
     for (let tries = 0; tries < SERVE_PORTS.count; tries++) {
