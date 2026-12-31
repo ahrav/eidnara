@@ -14,6 +14,8 @@
 #![cfg(unix)]
 
 mod support;
+#[path = "capture_late_extraction/typed_time.rs"]
+mod typed_time;
 
 use daemon::kernel_route_fixtures::{
     intent, memory_decision_spec, route_identity, verify_decision,
@@ -209,19 +211,23 @@ async fn assert_kept_for_search(daemon: &KernelDaemon, words: &str, categories: 
 }
 
 /// Queues one message.
-async fn offer_on(
+async fn offer_on(daemon: &KernelDaemon, route: (RouteHandle, &str), message: (&str, &str, &str)) {
+    offer_at(daemon, route, message, None).await;
+}
+
+/// [`offer_on`] with the time that the harness gives the message, where it gives one.
+async fn offer_at(
     daemon: &KernelDaemon,
     (route, session): (RouteHandle, &str),
     (id, role, text): (&str, &str, &str),
+    typed_at_ms: Option<i64>,
 ) {
-    let offered = daemon
-        .call_on(
-            route,
-            json!({"method": "memory.capture", "session_id": session, "messages": [
-                {"id": id, "role": role, "text": text},
-            ]}),
-        )
-        .await;
+    let mut message = json!({"id": id, "role": role, "text": text});
+    if let Some(typed_at_ms) = typed_at_ms {
+        message["created_at_ms"] = json!(typed_at_ms);
+    }
+    let request = json!({"method": "memory.capture", "session_id": session, "messages": [message]});
+    let offered = daemon.call_on(route, request).await;
     assert_eq!(
         offered["jobs"].as_array().map(Vec::len),
         Some(1),
@@ -1535,14 +1541,23 @@ async fn a_statement_that_the_session_review_stored_is_a_later_statement() {
 
 /// The correction is queued by a route that names no principal, and the first statement by one that names "alice",
 /// whose queue is another. The correction is then no later statement for hers: her statement is stored as any other,
-/// though her answer names the correction. The control is the same on a route with no principal.
+/// though her answer names the correction. The control is the same on a route with no principal. Both hold with the
+/// times that the harnesses give the two as well, where her own queue holds no row of the correction, whose record
+/// holds a later time than her statement's.
 #[tokio::test]
 async fn a_message_that_another_principals_route_queued_is_no_later_statement() {
     if ran_in_a_child("a_message_that_another_principals_route_queued_is_no_later_statement") {
         return;
     }
-    for (principal, kept) in [(Some("alice"), 0), (None, 1)] {
+    kernel::test_clock::step(10 * MINUTE_MS);
+    let cases = [(Some("alice"), 0), (None, 1)];
+    for ((principal, kept), is_timed) in cases
+        .into_iter()
+        .flat_map(|case| [(case, false), (case, true)])
+    {
         let daemon = start().await;
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() as i64;
+        let typed_at_ms = |minutes: i64| is_timed.then_some(now + minutes * MINUTE_MS);
         let route = RouteHandle {
             channel: 13,
             epoch: 1,
@@ -1555,8 +1570,9 @@ async fn a_message_that_another_principals_route_queued_is_no_later_statement() 
         ));
         let hers = (route, "her-session");
         let opencode = (bind_opencode(&daemon).await, SECOND);
-        offer_on(&daemon, hers, ("typed-1", "user", FIRST)).await;
-        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        offer_at(&daemon, hers, ("typed-1", "user", FIRST), typed_at_ms(1)).await;
+        let correction = ("typed-2", "user", CORRECTION);
+        offer_at(&daemon, opencode, correction, typed_at_ms(2)).await;
         extract_on(&daemon, opencode, no_links).await;
         let prompt = extract_on(&daemon, hers, replaces).await;
         assert!(offered(&prompt)[0].0.contains(CORRECTION), "{prompt}");
@@ -1567,7 +1583,7 @@ async fn a_message_that_another_principals_route_queued_is_no_later_statement() 
         assert_eq!(
             read.matches("typed_before").count(),
             kept,
-            "{principal:?}: {read}"
+            "{principal:?}, timed: {is_timed}: {read}"
         );
         daemon.shutdown().await;
     }

@@ -612,7 +612,7 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one,
+    /// more than one, a `write` whose `category` is white space alone,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
@@ -1067,10 +1067,12 @@ impl CaptureForm {
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
+/// space.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
+        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }

@@ -20,6 +20,7 @@ pub(crate) mod kept_lists;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
+mod reference;
 pub mod serving;
 mod show;
 pub(crate) mod state;
@@ -38,7 +39,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::{UnitOutcome, UnitRunner};
 use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
-pub(crate) use project::ProjectBinding;
+pub(crate) use project::{ProjectBinding, root_digest};
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
 
 /// Directory under the managed data directory holding `kernel.sqlite` and
@@ -131,8 +132,15 @@ impl Phase {
     }
 }
 
+/// The claims of capture work that wait for the store's open at a time. The daemon declares them to the host.
+pub(crate) const OPEN_WAITS: usize = 16;
+
 pub(crate) struct KernelOpenCoordinator {
     phase: AtomicU8,
+    /// Wakes whoever waits in [`Self::open_ended`].
+    opened: tokio::sync::Notify,
+    /// Admits those that wait there: each holds a task of the host's general pool, which other requests need.
+    open_waits: tokio::sync::Semaphore,
     /// Also serializes phase transitions against health publication, so a
     /// sample cannot overwrite the block a concurrent transition published.
     slot: Mutex<Option<Arc<KernelStore>>>,
@@ -167,6 +175,8 @@ impl KernelOpenCoordinator {
     pub(crate) fn new() -> Self {
         Self {
             phase: AtomicU8::new(Phase::Starting as u8),
+            opened: tokio::sync::Notify::new(),
+            open_waits: tokio::sync::Semaphore::new(OPEN_WAITS),
             slot: Mutex::new(None),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
@@ -277,6 +287,19 @@ impl KernelOpenCoordinator {
         self.phase().state()
     }
 
+    /// Waits until the store is no longer starting, whether it opened or not. No later phase leads back there. With
+    /// [`OPEN_WAITS`] others waiting it waits for nothing.
+    pub(crate) async fn open_ended(&self) {
+        let Ok(_waits) = self.open_waits.try_acquire() else {
+            return;
+        };
+        // Made ahead of the look at the phase, so that a change behind the look wakes it.
+        let opened = self.opened.notified();
+        if self.phase() == Phase::Starting {
+            opened.await;
+        }
+    }
+
     pub(crate) fn background_sampler_enabled(&self) -> bool {
         self.background_sampler.load(Ordering::Acquire)
     }
@@ -324,6 +347,7 @@ impl KernelOpenCoordinator {
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
         *slot = Some(Arc::new(store));
         self.phase.store(Phase::Ready as u8, Ordering::Release);
+        self.opened.notify_waiters();
     }
 
     /// Phase first, then slot: a reader that still sees `Ready` may finish
@@ -338,6 +362,7 @@ impl KernelOpenCoordinator {
         self.eligibility_cache().clear();
         self.uploads().clear();
         self.publish_phase();
+        self.opened.notify_waiters();
     }
 
     /// Opens the kernel store under `root`, waiting through a held lease and trying again
@@ -1944,7 +1969,8 @@ mod tests {
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
 /// ([`crate::named_files::is_reserved_id`]), an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]), an id of a source
+/// marks ([`crate::block_order::is_reserved_id`]), an id of a host's
+/// reference ([`reference::is_reserved_id`]), an id of a source
 /// publication's evidence, of a capture job's anchor, of a captured file or
 /// of a memory's classification, or an id a route derives for a row of its own: a
 /// scope's under [`project::SCOPE_ID_PREFIX`] or a domain's under
@@ -1958,6 +1984,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
+        || reference::is_reserved_id(id)
         || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
         || id.starts_with(crate::memory_capture::cite::ANCHOR_OBJECT_ID_PREFIX)
         || id.starts_with(crate::memory_reviewer::project_text::CAPTURE_OBJECT_ID_PREFIX)
@@ -1967,10 +1994,17 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes
-/// and changes: the named-file recorder's or the block-order judging's.
+/// and changes: the named-file recorder's, the block-order judging's, or
+/// that of the hosts' references, which two operations of `kernel.commit`
+/// of their own reach.
 /// `kernel.commit` refuses a caller's row in one and a caller's change of
 /// one of its rows, artifact ingest refuses an artifact that names one, and
 /// the search projection publishes none of its rows.
 pub(crate) fn is_daemon_record_domain(domain_id: &str) -> bool {
-    domain_id == crate::named_files::DOMAIN_ID || domain_id == crate::block_order::DOMAIN_ID
+    [
+        crate::named_files::DOMAIN_ID,
+        crate::block_order::DOMAIN_ID,
+        reference::DOMAIN_ID,
+    ]
+    .contains(&domain_id)
 }

@@ -1659,6 +1659,9 @@ fn a_statement_record_publishes_no_units_and_its_memory_publishes_all_three() {
         standing_mark.exclusions,
         [ClaimExclusion::OutsideMemoryDomain]
     );
+    let reference = units("hrp-1", "host-references", "host_reference");
+    assert!(reference.units.is_empty(), "{:?}", reference.units);
+    assert_eq!(reference.exclusions, [ClaimExclusion::OutsideMemoryDomain]);
     let memory = units("mem-1", MEMORY, "PROJECT_RULES");
     assert_eq!(memory.units.len(), 3);
     assert!(memory.exclusions.is_empty());

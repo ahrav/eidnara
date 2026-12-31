@@ -465,6 +465,7 @@ fn parse_opencode_transcript(
     let mut terminal: Option<BackendTerminal> = None;
     // An accepted step can have no report. A repeated filter stop cannot replace that first result.
     let mut step_report = None;
+    let mut was_filtered = false;
     for (index, line) in stdout.split(|byte| *byte == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -564,6 +565,7 @@ fn parse_opencode_transcript(
                 if terminal.as_ref() == Some(&content_filter_stop())
                     && (failure == content_filter_stop() || is_connection_lost(&failure))
                 {
+                    was_filtered = true;
                     terminal = Some(failure);
                     continue;
                 }
@@ -583,9 +585,16 @@ fn parse_opencode_transcript(
             _ => return Err(format!("unknown event type at line {line_no}")),
         }
     }
-    let Some(terminal) = terminal else {
+    let Some(mut terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
+    // A model that wrote text was reached, and so was a provider whose filter stopped the answer. The connection was lost behind that.
+    if (was_filtered || !events.is_empty())
+        && let BackendTerminal::Failed(error) = &mut terminal
+        && backend::is_provider_unreached(&error.message)
+    {
+        error.message = subprocess::connection_lost(Harness::OpenCode, "");
+    }
     // A filter stop admits no answer. If a different failure won, it cannot take that step's tally.
     if terminal == content_filter_stop() {
         events.clear();
@@ -965,17 +974,25 @@ mod tests {
                 "a later step must not supply or replace the first step's tally"
             );
         }
-        for (cause, message) in [
-            ("read ECONNRESET", "connection to the provider failed"),
-            (
-                "connect ECONNREFUSED 127.0.0.1:9",
-                "could not reach the provider",
-            ),
+        // The model wrote or finished a step, or the provider's filter stopped it, ahead of the lost connection. So it was reached whatever the cause says.
+        let cause = |cause| error("UnknownError", cause);
+        let refused = "connect ECONNREFUSED 127.0.0.1:9";
+        for lost in [
+            vec![text(), step("content-filter"), cause("read ECONNRESET")],
+            vec![text(), step("content-filter"), cause(refused)],
+            vec![step("content-filter"), cause(refused)],
+            vec![text(), cause(refused)],
+            vec![filtered(), cause(refused)],
+            vec![filtered(), cause(refused), cause(refused)],
         ] {
-            let lost = [text(), step("content-filter"), error("UnknownError", cause)];
             let told = ended(subprocess::SubprocessEnd::Exited(1), &lost).expect("it is told");
             assert!(!backend::is_provider_stop(&told.message), "{told:?}");
-            assert!(told.message.contains(message), "{told:?}");
+            assert_eq!(
+                told.message,
+                "opencode connection to the provider failed or broke off before it exited with status 1",
+                "{lost:?}"
+            );
+            assert!(!backend::is_provider_unreached(&told.message), "{lost:?}");
         }
         for lines in [
             vec![step("other")],
@@ -1299,6 +1316,18 @@ mod tests {
             told.message,
             "opencode provider reported an error (status 400) before it exited with status 1"
         );
+        for (said, unreached) in [("Unable to connect", true), ("Connection reset", false)] {
+            let line = serde_json::json!({
+                "type": "error",
+                "error": {"name": "UnknownError", "data": {"message": said}},
+            });
+            let ended = ended(Exited(1), &[line]).expect("the error is told");
+            assert_eq!(
+                backend::is_provider_unreached(&ended.message),
+                unreached,
+                "{ended:?}"
+            );
+        }
         assert!(backend::is_provider_answer(&told.message));
         assert!(
             !backend::is_provider_reported_failure(&told.message),
