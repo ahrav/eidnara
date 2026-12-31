@@ -9800,7 +9800,7 @@ mod memory_switch {
         }
     }
 
-    /// What the bytes of a refused file say of `memory.enabled`, row by row, each worked by hand from docs/host-wire-protocol.md. Each is read behind an accepted `true`, for either tier. The last member says whether memory stays on by that version. The earlier version's other switches stay in each row, and the refusal names that version as the one that decides only where it does. A search for the text of the opt-out, a scan of one depth alone, one that holds the depth of the first `memory` or of the last alone, one that ends at a byte that is no UTF-8, one that a closing brace too many stops, one by which the last of two keys wins, and one that takes a quotation mark behind any backslash for part of its string fail here. So does a daemon that takes a `true` in the bytes for a yes: with nothing held, and behind an accepted `false`, each row reads off.
+    /// What the bytes of a refused file say of `memory.enabled`, row by row, each worked by hand from docs/host-wire-protocol.md. Each is read behind an accepted `true`, for either tier. The last member says whether memory stays on by that version. The earlier version's other switches stay in each row, and the refusal names that version as the one that decides only where it does. A search for the text of the opt-out, a scan of one depth alone, one that holds the depth of the first `memory` or of the last alone, one that ends at a byte that is no UTF-8, one that a closing brace too many stops, one by which the last of two keys wins, and one that takes a quotation mark behind any backslash for part of its string fail here. So do a scan of files with broken syntax alone, one that decodes an escape in a name or takes a name without quotation marks, one that pairs a closing mark with an opening one of its own kind, and one that takes a `true` as the value of `memory` for a yes. So does a daemon that takes a `true` in the bytes for a yes: with nothing held, and behind an accepted `false`, each row reads off.
     #[test]
     fn a_refused_file_turns_memory_off_where_its_bytes_say_so() {
         let limit = usize::try_from(MAX_CONFIG_TIER_BYTES).unwrap();
@@ -9883,6 +9883,18 @@ mod memory_switch {
                 true,
             ),
             text(r#"{"Enable": false"#, true),
+            // A file that parses and is refused for the key that the daemon does not take is scanned as one that does not parse.
+            text(
+                r#"{"$serde_json::private::RawValue":1,"memory":{"enabled":false}}"#,
+                false,
+            ),
+            // A name counts as it is written: no escape is decoded, and one without quotation marks is no key.
+            text(r#"{"memory":{"en\u0061bled":false}"#, true),
+            text(r#"{"memory":{enabled:false}"#, true),
+            // A closing bracket ends the innermost open brace or bracket, as a closing brace does.
+            text(r#"{"memory":{"x":1],"enabled":false}"#, true),
+            text(r#"{"memory":{"x":{"y":1],"enabled":false}"#, false),
+            text(r#"{"memory": true"#, false),
         ];
         for (tier, user_tier) in [("user", true), ("project", false)] {
             for (name, bytes, on) in &rows {

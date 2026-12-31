@@ -1529,7 +1529,9 @@ async fn a_binding_that_reached_sixteen_workspaces_holds_one_connection() {
 /// configuration holds the other value then, which the Bind's own source keeps. An alias mapped while the
 /// project's own configuration turns memory off finds and reads nothing of it until its binding ends, while the source
 /// beside it answers from its own memory in either order, and one mapped
-/// behind the change back finds the memory that stood there all along.
+/// behind the change back finds the memory that stood there all along. The last alias is mapped while the project's
+/// file says `false` and lacks its last brace, behind a version that the daemon accepted with memory on: it finds and
+/// reads nothing, and a daemon that goes by the accepted version alone serves it.
 #[tokio::test]
 async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
     let daemon = Daemon::start().await;
@@ -1546,6 +1548,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         (&own_tier, None, ON),
         (&user, Some(ON), OFF),
         (&user, Some(OFF), ON),
+        (&own_tier, Some(ON), &OFF[..OFF.len() - 1]),
     ] {
         if let Some(at_bind) = at_bind {
             switch_memory(&daemon, &project, tier, at_bind).await;
