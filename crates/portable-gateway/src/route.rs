@@ -468,7 +468,9 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
-        body["since"] = json!({"object_id": object_id, "revision": revision});
+        let decisions_of = crate::MEMORY_DOMAIN;
+        body["since"] =
+            json!({"object_id": object_id, "revision": revision, "decisions_of": decisions_of});
         route.call(&body, limit).await
     }
 
