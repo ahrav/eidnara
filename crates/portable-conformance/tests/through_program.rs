@@ -219,8 +219,11 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
 /// A program that hands on each answer line as its gateway wrote it, as `env` in the client's place does, fails its
 /// Bind behind far ends that add to the line, in a text that names the program and the first place of the addition: the
 /// third entry of the first capability's `operations`, behind `find` and `read`, and a member whose value a JSON reader
-/// refuses. A failure of the wrapped provider behind the example client stays the provider's. Rejects a form that
-/// calls the first two failures the provider's, that names no place, an empty one or another entry, and one that calls
+/// refuses, and behind far ends that write lines ahead of the true one, the first of them a refusal under no request id,
+/// in a text that names the program and the request id. A failure of the wrapped provider behind the example client stays
+/// the provider's. Rejects a form that
+/// calls the first two failures the provider's, that names no place, an empty one or another entry, one that gives the
+/// third in the suite's own words with no party, and one that calls
 /// each failure behind a program the program's.
 #[test]
 fn a_varied_failure_names_the_member_and_the_program() {
@@ -239,6 +242,14 @@ fn a_varied_failure_names_the_member_and_the_program() {
             Variation::Members,
             1,
             format!("{kept} `varied_ahead`"),
+        ),
+        (
+            "env".into(),
+            Variation::Discarded,
+            1,
+            "the program failed: the client's program delivered an answer that the contract has it \
+             discard, for its request id, which is none that its request holds"
+                .to_owned(),
         ),
         (
             "/missing".into(),

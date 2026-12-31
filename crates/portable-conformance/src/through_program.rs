@@ -447,6 +447,14 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         wait: Duration,
         asked: Option<&str>,
     ) -> Result<A, ProviderError> {
+        // The request id that the step's line yields, which a client's answer to it carries. Behind far ends that write
+        // lines for a client to discard ahead of the true one, the first of them a refusal under no request id, an answer
+        // under another id, or under none, is such a line handed on.
+        let discards = self.vary.contains(&Variation::Discarded);
+        let yielded = match decode_request(line) {
+            Ok(request) => Some(request.request_id().to_owned()),
+            Err(refused) => refused.request_id,
+        };
         let read = (self.answer_line(gateway, line, wait)).and_then(|line| {
             // The derived read holds no bound, so it takes a value outside its own that the program hands on.
             let read = || {
@@ -461,7 +469,14 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 let seen = &self.running[gateway].seen;
                 (seen.not_a_decoy(read, asked, "the client's program")).map_err(by_program)?;
             }
-            decoded(&line, "the program's").map_err(by_program)
+            let mut answer: A = decoded(&line, "the program's").map_err(by_program)?;
+            if discards && yielded.is_some() && *answer.id() != yielded {
+                let said =
+                    "delivered an answer that the contract has it discard, for its request id";
+                let none = "which is none that its request holds";
+                return Err(by_program(format!("the client's program {said}, {none}")));
+            }
+            Ok(answer)
         });
         // The far end's failure is the step's, whatever the program wrote or did behind it.
         let failure =
