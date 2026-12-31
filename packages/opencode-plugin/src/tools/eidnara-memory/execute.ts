@@ -1047,12 +1047,17 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         let answer = renderCommit(action, result, [], written);
         // The key is spent under another digest: other arguments, an earlier build's delivery, or a revise or a merge under this tool-call id. Where a row stands under the id that this call writes under, the refusal names it.
         if (isKeySpent(result)) {
+            // A create derives nothing from the store, so an earlier build's create of these arguments sent this delivery's own operations: its receipt answers them also where another call has changed the memory since. A create of other arguments has other operations, and is refused again.
+            const own: CommitOperation[] = [{ op: "insert_decision", spec }];
+            const earlier = await earlierBuildDelivery(client, createMutation, [], own);
+            if (earlier) return renderCommit(action, earlier, [], written);
             const read = await readMemoryRows(client, signal, [spec.object_id]);
             const row = read.ok
                 ? read.rows.find(({ object }) => object.object_id === spec.object_id)
                 : undefined;
-            // An earlier build's create wrote the row at revision 1, for the reader that this call names, with the words that this call states; its generated expiry is the row's.
+            // Only an expiry that the earlier build generated on another day makes its operations other ones. The row that it wrote keeps that expiry: at revision 1, for the reader that this call names, with the words that this call states.
             if (
+                generatedExpiry &&
                 row?.decision &&
                 row.object.source_revision === 1 &&
                 isOwnRow(row) === isOwn &&
@@ -1062,8 +1067,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 const { summary, rationale } = row.decision.payload;
                 const stored = { ...spec, payload: { summary, rationale } };
                 const operations: CommitOperation[] = [{ op: "insert_decision", spec: stored }];
-                const earlier = await earlierBuildDelivery(client, createMutation, [], operations);
-                if (earlier) return renderCommit(action, earlier, [], written);
+                const earlierDay = await earlierBuildDelivery(
+                    client,
+                    createMutation,
+                    [],
+                    operations,
+                );
+                if (earlierDay) return renderCommit(action, earlierDay, [], written);
             }
             if (row) answer = `${answer} ${unmatchedWriteText(spec.object_id)}`;
         }

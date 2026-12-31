@@ -154,11 +154,11 @@ describe("the ids of a write", () => {
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
         const again = await call("create", { category: "NAMING", content: CONTENT });
         expect(again).toStartWith("Error: The operation key was already used");
-        // No row stands under the id that this build derives, so no commit of that build's bytes follows the refusal.
+        // The create, and behind its refusal the same operations under the digest that a build before `statedDigest` took of them: that build's ids held no root, so its receipt answers neither.
         const keys = transport.calls
             .filter(({ method }) => method === "kernel.commit")
             .map(({ body }) => (body as Commit).intent.operation_key);
-        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
         const got = await call("get", { objectIds: [objectId] });
         expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
@@ -247,6 +247,36 @@ describe("the ids of a write", () => {
         expect(answer).toContain(
             `A call with this tool-call id has already written ${sent.objectId}.`,
         );
+        expect(JSON.stringify([...kernel.objects])).toBe(stored);
+    });
+
+    // Rejects a create that is known again by the row it wrote alone: the build before this one answered its own second delivery from the receipt also where another call had changed the memory since, so a build that asks the row first knows less than that one did.
+    test.each([
+        "revise",
+        "archive",
+    ] as const)("a create that the build before this one delivered answers as already applied behind another call's %s of its memory", async (other) => {
+        const args: EidnaraMemoryArgs = { category: "NAMING", content: "Both." };
+        const scratch = harness();
+        const sent = JSON.parse(await run(scratch.client, "create", args, "call-1")) as CommitReply;
+        const { operations } = scratch.transport.calls[0]?.body as {
+            operations: CommitOperation[];
+        };
+        const { kernel, client } = harness();
+        const first = await client.commit({
+            actor: EIDNARA_MEMORY_ACTOR,
+            operationId: `${SESSION}\u001fcall-1`,
+            cause: "call-1",
+            operations,
+        });
+        expect(first.state.kind).toBe("available");
+        const change = other === "revise" ? { content: "Another call's words." } : {};
+        const moved = JSON.parse(
+            await run(client, other, { objectId: sent.objectId, ...change }, "call-other"),
+        ) as CommitReply;
+        expect(moved.outcome).toBe("applied");
+        const stored = JSON.stringify([...kernel.objects]);
+        const again = JSON.parse(await run(client, "create", args, "call-1")) as CommitReply;
+        expect(again).toEqual({ ...sent, outcome: "already applied" });
         expect(JSON.stringify([...kernel.objects])).toBe(stored);
     });
 
