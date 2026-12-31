@@ -176,3 +176,27 @@ echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
 begin 50-records-of-one-means-alone "every record but those of the means none is removed, as a run in which each arm with a tool broke"
 find "$REC" -name '*.jsonl' ! -name '*-none.jsonl' -delete; both "$D"; finish
 echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
+
+# ---- added 13:20 UTC: the other refusals of one record that docs/evaluator.md lists, and of the report's other inputs ----
+begin 51-upkeep-of-another-kind "a-fresh-none.jsonl: the second task's upkeep is a log's, where the harness alone has none"
+edit_line "$REC/a-fresh-none.jsonl" 3 '.upkeep={log:{bytes:1}}'; both "$D"; finish
+begin 52-processor-time-falls "a-fresh-eidnara.jsonl: the second task's processor_ms is 5, below the 10 of the first"
+edit_line "$REC/a-fresh-eidnara.jsonl" 3 '.upkeep.index.processor_ms=5'; both "$D"; finish
+begin 53-product-calls-miscounted "a-fresh-eidnara.jsonl: the first task states product_calls 1 and holds no call of the product"
+edit_line "$REC/a-fresh-eidnara.jsonl" 2 '.upkeep.index.product_calls=1'; both "$D"; finish
+begin 54-censored-at-another-time "a-fresh-keyed.jsonl: the first task is censored at the hard deadline with elapsed_ms 5, where the deadline is 300000"
+edit_line "$REC/a-fresh-keyed.jsonl" 2 '.censored="hard_deadline_ms"|.elapsed_ms=5'; both "$D"; finish
+begin 55-task-named-twice "a-fresh-keyed.jsonl: the second row names the task of the first"
+edit_line "$REC/a-fresh-keyed.jsonl" 3 '.task="h436-port"'; both "$D"; finish
+begin 56-manifest-asks-an-arm-twice "the manifest's asked holds the cell a, fresh twice"
+edit_json "$REC/manifest.json" '.asked += [.asked[0]]'; both "$D"; finish
+begin 57-manifest-lists-the-workflow-twice "the manifest's workflows holds h436-own-workflow twice"
+edit_json "$REC/manifest.json" '.workflows += [.workflows[0]]'; both "$D"; finish
+FIXTURE="$HERE/../crates/eval-core/testdata/compare/run-invented-report"
+begin 58-two-isolation-records-of-one-case "isolation/ holds the repository's invented record of case 1 on the build twice, under two names"
+mkdir "$D/isolation"; cp "$FIXTURE/isolation/case-1-build.json" "$D/isolation/case-1-build.json"; cp "$FIXTURE/isolation/case-1-build.json" "$D/isolation/case-1-build-again.json"; both "$D"; finish
+begin 59-isolation-record-cut-short "isolation/ holds the repository's invented record of case 1 cut 20 bytes before its end"
+mkdir "$D/isolation"; f="$FIXTURE/isolation/case-1-build.json"; head -c $(( $(wc -c < "$f") - 20 )) "$f" > "$D/isolation/case-1-build.json"; both "$D"; finish
+begin 60-fault-registry-that-is-none "fault-cases.tsv holds one line of the operator's notes"
+echo "h436: a note, no registry" > "$D/fault-cases.tsv"; both "$D"; finish
+echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
