@@ -728,6 +728,8 @@ enum Fault {
     ReadSourceKindAnother,
     ReadLineageAnother,
     ReadLabelDropped,
+    /// A fault of one situation, outside `FAULTS`: the label is left out of a Read through an alias that a `reach` mapped.
+    ReadOfAnAliasLabelDropped,
     ReadCategoryAnother,
     ReadRationaleLonger,
     ReadAuthorDropped,
@@ -931,6 +933,9 @@ impl<P: Provider> Provider for Planted<P> {
                     true
                 }
                 Fault::ReadLabelDropped => provenance.label.take().is_some(),
+                Fault::ReadOfAnAliasLabelDropped if class(&request.request.source) == "other" => {
+                    provenance.label.take().is_some()
+                }
                 Fault::ReadCategoryAnother => {
                     content.category.push_str("-ANOTHER");
                     true
@@ -1370,46 +1375,6 @@ fn outside_h465_the_planted_faults_that_a_whole_run_passes_on_what_this_build_li
     }
     std::fs::write(out.join("planted-runs.tsv"), text).expect("the lines are written");
 }
-/// A wrong build that the standing tests pass and the comparison rejects, shown on a real build of this commit: its
-/// Reads carry no label. The standing run of version 2's directory, `passes_but_for_the_operations_it_does_not_list`,
-/// passes on it, since no case file of that directory that this build is served states the label of a Read's content.
-/// Held to the scripted provider answer by answer, the same build parts in every file whose Read answers a content.
-#[test]
-fn outside_h465_a_real_build_whose_reads_carry_no_label_passes_the_standing_run_of_version_2() {
-    let fault = Fault::ReadLabelDropped;
-    let build = Build::new();
-    let mut planted = Planted {
-        inner: build.provider(),
-        fault,
-        changed: Vec::new(),
-    };
-    super::version_2::passes_but_for_the_operations_it_does_not_list(&mut planted, "outside-h465");
-    let changed = planted
-        .changed
-        .iter()
-        .filter(|changed| **changed > 0)
-        .count();
-    planted.inner.stop().expect("the daemon stops");
-    assert_eq!(build.state(), "stopped", "the run left its daemon running");
-
-    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    let model = ScriptedProvider::optional_operations().with_write();
-    let (model, _) = shown(model, &cases);
-    let build = Build::new();
-    let planted = Planted {
-        inner: build.provider(),
-        fault,
-        changed: Vec::new(),
-    };
-    let (wrong, mut planted) = shown(planted, &cases);
-    planted.inner.stop().expect("the daemon stops");
-    assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    let both = |at: &usize| model.passed[*at] && wrong.passed[*at];
-    let parted = (0..cases.len()).filter(both);
-    let parted = parted.filter(|at| parts(&model.answers[*at], &wrong.answers[*at]).is_some());
-    // The standing run holds two cases of its own beside the 83 files, and each reads a content.
-    assert_eq!((changed, parted.count()), (30, 28));
-}
 /// The case files of this seat, `outside/h465/cases`: each states what the ledger and the planted faults showed that no
 /// file of the two directories holds. All four pass on the scripted provider. A real build of this commit passes the two
 /// that it is served, and is not served the two that need a `write` or a `capture`. And a build whose Reads carry no
@@ -1466,4 +1431,86 @@ fn outside_h465_the_case_files_of_this_seat_on_both_runners_and_on_a_build_with_
         "{failed:?}"
     );
     assert!(!report.passed);
+}
+/// Runs the standing run of version 2's directory on a real build with the planted fault, which passes or panics, and then
+/// holds a second such build to the scripted provider answer by answer. Returns the count of the run's cases with a
+/// changed answer, whether an answer changed in one of the three files of the directory that the standing comparison of
+/// the shared cases carries, and the count of files at which the comparison parts.
+fn standing_and_compared(fault: Fault) -> (usize, bool, usize) {
+    let build = Build::new();
+    let mut planted = Planted {
+        inner: build.provider(),
+        fault,
+        changed: Vec::new(),
+    };
+    super::version_2::passes_but_for_the_operations_it_does_not_list(&mut planted, "outside-h465");
+    planted.inner.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    let changed = planted
+        .changed
+        .iter()
+        .filter(|changed| **changed > 0)
+        .count();
+    let dir = fixtures_version_2_dir();
+    let mut files: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the directory lists")
+        .map(|entry| entry.expect("an entry").file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    let carried = [
+        "shared-case-2-in-a-repository-under-a-scan-bound.json",
+        "shared-case-2-in-a-repository.json",
+        "shared-case-3-transient-input.json",
+    ];
+    let seen = carried.iter().any(|name| {
+        let at = files
+            .iter()
+            .position(|file| file == name)
+            .expect("the shared file");
+        planted.changed[at] > 0
+    });
+
+    let cases = load_cases(&dir).expect("the cases load");
+    let model = ScriptedProvider::optional_operations().with_write();
+    let (model, _) = shown(model, &cases);
+    let build = Build::new();
+    let planted = Planted {
+        inner: build.provider(),
+        fault,
+        changed: Vec::new(),
+    };
+    let (wrong, mut planted) = shown(planted, &cases);
+    planted.inner.stop().expect("the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    let both = |at: &usize| model.passed[*at] && wrong.passed[*at];
+    let parted = (0..cases.len()).filter(both);
+    let parted = parted.filter(|at| parts(&model.answers[*at], &wrong.answers[*at]).is_some());
+    (changed, seen, parted.count())
+}
+
+/// A real build whose Reads carry no label passes the standing run of version 2's directory, since no case file of the
+/// directory that this build is served states the label of a Read's content; the run holds two cases of its own beside
+/// the 83 files, and each reads a content. Of the standing tests over the case files, the comparison of the shared cases
+/// alone sees this build, in one of the three files of the directory that it carries. Held to the scripted provider
+/// answer by answer over every file, the build parts in 28.
+#[test]
+fn outside_h465_a_real_build_whose_reads_carry_no_label_passes_the_standing_run_of_version_2() {
+    assert_eq!(
+        standing_and_compared(Fault::ReadLabelDropped),
+        (30, true, 28)
+    );
+}
+
+/// A wrong build that every standing test over the case files passes on a real build of this commit: its Reads through
+/// an alias that a `reach` mapped carry no label. The standing run of version 2's directory passes, and no answer changes
+/// in a file that the comparison of the shared cases carries, since the lane's runner sends no `reach`. Held to the
+/// scripted provider answer by answer over every file that both pass, the build parts in each file that reads a content
+/// through an alias.
+#[test]
+fn outside_h465_a_real_build_whose_reads_of_an_alias_carry_no_label_passes_every_standing_run() {
+    assert_eq!(
+        standing_and_compared(Fault::ReadOfAnAliasLabelDropped),
+        (13, false, 13)
+    );
 }
