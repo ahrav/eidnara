@@ -1,0 +1,36 @@
+
+## t01 person p3, a fresh HOME, source capture on: the first session starts the daemon; Hello. at once, then two messages 20 s apart (talk-a)  [18:23:12 UTC]
+$ /usr/bin/bun walk.ts talk talk-a /data/tsw/tmp/h457.uzp8jB/p3/work/shop In\ this\ project\ we\ always\ run\ the\ smoke\ test\ with\ the\ qvx07zed\ profile\ before\ a\ merge. Please\ look\ at\ the\ dravik\ file\ with\ me\ later\ today.
+--- stdout
+{"opened":"/data/tsw/tmp/h457.uzp8jB/p3/work/shop","file":"/data/tsw/tmp/h457.uzp8jB/p3/.pi/agent/sessions/--data-tsw-tmp-h457.uzp8jB-p3-work-shop--/2026-12-31T18-22-20-027Z_01a2cd56-af7a-7393-8b1a-b50c195b3d2e.jsonl","id":"01a2cd56-af7a-7393-8b1a-b50c195b3d2e","toldAtOpen":[]}
+{"typed":"Hello.","answered":"Noted."}
+{"typed":"In this project we always run the smoke test with the qvx07zed profile before a merge.","answered":"Noted."}
+{"typed":"Please look at the dravik file with me later today.","answered":"Noted."}
+{"extractorNamed":1,"of":1}
+{"command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,745 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 25 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h457.uzp8jB/p3/work/shop\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Dec 31, 2026, 6:22 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 3 calls, 8,639 tokens read, 147 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"command":"/eidnara-memory-mark list","said":"[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h457.uzp8jB/p3/work/shop, page 1 of 1.\n\n- mem_b660691c995bfb0877222ac42ae80814\n  block: User stated: In this project we always run the smoke test with the qvx07zed profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,745 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 25 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Proje","[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h457.uzp8jB/p3/work/shop, page 1 of 1.\n\n- mem_b660691c995bfb0877222ac42ae80814\n  block: User stated: In this project we always run the smoke test with the qvx07zed profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to th"]}
+--- stderr
+--- status 0
+
+## t02 the evidence rows of the session's messages: Hello. (typed at once), the two typed 20 s and 40 s later  [18:23:15 UTC]
+$ /usr/bin/bun /home/tsw/research/outside/h457/rig/evidence.ts /data/tsw/tmp/h457.uzp8jB/p3/.local/share 2d8bd7d9bb5f85ba643f0110d50cb506a1fe439e769a22503193ea6046bb87f7 1da367166dd81a20dbd3310e2432abfe1498a07ce1c5066aed17feb13272e69e 2b3ace182985ffec7de7e1270ea3ae0962a72d955506ce99d05c3b37a2787689
+--- stdout
+2d8bd7d9: 1 evidence rows
+  srcev:d9a16177 class=harness_capture ended=live at=- retain_until=2027-01-30T18:22 pins=0 held=0 last_release=-
+1da36716: 1 evidence rows
+  srcev:139699a4 class=harness_capture ended=live at=- retain_until=2027-01-30T18:22 pins=0 held=0 last_release=-
+2b3ace18: 1 evidence rows
+  srcev:84d76aa2 class=harness_capture ended=live at=- retain_until=2027-01-30T18:23 pins=0 held=0 last_release=-
+--- stderr
+--- status 0
+
+## t03 daemon stop  [18:23:15 UTC]
+$ eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0

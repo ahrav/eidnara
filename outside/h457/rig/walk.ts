@@ -7,7 +7,8 @@ import { peerRecords, personEnv, PiSession, S, setCell, sleep, waitFor } from ".
 
 const [mode, label, directory, ...rest] = process.argv.slice(2) as string[];
 const person = process.env.WALK_PERSON ?? "p1";
-const env = personEnv(person);
+const shim = process.env.WALK_CLOCK_OFFSET ? { LD_PRELOAD: `${S}/rig/clockshim.so`, H457_CLOCK_OFFSET_SECONDS: process.env.WALK_CLOCK_OFFSET } : {};
+const env = { ...personEnv(person), ...shim };
 mkdirSync(`${S}/out/rec/${person}`, { recursive: true });
 setCell(person, label);
 const pi = await PiSession.open(directory, env, `${S}/out/rec/${person}/${label}.jsonl`);
@@ -24,7 +25,10 @@ const say = async (line: string): Promise<void> => {
 };
 if (mode === "talk") {
     await say("Hello.");
-    for (const sentence of rest) await say(sentence);
+    for (const sentence of rest) {
+        await sleep(Number(process.env.WALK_GAP_MS ?? "0"));
+        await say(sentence);
+    }
     const marked = rest.filter((sentence) => /qvx\d\dzed/.test(sentence));
     const named = (): number => {
         const text = peerRecords(person, label).filter((r) => r.caller === "memory_capture").map((r) => r.reply?.text ?? "").join("\n");
@@ -37,6 +41,12 @@ if (mode === "talk") {
         const said = (await pi.command(command)).join("\n");
         console.log(JSON.stringify({ command, said: said.slice(0, 3000) }));
     }
+} else if (mode === "call") {
+    // One call of a tool by the scripted agent, as the person asks it: the tool's result as the model was sent it.
+    await say(`CALL ${rest.join(" ")}`);
+    await sleep(800);
+    const sent = peerRecords(person, label).filter((r) => r.caller === "conversation").map((r) => JSON.stringify((r.body?.messages ?? []).flatMap((m) => (m.content ?? []).filter((b) => (b as { toolResult?: unknown }).toolResult)))).filter((t) => t.length > 2).at(-1) ?? "";
+    console.log(JSON.stringify({ toolResultBytes: sent.length, toolResult: sent.slice(0, 2500) }));
 } else {
     const said = (await pi.command(rest.join(" "), 6000)).join("\n");
     console.log(JSON.stringify({ command: rest.join(" "), said: said.slice(0, 6000) }));
