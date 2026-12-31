@@ -1,0 +1,2 @@
+REFUSED	e05-bind-asks-no-reach/shared-case-3-fresh-run-behind-an-end.json: step 4: no answer to this `reach`, which the binding does not allow, is Reached: the binding of "run", of version 2, holds ["find", "read", "end"] of ["memory", "shared"] at this step
+exit=3

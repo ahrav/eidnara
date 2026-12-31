@@ -1,0 +1,2 @@
+REFUSED	e17-end-on-another-gateway/shared-case-3-fresh-run-behind-an-end.json: step 22: a Read the binding does not allow answers denied
+exit=3

@@ -1,0 +1,4 @@
+LOADED	1
+CASE	shared case 3, a fresh run behind a restriction of the grant: once the	pass
+RUN	passed=true	cases=1	not_served=0	contract_version=1	bound_versions={2}	build=scripted-provider-0.1.0	host_revision=h448-author
+exit=0

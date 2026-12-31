@@ -1,0 +1,2 @@
+REFUSED	w08-content-without-rationale/shared-case-2-second-harness-write.json: missing field `rationale` at line 10 column 304
+exit=3

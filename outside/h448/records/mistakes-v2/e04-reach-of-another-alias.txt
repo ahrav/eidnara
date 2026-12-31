@@ -1,0 +1,2 @@
+REFUSED	e04-reach-of-another-alias/shared-case-3-fresh-run-behind-an-end.json: step 4: no answer to this `reach`, which the binding does not allow, is Reached
+exit=3

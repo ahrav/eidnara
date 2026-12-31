@@ -1,0 +1,5 @@
+ M crates/daemon/tests/portable_build/shared_cases.rs
+ M crates/daemon/tests/portable_gateway/version_2.rs
+ M crates/portable-conformance/tests/suite.rs
+ M crates/portable-conformance/tests/version_2.rs
+?? crates/portable-conformance/fixtures-version-2/shared-case-2-corrected-twice.json

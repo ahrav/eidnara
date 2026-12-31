@@ -1,0 +1,2 @@
+REFUSED	w05-again-of-no-write/shared-case-2-second-harness-write.json: step 7: "corection" names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again
+exit=3

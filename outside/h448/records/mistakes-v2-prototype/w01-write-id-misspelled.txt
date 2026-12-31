@@ -1,0 +1,2 @@
+REFUSED	w01-write-id-misspelled/shared-case-2-second-harness-write.json: unknown field `writeid`, expected one of `gateway`, `source`, `write_id`, `deadline_ms`, `form`, `handle_of`, `name`, `expect` at line 10 column 360
+exit=3

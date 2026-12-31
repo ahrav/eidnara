@@ -1,0 +1,2 @@
+REFUSED	e01-reach-word-misspelled/shared-case-3-fresh-run-behind-an-end.json: unknown variant `reach`, expected one of `reached`, `denied`, `refused` at line 8 column 106
+exit=3

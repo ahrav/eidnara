@@ -421,7 +421,10 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
             ),
             Some("its report is not denied"),
         ),
-        (("mapped", joined("north")), Some("joins no other Find")),
+        (
+            ("mapped", joined("north")),
+            Some("joins no other Find: the Finds at steps 12, 13"),
+        ),
         (("mapped", joined("memory")), None),
         (("mapped", across("in-b")), None),
         (("mapped", across("in-a")), pooled),
@@ -773,7 +776,14 @@ fn the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding() {
             read("south", "in-c", "content"),
             None,
         ),
-        ("ends", north(), vec![reach("north b", "reached")], unmapped),
+        (
+            "ends",
+            north(),
+            vec![reach("north b", "reached")],
+            Some(
+                "no answer to this `reach`, which the binding does not allow, is Reached: the binding of \"g\", of version 2, holds [\"find\", \"read\", \"reach\", \"end\"] of [\"memory\", \"south\"] at this step",
+            ),
+        ),
         ("ends", north(), vec![reach("south c", "reached")], None),
         (
             "ends, mapped",
@@ -798,13 +808,17 @@ fn the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding() {
             "ends",
             end("", "ended"),
             vec![reach("north b", "reached")],
-            unmapped,
+            Some(
+                "no answer to this `reach`, which the binding does not allow, is Reached: the binding of \"g\", of version 2, holds [] of [] at this step",
+            ),
         ),
         (
             "ends",
             end("", "ended"),
             vec![north()],
-            Some("no answer to this `end`"),
+            Some(
+                "no answer to this `end`, which the binding does not allow, is Ended: the binding of \"g\", of version 2, holds [] of [] at this step",
+            ),
         ),
         ("ends", end("", "ended"), already(), None),
         (

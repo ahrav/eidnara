@@ -1,0 +1,2 @@
+REFUSED	e15-bind-asks-no-alias/shared-case-3-fresh-run-behind-an-end.json: step 4: no answer to this `reach`, which the binding does not allow, is Reached: the binding of "run", of version 2, holds ["find", "read", "reach", "end"] of ["memory"] at this step
+exit=3

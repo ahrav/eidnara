@@ -1,0 +1,2 @@
+REFUSED	e10-complete-behind-the-end/shared-case-3-fresh-run-behind-an-end.json: step 11: a source the binding does not allow answers denied: the binding of "run", of version 2, holds ["find", "read", "reach", "end"] of ["memory"] at this step
+exit=3

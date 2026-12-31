@@ -1,0 +1,2 @@
+REFUSED	e19-reach-on-no-gateway/shared-case-3-fresh-run-behind-an-end.json: step 4: no answer to this `reach`, which the binding does not allow, is Reached: "rnu" holds no binding at this step
+exit=3

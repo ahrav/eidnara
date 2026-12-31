@@ -1,0 +1,2 @@
+REFUSED	e03-reach-of-an-unstated-workspace/shared-case-3-fresh-run-behind-an-end.json: step 4: "taem" is not declared before this step
+exit=3

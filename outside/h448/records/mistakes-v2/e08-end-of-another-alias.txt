@@ -1,0 +1,2 @@
+REFUSED	e08-end-of-another-alias/shared-case-3-fresh-run-behind-an-end.json: a Find of an alias that a `reach` mapped joins no other Find
+exit=3

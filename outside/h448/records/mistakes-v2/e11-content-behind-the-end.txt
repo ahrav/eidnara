@@ -1,0 +1,2 @@
+REFUSED	e11-content-behind-the-end/shared-case-3-fresh-run-behind-an-end.json: step 13: content names the memory read at its latest pair
+exit=3

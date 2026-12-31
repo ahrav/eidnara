@@ -1,0 +1,2 @@
+REFUSED	e12-equal-to-no-call/shared-case-3-fresh-run-behind-an-end.json: step 13: "deneid" is not declared before this step
+exit=3

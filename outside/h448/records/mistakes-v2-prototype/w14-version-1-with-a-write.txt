@@ -1,0 +1,2 @@
+REFUSED	w14-version-1-with-a-write/shared-case-2-second-harness-write.json: step 6: no answer to this `write`, which the binding does not allow, is Written { memory: "template" }: the binding of "second", of version 1, holds ["find", "read", "write"] of ["memory"] at this step
+exit=3

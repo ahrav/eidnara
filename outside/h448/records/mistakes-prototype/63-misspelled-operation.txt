@@ -1,2 +1,2 @@
-REFUSED	63-misspelled-operation/shared-case-2-corrected-twice.json: step 4: a Read the binding does not allow answers denied: the Bind of "first" asks ["find", "reed"] of ["memory"]
+REFUSED	63-misspelled-operation/shared-case-2-corrected-twice.json: step 4: a Read the binding does not allow answers denied: the binding of "first", of version 1, holds ["find", "reed"] of ["memory"] at this step
 exit=3

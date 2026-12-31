@@ -1,0 +1,2 @@
+REFUSED	e10-complete-behind-the-end/shared-case-3-fresh-run-behind-an-end.json: step 11: a source the binding does not allow answers denied
+exit=3

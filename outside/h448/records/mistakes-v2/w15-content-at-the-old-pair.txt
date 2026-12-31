@@ -1,0 +1,2 @@
+REFUSED	w15-content-at-the-old-pair/shared-case-2-second-harness-write.json: step 8: content names the memory read at its latest pair
+exit=3

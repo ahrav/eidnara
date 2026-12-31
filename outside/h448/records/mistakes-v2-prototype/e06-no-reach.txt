@@ -1,0 +1,2 @@
+REFUSED	e06-no-reach/shared-case-3-fresh-run-behind-an-end.json: step 4: "pump" lies in another workspace than the binding's, and no alias reaches it
+exit=3

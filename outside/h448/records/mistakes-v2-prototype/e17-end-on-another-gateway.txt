@@ -1,0 +1,2 @@
+REFUSED	e17-end-on-another-gateway/shared-case-3-fresh-run-behind-an-end.json: step 22: a Read the binding does not allow answers denied: the binding of "granted", of version 2, holds ["find", "read", "reach", "end"] of ["memory"] at this step
+exit=3

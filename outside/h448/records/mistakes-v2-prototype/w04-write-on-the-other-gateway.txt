@@ -1,0 +1,2 @@
+REFUSED	w04-write-on-the-other-gateway/shared-case-2-second-harness-write.json: step 6: no answer to this `write`, which the binding does not allow, is Written { memory: "template" }: the binding of "host", of version 2, holds ["find", "read"] of ["memory"] at this step
+exit=3

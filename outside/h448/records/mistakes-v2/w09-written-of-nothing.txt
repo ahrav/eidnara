@@ -1,0 +1,2 @@
+REFUSED	w09-written-of-nothing/shared-case-2-second-harness-write.json: missing field `memory` at line 10 column 341
+exit=3

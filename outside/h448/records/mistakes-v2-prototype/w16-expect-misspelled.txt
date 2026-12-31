@@ -1,0 +1,2 @@
+REFUSED	w16-expect-misspelled/shared-case-2-second-harness-write.json: unknown variant `writen`, expected one of `written`, `changed`, `written_reference`, `changed_reference`, `missing`, `denied`, `unavailable`, `refused` at line 10 column 360
+exit=3

@@ -1,0 +1,63 @@
+diff --git a/crates/daemon/tests/portable_build/shared_cases.rs b/crates/daemon/tests/portable_build/shared_cases.rs
+index 9b851e1fb8..ff079c880f 100644
+--- a/crates/daemon/tests/portable_build/shared_cases.rs
++++ b/crates/daemon/tests/portable_build/shared_cases.rs
+@@ -95,6 +95,7 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
+         "shared-case-2-outside-a-repository.json",
+         "shared-case-3-fresh-run-behind-a-retirement.json",
+         "shared-case-3-replay-and-fresh-work.json",
++        "shared-case-2-corrected-twice.json",
+         "shared-case-2-in-a-repository-under-a-scan-bound.json",
+         "shared-case-2-in-a-repository.json",
+         "shared-case-3-transient-input.json",
+diff --git a/crates/daemon/tests/portable_gateway/version_2.rs b/crates/daemon/tests/portable_gateway/version_2.rs
+index 08d0492ee7..3da3af1957 100644
+--- a/crates/daemon/tests/portable_gateway/version_2.rs
++++ b/crates/daemon/tests/portable_gateway/version_2.rs
+@@ -72,7 +72,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
+ ) {
+     let dir = fixtures_version_2_dir();
+     let mut cases = load_cases(&dir).expect("the cases load");
+-    assert_eq!(cases.len(), 83);
++    assert_eq!(cases.len(), 84);
+     cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
+     let unserved = UNSERVED.map(|(file, operation)| {
+         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+diff --git a/crates/portable-conformance/tests/suite.rs b/crates/portable-conformance/tests/suite.rs
+index a696560e2d..f4bb36ffdd 100644
+--- a/crates/portable-conformance/tests/suite.rs
++++ b/crates/portable-conformance/tests/suite.rs
+@@ -3176,7 +3176,7 @@ fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_serve
+     ];
+     let of_version_1 = of_version_1.map(|file| version_2_case(file).name);
+     cases.retain(|case| !of_version_1.contains(&case.name));
+-    assert_eq!(cases.len(), 79);
++    assert_eq!(cases.len(), 80);
+     for order in ["the files' order", "its reverse"] {
+         let unserved: Vec<Value> = (cases.iter())
+             .map(|case| json!({"case": case.name, "capability": {"version": 2}}))
+diff --git a/crates/portable-conformance/tests/version_2.rs b/crates/portable-conformance/tests/version_2.rs
+index bc9a85ed90..73923c76e3 100644
+--- a/crates/portable-conformance/tests/version_2.rs
++++ b/crates/portable-conformance/tests/version_2.rs
+@@ -32,7 +32,7 @@ use serde_json::{Map, Value, json};
+ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
+     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+     let own = cases.len();
+-    assert_eq!(own, 83);
++    assert_eq!(own, 84);
+     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
+     let both = run(&mut serving_a_write(), &cases, "both");
+     for case in &both.cases {
+@@ -592,6 +592,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
+         ),
+         (Fault::KeepsAnExpiredMemory, "records-of-an-alias", 9),
+         (Fault::ReadsTheHeadAtAnyRevision, "records-of-an-alias", 10),
++        (
++            Fault::ReadsTheHeadAtAnyRevision,
++            "shared-case-2-corrected-twice",
++            10,
++        ),
+         (Fault::NamesTheFirstSource, "four-workspaces", 13),
+         (Fault::KeepsOneResultOfEachSource, "four-workspaces", 13),
+         (Fault::FillsTheLimitBySource, "four-workspaces", 14),

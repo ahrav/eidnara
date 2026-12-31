@@ -1,0 +1,2 @@
+REFUSED	e09-bind-asks-no-end/shared-case-3-fresh-run-behind-an-end.json: step 10: no answer to this `end`, which the binding does not allow, is Ended: the binding of "run", of version 2, holds ["find", "read", "reach"] of ["memory", "shared"] at this step
+exit=3

@@ -1,0 +1,2 @@
+REFUSED	w20-again-ahead-of-its-write/shared-case-2-second-harness-write.json: step 6: "correction" names no earlier `write` of `memory` that was written, and whose workspace no delete took since, which alone is sent again
+exit=3

@@ -1,0 +1,2 @@
+REFUSED	w02-no-write-id/shared-case-2-second-harness-write.json: missing field `write_id` at line 10 column 321
+exit=3

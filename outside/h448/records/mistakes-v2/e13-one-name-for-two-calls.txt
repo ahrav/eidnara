@@ -1,0 +1,2 @@
+REFUSED	e13-one-name-for-two-calls/shared-case-3-fresh-run-behind-an-end.json: step 15: "denied" is declared twice
+exit=3

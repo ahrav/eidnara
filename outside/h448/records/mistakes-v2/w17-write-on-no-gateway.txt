@@ -1,0 +1,2 @@
+REFUSED	w17-write-on-no-gateway/shared-case-2-second-harness-write.json: step 6: no answer to this `write`, which the binding does not allow, is Written { memory: "template" }
+exit=3

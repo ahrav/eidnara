@@ -1,0 +1,2 @@
+REFUSED	e02-reach-without-workspace/shared-case-3-fresh-run-behind-an-end.json: missing field `workspace` at line 8 column 65
+exit=3

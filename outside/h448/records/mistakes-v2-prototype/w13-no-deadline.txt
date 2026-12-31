@@ -1,0 +1,2 @@
+REFUSED	w13-no-deadline/shared-case-2-second-harness-write.json: missing field `deadline_ms` at line 10 column 340
+exit=3

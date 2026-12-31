@@ -858,14 +858,14 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         (
             find(r#"{"sources": [{"source": "memory", "outcome": "denied"}, {"source": "derived", "outcome": "unavailable"}]}"#)
                 .replace(r#""sources": ["memory"]"#, r#""sources": ["memory", "derived"]"#),
-            "does not allow answers denied: the Bind of \"g\" asks [\"find\", \"read\"] of [\"memory\"]".into(),
+            "does not allow answers denied: the binding of \"g\", of version 1, holds [\"find\", \"read\"] of [\"memory\"] at this step".into(),
         ),
         (format!("{read_only}{}", on("h", find(r#"{"includes": ["kept"]}"#))), "searches no source".into()),
         (
             format!("{derived}{}", on("h", find(r#"{"includes": ["kept"]}"#)).replace(r#""sources": ["memory"]"#, r#""sources": ["derived"]"#)),
             "finds no memory".into(),
         ),
-        (format!("{read_only}{}", on("h", read(latest, r#"{"outcome": "missing"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)), "a Read the binding does not allow answers denied: the Bind of \"h\" asks [\"read\"] of [\"memory\"]".into()),
+        (format!("{read_only}{}", on("h", read(latest, r#"{"outcome": "missing"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)), "a Read the binding does not allow answers denied: the binding of \"h\", of version 1, holds [\"read\"] of [\"memory\"] at this step".into()),
         (
             format!("{derived}{}", on("h", read(latest, r#"{"outcome": "content", "memory": "kept"}"#)).replace(r#""source": "memory""#, r#""source": "derived""#)),
             "asks the memory source".into(),
@@ -873,6 +873,10 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
         (
             format!("{}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#), find(r#"{"count": 1}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "h""#)),
             "searches no source".into(),
+        ),
+        (
+            format!("{}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#), find(&reports(r#""outcome": "complete", "freshness": "current""#, "")).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "h""#)),
+            "does not allow answers denied: the call on \"g\" sends the handle of \"h\"".into(),
         ),
         (on("z", read(latest, r#"{"outcome": "missing"}"#)), "a Read the binding does not allow answers denied: \"z\" holds no binding at this step".into()),
         (find(&reports(r#""outcome": "unavailable""#, r#""includes": ["kept"], "#)), "searches no source".into()),

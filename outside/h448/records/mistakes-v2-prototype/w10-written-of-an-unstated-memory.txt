@@ -1,0 +1,2 @@
+REFUSED	w10-written-of-an-unstated-memory/shared-case-2-second-harness-write.json: step 6: the `write` sends the key of another memory than "templat"
+exit=3

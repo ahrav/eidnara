@@ -1,0 +1,2 @@
+REFUSED	e07-end-word-misspelled/shared-case-3-fresh-run-behind-an-end.json: unknown variant `end`, expected one of `ended`, `denied`, `refused` at line 18 column 66
+exit=3

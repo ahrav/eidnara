@@ -1325,16 +1325,40 @@ impl Declared {
     }
 
     /// What stands in the way of a call that its binding does not allow, for the words of a refusal: the gateway holds no
-    /// binding at the step, the call sends another gateway's handle, or the binding asked what it names here.
+    /// binding at the step, the call sends another gateway's handle, or what the binding holds at the step, which is what
+    /// its Bind asked less what an `end` took since.
     fn shut(&self, gateway: &String, handle_of: Option<&String>) -> String {
         match (handle_of, self.bound.get(gateway)) {
             (Some(other), _) if other != gateway => {
                 format!("the call on {gateway:?} sends the handle of {other:?}")
             }
             (_, None) => format!("{gateway:?} holds no binding at this step"),
-            (_, Some(grant)) => format!(
-                "the Bind of {gateway:?} asks {:?} of {:?}",
-                grant.operations, grant.sources
+            (_, Some(grant)) => {
+                let version = (grant.version)
+                    .map_or_else(String::new, |version| format!(", of version {version},"));
+                format!(
+                    "the binding of {gateway:?}{version} holds {:?} of {:?} at this step",
+                    grant.operations, grant.sources
+                )
+            }
+        }
+    }
+
+    /// The refusal of a call of this word that expects what no answer to it is: whether its binding allows the call, and
+    /// behind one that it does not allow, what stands in the way.
+    fn no_answer(
+        &self,
+        word: &str,
+        allowed: bool,
+        gateway: &String,
+        handle_of: Option<&String>,
+        expect: &dyn fmt::Debug,
+    ) -> String {
+        match allowed {
+            true => format!("no answer to this `{word}`, which the binding allows, is {expect:?}"),
+            false => format!(
+                "no answer to this `{word}`, which the binding does not allow, is {expect:?}: {}",
+                self.shut(gateway, handle_of)
             ),
         }
     }
@@ -1479,7 +1503,11 @@ impl Declared {
             if members().count() > 1
                 && members().any(|m| m.call.sources.iter().any(|source| m.mapped(source)))
             {
-                return Err("a Find of an alias that a `reach` mapped joins no other Find".into());
+                let steps: Vec<_> = members().map(|m| m.step.to_string()).collect();
+                return Err(format!(
+                    "a Find of an alias that a `reach` mapped joins no other Find: the Finds at steps {}",
+                    steps.join(", ")
+                ));
             }
             let stated: Vec<_> = classes().flat_map(|class| &class.expect.sources).collect();
             // Any two Finds of the component report alike up to a vouched cut, siblings and Finds whose link states no
@@ -3071,10 +3099,13 @@ impl ReachCall {
             ReachExpect::Refused(_) => false,
         };
         if !met {
-            let allows = if allowed { "allows" } else { "does not allow" };
-            return Err(format!(
-                "no answer to this `reach`, which the binding {allows}, is {:?}",
-                self.expect
+            let handle_of = self.handle_of.as_ref();
+            return Err(declared.no_answer(
+                "reach",
+                allowed,
+                &self.gateway,
+                handle_of,
+                &self.expect,
             ));
         }
         if malformed && !allowed {
@@ -3137,11 +3168,8 @@ impl EndCall {
             EndExpect::Refused(_) => malformed && !allowed,
         };
         if !met {
-            let allows = if allowed { "allows" } else { "does not allow" };
-            return Err(format!(
-                "no answer to this `end`, which the binding {allows}, is {:?}",
-                self.expect
-            ));
+            let handle_of = self.handle_of.as_ref();
+            return Err(declared.no_answer("end", allowed, &self.gateway, handle_of, &self.expect));
         }
         if malformed {
             declared.shows_no_version_2()?;
@@ -3229,10 +3257,12 @@ impl WriteCall {
             ));
         }
         if !met {
-            let allows = if allowed { "allows" } else { "does not allow" };
-            return Err(format!(
-                "no answer to this `write`, which the binding {allows}, is {:?}",
-                self.expect
+            return Err(declared.no_answer(
+                "write",
+                allowed,
+                &self.gateway,
+                handle_of,
+                &self.expect,
             ));
         }
         if matches!(self.expect, WriteExpect::Written { .. })
@@ -3454,10 +3484,12 @@ impl CaptureCall {
             _ => false,
         };
         if !met {
-            let allows = if allowed { "allows" } else { "does not allow" };
-            return Err(format!(
-                "no answer to this `capture`, which the binding {allows}, is {:?}",
-                self.expect
+            return Err(declared.no_answer(
+                "capture",
+                allowed,
+                &self.gateway,
+                handle_of,
+                &self.expect,
             ));
         }
         if let Some(names) = names {

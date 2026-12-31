@@ -1,0 +1,2 @@
+REFUSED	w18-again-with-a-deadline/shared-case-2-second-harness-write.json: unknown field `deadline_ms`, expected one of `gateway`, `again`, `expect` at line 11 column 126
+exit=3

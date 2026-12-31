@@ -1,0 +1,2 @@
+REFUSED	w11-key-of-an-unstated-memory/shared-case-2-second-harness-write.json: step 6: "templat" is not declared before this step
+exit=3
