@@ -2043,7 +2043,7 @@ pub struct LineageDescentRequest<'a> {
     /// decides from its argument alone and calls no store.
     pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
     /// [`MemoryStore::first_marks`] as it stood ahead of the caller's question whether it may copy the prior conversations,
-    /// or `None` for a caller that names no person, whose answer no first mark changes. Where the count has moved, the descent writes nothing and ends as
+    /// or `None` for a caller that asked none. Where the count has moved, the descent writes nothing and ends as
     /// [`MemoryStoreError::DescentOvertaken`]. A replay copies nothing and compares nothing.
     pub first_marks: Option<u64>,
 }
@@ -9165,10 +9165,12 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// How many first marks of a person on a session this process has written: it moves in the write transaction of the
-    /// mark, which holds the store's connection until its commit. So a caller that reads the count ahead of a question to
-    /// this store and finds it the same behind an act knows that no session which the question found without a mark holds
-    /// one in what the act read. A transaction that fails behind its mark has moved the count too, which costs a question.
+    /// How many first marks of a person on a session, and first rows of a root's lineage, this process has written. It moves
+    /// in the write transaction of the mark or the row, by one for each of the two, and that transaction holds the store's
+    /// connection until its commit. A descent's copy counts each time it commits, also where its root's row stood. So a
+    /// caller that reads the count ahead of a question to this store and finds it the same behind an act knows that no
+    /// session which the question found without lineage or without a mark holds one in what the act read. A transaction
+    /// that fails behind its row has moved the count too, which costs a question.
     pub fn first_marks(&self) -> u64 {
         self.first_marks.load(Ordering::SeqCst)
     }
@@ -9295,6 +9297,8 @@ impl MemoryStore {
                  VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
                 params![session_id, root, observed_at],
             )?;
+            self.first_marks
+                .fetch_add(inserted as u64, Ordering::SeqCst);
             mark_session_root(tx, &self.first_marks, session_id, root, person)?;
             Ok(if inserted > 0 {
                 WriteDisposition::Applied(true)
@@ -13239,6 +13243,7 @@ impl MemoryStore {
                          observed_at = excluded.observed_at",
                 )?
                 .execute(params![session_id, project_root, created_at_ms])?;
+                self.first_marks.fetch_add(u64::from(!stored), Ordering::SeqCst);
                 let person = pass.as_ref().and_then(|pass| pass.person.as_deref());
                 if let Some(person) = person.or(made_by.and_then(|route| route.person)) {
                     mark_session_root(tx, &self.first_marks, session_id, project_root, person)?;
@@ -13757,6 +13762,7 @@ impl MemoryStore {
                      ON CONFLICT(session_id, project_root) DO NOTHING",
                     params![request.session_id, route.root],
                 )?;
+                self.first_marks.fetch_add(1, Ordering::SeqCst);
                 if let Some(person) = route.person {
                     mark_session_root(tx, &self.first_marks, request.session_id, route.root, person)?;
                 }
@@ -15296,6 +15302,7 @@ impl MemoryStore {
                      ON CONFLICT(session_id, project_root) DO UPDATE SET observed_at = excluded.observed_at",
                     params![request.target_key, root, request.now_ms],
                 )?;
+                self.first_marks.fetch_add(1, Ordering::SeqCst);
             }
 
             Ok(LineageDescentTxnOutcome::Committed(LineageDescentOutcome {
@@ -25624,77 +25631,94 @@ mod tests {
         assert_eq!(ask(), (Some(false), Vec::new()));
     }
 
-    /// The count of first marks moves by one where a person's first mark on a session is written, by a pass that commits,
-    /// by the mark of one that had nothing to, or by a route's call that makes the session's row, and by nothing else: no
-    /// later pass of hers, no pass of nobody, no mark on a
-    /// session with no cache row. It has moved while the store still holds its connection behind the mark's commit, so no
-    /// reader of the mark finds the count of before; a transaction that fails behind the mark has moved it too. It rejects a
-    /// count that moves behind the write, and a call's mark that moves no count.
+    /// The count moves by one where a person's first mark on a session is written, and by one where a root's row is new, by
+    /// a pass that commits, by the mark of one that had nothing to, or by a route's call that makes the session's row, and
+    /// by nothing else: no later pass of hers or of nobody, no mark on a session with no cache row. It has moved while the
+    /// store still holds its connection behind the write's commit, so no reader of the row finds the count of before; a
+    /// transaction that fails behind the row has moved it too. It rejects a count that moves behind the write, and a
+    /// write that moves no count. For a descent's copy `a_descent_stores_its_canonical_root_in_the_commit_of_its_copy` holds
+    /// it.
     #[test]
     fn the_count_moves_where_a_first_mark_is_written() {
         let dir = tempfile::tempdir().unwrap();
-        let store = std::sync::Arc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
-        assert_eq!(store.first_marks(), 0);
-        let pass = |person, at| {
-            pass_at(&store, "ses", "/root-a", person, at).unwrap();
-            store.first_marks()
+        let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
+        let pass = |session, person| {
+            pass_at(&store, session, "/root-a", person, 1).unwrap();
         };
-        assert_eq!(
-            [pass(None, 1), pass(Some(HERS), 2), pass(Some(HERS), 3)],
-            [0, 1, 1]
-        );
-        let mark = |session| {
-            let marked = store.mark_transform_session_root(session, "/root-a", "principal:his", 4);
-            (marked.unwrap(), store.first_marks())
+        let mark = |session, root| {
+            let marked = store.mark_transform_session_root(session, root, "principal:his", 4);
+            assert_eq!(marked.unwrap(), session != "no-row");
         };
-        assert_eq!(
-            [mark("other"), mark("ses"), mark("ses")],
-            [(false, 1), (true, 2), (true, 2)]
-        );
-
-        let seen = std::rc::Rc::new(std::cell::Cell::new(None));
-        let (at_the_commit, counted) = (seen.clone(), store.clone());
-        storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
-        pass_at(&store, "second", "/root-a", Some(HERS), 5).unwrap();
-        assert_eq!(seen.get(), Some(3));
+        let by = |person| {
+            Some(RouteLineage {
+                root: "/root-a",
+                person,
+            })
+        };
+        let todo = |session, person| {
+            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", by(person));
+            set.unwrap();
+        };
+        let flush = |session, person| {
+            store
+                .arm_soft_refresh_by_route(session, by(person))
+                .unwrap();
+        };
+        let sync = |session_id, person| {
+            let request = ModuleStateSyncRequest {
+                session_id,
+                ..history_segment_sync(0, &[])
+            };
+            store
+                .apply_state_sync_by_route(request, by(person))
+                .unwrap();
+        };
+        let writes: [(&str, u64, &dyn Fn()); 15] = [
+            ("nobody's first pass", 1, &|| pass("ses", None)),
+            ("her first mark", 1, &|| pass("ses", Some(HERS))),
+            ("her next pass", 0, &|| pass("ses", Some(HERS))),
+            ("nobody's next pass", 0, &|| pass("ses", None)),
+            ("a session with no row", 0, &|| mark("no-row", "/root-a")),
+            ("his mark", 1, &|| mark("ses", "/root-a")),
+            ("his mark again", 0, &|| mark("ses", "/root-a")),
+            ("his mark on a new root", 2, &|| mark("ses", "/root-b")),
+            ("a pass that makes both", 2, &|| pass("both", Some(HERS))),
+            ("nobody's list", 1, &|| todo("todo", None)),
+            ("her flush", 2, &|| flush("flush", Some(HERS))),
+            ("nobody's sync", 1, &|| sync("sync", None)),
+            ("her sync", 2, &|| sync("her-sync", Some(HERS))),
+            ("her list on a row that stands", 0, &|| {
+                todo("flush", Some(HERS))
+            }),
+            ("her flush of nobody's row", 0, &|| {
+                flush("sync", Some(HERS))
+            }),
+        ];
+        for (write, moves, run) in writes {
+            let ahead = store.first_marks();
+            let seen = std::rc::Rc::new(std::cell::Cell::new(None));
+            let (at_the_commit, counted) = (seen.clone(), store.clone());
+            storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
+            run();
+            assert_eq!(store.first_marks(), ahead + moves, "{write}");
+            assert_eq!(seen.get(), Some(ahead + moves), "{write}: at its commit");
+        }
 
         let fails = "CREATE TRIGGER fails BEFORE INSERT ON scan_batches
              BEGIN SELECT RAISE(ABORT, 'behind the mark'); END";
         let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
         raw.execute_batch(fails).unwrap();
+        let ahead = store.first_marks();
         assert!(pass_at(&store, "third", "/root-a", Some(HERS), 6).is_err());
         assert_eq!(dated_roots(&store, "third"), []);
-        assert_eq!(store.first_marks(), 4);
-
-        raw.execute_batch("DROP TRIGGER fails").unwrap();
-        let hers = Some(RouteLineage {
-            root: "/root-a",
-            person: Some(HERS),
-        });
-        let call = |made: bool| {
-            assert!(made);
-            store.first_marks()
-        };
-        let todo = |session| {
-            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", hers);
-            call(set.is_ok())
-        };
-        let flush = |session| call(store.arm_soft_refresh_by_route(session, hers).is_ok());
-        let sync = |session_id| {
-            let request = ModuleStateSyncRequest {
-                session_id,
-                ..history_segment_sync(0, &[])
-            };
-            call(store.apply_state_sync_by_route(request, hers).is_ok())
-        };
-        assert_eq!([todo("todo"), flush("flush"), sync("sync")], [5, 6, 7]);
-        assert_eq!([todo("flush"), flush("sync"), flush("ses")], [7, 7, 7]);
+        assert_eq!(store.first_marks(), ahead + 2);
     }
 
-    /// A descent compares the count that it carries inside its transaction: a first mark written behind the call, ahead of
-    /// that transaction, ends it with no row of its target, and so does one that moves the count at the head of it. With the
-    /// count of then it writes the row, and the replay of what is settled compares nothing. It rejects a compare anywhere ahead
-    /// of the transaction, and one ahead of the replay.
+    /// A descent compares the count that it carries inside its transaction: a first mark, or the first row of another
+    /// session, written behind the call, ahead of that transaction, ends it with no row of its target, and so does one that
+    /// moves the count at the head of it. With the count of then it writes the row, and the replay
+    /// of what is settled compares nothing. It rejects a compare anywhere ahead of the transaction, and one ahead of the
+    /// replay.
     #[test]
     fn a_descent_that_a_first_mark_overtakes_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -25719,16 +25743,30 @@ mod tests {
                 first_marks,
             })
         };
-        let asked = store.first_marks();
-        let marking = store.clone();
-        BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |_: &Path| {
-            let marked = marking.mark_transform_session_root("marked", "/root-a", HERS, 6);
+        let row_of_another = |store: &MemoryStore| {
+            let nobodys = Some(RouteLineage {
+                root: "/root-b",
+                person: None,
+            });
+            let request = ModuleStateSyncRequest {
+                session_id: "another",
+                ..history_segment_sync(0, &[])
+            };
+            store.apply_state_sync_by_route(request, nobodys).unwrap();
+        };
+        let mark = |store: &MemoryStore| {
+            let marked = store.mark_transform_session_root("marked", "/root-a", HERS, 6);
             assert!(marked.unwrap());
-        })));
-        let overtaken = descend(Some(asked), None);
-        BEFORE_ROOT_RESOLUTION.set(None);
-        assert!(matches!(overtaken, Err(MemoryStoreError::DescentOvertaken)));
-        assert_eq!(store.load("fork").unwrap().row_version, None);
+        };
+        for overtake in [mark as fn(&MemoryStore), row_of_another] {
+            let asked = store.first_marks();
+            let writing = store.clone();
+            BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |_: &Path| overtake(&writing))));
+            let overtaken = descend(Some(asked), None);
+            BEFORE_ROOT_RESOLUTION.set(None);
+            assert!(matches!(overtaken, Err(MemoryStoreError::DescentOvertaken)));
+            assert_eq!(store.load("fork").unwrap().row_version, None);
+        }
 
         let asked = store.first_marks();
         IN_DESCENT.set(Some(|store| {
@@ -39579,7 +39617,7 @@ mod lineage_descent_tests {
     #[test]
     fn a_descent_stores_its_canonical_root_in_the_commit_of_its_copy() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
+        let store = std::rc::Rc::new(store(dir.path()));
         seed_lineage(&store, "A", 10);
         let root = canonical_root(dir.path()).join("project");
         let secret = dir.path().join("password=root-secret");
@@ -39652,9 +39690,15 @@ mod lineage_descent_tests {
              VALUES ('B', '{}', 1)",
             root.display()
         ));
+        assert_eq!(store.first_marks(), 0);
+        let seen = std::rc::Rc::new(std::cell::Cell::new(None));
+        let (at_the_commit, counted) = (seen.clone(), store.clone());
+        storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
         descend(&link, Some(version)).unwrap();
         assert!(store.has_history_segments("B").unwrap());
         assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
+        // Each copy counts, also one that finds the root's row, and has counted while its commit holds the connection.
+        assert_eq!((seen.get(), store.first_marks()), (Some(1), 1));
     }
 
     /// A descendant adopts the source's identity rows, and a full-session recomp clears them.

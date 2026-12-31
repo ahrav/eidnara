@@ -5974,12 +5974,14 @@ impl HandlerCore {
             && !self.can_lose_session(session_id, project)
     }
 
-    /// Whether another person's mark on `session` can refuse the route of `project`: it names a person of whom this process
-    /// holds no accepted transform there.
+    /// Whether a row of lineage that this process has not heard of can refuse `session` to the route of `project`: another
+    /// root's, where this process does not hold the session proven on the route's root, or another person's mark, where the
+    /// route names a person of whom this process holds no accepted transform there.
     fn can_lose_session(&self, session: &str, project: &kernel_routes::ProjectBinding) -> bool {
-        project.principal_term().is_some_and(|person| {
-            !(self.process_persons(session, project.root()).iter()).any(|held| held == person)
-        })
+        !self.process_proves_session(session, project.root(), true)
+            || project.principal_term().is_some_and(|person| {
+                !(self.process_persons(session, project.root()).iter()).any(|held| held == person)
+            })
     }
 
     /// What the store's lineage rows say of a session with cache state that this process does not
@@ -8347,8 +8349,8 @@ impl HandlerCore {
         Ok((session_id, binding))
     }
 
-    /// The store's count of first marks, which a request reads ahead of its lineage question and `ask_again` compares; `None`
-    /// with no store open.
+    /// The store's count of first marks and of first rows of a root, which a request reads ahead of its lineage question and
+    /// `ask_again` compares; `None` with no store open.
     fn first_marks(&self) -> Option<u64> {
         self.store().map(|store| store.first_marks())
     }
@@ -8356,9 +8358,10 @@ impl HandlerCore {
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
     /// route: behind the built answer of one that only answers, and ahead of the first write of one that
     /// writes: directly, but for `session.delete`, whose wait for a thread and for the capture gate stands behind it. `asked` is `first_marks` as it stood ahead of that question. Where the count has moved since, or a store has opened, a
-    /// first accepted transform of another person can have made the session hers, so the question is asked once more, and its
-    /// answer settles the act. A request that asked no question or has written already (`None`), a route that names nobody, and
-    /// one whose person holds the session's mark in this process compare nothing. The time from here to the write stays open.
+    /// first accepted transform of another person, or a first row of another project, can have made the session theirs, so
+    /// the question is asked once more, and its answer settles the act. A request that asked no question or has written
+    /// already (`None`), and one whose session this process holds proven on the route's root, with the mark of the person
+    /// that the route names, compare nothing. The time from here to the write stays open.
     async fn ask_again(
         &self,
         asked: Option<Option<u64>>,
@@ -8437,9 +8440,9 @@ impl HandlerCore {
     }
 
     /// The plain rule for each conversation that the pass's descent can copy from, and what the copy compares inside its
-    /// transaction: the count of first marks ahead of the questions, or `None` on a route that names nobody, which no person's
-    /// mark refuses. The count is given also where this process holds the person's mark on each of them: a delete takes that
-    /// mark, and another person's first pass can make the conversation anew ahead of the copy.
+    /// transaction: the store's count ahead of the questions, `None` with no store open. It is given also where this process
+    /// holds each of them proven for the route: a delete takes that proof, and another person or project can make the
+    /// conversation anew ahead of the copy.
     async fn ask_priors(
         &self,
         binding: &SessionBinding,
@@ -8449,7 +8452,7 @@ impl HandlerCore {
         for prior in request.descent_sources() {
             self.ask_lineage(prior, binding).await?;
         }
-        Ok(asked.filter(|_| binding.reader().principal_term().is_some()))
+        Ok(asked)
     }
 
     /// `transform.boundary` (Section 7.10.2 of the wire protocol): one read-only anchor page.
@@ -12375,7 +12378,9 @@ impl HandlerCore {
         // Lineage is proof that this root produced session state, so a transform's is recorded
         // only after the transform succeeds; a rejected attempt must not authorize facade
         // routes for a root the session never served. The copy of a committed descent has its row
-        // in the store from the descent on, also where the attempt is rejected behind it.
+        // in the store from the descent on, also where the attempt is rejected behind it. Behind a delete that overtook the
+        // pass the root stays out, as its person's mark does: the delete can have been of this session, and a proof of one
+        // that is gone would open another project's session of the same id to this root.
         self.transform_session_roots
             .lock()
             .expect("transform session roots mutex")
@@ -12383,10 +12388,10 @@ impl HandlerCore {
             .or_default()
             .extend(
                 person
-                    .filter(|_| deletes == self.source_capture.epoch())
                     .map(|person| marked_root(&lineage_root, person))
                     .into_iter()
-                    .chain([lineage_root.clone()]),
+                    .chain([lineage_root.clone()])
+                    .filter(|_| deletes == self.source_capture.epoch()),
             );
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.

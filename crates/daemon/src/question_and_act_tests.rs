@@ -1,6 +1,7 @@
-//! What a request does whose lineage question another person's first accepted pass follows, ahead of the act. The session
-//! `ses` is made by a route that names nobody, so it holds no mark and serves alice and bob alike, until alice's first
-//! accepted pass marks it as hers. Each order is held by a hook of the code under test and by no time.
+//! What a request does whose lineage question another person's first accepted pass follows, or another project's first row,
+//! ahead of the act. In the tests of persons the session `ses` is made by a route that names nobody, so it holds no mark and
+//! serves alice and bob alike, until alice's first accepted pass marks it as hers. Each order is held by a hook of the code
+//! under test and by no time.
 
 use super::*;
 
@@ -60,8 +61,8 @@ fn her_first_pass_behind(
     }
 }
 
-/// The first mark of alice on a session of its own, `at` telling one from the next. It moves the store's count, and
-/// `ses` keeps none.
+/// The first row of a session of its own and alice's first mark on it, `at` telling one from the next. The two move the
+/// store's count by two, and `ses` keeps none.
 fn mark_another_session(store: &MemoryStore, root: &Path, at: usize) {
     let another = format!("another-{at}");
     let (core, meta) = (cache_stability::CoreState::empty(), ModuleMeta::default());
@@ -289,7 +290,7 @@ async fn an_early_answer_of_a_wrapup_and_a_recomp_is_refused_too() {
             ANOTHER_ROOTS_SESSION,
             "{act}"
         );
-        assert_eq!(store.first_marks(), 1, "the hook ran");
+        assert_eq!(store.first_marks(), 2, "the hook ran");
     }
 
     let harness_folds = DaemonConfig {
@@ -303,7 +304,7 @@ async fn an_early_answer_of_a_wrapup_and_a_recomp_is_refused_too() {
     leave_at(&handler, WRAPUP_READ, her_first_pass(&handler));
     let refused = answer_on(&handler, HIS, wrapup_ses()).await;
     assert_eq!(refused, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.first_marks(), 1, "the hook ran");
+    assert_eq!(store.first_marks(), 2, "the hook ran");
 }
 
 /// Her pass stands behind the status's read of the session, and the answer is compared behind it. It rejects a compare
@@ -350,7 +351,7 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
         let answer = answer_on(&handler, HIS, act.clone()).await;
         let is_served = answer.contains("\"ok\":true") || answer.contains("\"isError\":false");
         assert!(is_served, "{act}: {answer}");
-        assert_eq!(store.first_marks(), marks + 1, "the hook ran");
+        assert_eq!(store.first_marks(), marks + 2, "the hook ran");
         let names_the_project = act["arguments"].get("memory_project").is_some();
         let project = names_the_project.then(|| MEMORY_PROJECT.to_owned());
         assert_eq!(bound(), project, "{act}");
@@ -417,7 +418,7 @@ async fn a_descent_copies_nothing_of_a_conversation_deleted_and_made_anew_ahead_
     leave_at(&handler, AHEAD_OF_THE_COPY, deleted_and_made_anew);
     let answer = answer_on(&handler, HIS_FORK, descent_from_ses()).await;
     assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.first_marks(), marks + 1, "the hook ran");
+    assert_eq!(store.first_marks(), marks + 2, "the hook ran");
     assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
     assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
 }
@@ -479,9 +480,9 @@ async fn bobs_pass_on_a_second_prior(handler: &Handler, root: &Path) {
 /// pass asks as often as a lineage lookup that deletes overtake, answers `store_unavailable` and has copied nothing. The
 /// clock stands still but for the hook, which moves it by the lookup's wait, by two fifths of it or not at all: behind an
 /// attempt that began within the wait another follows. A person who holds a mark of the prior in this process is tried again
-/// as well. A descent of nobody compares nothing and copies at the first attempt. It rejects a loop with no end, a pass that
-/// gives up behind one attempt, behind three within the wait or behind the third that ends past it, and a compare for
-/// nobody. The marks are bounded, so that a loop with no end copies and fails here.
+/// as well, and so is a route of nobody, whose copies the first rows of other sessions overtake. It rejects a loop with no
+/// end, a pass that gives up behind one attempt, behind three within the wait or behind the third that ends past it, and a
+/// copy that compares for a person alone. The writes are bounded, so that a loop with no end copies and fails here.
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
     let fork_of_nobody = 21;
@@ -501,7 +502,13 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
             LINEAGE_QUESTIONS,
         ),
         (HIS_FORK, no_end, two_fifths, LINEAGE_QUESTIONS + 1),
-        (fork_of_nobody, 2, LINEAGE_WAIT, 1),
+        (fork_of_nobody, 2, LINEAGE_WAIT, 2),
+        (
+            fork_of_nobody,
+            LINEAGE_QUESTIONS + 2,
+            LINEAGE_WAIT,
+            LINEAGE_QUESTIONS,
+        ),
         (HER_FORK, 2, LINEAGE_WAIT, 2),
     ] {
         let (handler, store, _dir, root) = session_of_nobody().await;
@@ -514,12 +521,17 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
         tokio::time::pause();
         let attempts = Arc::new(AtomicUsize::new(0));
         let core = Arc::clone(&handler.core);
-        overtake_the_copy(core, &store, &root, &attempts, overtaken, step);
+        let write = if channel == fork_of_nobody {
+            row_of_another_session
+        } else {
+            mark_another_session
+        };
+        overtake_the_copy(core, &store, &root, &attempts, (overtaken, step, write));
         let answer = answer_on(&handler, channel, descent_from_ses()).await;
         tokio::time::resume();
         let copied = rows_of(&store, "fork");
         assert_eq!(attempts.load(Ordering::SeqCst), attempted, "{answer}");
-        if attempted < overtaken && channel == HIS_FORK {
+        if attempted < overtaken {
             assert!(answer.starts_with("store_unavailable: "), "{answer}");
             assert_eq!(copied, (None, 0, Vec::new()));
         } else {
@@ -529,24 +541,23 @@ async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
     }
 }
 
-/// Marks a further session ahead of each of the first `overtaken` copies onto `fork`, and moves the clock by `step`.
+/// Writes for a further session ahead of each of the first `overtaken` copies onto `fork`, and moves the clock by `step`.
 fn overtake_the_copy(
     core: Arc<HandlerCore>,
     store: &Arc<MemoryStore>,
     root: &Path,
     attempts: &Arc<AtomicUsize>,
-    overtaken: usize,
-    step: Duration,
+    (overtaken, step, write): (usize, Duration, fn(&MemoryStore, &Path, usize)),
 ) {
     let (store, root, attempts) = (Arc::clone(store), root.to_owned(), Arc::clone(attempts));
     let handler = Arc::clone(&core);
     leave_at(&handler, AHEAD_OF_THE_COPY, move || {
         let attempt = attempts.fetch_add(1, Ordering::SeqCst);
-        mark_another_session(&store, &root, attempt);
+        write(&store, &root, attempt);
         let advance = tokio::time::advance(step);
         tokio::runtime::Handle::current().block_on(advance);
         if attempt + 1 < overtaken {
-            overtake_the_copy(core, &store, &root, &attempts, overtaken, step);
+            overtake_the_copy(core, &store, &root, &attempts, (overtaken, step, write));
         }
     });
 }
@@ -626,7 +637,7 @@ async fn a_facade_call_whose_session_the_resolver_names_compares_nothing() {
     leave_at(&handler, FACADE_ASKED, her_first_pass(&handler));
     let answer = answer_on(&handler, 20, facade_call("eidnara_note", note_write())).await;
     assert!(answer.contains("Saved session note"), "{answer}");
-    assert_eq!(store.first_marks(), 1, "the hook ran");
+    assert_eq!(store.first_marks(), 2, "the hook ran");
 }
 
 /// A first mark on another session stands behind each of the two questions of a status. The status is served by the second
@@ -639,7 +650,7 @@ async fn a_status_asks_twice_and_takes_the_second_answer() {
     let marks = store.first_marks();
     assert_served_both_segments(&handler, HIS).await;
     assert_eq!(asked.load(Ordering::SeqCst), 2);
-    assert_eq!(store.first_marks(), marks + 2);
+    assert_eq!(store.first_marks(), marks + 4);
 }
 
 /// Counts each question about `ses`, of five at the most, and marks a session of its own behind it.
@@ -771,7 +782,7 @@ async fn an_overtaken_state_sync_discards_no_pending_seed() {
         });
         let answer = answer_on(&handler, HIS, request).await;
         assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-        assert_eq!(store.first_marks(), 1, "the hook ran");
+        assert_eq!(store.first_marks(), 2, "the hook ran");
         let last = answer_on(&handler, HERS, seed_batch(1, 2, 0, 0)).await;
         assert!(last.contains("\"shadow_seq\":1"), "{last}");
         let profile = store.load_active_user_memories().unwrap();
@@ -857,24 +868,32 @@ async fn refuse_a_descent_that_captures(transient_tools: transient::TransientToo
     assert!(served.contains("\"ok\":true"), "{served}");
 }
 
-/// A route that names nobody asks nothing again, whatever first marks move the count. Behind its status's read the session's
-/// lineage moves to another root and the process forgets it, so a second question would refuse the route; the status is
-/// served as ahead of the compare. The control: the next status, which asks its own first question, is refused.
+/// A route that names nobody, and whose session this process holds proven on the root, asks nothing again, whatever moves
+/// the count: the stored state that a second question reads first is out of reach by then, and the status is served. Where
+/// the process has forgotten the lineage, as behind a delete, the second question finds it on another root and the status is
+/// refused. It rejects a compare for every route, and one for a route alone that names a person.
 #[tokio::test(flavor = "current_thread")]
-async fn a_route_that_names_nobody_asks_nothing_again() {
-    let (handler, store, _dir, root) = session_of_nobody().await;
-    let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
-    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
-        mark_another_session(&moved, &root, 0);
-        let elsewhere = "UPDATE transform_session_roots SET project_root = '/elsewhere'
-                         WHERE session_id = 'ses'";
-        let rows = moved.with_fenced_conn_for_test(|conn| conn.execute(elsewhere, []));
-        assert_eq!(rows.unwrap(), 1);
-        forget_lineage(&core);
-    }));
-    assert_served_both_segments(&handler, NOBODYS).await;
-    let next = answer_on(&handler, NOBODYS, status_with_segments()).await;
-    assert_eq!(next, ANOTHER_ROOTS_SESSION);
+async fn a_route_that_names_nobody_asks_again_only_where_its_session_is_not_held_proven() {
+    for is_held in [true, false] {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
+        *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+            mark_another_session(&moved, &root, 0);
+            let change = if is_held {
+                "ALTER TABLE cache_state RENAME TO unread"
+            } else {
+                forget_lineage(&core);
+                "UPDATE transform_session_roots SET project_root = '/elsewhere' WHERE session_id = 'ses'"
+            };
+            moved.execute_tag_sql_for_test(change).unwrap();
+        }));
+        if is_held {
+            assert_served_both_segments(&handler, NOBODYS).await;
+        } else {
+            let answer = answer_on(&handler, NOBODYS, status_with_segments()).await;
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        }
+    }
 }
 
 /// A route is bound to the project's authority already, through the project's memories, and each note that names the project
@@ -919,7 +938,7 @@ async fn a_note_on_a_bound_route_is_refused_only_where_the_bind_changed_nothing(
         let note = facade_call("eidnara_note", note_of_the_memory_project());
         let answer = answer_on(&handler, HIS, note).await;
         let behind = behind.lock().unwrap().take().expect("the hook ran");
-        assert_eq!(store.first_marks(), 1);
+        assert_eq!(store.first_marks(), 2);
         assert_eq!(bindings(&store), bound);
         assert_eq!(under_the_root(), 0);
         if is_left_under_the_root {
@@ -945,5 +964,114 @@ async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
     leave_at(&handler, BOUND, her_first_pass(&handler));
     let refused = answer_on(&handler, 20, todo_of_ses()).await;
     assert_eq!(refused, ANOTHER_ROOTS_SESSION);
-    assert_eq!(store.first_marks(), 1, "the hook ran");
+    assert_eq!(store.first_marks(), 2, "the hook ran");
+}
+
+/// The route of the project that makes the session `ses` in the tests of two projects, and that of the other one, for `ses`
+/// and for `fork`. None of them names a person.
+const MAKING: u16 = 7;
+const OTHER: u16 = 8;
+const OTHERS_FORK: u16 = 21;
+
+/// Two projects under one store, each with a route of the id `ses`, which has no row yet.
+fn two_projects_of_one_id() -> (Arc<Handler>, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, made) = handler_with_store(producer, default_test_config());
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind_ses(&handler, MAKING, &made);
+    bind_ses(&handler, OTHER, &other);
+    let fork = binding_with_harness(other.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+    handler.bind_route(test_route(OTHERS_FORK), fork);
+    (Arc::new(handler), store, dir, made)
+}
+
+/// A `todo_state.set` of a route at `root` that names nobody makes the row of `session`, by the store's own call.
+fn first_row(store: &MemoryStore, session: &str, root: &Path) {
+    let root = canonical_root(root);
+    let route = memory_store::RouteLineage {
+        root: root.to_str().unwrap(),
+        person: None,
+    };
+    let list = r#"[{"content":"a","status":"in_progress","priority":"high"}]"#;
+    let set = store.set_todo_state_by_route(session, list, "m1", "hash", Some(route));
+    set.unwrap();
+}
+
+fn row_of_another_session(store: &MemoryStore, root: &Path, at: usize) {
+    first_row(store, &format!("another-{at}"), root);
+}
+
+/// The question of the other project's call finds no session, and behind it a call of the first project makes the session's
+/// row. The act is refused, and each row stands as that call left it. The control: where the row is of another session, the
+/// act is served. It rejects the build ahead of #2528, which serves the first project's state and writes onto its row, a
+/// count that moves with a pass or with a person's mark alone, a compare for a route alone that names a person, and a
+/// refusal wherever the count has moved.
+#[tokio::test(flavor = "current_thread")]
+async fn an_act_is_refused_where_another_projects_first_row_stands_behind_its_question() {
+    for (step, act) in [
+        (BOUND, status_with_segments()),
+        (FACADE_ASKED, search_by_words()),
+        (BOUND, todo_of_ses()),
+        (FACADE_ASKED, facade_call("eidnara_note", note_write())),
+        (ASKED, delete_ses()),
+    ] {
+        for made in ["ses", "another"] {
+            let (handler, store, _dir, root) = two_projects_of_one_id();
+            let behind = Arc::new(Mutex::new(None));
+            let (looked, stored) = (Arc::clone(&handler), Arc::clone(&store));
+            let (saw, at) = (Arc::clone(&behind), root.clone());
+            leave_at(&handler, step, move || {
+                first_row(&stored, made, &at);
+                *saw.lock().unwrap() = Some(held(&looked, &stored));
+            });
+            let answer = answer_on(&handler, OTHER, act.clone()).await;
+            let behind = behind.lock().unwrap().take().expect("the hook ran");
+            if made == "another" {
+                let is_served =
+                    answer.contains("\"ok\":true") || answer.contains("\"isError\":false");
+                assert!(is_served, "{act}: {answer}");
+                continue;
+            }
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{act}");
+            assert!(held(&handler, &store) == behind, "{act}");
+            assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+        }
+    }
+}
+
+/// A descent's prior conversation is made by another project's call, with a history segment, between the descent's question
+/// and its copy: a prior that had no row, and one that this process held proven for the descent's own project until its
+/// delete there. Nothing of it is copied, and the pass is refused by the question that it asks again. It rejects a copy that
+/// carries the count for a person's route alone, and one that carries none where the prior was proven at the question.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_copies_nothing_of_a_conversation_whose_row_another_project_made() {
+    for is_own_at_the_question in [false, true] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        if is_own_at_the_question {
+            accepted_pass(&handler, OTHER, stored_window()).await;
+        }
+        let (deleting, stored, at) = (Arc::clone(&handler), Arc::clone(&store), root.clone());
+        leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+            if is_own_at_the_question {
+                let deleted = std::thread::spawn(move || {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .unwrap();
+                    runtime.block_on(answer_on(&deleting, OTHER, delete_ses()))
+                });
+                let deleted = deleted.join().unwrap();
+                assert!(deleted.contains("\"ok\":true"), "{deleted}");
+            }
+            first_row(&stored, "ses", &at);
+            let segments = [stored_comp(1, 1, 2, "m2", "the first segment")];
+            stored.append_history_segments("ses", &segments).unwrap();
+        });
+        let answer = answer_on(&handler, OTHERS_FORK, descent_from_ses()).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{is_own_at_the_question}");
+        assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+        let (_, segments, roots) = rows_of(&store, "ses");
+        assert_eq!((segments, roots), (1, root_values(&root, &[])));
+    }
 }
