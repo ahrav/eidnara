@@ -1,0 +1,21 @@
+## Eidnara Status
+
+### Module Cache
+- Usage: 0 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- AWS credentials: unknown
+- Context: 0 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Tail Hygiene
+- Reclaimable / eligible: 0.0% · 0 / 14 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/h446-Mjhon1/t/pi-e2e-1798734346510-v7dyao/work
+- Memories: 0 (unavailable:no_required_consumer)
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 31, 2026, 4:25 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.

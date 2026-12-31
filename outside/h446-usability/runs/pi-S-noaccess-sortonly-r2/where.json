@@ -1,0 +1,10 @@
+{
+  "harness": "pi",
+  "dataRoot": "/data/tsw/tmp/h446-Mjhon1/t/h446-d-Qw4npJ",
+  "workdir": "/data/tsw/tmp/h446-Mjhon1/t/pi-e2e-1798734346505-mxbtus/work",
+  "sessionsDir": "/data/tsw/tmp/h446-Mjhon1/t/pi-e2e-1798734346505-mxbtus/.pi/agent/sessions",
+  "connectionFile": "/data/tsw/tmp/h446-Mjhon1/t/h446-d-Qw4npJ/eidnara/run/connection.json",
+  "ocPort": 24048,
+  "controlPort": 24049,
+  "stagePid": 198742
+}

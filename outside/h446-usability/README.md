@@ -57,6 +57,9 @@ OpenCode 1.19.6 does not list) and `void-pi-F-stall-cell-ended-at-38s` (the scri
   happen: `oc-AC-stall-own-proto`. The others are `oc-N-noaccess`, `oc-F-fault`, `oc-A-throttle`, `oc-A-fault` and
   `oc-A-noaccess-list4`. Pi's cells of that time ran on the tip's build.
 - Cells named `-again` (from 16:15 UTC): both plugins built with both prototypes.
+- Cells named `-r2` (from 16:25 UTC): a second run of fourteen cells on the plugins built from the tip's source
+  again (`git checkout 0c8b9e4804 -- packages/opencode-plugin/src packages/pi-plugin/src`, built, and the branch's
+  source put back behind them). Each has the first run's requests, model by model.
 
 ## The product commits on this branch
 

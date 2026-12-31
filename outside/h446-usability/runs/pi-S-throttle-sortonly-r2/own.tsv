@@ -1,0 +1,16 @@
+2	capture_extraction	A	harness	answered	200	16:25:48.582	1	-	rules:1
+4	capture_extraction	A	harness	answered	200	16:25:49.904	1	-	rules:2
+6	capture_extraction	A	harness	answered	200	16:25:51.315	0	-	rules:3
+8	capture_extraction	A	harness	answered	200	16:25:52.635	0	-	rules:4
+9	judging_run_sorting	A	daemon_child	refused	429	16:25:53.207	1	-	rules:
+10	judging_run_sorting	A	daemon_child	refused	429	16:25:53.450	1	-	rules:
+11	judging_run_sorting	A	daemon_child	refused	429	16:25:54.297	0	-	rules:
+12	judging_run_sorting	A	daemon_child	refused	429	16:25:56.307	0	-	rules:
+13	judging_run_sorting	A	daemon_child	refused	429	16:25:56.482	0	-	rules:
+14	judging_run_sorting	A	daemon_child	refused	429	16:25:56.953	0	-	rules:
+15	judging_run_sorting	A	daemon_child	refused	429	16:26:00.961	0	-	rules:
+16	judging_run_sorting	A	daemon_child	refused	429	16:26:01.187	0	-	rules:
+17	judging_run_sorting	A	daemon_child	refused	429	16:26:01.904	1	-	rules:
+18	judging_run_sorting	A	daemon_child	refused	429	16:26:09.913	1	-	rules:
+19	judging_run_sorting	A	daemon_child	refused	429	16:26:09.921	0	-	rules:
+20	judging_run_sorting	A	daemon_child	refused	429	16:26:10.734	0	-	rules:

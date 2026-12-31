@@ -1,0 +1,1 @@
+{"run":"oc-A-throttle-r2","harnessTurnInputTokens":3000,"byModel":{"us.anthropic.claude-haiku-4-5-20251001-v1:0":{"fail":{"status":429,"type":"ThrottlingException","message":"Too many requests, please wait before trying again."}}}}

@@ -1,0 +1,4 @@
+3	capture_extraction	A	harness	refused	403	16:25:52.814	1	-	rules:1
+5	capture_extraction	B	harness	answered	200	16:26:54.845	1	-	rules:1
+6	capture_extraction	B	harness	answered	200	16:26:54.944	0	-	rules:
+7	capture_extraction	A	harness	refused	403	16:26:55.016	1	-	rules:2

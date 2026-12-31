@@ -1,0 +1,8 @@
+3	capture_extraction	A	harness	refused	403	16:25:52.848	1	-	rules:1
+5	capture_extraction	B	harness	refused	403	16:25:58.875	0	-	rules:1
+7	capture_extraction	C	harness	refused	403	16:26:04.928	0	-	rules:1
+9	capture_extraction	B	harness	refused	403	16:26:10.254	1	-	rules:
+11	capture_extraction	C	harness	refused	403	16:26:16.380	1	-	rules:
+13	capture_extraction	A	harness	refused	403	16:26:22.480	1	-	rules:2,3,4,5,6
+15	capture_extraction	B	harness	refused	403	16:26:28.566	0	-	rules:2
+17	capture_extraction	C	harness	refused	403	16:26:34.625	0	-	rules:2
