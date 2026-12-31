@@ -1,7 +1,8 @@
-    Finished `release` profile [optimized] target(s) in 0.08s
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `release` profile [optimized] target(s) in 3.20s
      Running tests/h440_write_again.rs (target/release/deps/h440_write_again-817e60dda99e586f)
 
-running 2 tests
+running 3 tests
 ## the seat's 11 case files
 
 on the scripted provider (writes whose answer parts from the model: 0):
@@ -88,6 +89,31 @@ ForgetsAtARestart: fails 1 of the 11 new cases
     fails "write_ids that read alike are each a write of its own: two t" at step Some(6): expected the `write` to answer Written { memory: "long-b" }, it answers the refusal WriteIdReused
 
 test the_new_cases_against_the_wrong_providers ... ok
+## each wrong provider against the histories of 2 steps over 4 writers as case files
+
+### wrong provider | cases | cases that the suite fails on it | the first of them, and what the suite says
+ErasePutsBack | 13223 | 0 | none
+DeletePutsBack | 13223 | 0 | none
+RefusesARetireBehindAnErase | 13223 | 0 | none
+FoldsTheCase | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+TrimsTheEnd | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+ComposesTheLetters | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(64) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(32) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(16) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+CutsAt(8) | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w2:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+FoldsTheText | 13223 | 28 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(S@First,y) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers written
+AnswersAheadOfTheShape | 13223 | 0 | none
+AnswersUnderAnyHandle | 13223 | 0 | none
+SpendsOnDenied | 13223 | 392 | ge(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+SpendsOnUnavailable | 13223 | 0 | none
+SpendsOnMissing | 13223 | 576 | gb(bob@a):w1:correct(P@First,x) ; gb(bob@a):w1:correct(P@First,y) | the run fails: expected the `write` to answer Missing { equal_to: None }, it answers the refusal WriteIdReused
+MissesACorrectBehindARetire | 13223 | 0 | none
+RefersSpend | 13223 | 0 | none
+TellsNoResend | 13223 | 504 | gb(bob@a):w1:correct(S@First,x) ; gb(bob@a):w1:correct(P@First,x) | the run fails: expected the `write` to answer Refused(WriteIdReused), it answers missing
+ForgetsAtARestart | 13223 | 0 | none
+
+test the_histories_as_cases_against_the_wrong_providers ... ok
 test the_wrong_providers_against_the_published_cases has been running for over 60 seconds
 ## each wrong provider: published cases that fail | last steps of the histories (depth 3) whose answer or effect parts from the section
 
@@ -225,6 +251,6 @@ ForgetsAtARestart: held by the published cases: cases passed 130 of 134, failed 
 
 test the_wrong_providers_against_the_published_cases ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 77.45s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 79.33s
 
 exit 0

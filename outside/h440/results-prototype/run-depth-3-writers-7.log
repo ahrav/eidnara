@@ -105,7 +105,7 @@ at the interface: 11 pass | through the program: 11 pass | cases whose results d
 
 ok
 test the_published_cases_by_rule ... ## the published cases through the shadow of the scripted provider
-cases 134 | passed 134 | writes seen 240
+cases 134 | passed 134 | writes seen 240 | writes of which the model names an answer 167
 
 ### writes of the cases whose answer parts from the model: count | rules | the section | the provider
 
@@ -136,8 +136,9 @@ anew.after-changed | 7056 | 1 | 0
 anew.after-denied | 276752 | 0 | 1  <- no published case
 anew.after-missing | 925512 | 2 | 0
 anew.after-unavailable | 0 | 0 | 1  <- no published case
-behind-an-end | 0 | 10 | 0
+behind-an-end | 0 | 8 | 0
 behind-an-end+spent-write-id | 0 | 0 | 2  <- no published case
+denied.another-source | 0 | 18 | 0
 denied.binding-does-not-allow | 946148 | 24 | 1
 denied.binding-does-not-allow+spent-write-id | 168224 | 1 | 1
 denied.no-binding-under-the-handle | 0 | 16 | 1
@@ -156,8 +157,7 @@ malformed | 0 | 2 | 2
 noeffect.changed | 108336 | 9 | 0
 noeffect.missing | 4054644 | 17 | 0
 pair-not-readable | 0 | 3 | 0
-source.another | 0 | 18 | 0
-source.host_references | 0 | 66 | 2
+source.host_references | 0 | 68 | 2
 unavailable.store-lost | 0 | 0 | 1  <- no published case
 
 rules that the histories reach and no published case exercises: 8; of these, with the seat's cases still none: 0
@@ -212,6 +212,6 @@ histories 7919257 | last steps that are a write 7800604 | answers as the section
 
 ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 33.03s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 34.25s
 
 exit 0

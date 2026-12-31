@@ -687,9 +687,16 @@ impl<P: Provider> Provider for Shadow<P> {
         gateway: &str,
         request: &Sent<EndRequest>,
     ) -> Result<EndAnswer, ProviderError> {
-        // The model does not weigh what an `end` leaves of a binding: behind one it names no answer.
-        self.ended.insert(gateway.to_owned());
-        self.inner.end(gateway, request)
+        // "Without `source`, `end` ends the binding. The handle then names no binding: each later request ... answers
+        // `denied`". An `end` of a source leaves `memory` as it stands.
+        let answer = self.inner.end(gateway, request)?;
+        let ended = portable_contract::EndBody::Answered {
+            outcome: portable_contract::EndOutcome::Ended,
+        };
+        if answer.body == ended && request.request.source.is_none() {
+            self.ended.insert(gateway.to_owned());
+        }
+        Ok(answer)
     }
 
     fn write(
@@ -732,7 +739,15 @@ impl<P: Provider> Provider for Shadow<P> {
                 tags.push(format!("denied.no-binding-under-the-handle{spent}"));
                 predicted = Some("denied".to_owned());
             }
-            Some(_) if self.ended.contains(gateway) => tags.push(format!("behind-an-end{spent}")),
+            Some(_) if self.ended.contains(gateway) => {
+                tags.push(format!("behind-an-end{spent}"));
+                predicted = Some("denied".into());
+            }
+            // "no other source passes this step for a `write`".
+            Some(_) if !is_memory && request.source != REFERENCES => {
+                tags.push("denied.another-source".into());
+                predicted = Some("denied".into());
+            }
             Some(_) if !is_memory => {
                 let source = if request.source == REFERENCES {
                     REFERENCES
