@@ -25,7 +25,9 @@ correction said once more with no name) or `contest` (a trial of the extractor's
 - `runs/run8/`: two cells with what Pi set in its footer.
 - `runs/run9/`: `naa` with an extractor that names no rule that it may not replace (`*-obeys.json`), and `naa` with
   the correction said once more under the person's name (`*-again.json`).
-- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 9): one line a
+- `runs/run10/`: `naa` with `explicit_reject` in the place of `mark_stale` (`*-reject.json`).
+- `typed-walk-at-the-tip/`: one run of the tree's own `typed-walk.ts` at the same tip, as a control.
+- `summary.jq`, `summary.txt` (runs 1 to 6, the table of the requests) and `summary-all.txt` (runs 1 to 10): one line a
   record, counted, as `for f in runs/run*/*.json; do jq -r -f summary.jq $f; done | sort | uniq -c` gives it.
 - `resumed-task-checks-its-name.patch`: the third commit of this branch as a patch against the default branch's tip.
 

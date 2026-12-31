@@ -96,11 +96,13 @@ interface Cell {
     readonly contests?: true;
     /** The extractor names no rule that the prompt says it may not replace, as a model does that keeps to the prompt. */
     readonly obeys?: true;
+    /** The person marks the old rule with `explicit_reject` in place of `mark_stale`. */
+    readonly rejects?: true;
     /** The person says the correction once more in the first harness under the name it has, in place of the mark. */
     readonly again?: true;
 }
-const nameOf = ({ sched, first, place, restates, contests, obeys, again }: Cell): string =>
-    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}`;
+const nameOf = ({ sched, first, place, restates, contests, obeys, again, rejects }: Cell): string =>
+    `${sched}:${first}:${place}${restates ? ":restate" : ""}${contests ? ":contest" : ""}${obeys ? ":obeys" : ""}${again ? ":again" : ""}${rejects ? ":reject" : ""}`;
 
 /** The name that the user file holds at a stage: 1 the decision, 2 the correction, 3 the first harness again. */
 const nameAt = (sched: Schedule, stage: 1 | 2 | 3): string | undefined =>
@@ -761,7 +763,9 @@ async function walkCell(
         } else if (old && listed.some(({ summary }) => summary.includes(NEW_VALUE))) {
             const cure: Record<string, unknown> = { marked: old.id };
             await open(cell.first, nameAt(cell.sched, 3));
-            cure.answer = await running().command(`mark_stale ${old.id} --yes`);
+            const mark = cell.rejects ? "explicit_reject" : "mark_stale";
+            cure.mark = mark;
+            cure.answer = await running().command(`${mark} ${old.id} --yes`);
             await until("the mark", async () =>
                 (await rows()).every(
                     ({ id, visibility }) => id !== old.id || visibility !== "visible",
@@ -822,7 +826,7 @@ function line(log: Record<string, unknown>): string {
         `before: ${before};`,
         readings(log),
         log.cure
-            ? `\n    behind ${(log.cure as { marked?: string }).marked ? "mark_stale" : `the correction said again ${(log.cure as { restated?: string }).restated}`}: ${readings(log.cure as Record<string, unknown>)}`
+            ? `\n    behind ${(log.cure as { marked?: string }).marked ? ((log.cure as { mark?: string }).mark ?? "mark_stale") : `the correction said again ${(log.cure as { restated?: string }).restated}`}: ${readings(log.cure as Record<string, unknown>)}`
             : "",
         log.error ? `\n    ERROR ${String(log.error).split("\n", 1)[0]}` : "",
     ].join(" ");
@@ -860,6 +864,7 @@ async function main(): Promise<number> {
         ...CELLS.filter(({ sched }) => sched === "naa").flatMap((cell): Cell[] => [
             { ...cell, obeys: true },
             { ...cell, again: true },
+            { ...cell, rejects: true },
         ]),
         // A name that a harness has not read: it ran when the name was written, and was not started anew.
         ...(["root", "bare"] as const).flatMap((place): Cell[] =>
