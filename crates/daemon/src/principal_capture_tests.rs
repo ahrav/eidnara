@@ -2423,8 +2423,8 @@ async fn outside_h424_a_persons_own_word_shares_her_typed_rule_and_keeps_her_nam
         }
     }
     assert_eq!(ids.len(), 1, "{ids:?}");
-    let share = async |(channel, session, _): Route, key: &str, kind: &str| {
-        let operations = vec![json!({"op": "share_decision", "object_id": ids[0]})];
+    let share_of = async |id: &str, (channel, session, _): Route, key: &str, kind: &str| {
+        let operations = vec![json!({"op": "share_decision", "object_id": id})];
         let commit = kernel_route_fixtures::commit_request;
         let mut request = commit(&rig.project, session, key, operations, Vec::new());
         request["source_kind"] = json!(kind);
@@ -2438,6 +2438,8 @@ async fn outside_h424_a_persons_own_word_shares_her_typed_rule_and_keeps_her_nam
         println!("H424 share | {key} | {word}");
         word
     };
+    let share =
+        async |route: Route, key: &str, kind: &str| share_of(&ids[0], route, key, kind).await;
     let stored = |rig: &Rig, step: &str| {
         let mut rows = rig.rows_of(RULE);
         rows.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
@@ -2523,6 +2525,40 @@ async fn outside_h424_a_persons_own_word_shares_her_typed_rule_and_keeps_her_nam
         "available"
     );
     assert_eq!(kernel.tip().unwrap(), tip, "a repeat writes nothing");
+
+    // Only a statement of her own is moved: the project's statement, which her route reads, and a note that her agent
+    // keeps for her, which no statement record approves, are refused, and nothing is written.
+    let tip = kernel.tip().unwrap();
+    let mut ours = Vec::new();
+    for object in kernel.known_as_of(tip).unwrap().objects {
+        let id = [object.object_id];
+        let held = kernel.decisions_for_objects_as_of(&id, tip).unwrap();
+        let holds = |row: &kernel::DecisionRow| row.payload.summary.contains(RULE);
+        if object.domain_id == "memory" && held.first().is_some_and(holds) {
+            ours.extend(id);
+        }
+    }
+    assert_eq!(ours.len(), 1, "{ours:?}");
+    let word = share_of(
+        &ours[0],
+        ALICE_LATER,
+        "her word on the project's statement",
+        "user",
+    )
+    .await;
+    assert_eq!(word, "invalid:admission_policy");
+    rig.note_kept(ALICE_LATER, "The staging host is harbor-7.", true)
+        .await;
+    let tip = kernel.tip().unwrap();
+    let word = share_of(
+        "mem-agent",
+        ALICE_LATER,
+        "her word on her agent's note",
+        "user",
+    )
+    .await;
+    assert_eq!(word, "invalid:admission_policy");
+    assert_eq!(kernel.tip().unwrap(), tip, "a refused share writes nothing");
 
     // What her next typing of the same sentence under her name leaves, behind the share, where the model reads it as a
     // new statement: a repeat is judged by her own records, as at the default branch, so the rule stands twice again.
