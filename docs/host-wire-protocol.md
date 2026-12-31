@@ -3232,7 +3232,7 @@ The daemon reads `retention.transient_tools` from the user's own configuration w
 project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
 64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
 absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
-the result itself, not the name on the call it answers. The result of a call whose arguments name the file to which the harness saved a transient result that it shortened is a transient result too, while that result stands in the window. A result that a pass has stored as a transient result stays one while the route lists any tool. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone. A Pi `bashExecution` row for a shell line the
+the result itself, not the name on the call it answers. The result of a call whose arguments name the file to which the harness saved a transient result that it shortened is a transient result too, while that result stands in the window. So is the result by which OpenCode's `task` brings a subagent's answer to a transient result. A result that a pass has stored as a transient result stays one while the route lists any tool. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone. A Pi `bashExecution` row for a shell line the
 user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
 `bash` when applying the route's transient-tool list.
 If the value is invalid or the user's file cannot be read
