@@ -14577,8 +14577,10 @@ impl HandlerCore {
             return tool_error_result(format!("Error: {error}."));
         }
         let limit = usize_arg(args, "limit").unwrap_or(8).clamp(1, 25);
+        // By words it reads no note, and else those that the route's note tool writes.
+        let domain = if by_words { "memories" } else { "notes" };
         let facade_scope = match self
-            .resolve_facade_scope(channel, Some(args), "memories", false)
+            .resolve_facade_scope(channel, Some(args), domain, false)
             .await
         {
             Ok(scope) => scope,
@@ -44642,6 +44644,41 @@ mod tests {
             bound.sort_unstable();
             assert_eq!(bound, roots, "{project}");
         }
+    }
+
+    /// The literal search reads the notes that the note tool of its route writes and reads. The memories of a root can stand
+    /// under another project, whose conditional notes any of its sessions reads. Rejects a search under the memories project,
+    /// and one by words, which reads no note, that asks the notes domain which project its caller may name.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_literal_search_reads_the_notes_of_its_routes_own_notes_project() {
+        const OTHER: &str = "git:other";
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        handler.bind_route(test_route(7), binding_with_harness(root, PI_HARNESS, "ses"));
+        activate_module_authority(&store, "ctx", OTHER, root, "memories");
+        let others = memory_store::AuthoritySeedRow {
+            source_row_id: 1,
+            snapshot: json!({
+                "type": "smart", "status": "ready", "project_path": OTHER,
+                "content": "The heron labels are due.", "surface_condition": "the labels are printed",
+            }),
+        };
+        store
+            .seed_authority_rows("ctx", OTHER, "notes", &[others])
+            .unwrap();
+        let own = json!({"action": "write", "content": "The falcon labels are done."});
+        assert!(!tool_is_error(
+            call_facade(&handler, "eidnara_note", own).await
+        ));
+        let search = json!({"query": "labels"});
+        let hits = tool_text(call_facade(&handler, "eidnara_search", search).await);
+        let hits: Value = serde_json::from_str(&hits).unwrap();
+        let hits = hits.as_array().unwrap().iter().map(|hit| &hit["snippet"]);
+        assert_eq!(hits.collect::<Vec<_>>(), ["The falcon labels are done."]);
+        let words = json!({"query": "labels", "match": "words", "memory_project": root});
+        let answer = call_facade(&handler, "eidnara_search", words).await;
+        assert_eq!(error_code(answer), "facade_project_vocabulary_mismatch");
     }
 
     /// `authority.prepare` acts on the project of its own route: the one that the authority holds for the route's root in
