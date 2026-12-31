@@ -1,0 +1,11 @@
+h402: two more of the tree's runs on the head (the Rust of 60060bdda9, the tree of 2f77540dc6)
+== cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 59s
+exit=0
+== cargo build --workspace --all-features --locked --example direct_host_fixture
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 17s
+exit=0
+== cargo nextest run --profile ci -p daemon --all-features --locked
+    Starting 8171 tests across 157 binaries (115 tests skipped)
+     Summary [1187.345s] 8171 tests run: 8171 passed (15 slow), 115 skipped
+exit=0
