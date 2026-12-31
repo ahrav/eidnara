@@ -1,4 +1,4 @@
-import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { checkNesting, hasVariableReference } from "./fold-authority";
 import { MAX_TRANSIENT_TOOL_BYTES, MAX_TRANSIENT_TOOLS } from "./schema/eidnara";
@@ -8,7 +8,8 @@ const ENTRY = /^[^*\p{Cc}]+\*?$/u;
 
 /**
  * Why `retention.transient_tools` cannot be read in the user's file as `writtenText` holds it, ahead of any replacement of
- * tokens. The daemon reads the same file by the same rules and names the same cause (`crates/daemon/src/transient.rs`).
+ * tokens. The daemon reads the same file by the same rules and names the same cause (`transient.rs`, and `transient_tools` of
+ * a tier in `config.rs`, in `crates/daemon/src`).
  */
 function faultOf(writtenText: string | undefined): string | undefined {
     let written: unknown;
@@ -25,6 +26,11 @@ function faultOf(writtenText: string | undefined): string | undefined {
         // No object, as below.
     }
     if (!isRecord(written)) return "the file does not read as a JSON object";
+    // A path of the block comes ahead of one inside it.
+    const repeated = repeatedKeyPaths(parseJsoncTree(writtenText ?? "")).find((path) =>
+        path.every((key, depth) => key === ["retention", "transient_tools"][depth]),
+    );
+    if (repeated !== undefined) return `/${repeated.join("/")} stands more than once`;
     if (!Object.hasOwn(written, "retention")) return undefined;
     const retention = written.retention;
     if (!isRecord(retention)) return "/retention is not an object";

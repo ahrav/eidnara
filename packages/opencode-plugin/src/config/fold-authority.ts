@@ -234,13 +234,20 @@ export function readTierFile(
 /** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
 const TOLD_REPEATS = 8;
 
+/**
+ * Of these keys in the user's file the line on the list of transient tools tells (`takeUnreadTransientTools`). A key
+ * that the schema does not hold is shown as `<key>`, so none can read as one of them.
+ */
+const TOLD_BY_THE_LIST: readonly string[] = ["retention", "retention.transient_tools"];
+
 /** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
-function repeatedKeyWarnings(rawText: string): string[] {
+function repeatedKeyWarnings(rawText: string, toldElsewhere: readonly string[] = []): string[] {
     const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
         redactConfigIssuePath(path).join("."),
     );
     return [...new Set(keys)]
         .slice(0, TOLD_REPEATS)
+        .filter((key) => !toldElsewhere.includes(key))
         .map(
             (key) =>
                 `${key} stands more than once. Only the last one counts, and nothing of the others does.`,
@@ -291,7 +298,7 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    const warnings = repeatedKeyWarnings(rawText);
+    const warnings = repeatedKeyWarnings(rawText, TOLD_BY_THE_LIST);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         if (warning !== undefined) warnings.push(warning);

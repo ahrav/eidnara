@@ -2909,6 +2909,7 @@ describe("transient-tools fixture", () => {
         user: string;
         transient?: string[];
         cause?: string;
+        others?: number;
         plugins_refuse?: true;
     }
     const fixture = JSON.parse(
@@ -2947,6 +2948,10 @@ describe("transient-tools fixture", () => {
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
             expect(warnings.join(), row.name).not.toContain("tool.txt");
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
+            const others = warnings.filter((warning) =>
+                warning.includes("Only the last one counts"),
+            );
+            expect(others, row.name).toHaveLength(row.others ?? 0);
             const line = fixture.line.replace("{path}", path).replace("{cause}", row.cause ?? "");
             expect(named, row.name).toEqual(
                 row.cause === undefined ? [] : [`[user config] ${line}`],
@@ -2972,5 +2977,15 @@ describe("transient-tools fixture", () => {
         writeUserConfig(home, '{ "retention": { "transient_tools": ["vault"] } }');
         writeProjectConfig(cwd, '{ "retention": { "transient_tools": [] } }');
         expect(loadPiConfigDetailed({ cwd }).withholdsResults).toBe(true);
+        const path = writeProjectConfig(
+            cwd,
+            '{ "retention": { "transient_tools": ["ledger"] }, "retention": { "transient_tools": [] } }',
+        );
+        const { config, warnings } = loadPiConfigDetailed({ cwd });
+        expect(config.retention?.transient_tools).toEqual(["vault"]);
+        expect(warnings).toEqual([
+            `[project config] ${path}: retention stands more than once. Only the last one counts, and nothing of the others does.`,
+            "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+        ]);
     });
 });

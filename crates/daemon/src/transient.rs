@@ -80,7 +80,7 @@ impl TransientTools {
         &NONE
     }
 
-    /// The list of `tier`, a user's file as it was read, or why it holds none that can be read. A document without the key lists none.
+    /// The list of `tier`, a user's file as it was read, or why it holds none that can be read. A document without the key lists none. Of a key that stood twice in the file the document holds the last value, so the tier answers for that ahead of this.
     pub(crate) fn read(tier: Option<&Value>) -> Result<Self, String> {
         Ok(Self::of(names(tier)?))
     }
@@ -575,6 +575,33 @@ fn has_part(row: &Value, kind: &str) -> bool {
     let parts = row.get("parts").and_then(Value::as_array);
     let mut parts = parts.into_iter().flatten();
     parts.any(|part| part.get("type").and_then(Value::as_str) == Some(kind))
+}
+
+/// Which of the two keys that lead to the list an object of a tier holds more than once, itself or in its block.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RepeatedListKeys {
+    block: bool,
+    list_in_block: bool,
+    /// Its own key of the list's name, by which the object around it knows its block.
+    list: bool,
+}
+
+impl RepeatedListKeys {
+    /// Of an object that holds the keys `own` more than once, over the value of its last `retention`.
+    pub(crate) fn of(own: &BTreeSet<String>, block: Self) -> Self {
+        Self {
+            block: own.contains("retention"),
+            list_in_block: block.list,
+            list: own.contains("transient_tools"),
+        }
+    }
+
+    /// The pointers of the keys where the object is the whole file, the block's first.
+    pub(crate) fn pointers(self) -> impl Iterator<Item = &'static str> {
+        let block = self.block.then_some("/retention");
+        let list = self.list_in_block.then_some("/retention/transient_tools");
+        block.into_iter().chain(list)
+    }
 }
 
 /// The entries of `/retention/transient_tools` in `tier`. The error names the first fault and nothing of the entry. The plugins find the same faults in the same words (`faultOf` in `config/transient-tools.ts`).

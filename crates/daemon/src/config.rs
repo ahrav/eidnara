@@ -52,7 +52,7 @@ use host_runtime::{
 use serde_json::Value;
 
 use crate::metered_decode::RAW_VALUE_TOKEN;
-use crate::transient::{self, TransientTools};
+use crate::transient::{self, RepeatedListKeys, TransientTools};
 
 /// `DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE` must equal the TypeScript config schema's default, because the daemon reads config without the plugin.
 pub const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE: f64 = 65.0;
@@ -684,8 +684,10 @@ pub struct TierConfig {
     value: Option<Value>,
     /// Records an unreadable file, malformed JSONC or a [`home_fault`]. A missing file records nothing.
     warning: Option<String>,
-    /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
+    /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`], except, in the user's file, the keys that `repeated_list` names.
     repeated_keys: Vec<String>,
+    /// Whether `value` held the list of transient tools or its block more than once. No bound hides one.
+    repeated_list: RepeatedListKeys,
     /// On a held document, when the lookup by which a route's load first found its file gone began and ended; see [`Admitted::misses_file`]. On the tier a load answers with, any value only keeps that tier from replacing an admission: it is a held document that stands in for its file, or a file found ahead of a miss. Whatever sets this clears `settled`, so the next load reads the file again.
     missed: Option<(Instant, Instant)>,
 }
@@ -703,6 +705,9 @@ impl TierConfig {
     fn transient_tools(&self) -> Result<TransientTools, String> {
         if self.is_absent() {
             return Ok(TransientTools::default());
+        }
+        if let Some(pointer) = self.repeated_list.pointers().next() {
+            return Err(format!("{pointer} stands more than once"));
         }
         // A file that could not be looked up can have a value that a file beside it gave.
         TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
@@ -2423,9 +2428,15 @@ fn read_tier_cached(
     cache.path = path.to_path_buf();
     cache.shown = shown.to_string();
     cache.repeated_keys.clear();
+    cache.repeated_list = RepeatedListKeys::default();
     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
-            Ok(TierDocument(value, repeated)) => {
+            Ok(TierDocument(value, mut repeated, repeated_list)) => {
+                // In the user's file the line on the list tells of these.
+                if link == FinalLink::Followed {
+                    repeated.retain(|key| !repeated_list.pointers().any(|told| told == key));
+                }
+                cache.repeated_list = repeated_list;
                 let told = |key: String| {
                     format!(
                         "config file {shown}: {key} stands more than once. Only the last one counts, and nothing of the others does."
@@ -3632,8 +3643,9 @@ const TOLD_REPEATS: usize = 8;
 /// A tier's document, read as a `Value` parse reads it but for an object with the key [`RAW_VALUE_TOKEN`]. That parse can
 /// take such an object for the document in its string, which no other reader of the file does, so it fails here. Beside
 /// the value stand the pointers of the keys that an object of it held more than once. A document that a later one of the
-/// same key replaced is left out, as in `repeatedKeyPaths` of the plugins.
-struct TierDocument(Value, Vec<String>);
+/// same key replaced is left out, as in `repeatedKeyPaths` of the plugins. The third member says whether the list of
+/// transient tools or its block is among those keys: the pointers are bounded, and they join names as they are.
+struct TierDocument(Value, Vec<String>, RepeatedListKeys);
 
 impl<'de> serde::Deserialize<'de> for TierDocument {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -3643,7 +3655,7 @@ impl<'de> serde::Deserialize<'de> for TierDocument {
 
 impl<T: Into<Value>> From<T> for TierDocument {
     fn from(value: T) -> Self {
-        Self(value.into(), Vec::new())
+        Self(value.into(), Vec::new(), Default::default())
     }
 }
 
@@ -3682,36 +3694,41 @@ impl<'de> serde::de::Visitor<'de> for TierVisitor {
 
     fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<TierDocument, A::Error> {
         let (mut items, mut repeated) = (Vec::new(), Vec::new());
-        while let Some(TierDocument(item, keys)) = seq.next_element()? {
+        while let Some(TierDocument(item, keys, _)) = seq.next_element()? {
             let room = TOLD_REPEATS - repeated.len();
             repeated.extend(below(items.len(), keys).take(room));
             items.push(item);
         }
-        Ok(TierDocument(items.into(), repeated))
+        Ok(TierDocument(items.into(), repeated, Default::default()))
     }
 
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<TierDocument, A::Error> {
         let mut object = serde_json::Map::new();
         let mut own = std::collections::BTreeSet::new();
         let mut inside = std::collections::BTreeMap::new();
+        let mut list_block = RepeatedListKeys::default();
         while let Some(key) = map.next_key::<String>()? {
             if key == RAW_VALUE_TOKEN {
                 return Err(serde::de::Error::custom(format_args!(
                     "the key {RAW_VALUE_TOKEN}, which the parser keeps for itself,"
                 )));
             }
-            let TierDocument(value, keys) = map.next_value()?;
+            let TierDocument(value, keys, repeated_list) = map.next_value()?;
+            if key == "retention" {
+                list_block = repeated_list;
+            }
             inside.insert(key.clone(), keys);
             if object.insert(key.clone(), value).is_some() {
                 own.insert(key);
             }
         }
+        let repeated_list = RepeatedListKeys::of(&own, list_block);
         let inside = inside.into_iter().flat_map(|(key, keys)| below(key, keys));
         let own = own
             .into_iter()
             .flat_map(|key| below(key, vec![String::new()]));
         let repeated = own.chain(inside).take(TOLD_REPEATS).collect();
-        Ok(TierDocument(object.into(), repeated))
+        Ok(TierDocument(object.into(), repeated, repeated_list))
     }
 }
 

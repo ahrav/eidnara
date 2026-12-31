@@ -702,15 +702,25 @@ fn load(home: &Path, user: &str, project: &Path) -> (Arc<DaemonConfig>, Vec<Stri
     config::ConfigCache::load_for_project(&Mutex::default(), &*reader, project)
 }
 
-/// A project's list changes nothing, whatever it names, beside a user's list and without one, and draws one warning. A
-/// key that a project can set would add its tool, or take the user's off.
+/// A project's list changes nothing, whatever it names, beside a user's list and without one, and draws one warning, and
+/// that of a repeated key where its block stands twice. A key that a project can set would add its tool, or take the
+/// user's off, and a rule on a repeated block for either file would list every tool.
 #[test]
 fn a_projects_file_cannot_name_a_transient_tool() {
     let project = tempfile::tempdir().unwrap();
     std::fs::create_dir(project.path().join(".eidnara")).unwrap();
-    for theirs in [json!([LEDGER]), json!([]), json!("vault")] {
-        let text = json!({ "retention": { "transient_tools": theirs } }).to_string();
-        std::fs::write(project.path().join(".eidnara/eidnara.jsonc"), text).unwrap();
+    let ignored =
+        "ignoring /retention/transient_tools from project tier; setting is user-tier only";
+    let repeated = "config file .eidnara/eidnara.jsonc of the bound project: /retention stands more than once. Only the last one counts, and nothing of the others does.";
+    let once = |list: Value| json!({ "retention": { "transient_tools": list } }).to_string();
+    let twice = r#"{ "retention": { "transient_tools": ["ledger"] }, "retention": { "transient_tools": [] } }"#;
+    for (theirs, told) in [
+        (once(json!([LEDGER])), &[ignored][..]),
+        (once(json!([])), &[ignored]),
+        (once(json!("vault")), &[ignored]),
+        (twice.to_owned(), &[ignored, repeated]),
+    ] {
+        std::fs::write(project.path().join(".eidnara/eidnara.jsonc"), &theirs).unwrap();
         for (user, own) in [
             (
                 r#"{ "retention": { "transient_tools": ["vault"] } }"#,
@@ -721,13 +731,35 @@ fn a_projects_file_cannot_name_a_transient_tool() {
             let home = tempfile::tempdir().unwrap();
             let (config, warnings) = load(home.path(), user, project.path());
             assert_eq!(config.transient_tools, own, "{user} under {theirs}");
-            assert_eq!(
-                warnings,
-                [
-                    "ignoring /retention/transient_tools from project tier; setting is user-tier only"
-                ]
-            );
+            assert_eq!(warnings, told, "{user} under {theirs}");
         }
+    }
+}
+
+/// A key elsewhere in the user's file that is itself named as the list, or as the list's pointer, stands twice as any
+/// other key does. A reader that compares the joined pointers of repeated keys, or looks for the list's name at any
+/// depth, would list every tool here.
+#[test]
+fn a_key_of_the_lists_name_elsewhere_changes_nothing_of_the_list() {
+    for (repeated, pointer) in [
+        (
+            r#""retention/transient_tools": 1, "retention/transient_tools": 2"#,
+            "/retention/transient_tools",
+        ),
+        (
+            r#""transient_tools": 1, "transient_tools": 2, "own": { "transient_tools": 1, "transient_tools": 2 }"#,
+            "/transient_tools",
+        ),
+    ] {
+        let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let user = format!(r#"{{ {repeated}, "retention": {{ "transient_tools": ["vault"] }} }}"#);
+        let (config, warnings) = load(home.path(), &user, project.path());
+        assert_eq!(config.transient_tools, listed(&[VAULT]), "{user}");
+        let told = format!(
+            ": {pointer} stands more than once. Only the last one counts, and nothing of the others does."
+        );
+        let told_of = warnings.iter().filter(|warning| warning.ends_with(&told));
+        assert_eq!(told_of.count(), 1, "{user}: {warnings:?}");
     }
 }
 
@@ -762,7 +794,7 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
                 .replace("{cause}", cause)
         });
         let named: Vec<&String> = (warnings.iter())
-            .filter(|warning| warning.contains("transient"))
+            .filter(|warning| warning.contains("transient") || warning.contains("retention"))
             .collect();
         assert_eq!(
             named,
@@ -770,6 +802,9 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
             "{name}: {warnings:?}"
         );
         assert_eq!(warnings.first(), line.as_ref(), "{name}");
+        let others = (warnings.iter()).filter(|told| told.contains("Only the last one counts"));
+        let expected = row["others"].as_u64().unwrap_or_default();
+        assert_eq!(others.count() as u64, expected, "{name}: {warnings:?}");
     }
 }
 
@@ -861,6 +896,13 @@ fn a_list_stands_while_its_file_is_moved_aside() {
         ),
         (
             lists(json!(VAULT)).to_string(),
+            None,
+            every(),
+            every(),
+            none(),
+        ),
+        (
+            r#"{ "retention": { "transient_tools": ["vault"] }, "retention": {} }"#.to_owned(),
             None,
             every(),
             every(),

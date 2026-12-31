@@ -2824,6 +2824,7 @@ describe("transient-tools fixture", () => {
         user: string;
         transient?: string[];
         cause?: string;
+        others?: number;
         plugins_refuse?: true;
     }
     const fixture = JSON.parse(
@@ -2855,6 +2856,10 @@ describe("transient-tools fixture", () => {
             expect(warnings.join(), row.name).not.toContain("tool.txt");
             const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
+            const others = warnings.filter((warning) =>
+                warning.includes("Only the last one counts"),
+            );
+            expect(others, row.name).toHaveLength(row.others ?? 0);
             expect(named, row.name).toEqual(
                 row.cause === undefined
                     ? []
@@ -2892,5 +2897,16 @@ describe("transient-tools fixture", () => {
         });
         const both = loadDetailedWithTierFiles(list('["vault"]'), list("[]"));
         expect(both.withholdsResults).toBe(true);
+        const { config } = loadDetailedWithTierFiles(list('["vault"]'), {
+            "eidnara.jsonc":
+                '{ "retention": { "transient_tools": ["ledger"] }, "retention": { "transient_tools": [] } }',
+        });
+        expect(config.retention?.transient_tools).toEqual(["vault"]);
+        expect(config.configWarnings).toEqual([
+            expect.stringMatching(
+                /^\[project config\] \/.*\/eidnara\.jsonc: retention stands more than once\. Only the last one counts, and nothing of the others does\.$/,
+            ),
+            "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+        ]);
     });
 });

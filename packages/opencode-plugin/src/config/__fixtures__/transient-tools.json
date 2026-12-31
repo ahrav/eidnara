@@ -4,6 +4,7 @@
         "`user` is the text of eidnara.jsonc under the user config directory. No project file stands beside it.",
         "The daemon takes the results of each tool in `transient` as transient and those of each tool in `kept` as any other.",
         "With a `cause` the list cannot be read, and the results of every tool are transient. The daemon and each loader then give one warning, first, that ends with `line`, with the file's path for {path} and the cause for {cause}, and no other one names the key.",
+        "`others` counts the other keys that stand twice in the file. Each is told of in its own warning, that only the last one counts, as without a `cause`.",
         "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it.",
         "Each loader reads with MADE_UP_TOOL=bash in its environment, since a plugin replaces a token that the daemon does not."
     ],
@@ -202,6 +203,48 @@
             "name": "a key in the block that no plugin's parser hands on",
             "user": "{\"retention\":{\"__proto__\":1,\"transient_tools\":[\"vault\"]}}",
             "cause": "/retention holds a key that the schema does not hold"
+        },
+        {
+            "name": "the block twice, each with a list, so that the last alone would keep the first one's tool",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the block twice, the list in the first",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the list twice in one block",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[]}}",
+            "cause": "/retention/transient_tools stands more than once"
+        },
+        {
+            "name": "the block twice, the last one with the list twice",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"],\"transient_tools\":[]}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "an empty block ahead of a list that is one name",
+            "user": "{\"retention\":{},\"retention\":{\"transient_tools\":\"vault\"}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the block twice behind eight other keys that stand twice",
+            "user": "{\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once",
+            "others": 8
+        },
+        {
+            "name": "the list twice behind eight other keys that stand twice, ahead of another block",
+            "user": "{\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[\"ledger\"]},\"memory\":{}}",
+            "cause": "/retention/transient_tools stands more than once",
+            "others": 8
+        },
+        {
+            "name": "the block twice, the second time with an escape in its name",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"reten\\u0074ion\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once"
         }
     ]
 }
