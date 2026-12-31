@@ -28901,6 +28901,11 @@ async fn a_correction_whose_only_new_value_is_a_placeholder_replaces_no_rule() {
         both.sort();
         assert_eq!(found, both);
         assert!(contested_by(&handler, &project, &first).is_none(), "{kept}");
+        let correction = memory_id(&handler, &project, &stated(&kept));
+        assert_eq!(
+            rationale_of(&handler, &project, &correction).get("typed_before"),
+            None
+        );
         assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{kept}");
         assert_eq!(
             corrected(&handler, 32, "says").await,
@@ -28917,9 +28922,14 @@ async fn a_correction_whose_only_new_value_is_a_placeholder_replaces_no_rule() {
 
 /// The object that says which observation contests the row.
 fn contested_by(handler: &Handler, project: &Path, id: &str) -> Option<Value> {
+    rationale_of(handler, project, id)
+        .get("contested_by")
+        .cloned()
+}
+
+fn rationale_of(handler: &Handler, project: &Path, id: &str) -> Value {
     let rows = memory_rows(handler, project);
-    let row = rows.iter().find(|row| row.0 == id).unwrap();
-    row.3.get("contested_by").cloned()
+    rows.into_iter().find(|row| row.0 == id).unwrap().3
 }
 
 /// How many files below `directory` hold `text`.
@@ -29083,4 +29093,85 @@ async fn no_other_reading_of_the_words_delivers_a_correction_that_adds_a_placeho
         let told = corrected(&handler, 32, "says").await;
         assert_eq!(told, [Value::Null, json!([first])], "{case}");
     }
+}
+
+/// The message holds a released correction and another lasting statement, whose `lead` holds the released words or stands
+/// within them. The statement is delivered without it. It rejects a daemon that keeps the words out as a statement and lets
+/// them into the block as a lead.
+#[tokio::test]
+async fn a_lead_brings_no_released_correction_into_the_block() {
+    let kept = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+    let weekly = "Rotate the runner image each week.";
+    let around = format!("Read this about our runners. {kept}");
+    for lead in [&*around, "signs in with the release account"] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        say_whole(&handler, (FIRST, "s1"), "m1", RELEASE_ACCOUNT).await;
+        let config = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled: true,
+                ..Default::default()
+            },
+            ..capture_config()
+        };
+        bind(&handler, 7, &project, "ses", config);
+        let text = format!("{around} {weekly}");
+        enqueue(&handler, 7, "ses", &[("m2", "user", &text)]).await;
+        drain_capture(&handler, &|system, prompt| {
+            if system == memory_capture::STATEMENT_READING_SYSTEM_PROMPT {
+                return Ok(json!({"statements": [lasting(weekly, Some(lead))]}).to_string());
+            }
+            let correction = json!({"category": "PROJECT_RULES", "content": "A rule.", "quote": kept,
+                "speaker": "user", "lifetime": "lasting", "replaces": prompt["existing_memories"][0]["id"]});
+            let id = &prompt["messages"][0]["id"];
+            let decision = json!({"message_id": id, "memories": [correction]});
+            Ok(json!({"version": 1, "decisions": [decision]}).to_string())
+        })
+        .await;
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(block.contains(&stated(weekly)), "{lead}: {block}");
+        assert!(block.contains(&stated(RELEASE_ACCOUNT)), "{lead}: {block}");
+        assert!(!block.contains("REDACTED"), "{lead}: {block}");
+        let statement = memory_id(&handler, &project, &stated(weekly));
+        assert_eq!(
+            rationale_of(&handler, &project, &statement).get("lead"),
+            None,
+            "{lead}"
+        );
+        let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        assert!(
+            found.contains(&(stated(kept), "labeled".to_owned())),
+            "{lead}: {found:?}"
+        );
+    }
+}
+
+/// The user typed the correction ahead of the rule, in another session, and it arrived behind it. The rule for a later
+/// statement decides then. It rejects a release that runs ahead of that rule.
+#[tokio::test]
+async fn a_correction_typed_before_its_rule_names_that_rule_though_it_adds_a_placeholder_alone() {
+    let kept = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let typed = async |channel: u16, session: &str, id: &str, text: &str, ago_ms: i64| {
+        let message =
+            json!({"id": id, "role": "user", "text": text, "created_at_ms": now_ms() - ago_ms});
+        let request =
+            json!({"method": "memory.capture", "session_id": session, "messages": [message]});
+        let answer = handler.handle_memory_capture(test_route(channel), &request);
+        assert_eq!(body(answer.await)["state"], "accepted");
+    };
+    typed(FIRST, "s1", "m1", RELEASE_ACCOUNT, 10_000).await;
+    let rule = [("m1", "user", RELEASE_ACCOUNT)];
+    drain(&handler, FIRST, "s1", &rule, |text, _| vec![fact(text)]).await;
+    typed(32, "says", "m2", kept, 60_000).await;
+    extract_correction(
+        &handler,
+        &[("m2", "user", kept)],
+        (kept, &[RELEASE_ACCOUNT]),
+    )
+    .await;
+
+    let first = memory_id(&handler, &project, &stated(RELEASE_ACCOUNT));
+    let correction = memory_id(&handler, &project, &stated(kept));
+    let rationale = rationale_of(&handler, &project, &correction);
+    assert_eq!(rationale["typed_before"], json!(first), "{rationale}");
 }

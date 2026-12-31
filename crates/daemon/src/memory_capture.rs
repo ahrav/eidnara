@@ -16461,8 +16461,8 @@ mod tests {
     }
 
     /// It rejects a rule that keeps out every statement with a placeholder, one that reads a cut marker as a placeholder,
-    /// and one that compares whole texts. From "always" to "never" and from one digit to another are the stated limit:
-    /// neither is a content word.
+    /// and one that compares whole texts. From "always" to "never", from one digit to another and from one order of the
+    /// words to another are the stated limit: neither text has a content word that the other lacks.
     #[test]
     fn a_correction_that_adds_a_placeholder_alone_is_told_from_one_that_adds_a_word() {
         let masked = "The deploy job signs in with the release account <GITHUB_TOKEN_REDACTED>.";
@@ -16490,6 +16490,11 @@ mod tests {
                 true,
             ),
             (
+                "The export job runs behind the index job.",
+                "The index job runs behind the export job <REDACTED:key>.",
+                true,
+            ),
+            (
                 "Keep 3 replicas of the index.",
                 "Keep 5 replicas of the index <REDACTED:key>.",
                 true,
@@ -16507,6 +16512,11 @@ mod tests {
             (
                 masked,
                 "The deploy job now signs in with the release account <GITHUB_TOKEN_REDACTED>.",
+                false,
+            ),
+            (
+                masked,
+                "The deploy job signs in with the release account token <REDACTED:key>.",
                 false,
             ),
             (

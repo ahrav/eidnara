@@ -1869,6 +1869,24 @@ async fn the_holds_of_all_routes_share_one_budget() {
     );
 }
 
+/// A pass has shown `m0` to answer a listed tool's result. It rejects a daemon that skips it behind the scan and counts it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_skipped_fragment_with_a_secret_is_counted_in_no_answer() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let turn = [
+        ("m1", "ask"),
+        ("m2", "step, call vault"),
+        ("m0", "step, say"),
+        ("m3", "ask"),
+    ];
+    pass(&handler, shown_as("opencode", &turn)).await;
+    let request = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("m0", &made_up_token())] });
+    let answer = tool_body(handler.handle_memory_capture(test_route(7), &request).await);
+    assert_eq!(answer, json!({ "state": "accepted", "jobs": [] }));
+    assert_eq!(held(&handler, 7), [""; 0], "it is skipped, and not held");
+    assert_eq!(queued(&dir), [""; 0]);
+}
+
 /// An erase of a project drops what each route holds for it, of whatever session and principal, and nothing of another
 /// project's. It keeps no identity of that, so the same message is captured again behind it. Nothing was published from what
 /// is held, so an erase that finds nothing else is done, though the claim consumer has yet to pass its commit.
