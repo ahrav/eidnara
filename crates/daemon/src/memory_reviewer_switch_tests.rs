@@ -120,30 +120,36 @@ async fn failure_of_a_request(
         .err()
 }
 
-/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
-#[tokio::test(flavor = "current_thread")]
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing. Neither has one where the start ends on its deadline ahead of the send, while its route is still to open; behind the send it can have.
+/// The clock is paused, so it moves only once each task waits: a loaded machine spends none of the deadline.
+#[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
     use crate::history_summarizer_producer::host_terminal_for_test;
     use crate::memory_reviewer::host_execution::HostFailure;
     use crate::memory_reviewer::model_request::SendError;
-    for (code, error, sent) in [
-        ("credential_unavailable", SendError::NotReady, false),
-        ("harness_unavailable", SendError::NotReady, false),
-        ("internal_error", SendError::Transport, true),
+    for (code, error, sent, reached) in [
+        ("credential_unavailable", SendError::NotReady, false, false),
+        ("harness_unavailable", SendError::NotReady, false, false),
+        ("internal_error", SendError::Transport, true, false),
+        ("the route is held", SendError::Deadline, false, false),
+        ("the send is held", SendError::Deadline, true, true),
     ] {
         let state = Arc::new(ProducerState::default());
-        let refusal = Err(host_terminal_for_test(code));
-        state.start_errors.lock().unwrap().push_back(refusal);
+        match code {
+            "the route is held" => state.block_route.store(true, Ordering::SeqCst),
+            "the send is held" => state.block_start.store(true, Ordering::SeqCst),
+            _ => {
+                let refusal = Err(host_terminal_for_test(code));
+                state.start_errors.lock().unwrap().push_back(refusal);
+            }
+        }
         let failed = failure_of_a_request(state).await;
-        assert_eq!(
-            failed,
-            Some(HostFailure {
-                error,
-                sent,
-                reached: false
-            }),
-            "{code}"
-        );
+        let expected = HostFailure {
+            error,
+            sent,
+            reached,
+        };
+        assert_eq!(failed, Some(expected), "{code}");
     }
 }
 
@@ -2777,9 +2783,13 @@ async fn a_statement_cited_by_block_is_as_old_as_its_own_message_beside_a_later_
 
 /// The lineage of block `block` of the OpenCode message `id` of session `s2` in `rig`'s store.
 fn block_lineage(rig: &Rig, id: &str, block: usize) -> String {
+    lineage_under(rig, "opencode", id, block)
+}
+
+fn lineage_under(rig: &Rig, harness: &str, id: &str, block: usize) -> String {
     let project = kernel_routes::ProjectBinding::new(&rig.project);
     let identity =
-        crate::harness_sources::message_identity(project.digest(), "opencode", "s2", id, block);
+        crate::harness_sources::message_identity(project.digest(), harness, "s2", id, block);
     let identity: Vec<(&str, &str)> = identity
         .iter()
         .map(|(name, value)| (*name, value.as_str()))
@@ -6972,6 +6982,40 @@ async fn a_review_neither_sends_nor_writes_once_the_users_file_was_changed() {
     }
 }
 
+/// A pass whose first look at the user's file has no answer ends at its read of the session and is not counted. One whose look ahead of the request has none has gone on: it sends nothing and is counted. The session stays to be reviewed in both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_that_does_not_answer_leaves_a_pass_uncounted_at_the_session_read_alone() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for (unanswered, passes) in [(0, 0), (1, 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        let mut worker = rig.restarted();
+        let (file, looks) = (
+            rig.handler.capture_consent.clone(),
+            std::sync::atomic::AtomicUsize::new(0),
+        );
+        let consent = crate::memory_capture::UserConsent::of(move || {
+            if looks.fetch_add(1, Ordering::SeqCst) == unanswered {
+                return crate::memory_capture::switch::CaptureWord::Unanswered;
+            }
+            file.word()
+        });
+        Arc::get_mut(&mut worker).unwrap().switched.capture_consent = consent;
+        assert!(rig.store.capture_mark().is_ok(), "enabling state");
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "look {unanswered}");
+        assert_eq!(rig.session_counts(), [1 + passes, 1, 0]);
+
+        worker.end_detection_waits_for_test();
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "look {unanswered}");
+        assert_eq!(rig.session_counts(), [2 + passes, 2, 0]);
+        assert!(rig.block().await.contains(&stated(later)));
+    }
+}
+
 /// The user's edit that turns the review on falls between the two questions that stand ahead of a request: whether the review is on, and which messages may be read. The message is of the time before that edit, so it is not sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_edit_that_turns_the_review_on_opens_no_message_from_before_it() {
@@ -7166,6 +7210,7 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     log_archive(&kernel, &digest, "archived", 0);
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "listed ahead of it");
+    assert_eq!(rig.session_counts(), [1, 1, 0], "listed ahead of it");
     log_archive(&kernel, &digest, "open", 0);
     let listed = (rig.worker.projects)();
     let mut listed_ahead = Arc::into_inner(rig.restarted()).unwrap();
@@ -7180,6 +7225,7 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     log_archive(&kernel, &digest, "open", 1);
     assert_eq!(listed_ahead.drain(&CancellationToken::new()).await, 0);
     assert_eq!(detection_attempts(&rig).len(), 1, "nobody knows the time");
+    assert_eq!(rig.session_counts(), [1, 1, 0], "nobody knows the time");
     // Of the session's two messages the one that bears a time behind the restore is read.
     set_archive(&rig.handler, &rig.project, false).await;
     rig.answers(&[&change("s1", "replaced", "m1", behind, "user", "high")]);
@@ -7187,6 +7233,7 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     let attempts = detection_attempts(&rig);
     assert_eq!(attempts.len(), 2);
     assert!(attempts[1].prompt.contains(behind) && !attempts[1].prompt.contains(later));
+    assert_eq!(rig.session_counts(), [2, 2, 0], "behind the restore");
 }
 
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
@@ -8650,6 +8697,7 @@ async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
     rig.state.block_output.store(false, Ordering::SeqCst);
     rig.state.notify.notify_one();
     assert_eq!(drain.await.unwrap(), 0, "the attempt covers nothing");
+    assert_eq!(rig.session_counts(), [4, 4, 0]);
     set_archive(&rig.handler, &rig.project, false).await;
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&answer]);
@@ -8737,6 +8785,18 @@ async fn a_give_up_covers_the_window_of_its_pass_alone() {
         .collect();
     assert_eq!(brought, [false, false, false, true]);
     assert_eq!(rig.session_counts()[2], 1);
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let covered_to: String = rusqlite::Connection::open(kernel.db_path_for_test())
+        .unwrap()
+        .query_row(
+            "SELECT operation_key FROM operation_receipts WHERE operation_key LIKE '%#pass#%'
+             AND CAST(result_payload AS TEXT) LIKE '%exhausted: true%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let third_paste = lineage_under(&rig, "pi", "later-3", 0);
+    assert!(covered_to.contains(&third_paste), "{covered_to}");
 }
 
 /// A session can be given up behind complete answers: the Kernel takes no commit of the change that each of three attempts brings, and it takes the receipt. The statement stays as it is, and the session is asked no more once the Kernel takes changes again.
@@ -8848,6 +8908,11 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
     let failures = [
         ("pi could not reach the provider", None, 0),
         ("opencode could not reach the provider", None, 0),
+        (
+            "opencode could not reach the provider before it exited with status 1",
+            None,
+            0,
+        ),
         ("opencode harness_unavailable: no program", None, 0),
         ("pi has no model reviewer; it would use small", None, 0),
         (
@@ -8856,7 +8921,17 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
             0,
         ),
         ("pi connection to the provider failed or broke off", None, 1),
+        (
+            "opencode connection to the provider failed or broke off before it exited with status 1",
+            None,
+            1,
+        ),
         ("pi provider ended the response without an answer", None, 1),
+        (
+            "opencode provider reported an error inside its answer (overloaded_error) before it exited with status 1",
+            None,
+            1,
+        ),
         (
             "provider returned 401",
             Some((ErrorClass::AuthRequired, ErrorScope::Model)),
@@ -8891,11 +8966,37 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
         assert_eq!(rig.session_counts(), [1, requests, 0], "{detail}");
     }
 
+    for (code, requests) in [("queue_full", 0), ("cancelled", 1)] {
+        rig.start_another_daemon();
+        let ended = Err(host_terminal_for_test(code));
+        rig.state.start_errors.lock().unwrap().push_back(ended);
+        rig.drain().await;
+        assert_eq!(rig.session_counts(), [1, requests, 0], "{code}");
+    }
+
+    // No send goes out over a route that does not open, whatever its end says.
+    let lost_route = HistorySummarizerCallFailure::untagged(
+        HistorySummarizerSendOutcome::OutcomeUnknown,
+        "connection_lost",
+        "the connection ended behind the route's opening".to_owned(),
+    );
+    for unopened in [
+        host_terminal_for_test("target_unavailable"),
+        HistorySummarizerProducerError::Call(lost_route),
+    ] {
+        rig.start_another_daemon();
+        let case = format!("{unopened:?}");
+        rig.state.route_errors.lock().unwrap().push_back(unopened);
+        rig.drain().await;
+        assert!(rig.state.route_errors.lock().unwrap().is_empty(), "{case}");
+        assert_eq!(rig.session_counts(), [1, 0, 0], "{case}");
+    }
+
+    // An answer that the daemon refuses came from the model all the same.
     rig.start_another_daemon();
-    let full = host_terminal_for_test("queue_full");
-    rig.state.start_errors.lock().unwrap().push_back(Err(full));
-    rig.drain().await;
-    assert_eq!(rig.session_counts(), [1, 0, 0], "a full queue");
+    rig.answers(&[""]);
+    assert_eq!(rig.drain().await, 0);
+    assert_eq!(rig.session_counts(), [1, 1, 0], "an empty answer");
 
     for repeats in [false, true] {
         rig.start_another_daemon();
@@ -8916,6 +9017,125 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
             "enabling state"
         );
         assert_eq!(rig.session_counts(), [1, 1, 0], "sent again: {repeats}");
+    }
+}
+
+/// Three runs that reach no provider spend a session's attempts and count no request: each left the daemon for a run, which the bound goes by, and the host rules a model out, which the count goes by.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn runs_that_reach_no_provider_spend_the_attempts_and_count_no_request() {
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for attempt in 1..=3u64 {
+        let unreached = HistorySummarizerProducerError::RunFailed {
+            run_id: "run".to_string(),
+            detail: "pi could not reach the provider".to_string(),
+            classification: None,
+            class_field_present: false,
+        };
+        rig.state
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Err(unreached));
+        rig.drain().await;
+        assert_eq!(
+            rig.session_counts(),
+            [1 + attempt, 1, u64::from(attempt == 3)]
+        );
+        rig.worker.end_detection_waits_for_test();
+    }
+    // The stored receipt states the request that the pass issued, whatever the new count makes of it.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let receipt: String = rusqlite::Connection::open(kernel.db_path_for_test())
+        .unwrap()
+        .query_row(
+            "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
+              WHERE operation_key LIKE '%#pass#%'
+                AND CAST(result_payload AS TEXT) LIKE '%exhausted: true%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(receipt.contains(" requests: 1,"), "{receipt}");
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 4, "and it is asked no more");
+}
+
+/// A route that does not open sends nothing, so it spends no attempt: three of them write no receipt, and the next pass reads the messages and writes their change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn three_routes_that_do_not_open_leave_the_session_to_be_reviewed() {
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for _ in 0..3 {
+        let refused =
+            crate::history_summarizer_producer::host_terminal_for_test("target_unavailable");
+        rig.state.route_errors.lock().unwrap().push_back(refused);
+        assert_eq!(rig.drain().await, 0);
+        rig.worker.end_detection_waits_for_test();
+    }
+    assert!(rig.state.route_errors.lock().unwrap().is_empty());
+    assert_eq!(rig.session_counts(), [4, 1, 0]);
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    assert_eq!(rig.drain().await, 1);
+    assert_eq!(rig.session_counts(), [5, 2, 0]);
+    assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A pass that meets a message whose verdict or text cannot be read has gone on with its session: it sends no request and is counted. Once the message reads again, the session is reviewed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pass_that_meets_an_unreadable_message_sends_nothing_and_is_counted() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for damaged in ["verdict", "text"] {
+        let rig = thursday_stated().await;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let root = kernel.db_path_for_test().parent().unwrap().to_owned();
+        let tip = kernel.tip().unwrap();
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let digests: Vec<String> = db
+            .prepare(
+                "SELECT DISTINCT artifact_digest FROM evidence_meta WHERE created_commit_seq>?1",
+            )
+            .unwrap()
+            .query_map([tip], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(!digests.is_empty(), "the message has a text of its own");
+        // The table that each verdict on a text asks for its purge, or the stored text itself, is away for one pass.
+        let turn = |is_away: bool| {
+            if damaged == "verdict" {
+                let names = ["artifact_purge_tombstones", "away"];
+                let [from, to] = if is_away { names } else { [names[1], names[0]] };
+                let rename = format!("ALTER TABLE {from} RENAME TO {to}");
+                return db.execute_batch(&rename).unwrap();
+            }
+            for digest in &digests {
+                let shard = root.join("artifacts/objects").join(&digest[..2]);
+                let names = [shard.join(&digest[2..]), shard.join("away")];
+                let [from, to] = if is_away { [0, 1] } else { [1, 0] };
+                std::fs::rename(&names[from], &names[to]).unwrap();
+            }
+        };
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+
+        turn(true);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "{damaged}");
+        assert_eq!(rig.session_counts(), [2, 1, 0], "{damaged}");
+
+        turn(false);
+        rig.worker.end_detection_waits_for_test();
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{damaged}");
+        assert_eq!(rig.session_counts(), [3, 2, 0], "{damaged}");
+        assert!(rig.block().await.contains(&stated(later)), "{damaged}");
     }
 }
 
