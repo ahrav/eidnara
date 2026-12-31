@@ -78,9 +78,8 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
 }
 
 /// The rows the block lists for `project` at `at`, the commit that the pass captured from `store`; the pass calls
-/// [`kernel::KernelStore::require_incarnation`] behind its last read. Empty when the root's
-/// path leads to another directory than the binding's, the tree has no
-/// candidate, the project has no beginning, or no document was committed
+/// [`kernel::KernelStore::require_incarnation`] behind its last read. Empty when the root's path leads to another
+/// directory than the binding's, the tree has no candidate, the project has no beginning, or no document was committed
 /// after that beginning. The git read is the history reader's one wait.
 pub(crate) fn lines(
     store: &kernel::KernelStore,

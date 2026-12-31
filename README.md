@@ -1214,8 +1214,10 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 `{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
-reaches it. Where your configuration names a `principal`, the rules kept under it are read only with that name and with
-version 2 among the Bind's `versions`. For
+reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
+host's own gives for one person, and reads each result again before it prints it, and needs a gateway built from this
+checkout's source. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+with version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
@@ -1908,11 +1910,14 @@ open session keeps the name it has, for what it is given and for what it capture
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;
-`/eidnara-status` says so. A session that Eidnara served under
-one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
-set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on that data
-root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where that one
-is refused too. A session of an earlier release is kept apart only from the first message on that is sent under a name.
+`/eidnara-status` says so. What you type in it under the other
+name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
+type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
+under one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In
+OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on
+that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where
+that one is refused too. A session of an earlier release is kept apart only from the first message on that is sent under
+a name.
 
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
 its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,
@@ -1959,7 +1964,9 @@ by the name that its result has in your harness, as a rule the one under which t
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
 matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
-unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the cases
+unless you set it otherwise: list `codemode` too, which leaves out what each script prints. In Pi, a
+command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
+ended, and none of its output. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
@@ -1981,8 +1988,8 @@ Some things of a listed tool are still kept in this version. What the agent repe
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
-OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In Pi, the output of
-a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness saves a long result
+OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
+Where the harness saves a long result
 to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
 result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
