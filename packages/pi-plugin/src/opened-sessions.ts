@@ -78,28 +78,33 @@ function isGone({ sessionFile, resolvedFile }: Place): boolean {
 
 /**
  * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
- * file name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
- * Where the asking session goes by a `name`, what another name noted in this project neither shows a session nor holds
- * one back.
+ * file name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another
+ * project too. Where the asking session goes by the name `person`, one that another name noted in this project is left
+ * out and not counted; but where `person` noted it too, the other name's notes of it are passed over instead.
  */
 export function goneSessions(
     projectRoot: string,
     current: string,
-    name: string | undefined,
+    person: string | undefined,
 ): { gone: Place[][]; elsewhere: number } {
+    const bySession = new Map<string, (Place | undefined)[]>();
+    for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
+        if (!name.endsWith(".json")) continue;
+        const [owner = ""] = name.split("-", 1);
+        bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);
+    }
     const isHere = (place?: Place) => place?.projectRoot === projectRoot;
     const isAnothers = (place?: Place) =>
-        isHere(place) && place?.name !== undefined && name !== undefined && place.name !== name;
-    const bySession = new Map<string, (Place | undefined)[]>();
-    for (const file of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
-        if (!file.endsWith(".json")) continue;
-        const [owner = ""] = file.split("-", 1);
-        const place = read(join(directory(), file));
-        if (!isAnothers(place)) bySession.set(owner, [...(bySession.get(owner) ?? []), place]);
-    }
-    const all = [...bySession.values()].filter(
+        isHere(place) && person !== undefined && ![person, undefined].includes(place?.name);
+    const seen = [...bySession.values()].map((places) =>
+        places.some((place) => place?.name === person)
+            ? places.filter((place) => !isAnothers(place))
+            : places,
+    );
+    const all = seen.filter(
         (places): places is Place[] =>
             places.some(isHere) &&
+            !places.some(isAnothers) &&
             places.every((place) => place && place.sessionId !== current && isGone(place)),
     );
     const fileNameOf = ([place]: Place[]) => basename(place?.sessionFile ?? "");

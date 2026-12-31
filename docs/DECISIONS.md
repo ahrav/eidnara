@@ -2836,7 +2836,9 @@ exception and no precedent.
 - Choice: at the end of a turn the plugin notes the session's id, the project and the path of Pi's file, as Pi has it
   and behind its links, and the name that the session goes by, where it has one, in one small file for each such place.
   `/eidnara-forget` shows the sessions of the project whose file is gone from each noted place, and sends
-  `session.delete` for one of them behind a typed yes.
+  `session.delete` for one of them behind a typed yes. A session that goes by a name passes over what another name noted
+  in this project where its own name noted the same session too, and is shown no such session where it did not; a note
+  with no name counts for everybody.
 - Reason: Pi removes the file of a deleted session and tells no extension. The daemon cannot make the list: it knows no
   file of Pi's. And an id that is missing from one directory says nothing, since Pi has a directory for each folder that
   it was started in, and `--session-dir` and `--session` name others.

@@ -334,6 +334,27 @@ describe("/eidnara-forget", () => {
             expect(sent).toEqual([["standup", project]]);
             expect([own, other].map((place) => existsSync(noteFile(place)))).toEqual([false, true]);
         });
+
+        // Rejects a look past his note alone, which leaves the older one of his session to be shown to her.
+        it("shows her no session that he noted under his name behind a note under none", async () => {
+            const before = gone("his");
+            const { sessionFile } = opened("his", {
+                name: "otto",
+                sessionFile: fileIn(folder("pi-otto"), "his"),
+            });
+            const asked = async (name: string) => (await as(name).run({ typed: "no" })).asked;
+            expect(await asked("mira")).toBeUndefined();
+            rmSync(sessionFile);
+            expect(await asked("mira")).toBeUndefined();
+            const files = named(await asked("otto"))
+                ?.split(" and ")
+                .sort();
+            expect(files).toEqual([before.sessionFile, sessionFile].sort());
+            // Nor is it counted where he used it in another project too.
+            gone("his", { name: "otto", projectRoot: folder("other") });
+            expect((await as("otto").run()).told).toContain("in another project too: 1.");
+            expect((await as("mira").run()).told).not.toContain("Left out");
+        });
     });
 
     // Rejects a deletion by the root of this project, or by both: the daemon deletes most rows by the id alone.
@@ -393,7 +414,7 @@ describe("/eidnara-forget", () => {
         rmSync(blocked, { recursive: true });
         writeFileSync(blocked, "");
         // One of its two notes says nothing, so the file of that place can still be there.
-        gone("damaged");
+        gone("damaged", { name: "mira" });
         const lost = opened("damaged", { sessionFile: fileIn(sessions, "still-there") });
         writeFileSync(noteFile(lost), "");
         // Rejects a read that follows a link or has no bound, which a FIFO or a large file in a note's place holds up.
