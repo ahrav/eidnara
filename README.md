@@ -88,8 +88,8 @@ sessions, and a long session keeps working inside its context window where the h
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
-  unless the rule that it names was stated after it and Eidnara still holds the record of that rule's message; then it is
-  kept for search and its session is not told. To
+  unless it still waited to be read when you stated the rule that it names and Eidnara still holds the record of that
+  rule's message; then it is kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
   value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale: a reject
   keeps the text, and [Erasing one memory](#erasing-one-memory) gives the order, which a reject needs as well: the
@@ -98,8 +98,9 @@ sessions, and a long session keeps working inside its context window where the h
   scan knows is stored with a mark in the value's place. State such a rule without the value, by the name of the variable
   or the file that holds it, in words, or as `${NAME}` behind an equals sign, in single quotes where a shell reads the
   line. The text of
-  a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
-  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
+  a replaced rule stays in the store. Where a statement of yours still waited to be read when
+  you stated a later rule, and memory takes it as the correction of that rule, it replaces nothing while Eidnara still
+  holds the record of the later rule's message:
   it is kept for search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale, and state the earlier rule again if it was a correction. After `explicit_reject` or `quarantine` no read shows the
