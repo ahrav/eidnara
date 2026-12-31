@@ -4,7 +4,8 @@
 //! the same turn then reads the file or names it in a command it runs. A
 //! later session is delivered the file's path, in the `NAMED_FILES` element
 //! of its `<project-memory>` block, when the file exists as the block is
-//! composed. A record holds the path,
+//! composed. A record of a session whose route names a person is that
+//! person's: her sessions alone are delivered it. A record holds the path,
 //! the session, and the time of the pass that showed the use, and holds none
 //! of the file's content. A delivered line also gives the time the file last
 //! changed ([`changes`]), and the `User stated` lines of a read that finds a
@@ -115,7 +116,7 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = (MEMO_SESSIONS as u64) * 4 * 1024
     + (WRITE_SLOTS as u64) * 16 * 1024
     + changes::RETAINED_BYTES_BOUND;
 
-/// The project's digest and the session's id.
+/// The project's [`ProjectBinding::reader_key`] and the session's id.
 type Owner = (String, String);
 
 /// The paths each session recorded, for the [`MEMO_SESSIONS`] sessions that
@@ -605,9 +606,12 @@ fn rationale(session: &str, used_ms: i64) -> String {
     json!({"source": SOURCE_ID, "session": session, "used_ms": used_ms}).to_string()
 }
 
-/// Writes the record that `session` used `path`. The record's id derives
-/// from the project, the session, and the path, so a session's second use
-/// of a path replays the first commit and leaves the first record as it is.
+/// Writes the record that `session` used `path`. Where `project` is read by a
+/// person, the record stands in that person's scope, with the person as its
+/// author and as whom it applies to. The record's id derives from the
+/// project's [`ProjectBinding::reader_key`], the session, and the path, so a
+/// session's second use of a path replays the first commit and leaves the
+/// first record as it is.
 pub(crate) fn record(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -662,7 +666,7 @@ fn record_as(
         actor,
         cause,
     } = kind;
-    let identity = digest(&[project.digest(), session, path]);
+    let identity = digest(&[&project.reader_key(), session, path]);
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
     let intent = kernel::CommitIntent {
         producer: SOURCE_ID.into(),
@@ -675,22 +679,23 @@ fn record_as(
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
-        let mut ready = false;
+        let mut ready = [false; 2];
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
-        kernel_routes::commit::ensure_scope(
+        let (scope_id, attribution) = kernel_routes::commit::decision_scope(
             envelope,
             project,
+            project.principal().is_some(),
             &mut ready,
             &mut domains,
             &mut refusal,
         )?;
-        envelope.insert_decision(kernel::DecisionSpec {
+        let spec = kernel::DecisionSpec {
             decision_id: format!("{}{}", ID_PREFIXES[1], &identity[..32]),
             object_id: object_id.clone(),
             domain_id: DOMAIN_ID.into(),
             proposition_id: None,
-            scope_id: Some(project.scope_id()),
+            scope_id: Some(scope_id),
             anchor_id: None,
             evidence_id: None,
             decision_kind: decision_kind.into(),
@@ -702,7 +707,8 @@ fn record_as(
             source_id: SOURCE_ID.into(),
             source_revision: 1,
             sensitivity: kernel::Sensitivity::Normal,
-        })?;
+        };
+        envelope.insert_attributed_decision(spec, attribution)?;
         kernel_routes::commit::admit(
             envelope,
             &object_id,
@@ -719,7 +725,7 @@ impl NamedFiles {
     }
 
     fn owner(project: &ProjectBinding, session: &str) -> Owner {
-        (project.digest().to_owned(), session.to_owned())
+        (project.reader_key(), session.to_owned())
     }
 
     /// Writes the record that `session` used `path` as a row of another
@@ -882,7 +888,7 @@ impl HandlerCore {
         }
         let mut named = named_paths(project.root(), &request.messages[opener]);
         if !named.is_empty() {
-            let owner = NamedFiles::owner(project, &binding.session);
+            let owner = NamedFiles::owner(&binding.reader(), &binding.session);
             let memo = self.named_files.memo();
             named.retain(|path| !memo.recorded(&owner, path));
         }
@@ -917,7 +923,7 @@ impl HandlerCore {
     ) {
         let Some(record) =
             self.named_files
-                .keep(&binding.kernel_project, &binding.session, observed, used_ms)
+                .keep(&binding.reader(), &binding.session, observed, used_ms)
         else {
             return;
         };
