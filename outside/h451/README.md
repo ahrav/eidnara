@@ -37,7 +37,8 @@ measurement and not for landing.
 - `logs/`: the repository's own test target `portable_gateway` as it ran on the prototype: with no variable at
   `afcb544f69` (377 passed) and at `705524fc1d` (378 passed), and with `least-served` in the test's environment at
   `812e37a979` (13 failed), at `afcb544f69` (2 failed) and at `705524fc1d` (2 failed, the new test passed); the
-  last two series' own output; and the medians of the balanced timing runs.
+  last two series' own output; the medians of the balanced timing runs; and the two tests of the real-build target
+  `portable_build` that run the case files of both versions, with no variable at `705524fc1d` (2 passed).
 
 The scripts name the seat's own paths (`/home/tsw/research/outside`, the scratch directory in `scratch-path`, the
 builds under it) and run under Bun 1.3.14.
