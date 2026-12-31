@@ -11,7 +11,8 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { openCodeChildEnv } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
@@ -77,6 +78,60 @@ describe.skipIf(!prereqs.ok)("a project whose one OpenCode session the person de
     afterAll(async () => {
         await h?.dispose();
     });
+
+    it("still shows a project whose one note the agent archived, behind the delete of its session", async () => {
+        // A directory of its own, so that the other test's project is another one.
+        const root = join(h.env.workdir, "archived");
+        mkdirSync(root, { recursive: true });
+        const session = await h.createSession(root);
+        const created = await runScriptedToolCall(h, session, {
+            tool: "eidnara_memory",
+            input: {
+                action: "create",
+                content: "The numbatcherry gateway is reached through jump-3.",
+                category: "CONFIG_VALUES",
+            },
+            prompt: "Use the memory tool.",
+        });
+        const id = /"objectId":"(mem_[0-9a-f]{32})"/.exec(created.resultText)?.[1] ?? "";
+        expect(id).toMatch(/^mem_/);
+        h.resetMock();
+        const archived = await runScriptedToolCall(h, session, {
+            tool: "eidnara_memory",
+            input: { action: "archive", objectId: id, reason: "wrong" },
+            prompt: "Use the memory tool again.",
+        });
+        note(`OpenCode, eidnara_memory archive ${id}\n  answer: ${archived.resultText}`);
+        expect(archived.resultText).toContain("Its text stays stored until the user erases it.");
+        const before = projects("behind the agent's archive");
+        expect(before.some((line) => line.startsWith(`${root}  `))).toBe(true);
+
+        await h.opencode.kill();
+        try {
+            deleteAtShell(session);
+            await h.waitFor(
+                async () => {
+                    const answer = await h.host.contextRequest(
+                        { project_root: root, harness: "opencode", session },
+                        { method: "session.delete", session_id: session },
+                    );
+                    return answer.deleted_rows === 0;
+                },
+                { label: "the daemon holds no row of the session" },
+            );
+            const behind = projects("behind the delete of the archived note's session");
+            // The archived note's text stays in the store until an erase, so the data root still holds something of
+            // the project: a line of the list says so, by the project's path or by the digest of that path.
+            const digest = createHash("sha256").update(root).digest("hex");
+            const line = behind.find(
+                (text) => text.startsWith(`${root}  `) || text.startsWith(`project:${digest}  `),
+            );
+            expect(line, behind.join("\n")).toBeDefined();
+        } finally {
+            // The next test has an OpenCode of its own to end.
+            await h.restart();
+        }
+    }, 600_000);
 
     it("keeps the path of the project in the operator's list while the project's memory stands", async () => {
         const root = h.env.workdir;
