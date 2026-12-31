@@ -679,6 +679,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
+    /** What each command says in a session of which nothing goes to the daemon yet. */
+    heldNotice?: (sessionId: string) => string | undefined;
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
     lifetimes?: CommandLifetimes;
     onFlush?: (sessionId: string) => void;
@@ -771,6 +773,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             const target = { command: input.command, sessionId };
             let result = "";
             let statusRead = false;
+
+            const held = deps.heldNotice?.(sessionId);
+            if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
 
             if (isRecomp) reply(deps, target, `## Eidnara Recomp: Off\n\n${RECOMP_OFF}`);
 

@@ -1390,9 +1390,11 @@ async fn a_pass_behind_a_delete_stores_what_its_agent_said_since() {
         pass().await;
         assert_eq!(waiting(), ["later"]);
     }
-    assert_eq!(handler.capture_memo.lock().unwrap().session_len("ses"), 3);
+    let memo_len = || (handler.capture_memo.lock().unwrap()).session_len(&key, "ses");
+    assert_eq!(memo_len(), 3);
     *handler.capture_commit_gate.lock().unwrap() = Default::default();
-    handler.capture_memo.lock().unwrap().remove_session("ses");
+    let of_the_project = std::collections::BTreeSet::from([key.clone()]);
+    (handler.capture_memo.lock().unwrap()).remove_session("ses", &of_the_project);
     pass().await;
     assert_eq!(waiting(), ["later", "undated"]);
 }
@@ -1521,7 +1523,9 @@ fn queued_messages(store: &MemoryStore) -> Vec<String> {
 async fn a_pass_whose_read_of_the_mark_fails_stores_and_learns_nothing() {
     let (handler, store, _dir, binding, request) = a_pass_behind_a_failed_read().await;
     assert_eq!(queued_messages(&store), [""; 0]);
-    assert_eq!(handler.capture_memo.lock().unwrap().session_len("ses"), 0);
+    let key = binding.kernel_project.digest();
+    let learned = (handler.capture_memo.lock().unwrap()).session_len(key, "ses");
+    assert_eq!(learned, 0);
     damage_the_mark(&store, "1");
     let pass = handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1);
     assert_eq!(pass.await, 1);

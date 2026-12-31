@@ -18,7 +18,8 @@ pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
+pub(crate) use deleted::RETAINED_BYTES_BOUND as DELETED_SESSIONS_BYTES_BOUND;
+pub(crate) use deleted::{CommitGate, DeletedSessions};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
@@ -54,7 +55,7 @@ use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
-    ToldGivenUp,
+    ToldGivenUp, queue_project,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -2215,10 +2216,18 @@ struct SessionCaptureMemo {
     order: VecDeque<FragmentDigest>,
 }
 
+/// A session by its project too, as what the process holds for capture names it, but for the memo of failed commands and
+/// the named files: another project's session of the same id is another conversation, which a deletion that was not for it
+/// leaves. The project's part holds no `:` ([`queue_project`]), so no two sessions have one name.
+fn session_in(queue: &str, session: &str) -> String {
+    format!("{}:{session}", queue_project(queue))
+}
+
 /// The memo suppresses the replay of fragments that the store accepted, and of those that a checkpoint passed over for
 /// their time. An entry is no proof of a row in the queue. Evicted digests replay if they reappear.
 #[derive(Default)]
 pub(crate) struct CaptureCheckpointMemo {
+    /// By [`session_in`], as is each `session` that names one of them alone.
     sessions: HashMap<String, SessionCaptureMemo>,
     order: VecDeque<String>,
     next_epoch: u64,
@@ -2325,15 +2334,23 @@ impl CaptureCheckpointMemo {
         }
     }
 
-    pub(crate) fn remove_session(&mut self, session: &str) {
-        if self.sessions.remove(session).is_some() {
-            self.order.retain(|kept| kept != session);
+    /// Lets go of the session's memo in each of `projects`.
+    pub(crate) fn remove_session(&mut self, session: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session);
+            self.sessions.remove(&session);
+            self.order.retain(|kept| *kept != session);
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn session_len(&self, session: &str) -> usize {
-        self.sessions.get(session).map_or(0, |memo| memo.seen.len())
+    pub(crate) fn session_len(&self, project: &str, session: &str) -> usize {
+        (self.sessions.get(&session_in(project, session))).map_or(0, |memo| memo.seen.len())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pins_for_test(&self) -> Vec<u32> {
+        self.sessions.values().map(|memo| memo.pinned).collect()
     }
 }
 
@@ -2350,7 +2367,7 @@ impl Drop for MemoPin {
     /// Runs also while a holder that met the poisoned memo unwinds, where a second panic would end the process.
     fn drop(&mut self) {
         let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
-        memo.release(&self.session, self.epoch);
+        memo.release(&session_in(&self.project, &self.session), self.epoch);
         memo.settle(&self.project);
     }
 }
@@ -2537,9 +2554,10 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
+            let kept = session_in(&project, &session);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion.
-            let is_current = (memo.lock().expect("capture memo mutex")).matches(&session, epoch);
+            let is_current = (memo.lock().expect("capture memo mutex")).matches(&kept, epoch);
             if !is_current {
                 return 0;
             }
@@ -2586,7 +2604,7 @@ impl CaptureCheckpoint {
             }
             let mut memo = memo.lock().expect("capture memo mutex");
             for digest in accepted {
-                memo.insert(&session, epoch, digest);
+                memo.insert(&kept, epoch, digest);
             }
             enqueued
         })
@@ -2659,6 +2677,7 @@ impl HandlerCore {
             )
         };
         let project = capture_project(binding);
+        let session = session_in(&project, &binding.session);
         let mut fragments = Vec::new();
         let mut refused = false;
         let epoch = {
@@ -2684,9 +2703,9 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    // By the queue too: another project's session of the same id can hold an equal message.
+                    // By the queue too: another person's session of the same id can hold an equal message here.
                     let digest = fragment_digest(&project, id, role, &revision);
-                    if memo.contains(&binding.session, &digest) {
+                    if memo.contains(&session, &digest) {
                         return Ok(());
                     }
                     let charge = reserve
@@ -2724,7 +2743,7 @@ impl HandlerCore {
                 return None;
             }
             memo.admit(&project);
-            memo.epoch(&binding.session)
+            memo.epoch(&session)
         };
         Some(CaptureCheckpoint {
             consent: self
@@ -16367,6 +16386,18 @@ mod tests {
         );
     }
 
+    /// A project's name and a session's id stand apart in the key of the checkpoints' memo, whatever white space either
+    /// holds: a deletion for a project whose name begins another's leaves the checkpoint that the other's session has
+    /// admitted. Fails for a key that joins the two by a space.
+    #[test]
+    fn a_deletion_takes_no_memo_of_a_project_whose_name_begins_with_its_own() {
+        let mut memo = CaptureCheckpointMemo::default();
+        let [own, theirs] = [("p", "q s"), ("p q", "s")].map(|(queue, id)| session_in(queue, id));
+        let [of_own, of_theirs] = [&own, &theirs].map(|session| memo.epoch(session));
+        memo.remove_session("q s", &["p".to_owned()].into());
+        assert!(!memo.matches(&own, of_own) && memo.matches(&theirs, of_theirs));
+    }
+
     #[test]
     fn an_outstanding_checkpoint_pins_its_session_memo_against_capacity_eviction() {
         let mut memo = CaptureCheckpointMemo::default();
@@ -16386,6 +16417,10 @@ mod tests {
             !memo.matches("ses", epoch),
             "once released, the oldest session is ordinary eviction fodder again"
         );
+        let gone = session_in("p", "gone");
+        memo.epoch(&gone);
+        memo.remove_session("gone", &["p".to_owned()].into());
+        assert!(!memo.sessions.contains_key(&gone) && !memo.order.contains(&gone));
     }
 
     #[test]
@@ -18637,7 +18672,7 @@ mod tests {
     }
 
     /// The dropped links are bounded as the ids are: past 64 the oldest go. Those of a later parse of a source take the
-    /// place of the earlier ones, and those of a deleted session go with it.
+    /// place of the earlier ones, and those of a deleted session go with it, for the projects that its deletion was for.
     #[test]
     fn the_held_links_keep_the_newest() {
         let mut state = native::NativeCaptureState::default();
@@ -18659,7 +18694,9 @@ mod tests {
             links.map(|(.., (_, target))| target.clone()).collect()
         };
         assert_eq!(held(&state), targets);
-        state.forget_session("s1");
+        state.forget_session("s1", &["/another".to_owned()].into());
+        assert_eq!(held(&state).len(), 64);
+        state.forget_session("s1", &["/project".to_owned()].into());
         assert_eq!(held(&state).len(), 32);
         state.forget_reading(64);
         assert_eq!(held(&state).len(), 31);

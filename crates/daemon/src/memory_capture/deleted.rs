@@ -1,4 +1,5 @@
-//! The sessions deleted since the daemon started, kept by the gate that a deletion holds.
+//! The sessions deleted since the daemon started, kept by the gate that a deletion holds, and by the model usage for its
+//! own runs.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Mutex;
@@ -8,14 +9,14 @@ use memory_store::memory_capture::queue_project;
 use memory_store::{MemoryStore, MemoryStoreError};
 
 /// Ids the gate keeps. The session whose last deletion is the oldest leaves first.
-pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
+const MAX_DELETED_SESSIONS: usize = 4096;
 /// The projects that one entry names. A session whose deletions were for more of them counts as deleted for every one.
 const MAX_DELETED_PROJECTS: usize = 4;
 /// The bytes of a project's name, a SHA-256 in hex behind its pointer.
 const PROJECT_BYTES: usize = size_of::<Box<str>>() + 64;
 /// The ids of a full set, each as long as a route's session can be and with as many projects as an entry names, and the
 /// queue's slots.
-pub(super) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
+pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
     * (MAX_ROUTE_SESSION_BYTES + size_of::<Deletion>() + MAX_DELETED_PROJECTS * PROJECT_BYTES))
     as u64;
 
@@ -36,8 +37,9 @@ pub(crate) type CommitGate = Mutex<DeletedSessions>;
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
 /// is never taken out but to keep the bound. A daemon that starts again keeps none. The ids judge the messages that carry
 /// no time; the others go by the mark that the store keeps of each deletion ([`Self::keeps_out`]).
-/// Beside each id stands the number of its last deletion, which rises from one to the next, and the projects that its
-/// deletions were for: another project's session of the same id is another conversation, which goes on.
+/// Beside each id stands the number of its last deletion, which rises from one to the next in the gate's list, and the
+/// projects that its deletions were for: another project's session of the same id is another conversation, which goes on.
+/// The model usage's list keeps no numbers, so [`Self::deleted_since`] is for the gate's alone.
 #[derive(Default)]
 pub(crate) struct DeletedSessions(VecDeque<Deletion>);
 
@@ -50,7 +52,7 @@ struct Deletion {
 
 impl DeletedSessions {
     /// A session that is deleted again is the newest once more, and keeps the projects of its earlier deletions.
-    pub(super) fn insert(&mut self, session: &str, number: u64, mut projects: BTreeSet<String>) {
+    pub(crate) fn insert(&mut self, session: &str, number: u64, mut projects: BTreeSet<String>) {
         let at = self.0.iter().position(|earlier| earlier.session == session);
         let earlier = at.and_then(|at| self.0.remove(at));
         let earlier = earlier.map_or_else(|| Some(Box::default()), |earlier| earlier.projects);
@@ -69,8 +71,14 @@ impl DeletedSessions {
         });
     }
 
+    /// Whether the gate still names this session as deleted, for whichever project.
+    #[cfg(test)]
+    pub(crate) fn contains(&self, session: &str) -> bool {
+        self.0.iter().any(|deleted| deleted.session == session)
+    }
+
     /// Whether the gate still names this session as deleted for the project of one of `queues`.
-    pub(super) fn contains_in(&self, session: &str, queues: &[String]) -> bool {
+    pub(crate) fn contains_in(&self, session: &str, queues: &[String]) -> bool {
         let deleted = self.0.iter().find(|deleted| deleted.session == session);
         let mut asked = queues.iter().map(|key| queue_project(key));
         let names =
@@ -114,11 +122,6 @@ mod tests {
             .collect()
     }
 
-    /// Whether the gate names `session`, whichever project it was deleted for.
-    fn names(deleted: &DeletedSessions, session: &str) -> bool {
-        deleted.0.iter().any(|deleted| deleted.session == session)
-    }
-
     // The wire document names 4,096, so the test does not take the number from the constant.
     #[test]
     fn the_last_4096_deleted_sessions_are_kept_and_one_deleted_again_is_the_newest() {
@@ -126,14 +129,14 @@ mod tests {
         for index in 0..4096 {
             deleted.insert(&format!("session-{index}"), index + 1, of(&["a"]));
         }
-        assert!(names(&deleted, "session-0"));
+        assert!(deleted.contains("session-0"));
         // It takes no second place and pushes none out.
         deleted.insert("session-0", 4097, of(&["b"]));
-        assert!(names(&deleted, "session-1"));
+        assert!(deleted.contains("session-1"));
         deleted.insert("one-more", 4098, of(&["b"]));
-        assert!(!names(&deleted, "session-1"));
+        assert!(!deleted.contains("session-1"));
         for kept in ["session-0", "session-2", "one-more"] {
-            assert!(names(&deleted, kept), "{kept}");
+            assert!(deleted.contains(kept), "{kept}");
         }
         assert_eq!(deleted.0.len(), 4096);
     }
@@ -155,7 +158,7 @@ mod tests {
         assert!(is_deleted_for(&deleted, &["a:principal:p"]));
         assert!(is_deleted_for(&deleted, &["b", "a"]));
         assert!(!is_deleted_for(&deleted, &["b"]));
-        assert!(names(&deleted, "s"));
+        assert!(deleted.contains("s"));
 
         deleted.insert("s", 3, of(&["b", "c", "d"]));
         for project in ["a", "b", "c", "d"] {
