@@ -194,7 +194,7 @@ async function runTask(args: readonly string[], dataDir: string, half: boolean):
 interface Started {
     readonly talk: Talk;
     readonly project: string;
-    command(words: string): Promise<string>;
+    command(words: string, name?: string): Promise<string>;
     end(): Promise<void>;
 }
 
@@ -253,7 +253,10 @@ async function openWorld(cell: Cell, fixtureBin: string, record: Record<string, 
             if (harness === "Pi") {
                 const talk = piTalk(product.peers, { ...pi, workdir: at }, host);
                 const told: string[] = [];
-                const command = async (words: string): Promise<string> => {
+                const command = async (
+                    words: string,
+                    name = "eidnara-memory-mark",
+                ): Promise<string> => {
                     const seen = told.length;
                     const client = talk.client();
                     const stop = client.onEvent((event) => {
@@ -301,7 +304,7 @@ async function openWorld(cell: Cell, fixtureBin: string, record: Record<string, 
                         taken = all.length;
                     };
                     void client
-                        .sendCommand("prompt", { message: `/eidnara-memory-mark ${words}`.trim() })
+                        .sendCommand("prompt", { message: `/${name} ${words}`.trim() })
                         .catch(() => undefined);
                     for (let waited = 0; waited < 15_000 && told.length === seen; waited += 250) {
                         await Bun.sleep(250);
@@ -357,11 +360,14 @@ async function openWorld(cell: Cell, fixtureBin: string, record: Record<string, 
                     ): Promise<{ error?: unknown; response?: { status?: number } }>;
                 };
             };
-            const command = async (words: string): Promise<string> => {
+            const command = async (
+                words: string,
+                name = "eidnara-memory-mark",
+            ): Promise<string> => {
                 const { error, response } = await client.session.command({
                     path: { id: world.sessionId },
                     body: {
-                        command: "eidnara-memory-mark",
+                        command: name,
                         arguments: words,
                         model: `amazon-bedrock/${MODEL}`,
                     },
@@ -449,7 +455,7 @@ async function openWorld(cell: Cell, fixtureBin: string, record: Record<string, 
                     ms,
                 );
             },
-            command: (words: string) => running().command(words),
+            command: (words: string, name?: string) => running().command(words, name),
             rows: async () => storedRows(host, identity()),
             end,
             close,
@@ -676,6 +682,13 @@ async function walk(cell: Cell, world: World, asked: Asked[], record: Record<str
         try {
             await world.open(reader, below);
             await list(step, reader);
+            note({
+                step,
+                reader,
+                door: "eidnara-status",
+                handed: "none",
+                answer: await world.command("", "eidnara-status"),
+            });
             await doors(step, reader, { first: ids.first, newest: ids.newest });
             await world.end();
         } catch (error) {
