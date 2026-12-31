@@ -9,7 +9,7 @@
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
 //! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its
-//! row and the summarizer have the line with its output's size in the output's place.
+//! row and the summarizer have the line with its output's size in the output's place, or whole where it gave none.
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
 
