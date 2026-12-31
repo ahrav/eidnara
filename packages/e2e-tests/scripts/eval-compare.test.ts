@@ -26,6 +26,7 @@ import { type ArmReport, armPlace, type Comparison, type RecordHead } from "../s
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
     inventedArguments,
+    inventedFile,
     inventedInputs,
     model,
     PROJECT,
@@ -697,6 +698,42 @@ describe("eval:compare", () => {
         expect(await command([], { start })).toBe(2);
         expect(started.map(({ argv }) => argv[1])).toEqual(["+1.98", "+1.98", "compare-score"]);
         expect(existsSync(join(out, "report"))).toBe(false);
+    });
+
+    // Outside seat h436's test (O6.1, "the report names the combinations that ran"). A driver that throws away the run
+    // with its broken arm passes none of it: the four arms of the first harness left their records, and the command
+    // ends at its one line with no step started.
+    it("scores and reports the arms that left a record where a later arm ends the run, and names that arm last", async () => {
+        const second = join(given.repo, "second.json");
+        const env = { PATH: "{path}", HOME: "{home}", INVENTED_MODE: "die" };
+        const dying = inventedFile(given.program, { env });
+        writeFileSync(second, JSON.stringify({ ...dying, name: "second", memory: ["none"] }));
+        const [flag = "", first = "", ...rest] = given.argv;
+        const run = [flag, `${first},${second}`, ...rest, "--out", out];
+        const status = await main(run, {
+            repo: given.repo,
+            upstream: counted,
+            start: planting,
+            build: () => void built++,
+            runner: async () => runner,
+            platform: () => ({ ok: true, target: "linux-x64-gnu" }),
+        });
+        expect(status).toBe(1);
+        const records = readdirSync(join(out, "records")).filter((name) => name.endsWith(".jsonl"));
+        expect(records.sort()).toEqual(
+            ["aged-keyed", "aged-none", "fresh-keyed", "fresh-none"].map(
+                (arm) => `outside-${arm}.jsonl`,
+            ),
+        );
+        expect(started.map(({ argv }) => argv[1]).slice(-2)).toEqual([
+            "compare-score",
+            "compare-report",
+        ]);
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        expect(heard.at(-1)).toContain("the arm second-fresh-none");
+        expect(readFileSync(join(out, "arm-that-ended-the-run.txt"), "utf8")).toContain(
+            "the arm second-fresh-none",
+        );
     });
 
     it("takes a directory once", async () => {
