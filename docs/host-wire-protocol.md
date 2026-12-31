@@ -2471,10 +2471,17 @@ follow, is or lies below a link without a target, or holds at any depth an objec
 `$serde_json::private::RawValue`, which this daemon refuses), or whose path or link's target cannot be looked up, turns
 `memory.enabled`, `memory.auto_promote` and `memory.auto_capture` off for every route that binds before it reads, with a
 warning, unless this daemon holds the object that an earlier load admitted from that same file; an object admitted from
-the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc`
-where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
-settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
-three still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
+the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. Where the bytes that the daemon
+read of a file that does not parse, holds the key named above, is no UTF-8 or is over 1 MiB say other than `true` for
+`memory.enabled`, that switch is off for those routes whatever stands in, with a warning that names the tier. The daemon
+scans at most the first 1 MiB of them, with comments taken out but for a block comment that is not closed, and counts a
+key `memory`, at any depth, whose value does not begin with `{`, a key `enabled` whose value is not the literal `true`,
+directly inside the object of a key `memory`, and such a value under `memory.enabled` written as one key, at any depth;
+of two such keys one suffices. It compares the names as given below. A key inside a string and another object's
+`enabled`, the product's own at the top level among them, do not count. The tier's file is `eidnara.jsonc` where
+anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its settings
+and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the three
+still holds. The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
 each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
 `memory.enabled` written as one key at the top level, and `enabled` inside a top-level `memory`. The names are compared
 without letter case, and `enabled` with or without its last letter. A `true` sets nothing under any of them but

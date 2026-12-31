@@ -277,7 +277,9 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
   is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
   text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
   is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
-  follow for the project's own, the last whole version of that file that the daemon holds stands in its place.
+  follow for the project's own, the last whole version of that file that the daemon holds stands in its place,
+  and, in a build made from a revision that holds this clause, a `false` for `memory.enabled` that the daemon still
+  finds in the bytes it read of the file, under any of these keys but the product's own `enabled`, turns memory off.
   Where the daemon holds none, as after its start or where the version that it holds was read under the
   configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
