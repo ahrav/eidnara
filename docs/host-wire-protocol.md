@@ -2965,8 +2965,8 @@ m0 is rebuilt where the lines added since pass what elements may tell (below). T
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
 it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
-alone. A synthetic line such as `ALSO_IN_MEMORY`, `CHANGED_SINCE_STATED` or
-`CHANGED_DOCS` enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or
+alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS` enters none of it, and a line of
+`CHANGED_SINCE_STATED` enters it by its text, so m0 is rebuilt where such a line joins, changes or goes. The read shows a line while a line it hands the trim has the same digest, whether or
 not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal
 of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
@@ -2997,8 +2997,10 @@ renders them and in its order, as many as one element may hold, and one sentence
 such pass. So a memory of another project or of another person, or one captured from this session's own messages, is
 never told. A line is told once, and its message keeps the element at later passes. No other pass appends one: not a
 pass whose window ends with another message, so a memory stored inside a turn is told beside the user's next message;
-not a pass over a window that a suffix follows (Section 7.10.3); not a `HARD`; and not a pass other than a `SOFT` that
-cannot tell whether it served the message, as behind a daemon restart, where the lines wait for the user's next message. Where a pass's read
+not a pass over a window that a suffix follows (Section 7.10.3); not a `HARD`; and, but for a `SOFT` that
+tells lines again (below), not a pass that cannot tell what it served, as behind a daemon restart or once the session was
+closed: where a line joined, such a pass rebuilds m0 with it, as `HARD` with `materialize_reason` `project_memory_epoch`
+unless a cause of higher priority names it. Where a pass's read
 shows every line of m0's block and no longer shows a told line as it was told, that pass serves m0 as composed and none
 of the elements told so far, so its output changes from the first message that carried one. The lines that the read
 still shows, a corrected one in its new words, are then told again, by that pass where its last message can take an
