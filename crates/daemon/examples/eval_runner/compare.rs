@@ -313,6 +313,59 @@ mod tests {
         assert!(!out.exists());
     }
 
+    /// Rejects a step whose files differ from one call to the next over records that state what ran,
+    /// and one that leaves a file of a run whose typed contract version no record bound.
+    #[test]
+    fn one_directory_is_reported_alike_each_time_and_not_under_a_version_it_did_not_bind() {
+        let stored = Path::new(TESTDATA).join("run-invented-report");
+        let dir = tempfile::tempdir().unwrap();
+        let run = dir.path().join("run");
+        for part in ["records", "isolation"] {
+            fs::create_dir_all(run.join(part)).unwrap();
+            for entry in fs::read_dir(stored.join(part)).unwrap() {
+                let from = entry.unwrap().path();
+                let to = run.join(part).join(from.file_name().unwrap());
+                fs::copy(&from, to).unwrap();
+            }
+        }
+        for entry in fs::read_dir(run.join("isolation")).unwrap() {
+            let path = entry.unwrap().path();
+            let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            record["program"] = json!(if record["daemon"] == "build" {
+                "1".repeat(64)
+            } else {
+                "6e".repeat(32)
+            });
+            record["bound_versions"] = json!([2]);
+            fs::write(path, record.to_string()).unwrap();
+        }
+        let report_into = |name: &str| {
+            let [run, scores, out] = [&run, &stored.join("scores.json"), &dir.path().join(name)]
+                .map(|path| path.to_str().unwrap().to_string());
+            let args = ["--run", &run, "--scores", &scores, "--out", &out];
+            report(args.iter().map(|arg| arg.to_string()))
+        };
+        let written = ["one", "other"].map(|name| {
+            report_into(name).unwrap();
+            ["report.md", "gate.json"]
+                .map(|file| fs::read(dir.path().join(name).join(file)).unwrap())
+        });
+        assert_eq!(written[0], written[1]);
+        let gate: Value = serde_json::from_slice(&written[0][1]).unwrap();
+        assert_eq!(gate["ran"]["program"], "1".repeat(64));
+
+        let manifest = run.join("records/manifest.json");
+        let text = fs::read_to_string(&manifest).unwrap();
+        let typed = text.replacen(r#""contract_version": 2"#, r#""contract_version": 7"#, 1);
+        assert_ne!(typed, text);
+        fs::write(&manifest, typed).unwrap();
+        let refused = report_into("refused").unwrap_err().to_string();
+        let member = "contract_version";
+        let fault = ReportRefused::Manifest { member }.to_string();
+        assert!(refused.contains(&fault), "{refused}");
+        assert!(!dir.path().join("refused").exists());
+    }
+
     #[test]
     fn a_run_whose_records_differ_in_a_fixed_input_is_refused_by_its_name() {
         let dir = tempfile::tempdir().unwrap();

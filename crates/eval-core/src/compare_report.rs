@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use context_core::canonical_json::is_lower_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -16,6 +17,7 @@ use crate::compare::{
     equal_inputs, latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused,
     tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
+use crate::identity::BinaryDigest;
 
 /// The gate's names of the isolation target's cases, from case 1 on.
 const ISOLATION_CASES: [&str; 6] = [
@@ -30,6 +32,9 @@ const ISOLATION_CASES: [&str; 6] = [
 /// What stands for a member that the run did not write.
 const NOT_STATED: &str = "not stated";
 
+/// The name that `eval:compare` gives the isolation target's `eidnara-host` in the manifest's `binaries`.
+const ISOLATION_HOST: &str = "eidnara_host";
+
 /// What one case test of the isolation target reported on one daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +42,13 @@ pub struct IsolationRecord {
     /// The case's number, from 1 to 6.
     pub case: usize,
     pub daemon: IsolationDaemon,
+    /// The SHA-256 of the program that the case's daemon ran, in lower-case hex. An earlier target's
+    /// record has neither this nor `bound_versions`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// The versions of the portable contract that the case's accepted Bind answers named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound_versions: Option<BTreeSet<u64>>,
     /// The report of each probe by its name.
     #[serde(deserialize_with = "names_once")]
     pub probes: BTreeMap<String, ProbeReport>,
@@ -79,11 +91,16 @@ pub fn parse_comparison_scores(text: &str) -> Result<ComparisonScores, Compariso
     Ok(scores)
 }
 
-/// [`parse_isolation_record`] refuses a `case` outside the six, `probes` that are empty, and a probe
-/// that stands twice.
+/// [`parse_isolation_record`] refuses a `case` outside the six, a `program` that is no digest,
+/// `probes` that are empty, and a probe that stands twice.
 pub fn parse_isolation_record(text: &str) -> Result<IsolationRecord, ComparisonRefused> {
     let record: IsolationRecord = parse_row(0, text)?;
     refuse_if("case", !(1..=ISOLATION_CASES.len()).contains(&record.case))?;
+    let program = record.program.as_deref();
+    refuse_if(
+        "program",
+        program.is_some_and(|program| !is_lower_hex(program, 64)),
+    )?;
     refuse_if("probes", record.probes.is_empty())?;
     Ok(record)
 }
@@ -125,7 +142,10 @@ pub struct RunReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReportRefused {
     /// The manifest states a host revision and no `contract_version`, or its `asked` names an arm of
-    /// the scores' workflow twice or a cell of it with no `means`.
+    /// the scores' workflow twice or a cell of it with no `means`. Or the isolation records contradict
+    /// it: the fixture daemon ran another program than `build`, the real build's daemon another than
+    /// the `eidnara_host` among `binaries`, or the records bound another version than
+    /// `contract_version`, or more than that one.
     Manifest { member: &'static str },
     /// The manifest does not list the scores' `workflow` once, or the `scores` or that workflow's
     /// records hold an arm that it did not ask for, or one twice. A record of another workflow is
@@ -138,6 +158,8 @@ pub enum ReportRefused {
     Cell(CellDisagreement),
     /// Two records are of this case on one daemon.
     Isolation { case: usize },
+    /// Two isolation records of this daemon state two programs.
+    IsolationPrograms { daemon: IsolationDaemon },
 }
 
 debug_display!(ReportRefused);
@@ -177,6 +199,7 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     let cases = ISOLATION_CASES.iter().enumerate();
     let cases = cases.map(|(place, name)| read_case(place + 1, name, &run.isolation));
     let cases = cases.collect::<Result<Vec<_>, _>>()?;
+    let ran = what_isolation_ran(manifest, &run.isolation)?;
     use IsolationClass::{DuplicateEffect, ProhibitedRetention, UnauthorizedDisclosure};
     let gate_classes = [
         ("unauthorized_disclosures", UnauthorizedDisclosure),
@@ -199,9 +222,85 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
     }
     text += &the_scores(run, &cells);
     text += &the_isolation_cases(&cases, &counts);
+    text += &ran.lines();
     text += LIMITS;
-    let gate = gate_object(manifest, &cells, &cases, &counts);
+    let gate = gate_object(manifest, &cells, &cases, &counts, &ran);
     Ok(RunReport { text, gate })
+}
+
+/// What the isolation records say that they ran on: each daemon's program and the versions bound.
+struct IsolationRan<'a> {
+    programs: BTreeMap<IsolationDaemon, &'a str>,
+    bound: BTreeSet<u64>,
+}
+
+/// Reads what `records` ran on, and holds `manifest` to it. A record that states nothing contradicts
+/// nothing.
+fn what_isolation_ran<'a>(
+    manifest: &ComparisonManifest,
+    records: &'a [IsolationRecord],
+) -> Result<IsolationRan<'a>, ReportRefused> {
+    let mut programs = BTreeMap::new();
+    let mut bound = BTreeSet::new();
+    for record in records {
+        let daemon = record.daemon;
+        if let Some(program) = &record.program
+            && *programs.entry(daemon).or_insert(program.as_str()) != program
+        {
+            return Err(ReportRefused::IsolationPrograms { daemon });
+        }
+        bound.extend(record.bound_versions.iter().flatten());
+    }
+    let contradict = |daemon, digest: &BinaryDigest| {
+        programs.get(&daemon).is_some_and(
+            |program| !matches!(digest, BinaryDigest::Present { sha256 } if sha256 == program),
+        )
+    };
+    let mut listed = manifest.binaries.iter().flatten();
+    let refused = |member| Err(ReportRefused::Manifest { member });
+    if contradict(IsolationDaemon::Fixture, &manifest.build) {
+        return refused("build");
+    }
+    if listed.any(|at| at.name == ISOLATION_HOST && contradict(IsolationDaemon::Build, &at.digest))
+    {
+        return refused("binaries");
+    }
+    if let Some(version) = manifest.contract_version
+        && bound.iter().any(|&bound| bound != version)
+    {
+        return refused("contract_version");
+    }
+    Ok(IsolationRan { programs, bound })
+}
+
+impl IsolationRan<'_> {
+    /// The report's lines under the cases, none where no record states what it ran on.
+    fn lines(&self) -> String {
+        let programs = self.programs.iter();
+        let programs = programs.map(|(at, program)| {
+            format!("- program of the {} daemon: sha256 {program}\n", flat(at))
+        });
+        let mut text = String::from_iter(programs);
+        if !self.bound.is_empty() {
+            let bound = self.bound.iter().map(u64::to_string);
+            text += &format!("- contract versions bound: {}\n", list(bound));
+        }
+        text
+    }
+
+    /// The gate object's `ran`, under the conformance report's names, with the host as `manifest`
+    /// states it. None where no record states what it ran on.
+    fn object(&self, manifest: &ComparisonManifest) -> Option<Value> {
+        if self.programs.is_empty() && self.bound.is_empty() {
+            return None;
+        }
+        Some(json!({
+            "program": self.programs.get(&IsolationDaemon::Build),
+            "bound_versions": self.bound,
+            "host_revision": manifest.host_revision,
+            "harnesses": manifest.harnesses,
+        }))
+    }
 }
 
 fn asked_cells(run: &ReportedRun) -> Result<Vec<Cell<'_>>, ReportRefused> {
@@ -337,6 +436,7 @@ fn gate_object(
     cells: &[Cell],
     cases: &[Case],
     counts: &[(&str, usize)],
+    ran: &IsolationRan,
 ) -> Result<Value, Vec<Value>> {
     let kind = kind_word(manifest);
     let mut causes = Vec::from_iter(kind.is_none().then(|| json!("kind_not_stated")));
@@ -373,6 +473,9 @@ fn gate_object(
     let mut gate = json!({ "kind": kind, "combinations": whole, "cases": names });
     for (name, count) in counts {
         gate[name] = json!(count);
+    }
+    if let Some(ran) = ran.object(manifest) {
+        gate["ran"] = ran;
     }
     Ok(gate)
 }

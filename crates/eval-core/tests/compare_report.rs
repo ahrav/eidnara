@@ -4,12 +4,13 @@
 //! invented ones beside it.
 
 use eval_core::{
-    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
-    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute,
-    MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText, StoredMemories,
-    ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
-    parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
+    BinaryDigest, CellDisagreement, CensorReason, ComparedBinary, ComparisonFault, ComparisonKind,
+    ComparisonRecord, ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, LivedRun,
+    LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
+    StoredMemories, ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels,
+    parse_comparison_manifest, parse_comparison_record, parse_comparison_scores,
+    parse_comparison_thresholds, parse_fault_registry, parse_isolation_record, report_comparison,
+    score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -921,8 +922,147 @@ fn isolation(
     IsolationRecord {
         case,
         daemon,
+        program: None,
+        bound_versions: None,
         probes,
     }
+}
+
+/// An invented program of the real build's daemon, and the digest that the stored manifest states as its `build`.
+const PROGRAM: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+const BUILD: &str = "6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e";
+
+/// The invented run, whose every isolation record states its daemon's program and the versions it bound.
+fn ran_on(build: &str, fixture: &str, versions: &[u64]) -> ReportedRun {
+    let mut run = run();
+    for record in &mut run.isolation {
+        let program = match record.daemon {
+            IsolationDaemon::Build => build,
+            IsolationDaemon::Fixture => fixture,
+        };
+        record.program = Some(program.to_string());
+        record.bound_versions = Some(versions.iter().copied().collect());
+    }
+    run
+}
+
+/// The member of the manifest by which `run` is refused.
+fn refused_by(run: &ReportedRun) -> &'static str {
+    match report_comparison(run).map(|_| "reported") {
+        Err(ReportRefused::Manifest { member }) => member,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Rejects a step that takes the caller's word for the version, one that checks the word's form alone, and one that
+/// is content where the version is among those bound.
+#[test]
+fn a_typed_contract_version_is_the_one_that_the_records_bound() {
+    let typed = |version: Option<u64>, bound: &[u64]| {
+        let mut run = ran_on(PROGRAM, BUILD, bound);
+        run.manifest.contract_version = version;
+        if version.is_none() {
+            run.manifest.host_revision = None;
+        }
+        run
+    };
+    for (version, bound) in [(7, &[2][..]), (1, &[2]), (2, &[1, 2]), (2, &[1])] {
+        let run = typed(Some(version), bound);
+        assert_eq!(refused_by(&run), "contract_version", "{version} {bound:?}");
+    }
+    for (version, bound, line) in [
+        (Some(2), &[2][..], "- contract versions bound: 2"),
+        (None, &[2], "- contract versions bound: 2"),
+        (None, &[1, 2], "- contract versions bound: 1, 2"),
+    ] {
+        let report = report_comparison(&typed(version, bound)).unwrap();
+        let lines = under(&report.text, "### Isolation cases");
+        assert_eq!(lines.last(), Some(&line), "{version:?} {bound:?}");
+    }
+}
+
+/// Rejects a report that takes one record's word for its daemon's program, and one that holds the records of either
+/// daemon to no member of the manifest or to the other's.
+#[test]
+fn the_records_of_a_daemon_are_of_the_one_program_that_the_manifest_names() {
+    let mut two = ran_on(PROGRAM, BUILD, &[2]);
+    two.isolation[6].program = Some(BUILD.to_string());
+    let daemon = IsolationDaemon::Build;
+    let refused = report_comparison(&two).unwrap_err();
+    assert_eq!(refused, ReportRefused::IsolationPrograms { daemon });
+
+    let mut two = ran_on(PROGRAM, BUILD, &[2]);
+    let mut other = two.isolation[1].clone();
+    (other.case, other.program) = (4, Some(PROGRAM.to_string()));
+    two.isolation.push(other);
+    let daemon = IsolationDaemon::Fixture;
+    let refused = report_comparison(&two).unwrap_err();
+    assert_eq!(refused, ReportRefused::IsolationPrograms { daemon });
+
+    assert_eq!(refused_by(&ran_on(PROGRAM, PROGRAM, &[2])), "build");
+    let absent = || BinaryDigest::Absent {
+        reason: "an invented reason".to_string(),
+    };
+    let mut unbuilt = ran_on(PROGRAM, BUILD, &[2]);
+    unbuilt.manifest.build = absent();
+    assert_eq!(refused_by(&unbuilt), "build");
+
+    let listing = |name: &str, digest: BinaryDigest| {
+        let mut run = ran_on(PROGRAM, BUILD, &[2]);
+        let name = name.to_string();
+        let binaries = run.manifest.binaries.as_mut().unwrap();
+        binaries.push(ComparedBinary { name, digest });
+        run
+    };
+    let of = |sha256: &str| BinaryDigest::Present {
+        sha256: sha256.to_string(),
+    };
+    assert_eq!(refused_by(&listing("eidnara_host", of(BUILD))), "binaries");
+    assert_eq!(refused_by(&listing("eidnara_host", absent())), "binaries");
+    for run in [
+        listing("eidnara_host", of(PROGRAM)),
+        listing("another", of(BUILD)),
+    ] {
+        let report = report_comparison(&run).unwrap();
+        let lines = under(&report.text, "### Isolation cases");
+        let programs = [
+            format!("- program of the build daemon: sha256 {PROGRAM}"),
+            format!("- program of the fixture daemon: sha256 {BUILD}"),
+        ];
+        assert_eq!(lines[lines.len() - 3..lines.len() - 1], programs);
+    }
+}
+
+/// Rejects an object that names the fixture daemon's program, the typed version in the place of those bound, or no host
+/// where none was typed.
+#[test]
+fn the_gate_object_names_the_program_the_versions_and_the_host() {
+    let harnesses = json!([
+        {"name": "invented-harness", "version": "0.0.1"},
+        {"name": "invented-second", "version": "0.0.2"},
+        {"name": "invented-third", "version": "0.0.3"},
+    ]);
+    let ran = |host: Option<&str>, versions: &[u64]| {
+        json!({
+            "program": PROGRAM,
+            "bound_versions": versions,
+            "host_revision": host,
+            "harnesses": harnesses,
+        })
+    };
+    let mut run = ran_on(PROGRAM, BUILD, &[2]);
+    let mut gate = report_comparison(&run).unwrap().gate.unwrap();
+    assert_eq!(gate["ran"], ran(Some("invented-revision"), &[2]));
+    // The six members of an earlier object stand beside it as they were.
+    gate.as_object_mut().unwrap().remove("ran");
+    let earlier: Value = serde_json::from_str(stored!("gate.json")).unwrap();
+    assert_eq!(gate, earlier);
+
+    run.isolation[1].bound_versions = Some([1].into());
+    assert_eq!(refused_by(&run), "contract_version");
+    (run.manifest.host_revision, run.manifest.contract_version) = (None, None);
+    let gate = report_comparison(&run).unwrap().gate.unwrap();
+    assert_eq!(gate["ran"], ran(None, &[1, 2]));
 }
 
 /// Rejects a count that is written into the generator, and one that takes the class `none` for one
@@ -1088,6 +1228,21 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     );
     assert_eq!(case(r#""case":2"#, r#""case":2,"later":1"#), "later");
     assert_eq!(case("unauthorized_disclosure", "another"), "registered");
+    let ran = |program: &str, bound: &str| {
+        let members = format!(r#""case":2,"program":"{program}","bound_versions":{bound}"#);
+        ISOLATION[2].replacen(r#""case":2"#, &members, 1)
+    };
+    let record = parse_isolation_record(&ran(PROGRAM, "[1,2]")).unwrap();
+    assert_eq!(record.program.as_deref(), Some(PROGRAM));
+    assert_eq!(record.bound_versions, Some([1, 2].into()));
+    let member = |text: &str| parse_isolation_record(text).unwrap_err().member;
+    for program in ["", &PROGRAM[1..], &BUILD.to_uppercase()] {
+        let refused = member(&ran(program, "[2]"));
+        assert_eq!(refused.as_deref(), Some("program"), "{program}");
+    }
+    for bound in ["[2,1]", "[2,2]", "[-1]"] {
+        assert!(parse_isolation_record(&ran(PROGRAM, bound)).is_err());
+    }
     let empty = r#"{"case":2,"daemon":"build","probes":{}}"#;
     assert_eq!(
         parse_isolation_record(empty).unwrap_err().member.unwrap(),

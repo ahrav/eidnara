@@ -56,7 +56,8 @@ pub struct ComparisonManifest {
     pub binaries: Option<Vec<ComparedBinary>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_revision: Option<String>,
-    /// The version of the portable contract under which the run's bindings were bound.
+    /// The version of the portable contract that the caller states for the run. The report step holds
+    /// it to the versions that the isolation records bound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract_version: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

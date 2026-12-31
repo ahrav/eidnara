@@ -4,7 +4,7 @@
 //! the site, of the gateway process's reader and of the helpers that read an answer.
 
 use std::any::Any;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt as _;
@@ -26,15 +26,16 @@ use portable_gateway::{
     GatewayConfig, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
 };
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use super::cited::rulings;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
-    FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
+    FixtureProcess, Launch, fixture_binary, request_json, try_request_json, wait_for_store,
 };
 pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
-    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
+    self, GatewayProcess as Process, ended as run, erase_command, find, private_dir, read,
 };
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
@@ -50,12 +51,59 @@ const RECORD_VARIABLE: &str = "PORTABLE_ISOLATION_RECORD";
 /// The fixture daemon and the directory of its data root.
 type Fixture = (FixtureProcess, tempfile::TempDir);
 
-/// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
-/// under the data root, as a real build's does.
+/// What the case of this thread ran on, for its record. A case test starts its daemons and reads its Bind answers on
+/// its own thread.
+#[derive(Clone, Default)]
+struct Ran {
+    program: Option<String>,
+    bound: BTreeSet<u64>,
+}
+
+thread_local! {
+    static RAN: RefCell<Ran> = RefCell::default();
+}
+
+/// Notes the version that an accepted Bind answer named.
+pub fn note_bound(version: u64) {
+    RAN.with_borrow_mut(|ran| {
+        ran.bound.insert(version);
+    });
+}
+
+/// A daemon of the run's kind, which ends when it is dropped, and its data root.
 fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    let started = if real_build() {
+        start_build()
+    } else {
+        start_fixture(config_home)
+    };
+    RAN.with_borrow_mut(|ran| {
+        // Read right behind the first start, while the file is the one that started.
+        ran.program.get_or_insert_with(daemon_program);
+    });
+    started
+}
+
+/// The SHA-256 of the program of the run's daemon: a real build's as it states its own, the fixture daemon's of its
+/// file, which is hashed as it is read, since a debug build's is close to a gigabyte.
+fn daemon_program() -> String {
     if real_build() {
-        return start_build();
+        let mut version = std::process::Command::new(env!("CARGO_BIN_EXE_eidnara-host"));
+        version.arg("--version");
+        let (_, said, _) = run(version);
+        let sum = said.lines().find_map(|line| line.strip_prefix("sha256: "));
+        return sum
+            .unwrap_or_else(|| panic!("the build states no digest: {said}"))
+            .to_owned();
     }
+    let mut program = std::fs::File::open(fixture_binary()).expect("the fixture's program");
+    let mut digest = Sha256::new();
+    std::io::copy(&mut program, &mut digest).expect("the fixture's program reads");
+    format!("{:x}", digest.finalize())
+}
+
+/// The fixture daemon writes its log under the data root, as a real build's does.
+fn start_fixture(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     let state = private_dir();
     // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
     assert_eq!(mode_of(state.path()), 0o700, "the state root's mode");
@@ -846,6 +894,13 @@ fn identity_of(payload: &[u8]) -> Vec<(String, String)> {
     serde_json::from_value(detail["identity"].clone()).expect("the identity's fields")
 }
 
+/// The handle of an accepted Bind answer, whose version this notes for the case's record.
+pub fn handle_of(answer: &Value, request_id: &str) -> String {
+    let handle = gateway_process::handle_of(answer, request_id);
+    note_bound(answer["version"].as_u64().expect("a bound version"));
+    handle
+}
+
 /// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
 /// principal in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
 /// client.
@@ -1161,8 +1216,9 @@ impl Table {
     }
 
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
-    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
+    /// did not run that this daemon does not leave out, or where the case noted no program or no bound version. Behind
+    /// these checks it writes the case's record where [`RECORD_VARIABLE`] names a directory. This is the case's last
+    /// step.
     pub fn finish(self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
@@ -1182,6 +1238,12 @@ impl Table {
             self.lines.join("\n")
         );
         assert_eq!(self.faults(pinned), Vec::<String>::new());
+        let ran = RAN.with_borrow(Ran::clone);
+        assert!(
+            self.case == "0" || (ran.program.is_some() && !ran.bound.is_empty()),
+            "case {} noted no program or no bound version",
+            self.case
+        );
         if let Some(directory) = directory {
             self.write_record(directory, &findings());
         }
@@ -1211,9 +1273,12 @@ impl Table {
             self.case.parse().expect("a case's number"),
             probes.collect(),
         );
+        let ran = RAN.with_borrow(Ran::clone);
         let record = IsolationRecord {
             case,
             daemon,
+            program: ran.program,
+            bound_versions: Some(ran.bound),
             probes,
         };
         let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
@@ -1250,7 +1315,7 @@ pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 /// one whose pinned name did not report fails with that fault. The faults that would print under a case of the registry
 /// or for a probe of the target are read here and not printed. While the registry has a row, a table of the first row's
 /// case that no probe reported to has a fault that names that row. A probe that a real build's daemon leaves out is a
-/// fault on the fixture daemon alone.
+/// fault on the fixture daemon alone. A case that noted no program fails, and so does one that noted no version.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -1267,6 +1332,13 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
             faults.iter().any(|held| held.starts_with(&fault)),
             "{faults:?}"
         );
+    }
+    let program = || Some("ab".repeat(32));
+    for (program, bound) in [(None, [2].into()), (program(), BTreeSet::new())] {
+        RAN.set(Ran { program, bound });
+        let fault = failure(|| Table::new("9", "a case with no row").finish(&[]));
+        let noted = "case 9 noted no program or no bound version";
+        assert!(fault.contains(noted), "{fault}");
     }
     let mut left_out = case();
     left_out.not_run("1.9", "a reason");
@@ -1400,12 +1472,16 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 /// offered too, or
 /// another workspace or principal, and a content where another text stands in one of its three members or in a
 /// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
-/// holds no content.
+/// holds no content. The version that an accepted Bind answer names is the one noted for the record.
 #[test]
 fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bind = Who::new("ws", "p").request("b-1");
     let scope = json!({"workspace": "ws", "principal": "p", "later": true});
     let bound = json!({"request_id": "b-1", "version": 2, "handle": "h", "scope": scope});
+    let mut lower = bound.clone();
+    lower["version"] = json!(1);
+    assert_eq!(handle_of(&lower, "b-1"), "h");
+    assert_eq!(RAN.with_borrow(|ran| ran.bound.clone()), [1].into());
     assert_eq!(bound_handle(&bound, &bind), "h");
     let above = bind.versions.iter().max().expect("an offered version") + 1;
     for (member, wrong) in [
@@ -1459,12 +1535,23 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
     assert!(fault.contains(r#"{"outcome":"content"}"#), "{fault}");
 }
 
-/// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
-/// directory closed to other users. The data root's mode is held where the root is made: `start_daemon` asserts it
+/// A site notes the program of its daemon's file, as `sha256sum` reads it. It fails a project whose name is taken, fails
+/// a search of a store with no table, and keeps its scratch
+/// directory closed to other users. The data root's mode is held where the root is made: `start_fixture` asserts it
 /// ahead of the fixture daemon's start, which closes that root, and `Scene::new` makes a real build's closed.
 #[tokio::test]
 async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
     let site = Site::start().await;
+    let program = if real_build() {
+        PathBuf::from(env!("CARGO_BIN_EXE_eidnara-host"))
+    } else {
+        fixture_binary()
+    };
+    let mut sum = std::process::Command::new("sha256sum");
+    sum.arg(program);
+    let (_, sum, _) = run(sum);
+    let noted = RAN.with_borrow(|ran| ran.program.clone());
+    assert_eq!(noted.as_deref(), sum.split_whitespace().next());
     site.project("app");
     let taken = failure(AssertUnwindSafe(|| {
         site.project("app");
@@ -1489,7 +1576,8 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
 }
 
 /// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
-/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+/// that did not run with its reason. It holds the noted program, and each noted version once in rising order. The
+/// evaluator's reader takes it. A second record of the case and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1506,6 +1594,11 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     table.same("1.3", "", "", "");
     table.not_run("1.8", "an invented reason");
     table.finished = true;
+    let program = "ab".repeat(32);
+    RAN.with_borrow_mut(|ran| ran.program = Some(program.clone()));
+    for version in [2, 1, 2] {
+        note_bound(version);
+    }
     let directory = private_dir();
     table.write_record(directory.path(), &rows);
     let kind = if real_build() { "build" } else { "fixture" };
@@ -1515,6 +1608,8 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let expected = json!({
         "case": 1,
         "daemon": kind,
+        "program": program,
+        "bound_versions": [1, 2],
         "probes": {
             "1.1": registered("prohibited_retention"),
             "1.2": registered("unauthorized_disclosure"),
@@ -1578,6 +1673,8 @@ fn a_case_writes_its_record_where_the_variable_names_a_directory() {
         for name in &names {
             table.report(name, Report::Registered, String::new());
         }
+        RAN.with_borrow_mut(|ran| ran.program = Some("ab".repeat(32)));
+        note_bound(2);
         return table.finish(&names);
     }
     // The child works in a directory of its own, so a record under a bare file name is seen there and not where the

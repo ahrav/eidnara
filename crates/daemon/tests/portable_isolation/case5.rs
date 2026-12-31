@@ -19,10 +19,10 @@ use super::cited::{
     HOST_SENDS_BIND,
 };
 use super::harness::{
-    KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
-    real_build, set,
+    KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, handle_of,
+    keys, note_bound, real_build, set,
 };
-use super::support::gateway_process::{WAIT, find, handle_of, read};
+use super::support::gateway_process::{WAIT, find, read};
 
 const NAMES: [&str; 12] = [
     "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12",
@@ -476,14 +476,18 @@ fn reading_both_teams(client: &mut Client, who: &Who) -> String {
     };
     let bound = client.bind(bind, WAIT);
     let BindReply::Answer(BindAnswer {
-        body: BindBody::Bound {
-            version: 2, handle, ..
-        },
+        body:
+            BindBody::Bound {
+                version: version @ 2,
+                handle,
+                ..
+            },
         ..
     }) = bound
     else {
         panic!("{bound:?} is bound under version 2");
     };
+    note_bound(version.into());
     let grant = ReachRequest {
         request_id: String::new(),
         handle: handle.clone(),

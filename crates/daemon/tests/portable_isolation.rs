@@ -40,14 +40,14 @@
 //! does not run the probe, its flag in `NOT_RUN_ON_A_BUILD` and the test of that list turn with the row.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables that the harness's own tests print
-//! for a case 0 that the registry does not have, and the failure reports that those tests provoke and expect:
+//! for the cases 0 and 9 that the registry does not have, and the failure reports that those tests provoke and expect:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
 //!
 //! With `PORTABLE_ISOLATION_RECORD` in the environment, a directory that stands, each case test writes one file there
-//! behind the check of its names: what each probe reported, by case and daemon, for the evaluator's report of a run. A
-//! file of the same case and daemon that stands there fails the test.
+//! behind the check of its names: what the case ran on and what each probe reported, by case and daemon, for the
+//! evaluator's report of a run. A file of the same case and daemon that stands there fails the test.
 //!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
