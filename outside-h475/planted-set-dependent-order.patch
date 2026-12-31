@@ -1,0 +1,38 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index 6daaeeb4da..5e089c9cff 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -558,16 +558,31 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
+     if sent.is_empty() || query.terms().1.is_empty() {
+         return lasts().map(|()| Vec::new());
+     }
+-    let (_, matcher) = query.terms();
++    let (scan, matcher) = query.terms();
++    // PLANTED by the outside seat h475, in no build: of two candidates that hold equally many terms, the one whose
++    // terms fewer candidates of this request hold stands first, as a score with an inverse document frequency orders
++    // them. The count of terms still decides first, a candidate with none is still no result, and equal requests
++    // still answer alike, so the contract's two ranking guarantees hold; the order now reads the other candidates.
++    let each: Vec<TermMatcher> = scan.split(' ').map(TermMatcher::new).collect();
++    let mut holds: Vec<Vec<bool>> = Vec::with_capacity(sent.len());
+     let mut counted = Vec::with_capacity(sent.len());
+     for candidate in sent {
+         lasts()?;
++        let text = candidate.matched_text();
++        holds.push(each.iter().map(|term| term.matches(&text)).collect());
+         counted.push(Counted {
+-            matched: matcher.matched(&candidate.matched_text()),
++            matched: matcher.matched(&text),
+             recency: 0,
+             id: candidate.key.as_bytes(),
+         });
+     }
++    let holders: Vec<usize> = (0..each.len())
++        .map(|term| holds.iter().filter(|held| held[term]).count())
++        .collect();
++    for (entry, held) in counted.iter_mut().zip(&holds) {
++        let rare = held.iter().zip(&holders).filter(|(held, _)| **held);
++        entry.recency = rare.map(|(_, holders)| (sent.len() - holders) as u64).sum();
++    }
+     let ranked = rank_counted(query.limit(), &counted)
+         .into_iter()
+         .map(|position| {

@@ -912,3 +912,14 @@ fn one_find_and_a_tournament_of_small_batches_answer_alike() {
         "the one Find parts from the document's order"
     );
 }
+
+/// The conformance crate's lane with no oracle, run on a real build: 96 cases, one Find of a set against Finds over its
+/// parts of 100, alone and beside the workspace's memory.
+#[test]
+fn a_real_build_answers_a_set_in_parts_as_it_answers_it_whole() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    let ran = super::parts_law::parts_from_the_whole(&mut provider);
+    provider.stop().expect("the daemon stops");
+    assert_eq!(ran, (96, 0));
+}

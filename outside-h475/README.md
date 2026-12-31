@@ -1,0 +1,48 @@
+# Outside seat h475 (explore, fields), for the source's statement O4.1
+
+This directory stands on the seat's own branch, `eid-outside/eid-1/outside-h475-fields`, cut from the default branch at
+`ea0815e01d`. No pull request opens from it and nothing here lands with a ticket.
+
+The target: a permitted set of a host's own records that is larger than one Find carries (1,024 candidates of 4,096
+bytes of fields) or answers (32 results). The idea is a database's: a top-k under an order that reads each record
+alone passes through a union, so a host ranks its set in batches of one request each and sends the batches' results
+as the next round's candidates.
+
+## What stands where
+
+- `crates/daemon/tests/portable_build/union_law.rs`: the prototype and its measurement on real processes (the daemon
+  crate's own `eidnara-host` as daemon and as gateway). `Host::ranked` is the tournament, `Host::listed` the listing
+  past the limit, `ranked_by` the tournament over eight gateways at once. The oracle is the file's own ranking, written
+  from the contract document's sentence on the default branch's build.
+- `crates/portable-conformance/tests/union_law.rs`: the same law with no oracle and no fixed order, through the
+  conformance crate's `Provider` interface. The scripted provider runs it there, and `portable_build` runs it on a real
+  build.
+- `planted-set-dependent-order.patch`: one change to `candidates` in `crates/portable-gateway/src/find.rs`, in no build.
+  Of two candidates that hold equally many terms, the one whose terms fewer candidates of the request hold stands
+  first. It keeps the contract's two ranking guarantees and passes every case file; the lanes above fail on it.
+- `table-*.md`: what the tests printed. `run-planted-suites.log`: the daemon crate's `portable_gateway` and
+  `portable_build` tests on the planted build.
+
+## The runs
+
+The tests' fixture starts the binary with a development payload, which is compiled only with debug assertions, so the
+build is of the release profile with them on. It is not the shipped binary.
+
+```
+cargo build --release --config 'profile.release.debug-assertions=true' -p daemon --all-features --locked \
+  --test portable_build --example test_seeder
+
+EIDNARA_TEST_SEEDER_BIN=target/release/examples/test_seeder \
+OUTSIDE_H475_SIZES=1024,2000,10000,50000,250000,1000000,h1024,h20000,h100000 OUTSIDE_H475_CASES=12 \
+OUTSIDE_H475_TABLE=table.md \
+cargo test --release --config 'profile.release.debug-assertions=true' -p daemon --all-features --locked \
+  --test portable_build -- union_law parts_law --nocapture --test-threads=1
+
+cargo test -p portable-conformance --all-features --locked --test union_law
+```
+
+`OUTSIDE_H475_SIZES` names the sizes of the sets, a set of records of 4,084 bytes of fields behind an `h`. Without it
+the sizes are 600, 3,000 and 1,500 of 4,084 bytes, and the four tests of the first file take about 12 s.
+
+The planted build: `git apply outside-h475/planted-set-dependent-order.patch`, the same build and the same tests, then
+`git checkout -- crates/portable-gateway/src/find.rs`.
