@@ -29,7 +29,11 @@ describe.skipIf(!rustPrereqs.ok)("rust incident regression: host restart self-he
         expect(before.some((p) => p.servedFrom === "transform")).toBe(true);
         const beforeCount = before.length;
 
+        // The fault itself: another process serves behind the restart than before it.
+        const served = h.host.hostPid();
         await h.host.restartHost();
+        expect(served).toBeNumber();
+        expect(h.host.hostPid()).not.toBe(served);
         await Bun.sleep(500);
 
         // At least one post-restart pass must be served from "transform".
@@ -58,6 +62,8 @@ describe.skipIf(!rustPrereqs.ok)("rust incident regression: host restart self-he
         const beforeCount = h.readRustPasses().length;
 
         await h.host.crashHost();
+        // The fault itself: no host runs through the outage's turns.
+        expect(h.host.hostPid()).toBeUndefined();
         for (let i = 4; i <= 8; i += 1) {
             h.mock.setDefault({
                 text: `outage assistant ${i}`,

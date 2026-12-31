@@ -321,7 +321,9 @@ describe.skipIf(!prereqs.ok)("a Pi session whose daemon ends and comes back", ()
     // With the statement typed behind the daemon's return ahead of the one typed while it was away,
     // the daemon would extract the correction first and the corrected rule second.
     it("queues the statements in the order the user typed them", async () => {
-        expect((await queued()).texts).toEqual([BEFORE, WHILE_AWAY, BEHIND]);
+        const { texts, daemons } = await queued();
+        expect(texts).toEqual([BEFORE, WHILE_AWAY, BEHIND]);
+        expectAway(daemons);
     }, 600_000);
 
     // The control: with the daemon up throughout, the next session is given the user's last word.

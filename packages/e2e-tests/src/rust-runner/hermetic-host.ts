@@ -30,6 +30,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { probeCapabilities } from "@eidnara/shm-native";
 import { publishJsonAtomically, requireOwnedPath } from "../atomic-publish";
+import { faultControl } from "../fault-control";
 import { waitForChildExit } from "../process-exit";
 import { writeUserFile } from "../user-file";
 import {
@@ -1513,6 +1514,8 @@ export class HermeticHostStack {
     }
 
     async crashHost(): Promise<void> {
+        // The control of every test that ends the daemon: under it the daemon runs on.
+        if (faultControl("daemon-never-ends")) return;
         await this.closeClients();
         const child = this.child;
         if (!child || child.pid === undefined) {
@@ -1529,6 +1532,7 @@ export class HermeticHostStack {
     }
 
     async restartHost(): Promise<void> {
+        if (faultControl("daemon-never-ends")) return;
         await this.crashHost();
         await this.startHost();
     }
