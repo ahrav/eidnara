@@ -157,6 +157,8 @@ pub fn variant(case: &Case, change: Change) -> Option<Case> {
         Change::FrameLate => framed(case, true),
         Change::QueryCase => shouted(case),
         Change::Swap(nth) => swapped(case, nth),
+        Change::SecondBinding(nth) => super::second::second_binding(case, nth, false),
+        Change::SecondSession(nth) => super::second::second_binding(case, nth, true),
         Change::BindOrder => super::more::bind_order(case),
         Change::FindOrder => super::more::find_order(case),
         Change::Deadlines => super::more::longest_deadlines(case),

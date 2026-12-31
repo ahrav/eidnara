@@ -21,6 +21,7 @@ mod noop;
 mod order;
 mod places;
 mod rounds;
+mod second;
 mod text;
 mod variant;
 
@@ -111,6 +112,10 @@ pub enum Change {
     Rebind(usize),
     /// The store restarted ahead of the n-th Find or Read.
     Restart(usize),
+    /// A second gateway bound as the gateway of the n-th Find or Read is, under the same host session, sent the call too.
+    SecondBinding(usize),
+    /// The same, under a host session of the second gateway's own.
+    SecondSession(usize),
     /// The swap of the n-th pair of neighbouring independent steps, counted from 0.
     Swap(usize),
 }
@@ -128,6 +133,8 @@ impl Change {
             Self::FrameLate => "frame-late".into(),
             Self::QueryCase => "query-case".into(),
             Self::Swap(n) => format!("swap-{n:02}"),
+            Self::SecondBinding(n) => format!("second-binding-{n:02}"),
+            Self::SecondSession(n) => format!("second-session-{n:02}"),
             Self::BindOrder => "bind-order".into(),
             Self::FindOrder => "find-order".into(),
             Self::Deadlines => "deadlines".into(),

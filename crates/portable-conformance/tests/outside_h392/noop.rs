@@ -60,8 +60,9 @@ pub fn most(case: &Case) -> usize {
     places(case).len()
 }
 
-/// The case with the gateway of its n-th Find or Read on a standing binding closed and bound again ahead of that call.
-pub fn rebound(case: &Case, nth: usize) -> Option<Case> {
+/// The place of each Find and Read of a plain case whose gateway holds a binding that the store stands under and no
+/// restart has lost, with the Bind of that binding.
+pub fn standing(case: &Case) -> Vec<(usize, BindCall)> {
     let held = |gateway: &String, ahead: &Ahead| {
         let binding = |(bind, lost): &(BindCall, bool)| {
             (bind.gateway == *gateway && !lost).then(|| bind.clone())
@@ -72,10 +73,15 @@ pub fn rebound(case: &Case, nth: usize) -> Option<Case> {
             .find_map(binding)
             .filter(|_| ahead.stands)
     };
-    let standing = places(case)
+    places(case)
         .into_iter()
-        .filter_map(|(at, gateway, ahead)| Some((at, held(gateway, &ahead)?)));
-    let (at, bind) = standing.into_iter().nth(nth)?;
+        .filter_map(|(at, gateway, ahead)| Some((at, held(gateway, &ahead)?)))
+        .collect()
+}
+
+/// The case with the gateway of its n-th Find or Read on a standing binding closed and bound again ahead of that call.
+pub fn rebound(case: &Case, nth: usize) -> Option<Case> {
+    let (at, bind) = standing(case).into_iter().nth(nth)?;
     let gateway = bind.gateway.clone();
     let mut varied = case.clone();
     (varied.steps).splice(

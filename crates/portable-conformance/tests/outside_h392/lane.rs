@@ -37,6 +37,7 @@ pub fn shared_cases(dir: &Path) -> Vec<Case> {
 pub fn variants(cases: &[Case], one_place: bool) -> Vec<Variant> {
     let first = |change: &Change| match change {
         Change::Swap(nth) | Change::Rebind(nth) | Change::Restart(nth) => *nth == 0,
+        Change::SecondBinding(nth) | Change::SecondSession(nth) => *nth == 0,
         _ => true,
     };
     let mut all = Vec::new();

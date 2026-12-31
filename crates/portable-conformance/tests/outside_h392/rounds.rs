@@ -59,6 +59,8 @@ pub fn changes(cases: &[Case]) -> Vec<Change> {
     all.extend((0..most).map(Change::Restart));
     all.extend(roles.map(|role| Change::Rename(role, Naming::Nested)));
     all.push(Change::TwinAhead);
+    all.extend((0..most).map(Change::SecondBinding));
+    all.extend((0..most).map(Change::SecondSession));
     all
 }
 
