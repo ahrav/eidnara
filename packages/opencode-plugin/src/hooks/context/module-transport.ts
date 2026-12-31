@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
@@ -908,6 +908,43 @@ function laneFor(sessionId: string, method: ModuleMethod, body: unknown): string
     return method === "memory.capture.next" || method === "memory.capture.submit" ? capture : calls;
 }
 
+let historySpans = 0;
+
+/**
+ * The history of the outside seat h453: where `EIDNARA_OP_HISTORY` names a file, a call of a plugin on the daemon
+ * writes one line at its start and one at its end there, in the form of the daemon's own lines
+ * (`crates/op-history`), with the layer `plugin`, the method, and at the end `ok` or the error's code. No line holds
+ * anything of the call's body. Without the variable the call goes straight on.
+ */
+async function inHistory<T>(method: string, call: () => Promise<T>): Promise<T> {
+    const file = process.env.EIDNARA_OP_HISTORY;
+    if (!file) return call();
+    historySpans += 1;
+    const span = historySpans;
+    const line = (kind: string, detail: string) => {
+        const micros = Math.round((performance.timeOrigin + performance.now()) * 1000);
+        try {
+            appendFileSync(
+                file,
+                `${micros}\t${process.pid}\tplugin\t${kind}\t${span}\t${method}\t${detail}\n`,
+            );
+        } catch {
+            // A history that cannot be written holds no call back.
+        }
+    };
+    line("invoke", "");
+    try {
+        const answer = await call();
+        line("complete", "outcome=ok");
+        return answer;
+    } catch (error) {
+        const code = isRecord(error) && typeof error.code === "string" ? error.code : "";
+        const name = error instanceof Error ? error.name : "thrown";
+        line("complete", `outcome=${(code || name).replace(/\s+/g, "_")}`);
+        throw error;
+    }
+}
+
 export class HostModuleTransport {
     private connectionFile: string | null;
     private readonly selectDefaultConnectionFile: ConnectionFileSelector | undefined;
@@ -1175,6 +1212,10 @@ export class HostModuleTransport {
         /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
         mayGo?: () => boolean;
     }): Promise<unknown> {
+        return inHistory(args.method, () => this.callUntapped(args));
+    }
+
+    private async callUntapped(args: Parameters<HostModuleTransport["call"]>[0]): Promise<unknown> {
         // Deadline and wrapup policy key off `args.method`; a facade's body uses name/arguments instead of a method discriminator.
         if (!isModuleCallBodyValid(args.method, args.body)) {
             throw new TypeError(

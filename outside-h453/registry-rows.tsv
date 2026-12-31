@@ -36,5 +36,5 @@ replay	portable_isolation/case6.rs::case6_identical_names#6.3	rust	case6	start..
 replay	portable_isolation/case1.rs::case1_two_users#1.7	rust	case1	1.7	kernel_replayed>=1
 disabled	portable_gateway/memory_off.rs::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off	rust	off-mapped-bind	whole	memory_off_requests>=1
 disabled	portable_gateway/memory_off.rs::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory	rust	off-equal-bytes	whole	memory_off_requests>=1
-disabled	opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	ts	opencode-disabled-own-compaction	whole	daemon_requests_total=0
+disabled	opencode-own-compaction.test.ts::with Eidnara disabled, OpenCode's requests behind its own compaction hold its summary	ts	opencode-disabled-own-compaction	whole	plugin_calls_total=0
 disabled	compare-scripted.test.ts::answers and calls the model with memory turned off as the harness alone does	ts	compare-scripted	whole	memory_off_requests>=1

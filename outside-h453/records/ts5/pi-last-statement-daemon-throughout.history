@@ -1,0 +1,157 @@
+1798739459560680	447197	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798739459562160	447197	daemon	invoke	1	session.status	route=1.1 digest=5a3a4b4398ff0962 bytes=54
+1798739459562638	447197	daemon	complete	1	session.status	outcome=store_unavailable
+1798739459563365	447197	daemon	mark	0	route_gone	route=1.1
+1798739459584406	447197	kernel	mark	0	store_open	log_bytes_left=0
+1798739459668612	447197	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798739459669449	447197	daemon	invoke	2	session.status	route=2.1 digest=5a3a4b4398ff0962 bytes=54
+1798739459671157	447197	daemon	complete	2	session.status	outcome=ok
+1798739459672195	447197	daemon	mark	0	route_gone	route=2.1
+1798739459672907	447197	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
+1798739459673332	447197	daemon	invoke	3	kernel.read	route=3.1 digest=7ec31aa26e577309 bytes=159
+1798739459673504	447197	daemon_work	invoke	4	read_unit	
+1798739459674558	447197	daemon_work	complete	4	read_unit	ran=true stopped_at_its_end=false
+1798739459674644	447197	daemon	complete	3	kernel.read	outcome=ok
+1798739459675008	447197	daemon	mark	0	route_gone	route=3.1
+1798739460461060	447220	plugin	invoke	1	memory.capture.next	
+1798739460484919	447220	plugin	invoke	2	memory.capture	
+1798739460485202	447220	plugin	invoke	3	transform.boundary	
+1798739460504131	447197	daemon	mark	0	route_bound	route=4.1 memory_on=true harness=pi
+1798739460507984	447197	daemon	invoke	5	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460508098	447197	daemon	invoke	6	transform.boundary	route=4.1 digest=3c7a88b3ca6fb395 bytes=83
+1798739460508103	447197	daemon	invoke	7	memory.capture	route=4.1 digest=e2eb55efe9c48033 bytes=302
+1798739460508574	447197	daemon	complete	6	transform.boundary	outcome=ok
+1798739460508991	447220	plugin	complete	3	transform.boundary	outcome=ok
+1798739460511945	447197	daemon	complete	5	memory.capture.next	outcome=ok
+1798739460513575	447220	plugin	invoke	4	transform	
+1798739460515449	447220	plugin	complete	1	memory.capture.next	outcome=ok
+1798739460515580	447197	daemon	invoke	8	transform	route=4.1 digest=0f0b810a98364dfe bytes=1600
+1798739460557886	447197	daemon	complete	7	memory.capture	outcome=ok
+1798739460558461	447220	plugin	complete	2	memory.capture	outcome=ok
+1798739460571284	447197	daemon	complete	8	transform	outcome=ok
+1798739460571897	447220	plugin	complete	4	transform	outcome=ok
+1798739460645533	447220	plugin	invoke	5	memory.capture	
+1798739460649015	447197	daemon	invoke	9	memory.capture	route=4.1 digest=8b09da10fa830db0 bytes=276
+1798739460653881	447197	daemon	complete	9	memory.capture	outcome=ok
+1798739460654329	447220	plugin	complete	5	memory.capture	outcome=ok
+1798739460654451	447220	plugin	invoke	6	memory.capture.next	
+1798739460656920	447197	daemon	invoke	10	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460661902	447197	daemon	complete	10	memory.capture.next	outcome=ok
+1798739460662705	447220	plugin	complete	6	memory.capture.next	outcome=ok
+1798739460667139	447220	plugin	invoke	7	memory.capture.submit	
+1798739460669924	447197	daemon	invoke	11	memory.capture.submit	route=4.1 digest=1f7260dc6f15ba01 bytes=588
+1798739460676682	447197	kernel	invoke	12	commit	
+1798739460687872	447197	kernel	complete	12	commit	outcome=committed
+1798739460694227	447197	kernel	invoke	13	commit	
+1798739460696798	447197	kernel	complete	13	commit	outcome=committed
+1798739460700050	447197	daemon	complete	11	memory.capture.submit	outcome=ok
+1798739460700599	447220	plugin	complete	7	memory.capture.submit	outcome=ok
+1798739460700686	447220	plugin	invoke	8	memory.capture.next	
+1798739460703466	447197	daemon	invoke	14	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460706011	447197	daemon	complete	14	memory.capture.next	outcome=ok
+1798739460706330	447220	plugin	complete	8	memory.capture.next	outcome=ok
+1798739460712663	447220	plugin	invoke	9	memory.capture.next	
+1798739460715386	447197	daemon	invoke	15	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460717212	447197	daemon	complete	15	memory.capture.next	outcome=ok
+1798739460717843	447220	plugin	invoke	10	memory.capture	
+1798739460721253	447220	plugin	invoke	11	transform	
+1798739460723677	447197	daemon	invoke	16	memory.capture	route=4.1 digest=e83833697d2793e4 bytes=312
+1798739460724705	447220	plugin	complete	9	memory.capture.next	outcome=ok
+1798739460724891	447197	daemon	invoke	17	transform	route=4.1 digest=bc0781e6d9184b55 bytes=2658
+1798739460727875	447197	daemon	complete	16	memory.capture	outcome=ok
+1798739460728321	447220	plugin	complete	10	memory.capture	outcome=ok
+1798739460743119	447197	daemon	complete	17	transform	outcome=ok
+1798739460743646	447220	plugin	complete	11	transform	outcome=ok
+1798739460750089	447220	plugin	invoke	12	memory.capture	
+1798739460752076	447197	daemon	invoke	18	memory.capture	route=4.1 digest=6bc17495f98cc07e bytes=276
+1798739460756264	447197	daemon	complete	18	memory.capture	outcome=ok
+1798739460756520	447220	plugin	complete	12	memory.capture	outcome=ok
+1798739460756596	447220	plugin	invoke	13	memory.capture.next	
+1798739460758185	447197	daemon	invoke	19	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460763396	447197	daemon	complete	19	memory.capture.next	outcome=ok
+1798739460764106	447220	plugin	complete	13	memory.capture.next	outcome=ok
+1798739460766370	447220	plugin	invoke	14	memory.capture.submit	
+1798739460768073	447197	daemon	invoke	20	memory.capture.submit	route=4.1 digest=1b0845c4378b6f37 bytes=628
+1798739460773994	447197	kernel	invoke	21	commit	
+1798739460783829	447197	kernel	complete	21	commit	outcome=committed
+1798739460790573	447197	kernel	invoke	22	commit	
+1798739460793145	447197	kernel	complete	22	commit	outcome=committed
+1798739460796391	447197	daemon	complete	20	memory.capture.submit	outcome=ok
+1798739460796830	447220	plugin	complete	14	memory.capture.submit	outcome=ok
+1798739460796916	447220	plugin	invoke	15	memory.capture.next	
+1798739460798837	447197	daemon	invoke	23	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460801206	447197	daemon	complete	23	memory.capture.next	outcome=ok
+1798739460801482	447220	plugin	complete	15	memory.capture.next	outcome=ok
+1798739460809837	447220	plugin	invoke	16	memory.capture.next	
+1798739460811743	447197	daemon	invoke	24	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460813525	447220	plugin	invoke	17	memory.capture	
+1798739460813816	447197	daemon	complete	24	memory.capture.next	outcome=ok
+1798739460816339	447220	plugin	invoke	18	transform	
+1798739460817890	447197	daemon	invoke	25	memory.capture	route=4.1 digest=7f49b5564cb60e0d bytes=312
+1798739460818573	447220	plugin	complete	16	memory.capture.next	outcome=ok
+1798739460818839	447197	daemon	invoke	26	transform	route=4.1 digest=86bc052dfc06694d bytes=3465
+1798739460822666	447197	daemon	complete	25	memory.capture	outcome=ok
+1798739460823004	447220	plugin	complete	17	memory.capture	outcome=ok
+1798739460834590	447197	daemon	complete	26	transform	outcome=ok
+1798739460835031	447220	plugin	complete	18	transform	outcome=ok
+1798739460840735	447220	plugin	invoke	19	memory.capture	
+1798739460842623	447197	daemon	invoke	27	memory.capture	route=4.1 digest=8014d67d98268240 bytes=276
+1798739460846888	447197	daemon	complete	27	memory.capture	outcome=ok
+1798739460847152	447220	plugin	complete	19	memory.capture	outcome=ok
+1798739460847220	447220	plugin	invoke	20	memory.capture.next	
+1798739460848746	447197	daemon	invoke	28	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460854362	447197	daemon	complete	28	memory.capture.next	outcome=ok
+1798739460855082	447220	plugin	complete	20	memory.capture.next	outcome=ok
+1798739460857241	447220	plugin	invoke	21	memory.capture.submit	
+1798739460858900	447197	daemon	invoke	29	memory.capture.submit	route=4.1 digest=3ec3ea60a97bb0e5 bytes=628
+1798739460864687	447197	kernel	invoke	30	commit	
+1798739460871548	447197	kernel	complete	30	commit	outcome=committed
+1798739460877933	447197	kernel	invoke	31	commit	
+1798739460880483	447197	kernel	complete	31	commit	outcome=committed
+1798739460883747	447197	daemon	complete	29	memory.capture.submit	outcome=ok
+1798739460884129	447220	plugin	complete	21	memory.capture.submit	outcome=ok
+1798739460884201	447220	plugin	invoke	22	memory.capture.next	
+1798739460886003	447197	daemon	invoke	32	memory.capture.next	route=4.1 digest=2015ec453d281595 bytes=185
+1798739460888416	447197	daemon	complete	32	memory.capture.next	outcome=ok
+1798739460888640	447220	plugin	complete	22	memory.capture.next	outcome=ok
+1798739463904640	447197	daemon	mark	0	route_gone	route=4.1
+1798739464696172	447406	plugin	invoke	1	memory.capture.next	
+1798739464720035	447406	plugin	invoke	2	memory.capture	
+1798739464720319	447406	plugin	invoke	3	transform.boundary	
+1798739464738525	447197	daemon	mark	0	route_bound	route=5.1 memory_on=true harness=pi
+1798739464742220	447197	daemon	invoke	33	memory.capture.next	route=5.1 digest=e9fcbb3026866681 bytes=185
+1798739464742583	447197	daemon	invoke	34	memory.capture	route=5.1 digest=d870c4476a8be603 bytes=304
+1798739464742629	447197	daemon	invoke	35	transform.boundary	route=5.1 digest=be9220dfb4a56cc1 bytes=83
+1798739464743027	447197	daemon	complete	35	transform.boundary	outcome=ok
+1798739464743479	447406	plugin	complete	3	transform.boundary	outcome=ok
+1798739464747861	447197	daemon	complete	34	memory.capture	outcome=ok
+1798739464747913	447406	plugin	invoke	4	transform	
+1798739464748145	447197	daemon	complete	33	memory.capture.next	outcome=ok
+1798739464749856	447406	plugin	complete	2	memory.capture	outcome=ok
+1798739464749894	447406	plugin	complete	1	memory.capture.next	outcome=ok
+1798739464749904	447197	daemon	invoke	36	transform	route=5.1 digest=e5ad36e1686815fa bytes=1602
+1798739464766575	447197	kernel	invoke	37	commit	
+1798739464766974	447197	daemon	complete	36	transform	outcome=ok
+1798739464767596	447406	plugin	complete	4	transform	outcome=ok
+1798739464769719	447197	kernel	complete	37	commit	outcome=committed
+1798739464838856	447406	plugin	invoke	5	memory.capture	
+1798739464842475	447197	daemon	invoke	38	memory.capture	route=5.1 digest=c875263c78bf4221 bytes=276
+1798739464847262	447197	daemon	complete	38	memory.capture	outcome=ok
+1798739464847695	447406	plugin	complete	5	memory.capture	outcome=ok
+1798739464847810	447406	plugin	invoke	6	memory.capture.next	
+1798739464850306	447197	daemon	invoke	39	memory.capture.next	route=5.1 digest=e9fcbb3026866681 bytes=185
+1798739464856796	447197	daemon	complete	39	memory.capture.next	outcome=ok
+1798739464857613	447406	plugin	complete	6	memory.capture.next	outcome=ok
+1798739464861908	447406	plugin	invoke	7	memory.capture.submit	
+1798739464864608	447197	daemon	invoke	40	memory.capture.submit	route=5.1 digest=25c44cd25ddd85e2 bytes=429
+1798739464869963	447197	kernel	invoke	41	commit	
+1798739464872499	447197	kernel	complete	41	commit	outcome=committed
+1798739464878706	447197	kernel	invoke	42	commit	
+1798739464881207	447197	kernel	complete	42	commit	outcome=committed
+1798739464884462	447197	daemon	complete	40	memory.capture.submit	outcome=ok
+1798739464884961	447406	plugin	complete	7	memory.capture.submit	outcome=ok
+1798739464885042	447406	plugin	invoke	8	memory.capture.next	
+1798739464887598	447197	daemon	invoke	43	memory.capture.next	route=5.1 digest=e9fcbb3026866681 bytes=185
+1798739464889907	447197	daemon	complete	43	memory.capture.next	outcome=ok
+1798739464890227	447406	plugin	complete	8	memory.capture.next	outcome=ok
+1798739464905534	447197	daemon	mark	0	route_gone	route=5.1

@@ -125,6 +125,8 @@ function situations(history: History, from: number, to: number) {
         (span) => span.layer === "gateway_op" && commits.some((commit) => commit.invoked < (end(span) ?? Infinity) && (end(commit) ?? Infinity) > span.invoked),
     );
     const daemons = new Set(served.map((span) => span.pid));
+    // The calls of a plugin on the daemon, as the plugin's own process wrote them.
+    const called = spans.filter((span) => span.layer === "plugin");
     // The kernel store: its commits, those it took for a repeat of an earlier one, those in flight when their process
     // wrote its last line, and its opens over a write-ahead log that a writer left.
     const commitsOfStore = spans.filter((span) => span.layer === "kernel" && span.operation === "commit");
@@ -133,6 +135,9 @@ function situations(history: History, from: number, to: number) {
     const asked = spans.filter((span) => span.layer === "client");
     const refused = marks.filter((mark) => mark.layer === "gateway" && mark.event === "handle_denied");
     return {
+        plugin_calls_total: called.length,
+        plugin_calls_failed: called.filter((span) => span.outcome !== undefined && span.outcome !== "ok").length,
+        plugin_calls: tally(called.map((span) => `${span.operation}=${span.outcome ?? "unended"}`)),
         gateway_lines_total: lines.length,
         gateway_calls_total: calls.length,
         // Without the `status` requests by which a test waits for the store to open.

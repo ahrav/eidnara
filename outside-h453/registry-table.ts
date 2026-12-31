@@ -27,21 +27,22 @@ const probes: Record<string, string[]> = {
     ],
     "stale-updates": ["gateway_read_changed_marks", "commit_during_retrieval"],
     crashes: [
+        "plugin_calls_failed",
         "daemon_processes",
         "kernel_processes",
         "kernel_store_opens_over_a_left_log",
         "daemon_request_in_flight_at_process_end",
         "kernel_commit_in_flight_at_process_end",
     ],
-    cancellation: ["client_cancelled", "gateway_shed", "gateway_calls_given_up", "daemon_request_dropped"],
+    cancellation: ["plugin_calls_failed", "client_cancelled", "gateway_shed", "gateway_calls_given_up", "daemon_request_dropped"],
     replay: ["kernel_replayed", "kernel_receipt_conflicts", "daemon_commit_sent_again"],
-    disabled: ["memory_off_requests", "routes_bound_memory_off"],
+    disabled: ["memory_off_requests", "routes_bound_memory_off", "plugin_calls_total", "daemon_requests_total"],
 };
-const layers = ["client_requests_total", "gateway_lines_total", "gateway_calls_total", "daemon_requests_total", "kernel_commits_total"];
+const layers = ["plugin_calls_total", "client_requests_total", "gateway_lines_total", "gateway_calls_total", "daemon_requests_total", "kernel_commits_total"];
 
 const lines = readFileSync(join(import.meta.dir, "registry-rows.tsv"), "utf8").split("\n");
 if (!hold) {
-    console.log(["case", "row", "run", "window", "client", "gateway_lines", "gateway_calls", "daemon_requests", "kernel_commits", "probes"].join("\t"));
+    console.log(["case", "row", "run", "window", "plugin_calls", "client", "gateway_lines", "gateway_calls", "daemon_requests", "kernel_commits", "probes"].join("\t"));
 }
 for (const line of lines) {
     if (line === "" || line.startsWith("#")) continue;
@@ -59,7 +60,7 @@ for (const line of lines) {
             failed += 1;
             console.log(["FAILS", hazard, row, `${meets}: the run wrote no line`].join("\t"));
         } else {
-            console.log([hazard, row, run, window, 0, 0, 0, 0, 0, "no line was written"].join("\t"));
+            console.log([hazard, row, run, window, 0, 0, 0, 0, 0, 0, "no line was written"].join("\t"));
         }
         continue;
     }

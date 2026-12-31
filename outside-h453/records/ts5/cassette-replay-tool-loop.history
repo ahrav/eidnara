@@ -1,0 +1,51 @@
+1798739465804783	447599	kernel	mark	0	store_open	log_bytes_left=0
+1798739471641005	447611	plugin	invoke	1	transform.boundary	
+1798739471695727	447599	daemon	mark	0	route_bound	route=1.1 memory_on=true harness=opencode
+1798739471712351	447599	daemon	invoke	1	transform.boundary	route=1.1 digest=7fa5f778a2eb3f08 bytes=77
+1798739471713114	447599	daemon	complete	1	transform.boundary	outcome=ok
+1798739471713503	447611	plugin	complete	1	transform.boundary	outcome=ok
+1798739471719070	447611	plugin	invoke	2	transform	
+1798739471719840	447599	daemon	invoke	2	transform	route=1.1 digest=23cdf647528cc03d bytes=1778
+1798739471815431	447599	daemon	complete	2	transform	outcome=ok
+1798739471816693	447611	plugin	complete	2	transform	outcome=ok
+1798739472221424	447611	plugin	invoke	3	guidance.get	
+1798739472222541	447599	daemon	invoke	3	guidance.get	route=1.1 digest=36f3603d1a4dbcde bytes=381
+1798739472224065	447599	daemon	complete	3	guidance.get	outcome=ok
+1798739472225210	447611	plugin	complete	3	guidance.get	outcome=ok
+1798739472279457	447611	plugin	invoke	4	transform	
+1798739472280635	447599	daemon	invoke	4	transform	route=1.1 digest=6d2a2affc75be47e bytes=3503
+1798739472310120	447599	daemon	complete	4	transform	outcome=ok
+1798739472310746	447611	plugin	complete	4	transform	outcome=ok
+1798739472404496	447611	plugin	invoke	5	transform.boundary	
+1798739472410613	447599	daemon	mark	0	route_bound	route=2.1 memory_on=true harness=opencode
+1798739472411632	447599	daemon	invoke	5	transform.boundary	route=2.1 digest=28243ed63723f8e9 bytes=77
+1798739472411945	447599	daemon	complete	5	transform.boundary	outcome=ok
+1798739472412158	447611	plugin	complete	5	transform.boundary	outcome=ok
+1798739472412972	447611	plugin	invoke	6	transform	
+1798739472413499	447599	daemon	invoke	6	transform	route=2.1 digest=8842680ef628728f bytes=1778
+1798739472435454	447599	daemon	complete	6	transform	outcome=ok
+1798739472435909	447611	plugin	complete	6	transform	outcome=ok
+1798739472440368	447611	plugin	invoke	7	guidance.get	
+1798739472440980	447599	daemon	invoke	7	guidance.get	route=2.1 digest=7e02414d2156d06b bytes=381
+1798739472442054	447599	daemon	complete	7	guidance.get	outcome=ok
+1798739472443033	447611	plugin	complete	7	guidance.get	outcome=ok
+1798739472473495	447611	plugin	invoke	8	transform	
+1798739472474525	447599	daemon	invoke	8	transform	route=2.1 digest=300e6f03a6d5b929 bytes=3503
+1798739472490279	447599	daemon	complete	8	transform	outcome=ok
+1798739472490732	447611	plugin	complete	8	transform	outcome=ok
+1798739472534412	447611	plugin	invoke	9	transform.boundary	
+1798739472539220	447599	daemon	mark	0	route_bound	route=3.1 memory_on=true harness=opencode
+1798739472540058	447599	daemon	invoke	9	transform.boundary	route=3.1 digest=9278ddd553acf598 bytes=77
+1798739472540353	447599	daemon	complete	9	transform.boundary	outcome=ok
+1798739472540574	447611	plugin	complete	9	transform.boundary	outcome=ok
+1798739472541414	447611	plugin	invoke	10	transform	
+1798739472541966	447599	daemon	invoke	10	transform	route=3.1 digest=7780366ba40a6639 bytes=1734
+1798739472564252	447599	daemon	complete	10	transform	outcome=ok
+1798739472564680	447611	plugin	complete	10	transform	outcome=ok
+1798739472568747	447611	plugin	invoke	11	guidance.get	
+1798739472569400	447599	daemon	invoke	11	guidance.get	route=3.1 digest=1909f1393b601b4e bytes=381
+1798739472570517	447599	daemon	complete	11	guidance.get	outcome=ok
+1798739472571548	447611	plugin	complete	11	guidance.get	outcome=ok
+1798739472689487	447599	daemon	mark	0	route_gone	route=2.1
+1798739472689511	447599	daemon	mark	0	route_gone	route=3.1
+1798739472689504	447599	daemon	mark	0	route_gone	route=1.1
