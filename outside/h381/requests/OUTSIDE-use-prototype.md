@@ -2,11 +2,11 @@ OUTSIDE use: a prototype with which a joint result names its three at a failure 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the measured comparison behind `OUTSIDE-use-readme-block-names-nothing` and `OUTSIDE-use-tree-lanes-leave-no-joint-result`.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h381 (use, ergonomics; O4.4). Host x86_64, rustc 1.98.1. The prototype is one commit, `1e31e0c1b9`, on `eid-outside/eid-1/outside-h381-ergonomics`, cut from the default branch at `33bded449b`; the records of its runs are `outside/h381/records/prototype/` there (`812a407ecb`). No pull request. The table at the default branch is `OUTSIDE-use-table`; the doors and conditions are the same here, one run a cell.
+This is the measured comparison behind `OUTSIDE-use-readme-block-names-nothing` and `OUTSIDE-use-tree-lanes-leave-no-joint-result`. Seat h381 (use, ergonomics; O4.4). Host x86_64, rustc 1.98.1. The prototype is one commit, `1e31e0c1b9`, on `eid-outside/eid-1/outside-h381-ergonomics`, cut from the default branch at `33bded449b`; the records of its runs are `outside/h381/records/prototype/` there (`812a407ecb`). No pull request. The table at the default branch is `OUTSIDE-use-table`; the doors and conditions are the same here, one run a cell.
 
 **What the prototype changes** (10 files, +182 −35 by `git show --stat 1e31e0c1b9`):
 
