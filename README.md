@@ -784,9 +784,9 @@ organizations, a shared project, a revoked membership and identical names), with
 isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
 [registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
-It needs [`cargo-nextest`](https://nexte.st) in the version that `.config/nextest.toml` names or a newer one. This target
-tests this repository's own gateway and plugins and takes no host of yours; run the case files of the conformance suite
-through your client instead.
+It needs [`cargo-nextest`](https://nexte.st) in the version that `.config/nextest.toml` names as `required` or a
+newer one. This target tests this repository's own gateway and daemon and takes no host of yours; run the case files of
+the conformance suite through your client instead.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
 refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
@@ -1217,8 +1217,8 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
 reaches it. Where a unit file or a crontab line starts the example again, give it what its first start had: the state
-file, the directory and `eidnara-host` by their absolute paths, and `XDG_DATA_HOME` where the daemon was started with
-one. The example sends a Bind that finds no daemon ready again up to eight times.
+file, the directory and `eidnara-host` by their absolute paths, `--principal` where it was given, and `XDG_DATA_HOME`
+where the daemon was started with one. The example sends a Bind that finds no daemon ready again up to eight times.
 Where your configuration names a `principal`, the rules kept under it are read only with that name and with
 version 2 among the Bind's `versions`. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
