@@ -29127,9 +29127,9 @@ mod tests {
                 "processed"
             );
         }
-        fn assert_waits(reply: &Value) {
+        fn assert_waits(reply: &Value, messages: usize) {
             assert_eq!(reply["state"], "pending", "{reply}");
-            assert_eq!(reply["pending"], 1, "{reply}");
+            assert_eq!(reply["pending"], messages, "{reply}");
             assert!(reply.get("lease").is_none(), "{reply}");
         }
         let state = Arc::new(ProducerState::default());
@@ -29166,12 +29166,12 @@ mod tests {
         let extraction = memory_capture::CAPTURE_SYSTEM_PROMPT;
 
         bind(Vec::new());
-        let first = capture("u1", "House rules:\n- squash before merging");
+        let first = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"House rules:\n- squash before merging"},{"id":"a1","role":"assistant","text":"I will squash before merging."}]});
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
             "accepted"
         );
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 2);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");
@@ -29194,14 +29194,14 @@ mod tests {
         assert_eq!(work["system"], reading, "{work}");
         answer(&handler, &work, json!({"statements":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], changes, "{work}");
         assert_eq!(work["model"], "reader/model");
         answer(&handler, &work, json!({"changes":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], extraction, "{work}");
