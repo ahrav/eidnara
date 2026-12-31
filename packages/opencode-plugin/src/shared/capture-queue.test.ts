@@ -73,12 +73,15 @@ describe("triedMessagesText", () => {
     });
 
     it("shows the hour of the reader's own zone", () => {
-        const shown = new Date(Date.UTC(2026, 11, 27, 2, 36)).toLocaleString(undefined, {
-            dateStyle: "medium",
-            timeStyle: "short",
-            timeZone: "America/New_York",
-        });
-        expect(shown).not.toBe(PAUSE_END);
+        const hourIn = (timeZone: string) =>
+            new Date(Date.UTC(2026, 11, 27, 2, 36)).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone,
+            });
+        const shown = hourIn("America/New_York");
+        // The sample is in UTC, and this process can run in any zone: a build that shows UTC's hour prints another text.
+        expect(shown).not.toBe(hourIn("UTC"));
         const block = JSON.stringify({ ...CAPTURE_QUEUE, paused: 1 });
         const script = `import { triedMessagesText } from "${join(import.meta.dir, "capture-queue.ts")}";
             console.log(triedMessagesText(${block}).status);`;
