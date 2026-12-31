@@ -1410,3 +1410,42 @@ fn inventory_is_bounded_and_agrees_with_the_export() {
     );
     assert_eq!(corpus.live_oids(), set(&[&c1, &c2]));
 }
+
+/// Outside seat h380, a measurement kept on its own branch: what a store holds where a commit is published and nothing
+/// that the daemon runs ends it. The shipped binary holds neither the publisher nor the reconciler, so this is the
+/// state that a change which wired the publisher alone would leave. The commit that an amend dropped stays live
+/// behind every pass of the Kernel that the daemon's maintenance runs, a year on, and the snapshot page that a rebuild
+/// of the index reads still lists it; the reconciler, which tests alone call, is what ends it.
+#[test]
+fn h380_a_commit_that_an_amend_dropped_stays_live_until_the_reconciler_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let repo = Repo::init(&dir.path().join("repo"));
+    let c1 = repo.commit(MAIN, &[], "one\n", 1);
+    let said = repo.commit(FEATURE, &[&c1], "feature\n", 2);
+    corpus.publish(&repo, &[c1.clone(), said.clone()]);
+    assert_eq!(corpus.live_oids(), set(&[&c1, &said]));
+
+    // The amend: another commit takes the branch, and no ref reaches the first one.
+    let amended = repo.commit("refs/heads/amended", &[&c1], "feature, reworded\n", 3);
+    repo.point_ref(FEATURE, &amended);
+    repo.delete_ref("refs/heads/amended");
+
+    let a_year_on = NOW + 365 * DAY_MS;
+    let harness = corpus.kernel.expire_harness_captures(a_year_on).unwrap();
+    let reviewer = corpus.kernel.expire_local_file_captures(a_year_on).unwrap();
+    let outcomes = corpus.kernel.expire_use_outcomes(a_year_on).unwrap();
+    let maintained = corpus.kernel.run_staging_maintenance(a_year_on).unwrap();
+    eprintln!("a year on: {harness:?}; {reviewer:?}; {outcomes:?}; {maintained:?}");
+    let behind_the_passes = corpus.live_oids();
+    eprintln!("live commits behind the daemon's passes: {behind_the_passes:?}");
+    assert_eq!(behind_the_passes, set(&[&c1, &said]));
+
+    let report = corpus.reconcile(&repo.scope(&[MAIN, FEATURE]));
+    eprintln!("the reconciler: {report:?}");
+    let behind_the_reconciler = corpus.live_oids();
+    eprintln!("live commits behind the reconciler: {behind_the_reconciler:?}");
+    assert_eq!(report.retired, 1);
+    assert_eq!(behind_the_reconciler, set(&[&c1]));
+}
