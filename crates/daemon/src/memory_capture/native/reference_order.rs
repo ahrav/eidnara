@@ -74,29 +74,43 @@ struct LastWork {
 
 /// The last extraction work of each queue. It holds ids and hashes, and no text.
 #[derive(Default)]
-pub(super) struct LastWorks(HashMap<LeaseKey, LastWork>);
+pub(super) struct LastWorks {
+    works: HashMap<LeaseKey, LastWork>,
+    /// How far a test has set the clock of these works ahead.
+    #[cfg(test)]
+    pub(super) ahead_for_test: Duration,
+}
 
 impl LastWorks {
+    fn now(&self) -> Instant {
+        #[cfg(test)]
+        return Instant::now() + self.ahead_for_test;
+        #[cfg(not(test))]
+        Instant::now()
+    }
+
     fn of(&mut self, queue: &LeaseKey) -> &mut LastWork {
-        if !self.0.contains_key(queue) && self.0.len() >= MAX_QUEUES {
-            self.0.clear();
+        if !self.works.contains_key(queue) && self.works.len() >= MAX_QUEUES {
+            self.works.clear();
         }
-        self.0.entry(queue.clone()).or_default()
+        self.works.entry(queue.clone()).or_default()
     }
 
     /// The ids that the queue's last work offered, in its order, while a cache can still hold that work.
     pub(super) fn ids(&self, queue: &LeaseKey) -> Vec<String> {
-        self.0
+        let now = self.now();
+        self.works
             .get(queue)
-            .filter(|last| last.at.is_some_and(|at| at.elapsed() <= KEEPS_FOR))
+            .filter(|last| (last.at).is_some_and(|at| now.duration_since(at) <= KEEPS_FOR))
             .map(|last| last.ids.clone())
             .unwrap_or_default()
     }
 
     pub(super) fn remember_ids(&mut self, queue: &LeaseKey, existing: &[ExistingCaptureMemory]) {
+        let now = self.now();
         let last = self.of(queue);
         last.ids = existing.iter().map(|row| row.id.clone()).collect();
-        last.at = Some(Instant::now());
+        last.at = Some(now);
     }
 
     /// The places at which a host can cut `prompt` for its prompt cache, and those of them behind which it sets a
@@ -129,6 +143,7 @@ impl LastWorks {
                 hasher.finish()
             })
             .collect();
+        let now = self.now();
         let last = self.of(queue);
         let kept = rows
             .iter()
@@ -137,7 +152,7 @@ impl LastWorks {
             .count();
         let carried = if kept == 0 { 0 } else { ends[kept - 1] };
         let stable = *ends.last()?;
-        let is_recent = (last.cut_at).is_some_and(|at| at.elapsed() <= KEEPS_FOR);
+        let is_recent = (last.cut_at).is_some_and(|at| now.duration_since(at) <= KEEPS_FOR);
         let mut marks: Vec<usize> = (holds && is_recent && ends.len() > HELD_ROWS)
             .then(|| ends[HELD_ROWS - 1])
             .into_iter()
@@ -161,7 +176,7 @@ impl LastWorks {
             cuts.push(stable);
         }
         last.rows = rows;
-        last.cut_at = Some(Instant::now());
+        last.cut_at = Some(now);
         last.cuts.clone_from(&cuts);
         Some((cuts, marks))
     }

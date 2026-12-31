@@ -122,6 +122,12 @@ impl NativeCaptureState {
         ReferenceOrder::of_environment()
     }
 
+    /// Sets the clock by which a queue's last work is recent ahead by `by`.
+    #[cfg(test)]
+    pub(crate) fn step_reference_clock_for_test(&mut self, by: Duration) {
+        self.last_works.ahead_for_test += by;
+    }
+
     /// Releases what is held of a source that completed: its reading, its ends without an answer and its dropped links.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);

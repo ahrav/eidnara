@@ -730,3 +730,150 @@ async fn h432_works_of_one_session_for_the_replay() {
         }
     }
 }
+
+/// The rows of a work's prompt as the prompt holds them, without the commas between them.
+fn rows_of(work: &Value) -> Vec<String> {
+    let prompt = work["prompt"].as_str().unwrap();
+    let mut start = "{\"existing_memories\":[".len();
+    (row_ends(prompt).into_iter())
+        .map(|end| {
+            let row = prompt[start..end].trim_start_matches(',').to_owned();
+            start = end;
+            row
+        })
+        .collect()
+}
+
+/// The contents of the rows that a work offers.
+fn contents_of(work: &Value) -> Vec<String> {
+    let rows = prompt_of(work);
+    let rows = rows["existing_memories"].as_array().unwrap().iter();
+    rows.map(|row| row["content"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// One turn on the service `s` that states a new rule: the hand-in, the one extraction work, its answer, and the
+/// queue's end. Returns the work.
+async fn turn(host: &Host<'_>, script: &mut Script, s: usize, i: usize) -> Value {
+    let rule = new_rule(s, i);
+    let typed = format!(
+        "{} One thing to keep in mind from now on: {rule}",
+        ask(s, i)
+    );
+    script.stated.insert(typed.clone(), (rule, None));
+    let messages = [
+        (format!("ses-u{i}"), "user", typed),
+        (format!("ses-a{i}"), "assistant", answer(s, i, 300)),
+    ];
+    host.offer(&messages).await;
+    let work = host.next().await;
+    assert_eq!(work["state"], "work", "{work}");
+    let output = script.extraction(&work).to_string();
+    let taken = host.submit(&work, output).await;
+    assert_eq!(taken["state"], "processed", "{taken}");
+    let last = host.next().await;
+    assert_eq!(last["state"], "ready", "{last}");
+    work
+}
+
+/// A work of a kept order opens with every row of the work before it, in that work's order and bytes, with the
+/// rule that the turn between them stored behind them, and it names that work's end among its cuts. The first work
+/// of a queue names no mark, the second marks its own end. Under the tip's order a work names no cut, and two works
+/// over the same stored rows part inside their first row.
+///
+/// Wrong implementations that this rejects: rows ordered anew for each batch, rows named by their place in the
+/// ranking, a cut that is no end of a row of the earlier request, and cuts named under the tip's order.
+#[tokio::test(flavor = "multi_thread")]
+async fn h432_a_work_of_a_kept_order_opens_with_the_rows_of_the_work_before_it() {
+    for order in [ReferenceOrder::Carried, ReferenceOrder::Ranked] {
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+        let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+        let mut script = Script::default();
+        seed(&host, 20, &mut script).await;
+        handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .reference_order_for_test = Some(order);
+        // Two subjects, so the ranking of the second batch is another than that of the first.
+        let first = turn(&host, &mut script, 1, 0).await;
+        let second = turn(&host, &mut script, 3, 1).await;
+        let (before, after) = (
+            first["prompt"].as_str().unwrap(),
+            second["prompt"].as_str().unwrap(),
+        );
+        let end = *row_ends(before).last().unwrap();
+        if order == ReferenceOrder::Ranked {
+            assert!(first.get("prompt_cuts").is_none() && second.get("prompt_cuts").is_none());
+            assert!(shared_prefix(before, after) < row_ends(before)[0]);
+            continue;
+        }
+        assert_eq!(&after[..end], &before[..end]);
+        assert_eq!(rows_of(&second).len(), rows_of(&first).len() + 1);
+        let stored = new_rule(1, 0);
+        assert!(contents_of(&second).last().unwrap().contains(&stored));
+        let own = *row_ends(after).last().unwrap();
+        assert_eq!(first["prompt_cuts"], json!([end]));
+        assert_eq!(first["prompt_marks"], json!([]));
+        assert_eq!(second["prompt_cuts"], json!([end, own]));
+        assert_eq!(second["prompt_marks"], json!([own]));
+    }
+}
+
+/// Under `Held` the first 32 rows of a queue's last work stay offered in their places, though the ranking of the
+/// next batch leaves some of them out, and a mark stands behind them. Once the last work lies more than five
+/// minutes back, a work offers the rows that the tip's order offers for its batch and names no mark. The rows of
+/// the tip's order come from a second daemon that is handed the same turns.
+///
+/// Wrong implementations that this rejects: rows held for good, rows held but moved, a mark behind rows that are
+/// not held, and a mark for a queue whose last request no five-minute cache holds any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn h432_held_rows_stay_for_five_minutes_behind_the_last_work_and_no_longer() {
+    let mut works = Vec::new();
+    for order in [ReferenceOrder::Held, ReferenceOrder::Ranked] {
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+        let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+        let mut script = Script::default();
+        seed(&host, 100, &mut script).await;
+        handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .reference_order_for_test = Some(order);
+        let first = turn(&host, &mut script, 2, 0).await;
+        let second = turn(&host, &mut script, 9, 1).await;
+        handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .step_reference_clock_for_test(Duration::from_secs(301));
+        let third = turn(&host, &mut script, 15, 2).await;
+        works.push([first, second, third]);
+    }
+    let (held, ranked) = (&works[0], &works[1]);
+    let set = |work: &Value| -> std::collections::BTreeSet<String> {
+        contents_of(work).into_iter().collect()
+    };
+    // Inside five minutes: the second work opens with the first work's first 32 rows, byte for byte.
+    assert_eq!(rows_of(&held[0]).len(), 64);
+    assert_eq!(rows_of(&held[1])[..32], rows_of(&held[0])[..32]);
+    // The ranking alone leaves some of those rows out of the second work, so it is the hold that keeps them.
+    let offered = set(&ranked[1]);
+    let left_out = contents_of(&held[0])[..32]
+        .iter()
+        .filter(|row| !offered.contains(*row))
+        .count();
+    assert!(left_out > 0);
+    assert_ne!(set(&held[1]), offered);
+    // The mark stands behind the 32 rows, and none behind the last row of a full work.
+    let ends = row_ends(held[1]["prompt"].as_str().unwrap());
+    assert_eq!(held[1]["prompt_marks"], json!([ends[31]]));
+    // Behind five minutes: the rows of the tip's order for the batch, and no mark.
+    assert_eq!(set(&held[2]), set(&ranked[2]));
+    assert_eq!(held[2]["prompt_marks"], json!([]));
+    println!(
+        "H432|T|rows of the first work's first 32 that the ranking alone leaves out of the second|{left_out}"
+    );
+}
