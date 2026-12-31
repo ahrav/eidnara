@@ -2134,7 +2134,19 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             .unwrap();
         (whole, overview.ended_since_open)
     };
-    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL) BEGIN SELECT RAISE(IGNORE); END";
+    // The fault lets the first of the two writes through and ignores the second. It goes by the rows of this session: the
+    // marks that the earlier deletions left are ended rows too, and with them the first write would be the one ignored.
+    let ended = |of: &str| {
+        let ended = format!(
+            "SELECT COUNT(*) FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id{of}'ses_other'"
+        );
+        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
+        queue
+            .with_conn_for_test(|conn| conn.query_row(&ended, [], read))
+            .unwrap()
+    };
+    assert!(ended("<>") > 0 && ended("=") == 0);
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id='ses_other') BEGIN SELECT RAISE(IGNORE); END";
     queue.execute_tag_sql_for_test(fault).unwrap();
     let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(failed["error"], "store_write_failed", "{failed}");

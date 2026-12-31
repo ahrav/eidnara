@@ -1431,45 +1431,37 @@ async fn an_id_deleted_for_five_projects_keeps_out_of_a_sixth_what_bears_no_time
     assert_eq!(waiting, ["dated"]);
 }
 
-/// A deletion waits at the held gate while the clock goes on. What is said meanwhile, behind the call and ahead of the
-/// store's delete, is of the deleted session: the mark has the time of the store's delete. Fails for a mark with the time
-/// of the call.
+/// A deletion holds the gate, and the clock goes on ahead of the store's delete. What is said meanwhile, behind the call
+/// and ahead of the store's delete, is of the deleted session: the mark has the time of the store's delete. The clock's
+/// next millisecond is read on the deletion's own thread, under the gate and right ahead of that delete. Fails for a mark
+/// with the time of the call, and for one read ahead of the gate.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn what_is_said_while_a_deletion_waits_for_the_gate_is_kept_out() {
+async fn what_is_said_until_the_stores_delete_begins_is_kept_out() {
     let (handler, store, _dir, project) = capturing().await;
-    let core = &handler.core;
-    let held = memory_auto_delivery_tests::hold_capture_gate(&handler);
-    let idle = Arc::strong_count(core);
-    let deletion = {
-        let core = Arc::clone(core);
-        tokio::spawn(async move {
-            let delete = json!({"method": "session.delete", "session_id": "ses"});
-            core.handle_session_delete_value(test_route(7), &delete)
-                .await
-        })
+    let (said_at, meanwhile) = std::sync::mpsc::channel();
+    // A clock that is set back meanwhile fails the test.
+    let ahead_of_the_sweep = move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let reached = now_ms();
+        let mut meanwhile = now_ms();
+        while meanwhile <= reached {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the clock did not go on"
+            );
+            std::thread::yield_now();
+            meanwhile = now_ms();
+        }
+        said_at.send(meanwhile).unwrap();
     };
-    // The request holds the core, its task does, and so does the deletion's work once the lineage rule has answered.
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while Arc::strong_count(core) < idle + 3 {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the rule never answered"
-        );
-        tokio::task::yield_now().await;
-    }
-    // The clock's next millisecond, read while the gate is still held. A clock that is set back meanwhile fails the test.
-    let waits_since = now_ms();
-    let mut meanwhile = now_ms();
-    while meanwhile <= waits_since {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the clock did not go on"
-        );
-        tokio::task::yield_now().await;
-        meanwhile = now_ms();
-    }
-    held.release();
-    assert_eq!(tool_body(deletion.await.unwrap())["ok"], true);
+    let hook = &handler.core.source_capture.before_session_sweep;
+    *hook.lock().unwrap() = Some(Arc::new(ahead_of_the_sweep));
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    let meanwhile = meanwhile
+        .try_recv()
+        .expect("the deletion came to its sweep");
     let kept_out = said("meanwhile", Some(meanwhile));
     assert_eq!(
         offer(&handler, &[kept_out]).await,
@@ -1481,21 +1473,31 @@ async fn what_is_said_while_a_deletion_waits_for_the_gate_is_kept_out() {
 }
 
 /// A store that does not say when a session was deleted takes nothing of a request: the answer is no `accepted`, so the
-/// harness offers its messages again. Fails for a daemon that takes a failed read for a session that was never deleted.
+/// harness offers its messages again. That is a mark whose time is a text and one whose time is missing, and the request
+/// holds a message said ahead of the deletion. Fails for a daemon that takes a failed read, or a mark with no time, for a
+/// session that was never deleted: it queues the earlier message.
 #[tokio::test]
 async fn a_hand_in_whose_read_of_the_mark_fails_is_not_accepted() {
-    let (handler, store, _dir, _project) = capturing().await;
-    let delete = json!({"method": "session.delete", "session_id": "ses"});
-    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
-    assert_eq!(tool_body(deleted)["ok"], true);
-    damage_the_mark(&store, "'damaged'");
-    let messages = [said("later", Some(now_ms() + 1))];
-    let failed = answer(&handler, "memory.capture", json!({"messages": messages})).await;
-    assert_eq!(failed, json!({"state": "store_failed", "accepted": []}));
-    assert_eq!(queued_messages(&store), [""; 0]);
-    damage_the_mark(&store, "1");
-    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
-    assert_eq!(queued_messages(&store), ["later"]);
+    for damaged in ["'damaged'", "NULL"] {
+        let (handler, store, _dir, project) = capturing().await;
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+        assert_eq!(tool_body(deleted)["ok"], true);
+        let marked = store.session_deleted_at("ses", &[capture_key(&project)]);
+        let marked = marked.unwrap().unwrap();
+        damage_the_mark(&store, damaged);
+        let messages = [
+            said("earlier", Some(marked)),
+            said("later", Some(marked + 1)),
+        ];
+        let failed = answer(&handler, "memory.capture", json!({"messages": messages})).await;
+        let refused = json!({"state": "store_failed", "accepted": []});
+        assert_eq!(failed, refused, "{damaged}");
+        assert_eq!(queued_messages(&store), [""; 0], "{damaged}");
+        damage_the_mark(&store, &marked.to_string());
+        assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
+        assert_eq!(queued_messages(&store), ["later"], "{damaged}");
+    }
 }
 
 /// Sets the time of each mark to the SQL value `time`. With one that is no integer the read of the mark fails, and a

@@ -123,8 +123,8 @@ pub struct Session<'a> {
     pub project: &'a Path,
     profile: &'static str,
     pub id: String,
-    /// Whether the session's route names a person.
-    is_named: bool,
+    /// The person that the session's route names.
+    person: Option<String>,
     route: ClientRoute,
 }
 
@@ -143,7 +143,7 @@ impl<'a> Session<'a> {
             project,
             profile,
             id: id.to_owned(),
-            is_named: person.is_some(),
+            person: person.map(str::to_owned),
             route: open_route(&site.client, project, harness, id, person).await,
         }
     }
@@ -301,7 +301,8 @@ impl<'a> Session<'a> {
 
     /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
     /// that delete: one under the digest of the session's project and, where the route names a person, one under that
-    /// person's key of the project. Any other row fails, and so does a mark under another project.
+    /// person's key of the project, by the wire document's rule for a principal's term. Any other row fails, and so does
+    /// a mark under another project or another person.
     pub fn holds_its_marks_alone(&self, probe: &str) {
         let mut rows = self.rows();
         let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
@@ -311,15 +312,13 @@ impl<'a> Session<'a> {
             self.marks(),
         );
         assert_eq!(queue.len(), marks.len(), "{probe}: {}: {queue:?}", self.id);
-        let (nobodys, persons) = marks.split_first().expect("a mark");
-        assert_eq!(*nobodys, digest, "{probe}: {}", self.id);
-        assert_eq!(
-            persons.len(),
-            usize::from(self.is_named),
-            "{probe}: {marks:?}"
-        );
-        let is_hers = |key: &String| key.starts_with(&format!("{digest}:principal:"));
-        assert!(persons.iter().all(is_hers), "{probe}: {marks:?}");
+        let persons = self.person.as_ref().map(|name| {
+            let len = (name.len() as u64).to_be_bytes();
+            let named = [&b"eidnara.principal.v1"[..], &len[..], name.as_bytes()].concat();
+            format!("{digest}:principal:{}", sha256_hex(&named))
+        });
+        let expected: Vec<String> = [Some(digest), persons].into_iter().flatten().collect();
+        assert_eq!(marks, expected, "{probe}: {}", self.id);
     }
 
     /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the
@@ -389,8 +388,10 @@ pub struct PluginRead {
 /// The kernel's store, by its path below the data root.
 pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
 
-/// Whether a row of the capture's queue is the mark that a `session.delete` leaves. One that held a text would be none.
-const IS_MARK: &str = "(message_id = '' AND text = '')";
+/// Whether a row of the capture's queue is the mark that a `session.delete` leaves: an ended row with the error of a drop
+/// and a time, which holds no message id, no text, no plan and no commit. A row that waits is none, whatever it lacks.
+const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms) = 'integer' \
+                       AND last_error IS 'dropped_by_user' AND prepared_json IS NULL AND commit_seq IS NULL)";
 
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";

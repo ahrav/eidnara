@@ -34,6 +34,20 @@ fn capture(id: &str, text: &str) -> Value {
     ]})
 }
 
+/// The job of each message of `ids` in the store's queue, as the answer of a hand-in names them: read from the rows, by
+/// the message's id.
+fn jobs_of(daemon: &KernelDaemon, ids: &[&str]) -> Vec<Value> {
+    let store = daemon.memory_store().unwrap();
+    let job = "SELECT job_id FROM memory_capture_jobs WHERE session_id = ?1 AND message_id = ?2";
+    let of = |id: &&str| {
+        let read = store.with_conn_for_test(|conn| {
+            conn.query_row(job, [SESSION, *id], |row| row.get::<_, String>(0))
+        });
+        json!(read.unwrap())
+    };
+    ids.iter().map(of).collect()
+}
+
 /// The host copies a body over [`INLINE_COPY_MAX_BYTES`] on a blocking thread before the daemon sees it. The copy is
 /// held there until the deletion has answered.
 #[tokio::test]
@@ -118,7 +132,7 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
         let answer = daemon.call(offer).await;
         // The whole answer: nothing in it says that a message was passed over.
         assert_eq!(answer, json!({"state": "accepted", "jobs": answer["jobs"]}));
-        answer["jobs"].as_array().unwrap().len()
+        answer["jobs"].as_array().unwrap().clone()
     };
     let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL});
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
@@ -141,12 +155,12 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
         "Use port 4321 for staging.",
         written + 40 * MINUTE_MS,
     );
-    assert_eq!(jobs(&first, json!([read])).await, 1);
+    assert_eq!(jobs(&first, json!([read])).await.len(), 1);
     let work = first.call(next.clone()).await;
     let submit = json!({"method": "memory.capture.submit", "session_id": SESSION,
         "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)});
     assert_eq!(first.call(submit).await["state"], "processed");
-    assert_eq!(jobs(&first, json!([waits])).await, 1);
+    assert_eq!(jobs(&first, json!([waits])).await.len(), 1);
     assert_eq!(counts(first.call(status.clone()).await), [1, 0, 1, 0]);
 
     let deleted = first.call(json!({"method": "session.delete", "session_id": SESSION}));
@@ -167,14 +181,21 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     let undated =
         json!({"id": "undated", "role": "user", "text": "Name no branch after a person."});
     let later = said("later", "Name each branch after its ticket.", answered + 1);
-    assert_eq!(jobs(&first, json!([read, waits])).await, 0);
+    assert_eq!(
+        jobs(&first, json!([read, waits])).await,
+        Vec::<Value>::new()
+    );
     let of_each_kind = json!([waits, at_the_delete, undated, later]);
-    assert_eq!(jobs(&first, of_each_kind).await, 1);
+    // The one job is the later message's own, and not one of a message that was passed over.
+    let taken = jobs(&first, of_each_kind).await;
+    assert_eq!(taken, jobs_of(&first, &["later"]));
 
     let second = start(Some(first.shutdown_keeping_data().await)).await;
-    assert_eq!(jobs(&second, json!([read, waits, at_the_delete])).await, 0);
+    let passed_over = jobs(&second, json!([read, waits, at_the_delete])).await;
+    assert_eq!(passed_over, Vec::<Value>::new());
     let last = said("last", "Cut each release on a Monday.", answered + 2);
-    assert_eq!(jobs(&second, json!([read, last])).await, 1);
+    let taken = jobs(&second, json!([read, last])).await;
+    assert_eq!(taken, jobs_of(&second, &["last"]));
     assert_eq!(counts(second.call(status).await), [2, 0, 0, 0]);
     let work = second.call(next).await;
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -227,10 +248,18 @@ async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
             at(format!("{id}-at"), marked), at(format!("{id}-later"), marked + 1)]})
     };
     let taken = first.call(offer("first")).await;
-    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    assert_eq!(
+        taken["jobs"],
+        json!(jobs_of(&first, &["first-later"])),
+        "{taken}"
+    );
     let second = start(Some(first.shutdown_keeping_data().await)).await;
     let taken = second.call(offer("second")).await;
-    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    assert_eq!(
+        taken["jobs"],
+        json!(jobs_of(&second, &["second-later"])),
+        "{taken}"
+    );
     let store = second.memory_store().unwrap();
     let waiting = store.pending_memory_captures(&second.project_digest(), "pi", i64::MAX / 2);
     let waiting = waiting.unwrap().into_iter().map(|job| job.message_id);

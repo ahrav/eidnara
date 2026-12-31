@@ -987,6 +987,9 @@ impl MemoryStore {
     /// When `session_id` was last deleted, by the marks that its deletions left in `queues`. `None` where there is none:
     /// for a queue that no deletion was for, another person's among them, for a session whose id the scan reads as a
     /// secret, and once a prune has ended them, [`CAPTURE_REPLAY_RETENTION_MS`] behind the last deletion at the earliest.
+    /// A mark of one of the queues whose time is no integer, a missing one among them, fails the read: it is no absence
+    /// of a mark, also beside a whole mark of another queue. The statement reads such a time as a text, which `MAX` puts
+    /// above each number.
     pub fn session_deleted_at(
         &self,
         session_id: &str,
@@ -994,7 +997,7 @@ impl MemoryStore {
     ) -> Result<Option<i64>, MemoryStoreError> {
         let marks: Vec<_> = (queues.iter().map(|key| mark_job_id(key, session_id))).collect();
         let marks = serde_json::to_string(&marks).expect("job ids serialize");
-        let last = "SELECT MAX(abandoned_at_ms) FROM memory_capture_jobs WHERE job_id IN (SELECT value FROM json_each(?1))";
+        let last = "SELECT MAX(iif(typeof(abandoned_at_ms)='integer',abandoned_at_ms,'unreadable')) FROM memory_capture_jobs WHERE job_id IN (SELECT value FROM json_each(?1))";
         let read = |conn: &GuardedConn<'_>| conn.query_row_cached(last, [marks], |row| row.get(0));
         self.inner.with_conn(read).map_err(Into::into)
     }
@@ -7465,23 +7468,52 @@ mod tests {
         assert_eq!(marks_of(&store), [(ACME.to_owned(), 5)]);
     }
 
+    /// A store keeps a mark for 30 days under its id, so the id's form stands: a mark laid by hand under the digest that
+    /// `sha256sum` gives for the word, the queue's key and the session, each on a line of its own, is read, and a deletion
+    /// moves it and adds no row. Fails for another word or another framing, behind which a store's marks are found no more.
+    #[test]
+    fn a_mark_is_found_under_the_id_that_a_store_holds() {
+        const STORED: &str = "ac64e852206be637fdd052e5febefaeb6f024900f07e8f6d1e3443bc0a6a0151";
+        let (_dir, store) = session_of(&[], &[]);
+        let mark = format!(
+            "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms)
+             VALUES ('{STORED}','{ACME}','none','session','','user','','dropped_by_user',5,5);"
+        );
+        store.execute_tag_sql_for_test(&mark).unwrap();
+        let own = [ACME.to_owned()];
+        let read = store.session_deleted_at("session", &own);
+        assert_eq!(read.unwrap(), Some(5));
+        assert_eq!(deletes(&store, &own, false, 9).unwrap().rows, 0);
+        assert_eq!(marks_of(&store), [(ACME.to_owned(), 9)]);
+    }
+
     /// A mark whose time is no integer is given the time of the next deletion, and stays one row. One with no time at all is
-    /// no mark to the deletion, which takes it and lays its own. Fails for a write that keeps what stands, behind which the
-    /// read of the mark fails each hand-in of the session, and for one that repairs a text alone.
+    /// no mark to the deletion, which takes it and lays its own. Until then the read of the mark fails, also where the route's
+    /// other queue holds a whole mark with a later time. Fails for a write that keeps what stands, behind which the
+    /// read of the mark fails each hand-in of the session, for one that repairs a text alone, and for a read that takes a
+    /// missing time for no deletion or lets a whole mark hide a damaged one.
     #[test]
     fn a_deletion_repairs_a_mark_whose_time_is_no_integer() {
         for damaged in ["'damaged'", "9.5", "NULL"] {
             let (_dir, store) = session_of(&[], &[]);
             let own = [ACME.to_owned()];
             deletes(&store, &own, false, 5).unwrap();
+            deletes(&store, &[GLOBEX.to_owned()], false, 20).unwrap();
             let damage = format!(
-                "UPDATE memory_capture_jobs SET abandoned_at_ms={damaged} WHERE message_id='';"
+                "UPDATE memory_capture_jobs SET abandoned_at_ms={damaged} WHERE project='{ACME}';"
             );
             store.execute_tag_sql_for_test(&damage).unwrap();
+            let both = [ACME.to_owned(), GLOBEX.to_owned()];
+            for queues in [&own[..], &both[..]] {
+                let unread = store.session_deleted_at("session", queues);
+                assert!(unread.is_err(), "{damaged}: {unread:?}");
+            }
+            let whole = store.session_deleted_at("session", &both[1..]);
+            assert_eq!(whole.unwrap(), Some(20), "{damaged}");
             deletes(&store, &own, false, 3).unwrap();
             let read = store.session_deleted_at("session", &own);
             assert_eq!(read.unwrap(), Some(3), "{damaged}");
-            assert_eq!(queues_of(&store), [ACME], "{damaged}");
+            assert_eq!(queues_of(&store), [ACME, GLOBEX], "{damaged}");
         }
     }
 
