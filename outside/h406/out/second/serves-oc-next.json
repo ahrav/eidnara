@@ -1,0 +1,311 @@
+{
+ "cell": "serves-oc-next",
+ "serve_at_confirmation": "next",
+ "sessions": [
+  {
+   "name": "applied",
+   "session": "ses_d353f0786ffetIQFAyPcDH2VBi",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 11979,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "bytes": 12572,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=HARD applied=true admission=fits",
+    "decision=HARD applied=true admission=fits",
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [],
+   "edit_confirmation": {
+    "acked": 0,
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "1443a-18f64245858638ce-4",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 HARD applied_named=1443a-18f64245858638ce-3 previous_named=1443a-18f64245858638ce-3 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 1
+   }
+  },
+  {
+   "name": "single",
+   "session": "ses_d353f0104ffezK5xi0s163jdJ3",
+   "prompts": 1,
+   "requests": [
+    {
+     "bytes": 11979,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [],
+   "edit_confirmation": {
+    "acked": 0,
+    "answers": 1,
+    "boundary_moves": 0,
+    "confirmed": 0,
+    "followed": 0,
+    "last_issued": "1443a-18f64245858638ce-5",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 0,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 1
+   }
+  },
+  {
+   "name": "scan-20000-30000",
+   "session": "ses_d353eeee8ffeLKkFbfNzQ5ObHg",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 41501,
+     "has_block": true,
+     "has_memory": true
+    },
+    {
+     "bytes": 41622,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=HARD applied=true admission=fits",
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [],
+   "edit_confirmation": {
+    "acked": 0,
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 1,
+    "followed": 1,
+    "last_issued": "1443a-18f64245858638ce-7",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 1,
+    "named_none": 0
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 HARD applied_named=1443a-18f64245858638ce-6 previous_named=1443a-18f64245858638ce-6 confirmed"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 2
+   }
+  },
+  {
+   "name": "scan-20000-40000",
+   "session": "ses_d353ee50cffeVsS43Iqk9cAbve",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 40092,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "bytes": 51622,
+     "has_block": true,
+     "has_memory": true
+    }
+   ],
+   "pass_lines": [
+    "decision=declined:invocation_budget applied=false admission=declined",
+    "decision=HARD applied=true admission=fits"
+   ],
+   "declined": [
+    "[2026-12-31T06:19:42.753Z] [eidnara][ses_d353ee50cffeVsS43Iqk9cAbve] rust session ses_d353ee50cffeVsS43Iqk9cAbve pass declined: invocation_budget (18554 charged tokens over 15000, growing from 40384 to 51948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v"
+   ],
+   "edit_confirmation": {
+    "acked": 0,
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 0,
+    "followed": 1,
+    "last_issued": "1443a-18f64245858638ce-9",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 0,
+    "named_none": 1
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 HARD applied_named=- previous_named=- named_none"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 2
+   }
+  },
+  {
+   "name": "scan-20000-45000",
+   "session": "ses_d353edeaaffeRHceI9N3EqgSvu",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 45092,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "bytes": 45250,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "pass_lines": [
+    "decision=declined:invocation_budget applied=false admission=declined",
+    "decision=declined:invocation_budget applied=false admission=declined"
+   ],
+   "declined": [
+    "[2026-12-31T06:19:44.386Z] [eidnara][ses_d353edeaaffeRHceI9N3EqgSvu] rust session ses_d353edeaaffeRHceI9N3EqgSvu pass declined: invocation_budget (20339 charged tokens over 15000, growing from 45384 to 56948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v",
+    "[2026-12-31T06:19:44.443Z] [eidnara][ses_d353edeaaffeRHceI9N3EqgSvu] rust session ses_d353edeaaffeRHceI9N3EqgSvu pass declined: invocation_budget (20895 charged tokens, 16096 counted, over 15000, growing from 46940 to 58504 bytes, under opencode-heuristic utf8"
+   ],
+   "edit_confirmation": {
+    "acked": 0,
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 0,
+    "followed": 1,
+    "last_issued": "1443a-18f64245858638ce-11",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 0,
+    "named_none": 1
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 HARD applied_named=- previous_named=- named_none"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 2
+   }
+  },
+  {
+   "name": "scan-20000-50000",
+   "session": "ses_d353ed850ffe51EZZh6OVu4KSs",
+   "prompts": 2,
+   "requests": [
+    {
+     "bytes": 50092,
+     "has_block": false,
+     "has_memory": false
+    },
+    {
+     "bytes": 50250,
+     "has_block": false,
+     "has_memory": false
+    }
+   ],
+   "pass_lines": [
+    "decision=declined:invocation_budget applied=false admission=declined",
+    "decision=declined:invocation_budget applied=false admission=declined"
+   ],
+   "declined": [
+    "[2026-12-31T06:19:46.012Z] [eidnara][ses_d353ed850ffe51EZZh6OVu4KSs] rust session ses_d353ed850ffe51EZZh6OVu4KSs pass declined: invocation_budget (22125 charged tokens over 15000, growing from 50384 to 61948 bytes, under opencode-heuristic utf8-bytes-div-3.5-v",
+    "[2026-12-31T06:19:46.085Z] [eidnara][ses_d353ed850ffe51EZZh6OVu4KSs] rust session ses_d353ed850ffe51EZZh6OVu4KSs pass declined: invocation_budget (22680 charged tokens, 17524 counted, over 15000, growing from 51940 to 63504 bytes, under opencode-heuristic utf8"
+   ],
+   "edit_confirmation": {
+    "acked": 0,
+    "answers": 2,
+    "boundary_moves": 0,
+    "confirmed": 0,
+    "followed": 1,
+    "last_issued": "1443a-18f64245858638ce-13",
+    "last_issued_moved": false,
+    "moves_acked": 0,
+    "moves_confirmed": 0,
+    "moves_named_by_previous": 0,
+    "moves_unconfirmed": 0,
+    "named_another": 0,
+    "named_by_previous": 0,
+    "named_none": 1
+   },
+   "ledger": [
+    "1 HARD applied_named=- previous_named=- first",
+    "2 HARD applied_named=- previous_named=- named_none"
+   ],
+   "use_outcome": {
+    "disputed_after_serve": 0,
+    "kind": "counts",
+    "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+    "served_sessions": 2
+   }
+  }
+ ],
+ "memory": {
+  "id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+  "anchor": "mem_72f0ec6a25861a482f4ec129d430f592",
+  "admitted": {
+   "effectiveMaturity": "verified",
+   "disposition": "active",
+   "visibility": "automatic"
+  }
+ },
+ "counts_before": {
+  "disputed_after_serve": 0,
+  "kind": "counts",
+  "object_id": "mem_305f69213713cdaf15f65f4f04f15dcf",
+  "served_sessions": 0
+ }
+}

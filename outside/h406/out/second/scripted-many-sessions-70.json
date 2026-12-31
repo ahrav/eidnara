@@ -1,0 +1,15 @@
+{
+ "cell": "many-sessions-70",
+ "sessions": 70,
+ "counts": {
+  "applied": 140,
+  "previous": {
+   "hit": 0,
+   "miss": 70
+  },
+  "applied_output_revision": {
+   "hit": 70,
+   "miss": 0
+  }
+ }
+}

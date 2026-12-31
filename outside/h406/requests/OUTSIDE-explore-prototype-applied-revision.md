@@ -30,6 +30,7 @@ What the member closes, in the scripted sessions of the shipped client (11 follo
 | answer lost, publication refused, message changed in place (3 not applied in each) | 0 | 0 | 0 |
 | the newest message grown in place ahead of the pass | 4 | 0 | 0 |
 | the client may retain nothing | 11 | 0 | 0 |
+| 70 sessions in one process, the second request of each (70 followed answers) | 70 | 0 | 0 |
 | the process begun anew ahead of every third pass | 4 | 4 | 0 |
 
 In the real sessions both members name 31 of 31 (Pi, OpenCode), 65 of 65 with tool calls, 28 of 31 with three restarts. So the member closes two of the three kinds of miss and leaves the process begun anew, which holds no record of what the process before it applied.

@@ -1,0 +1,841 @@
+{
+ "cell": "real-oc-restart",
+ "turns": 30,
+ "restart_at": [
+  8,
+  16,
+  24
+ ],
+ "undo_at": [],
+ "steps": [
+  {
+   "typed": "Always run the linter before a commit.",
+   "requests": 2
+  },
+  {
+   "typed": "Thanks. Go on with the build.",
+   "requests": 3
+  },
+  {
+   "typed": "Step 1 of the build. The build reads its settings from a fil",
+   "requests": 4
+  },
+  {
+   "typed": "Step 2 of the build. The build reads its settings from a fil",
+   "requests": 5
+  },
+  {
+   "typed": "Step 3 of the build. The build reads its settings from a fil",
+   "requests": 6
+  },
+  {
+   "typed": "Step 4 of the build. The build reads its settings from a fil",
+   "requests": 7
+  },
+  {
+   "typed": "Step 5 of the build. The build reads its settings from a fil",
+   "requests": 8
+  },
+  {
+   "typed": "Step 6 of the build. The build reads its settings from a fil",
+   "requests": 9
+  },
+  {
+   "typed": "Step 7 of the build. The build reads its settings from a fil",
+   "requests": 10
+  },
+  {
+   "typed": "Step 8 of the build. The build reads its settings from a fil",
+   "requests": 11
+  },
+  {
+   "restarted_behind": 8
+  },
+  {
+   "typed": "Step 9 of the build. The build reads its settings from a fil",
+   "requests": 12
+  },
+  {
+   "typed": "Step 10 of the build. The build reads its settings from a fi",
+   "requests": 13
+  },
+  {
+   "typed": "Step 11 of the build. The build reads its settings from a fi",
+   "requests": 14
+  },
+  {
+   "typed": "Step 12 of the build. The build reads its settings from a fi",
+   "requests": 15
+  },
+  {
+   "typed": "Step 13 of the build. The build reads its settings from a fi",
+   "requests": 16
+  },
+  {
+   "typed": "Step 14 of the build. The build reads its settings from a fi",
+   "requests": 17
+  },
+  {
+   "typed": "Step 15 of the build. The build reads its settings from a fi",
+   "requests": 18
+  },
+  {
+   "typed": "Step 16 of the build. The build reads its settings from a fi",
+   "requests": 19
+  },
+  {
+   "restarted_behind": 16
+  },
+  {
+   "typed": "Step 17 of the build. The build reads its settings from a fi",
+   "requests": 20
+  },
+  {
+   "typed": "Step 18 of the build. The build reads its settings from a fi",
+   "requests": 21
+  },
+  {
+   "typed": "Step 19 of the build. The build reads its settings from a fi",
+   "requests": 22
+  },
+  {
+   "typed": "Step 20 of the build. The build reads its settings from a fi",
+   "requests": 23
+  },
+  {
+   "typed": "Step 21 of the build. The build reads its settings from a fi",
+   "requests": 24
+  },
+  {
+   "typed": "Step 22 of the build. The build reads its settings from a fi",
+   "requests": 25
+  },
+  {
+   "typed": "Step 23 of the build. The build reads its settings from a fi",
+   "requests": 26
+  },
+  {
+   "typed": "Step 24 of the build. The build reads its settings from a fi",
+   "requests": 27
+  },
+  {
+   "restarted_behind": 24
+  },
+  {
+   "typed": "Step 25 of the build. The build reads its settings from a fi",
+   "requests": 28
+  },
+  {
+   "typed": "Step 26 of the build. The build reads its settings from a fi",
+   "requests": 29
+  },
+  {
+   "typed": "Step 27 of the build. The build reads its settings from a fi",
+   "requests": 30
+  },
+  {
+   "typed": "Step 28 of the build. The build reads its settings from a fi",
+   "requests": 31
+  },
+  {
+   "typed": "Step 29 of the build. The build reads its settings from a fi",
+   "requests": 32
+  },
+  {
+   "typed": "Step 30 of the build. The build reads its settings from a fi",
+   "requests": 33
+  }
+ ],
+ "session": "ses_d35408f04ffeSiK6IOx5UQozsh",
+ "segments": [
+  "msg_2cabf72c9001uX2FhXBrgxxj3F#0..msg_2cabf72da001GolrTJuNqRg55A#2",
+  "msg_2cabf7540001UKmQHhrQgwXcb2#0..msg_2cabf7547001AsMvqj7u5F404Y#2",
+  "msg_2cabf757700115yzreYLdz3SJB#0..msg_2cabf757c001hyjAxX9Wl1VMtJ#2",
+  "msg_2cabf75f4001cBlb563UjsPu3Q#0..msg_2cabf75f9001SgMV8zv5v49ouk#2",
+  "msg_2cabf766a0015W5dO6VXI0z2MV#0..msg_2cabf766f001rIo72JH6PFkkZA#2",
+  "msg_2cabf76e5001CfFNwk7q114YiJ#0..msg_2cabf76e9001f8562eOkGiD2IG#2",
+  "msg_2cabf7769001ri1mRVTDlMqRfH#0..msg_2cabf776d001Qft1gpe6lWGNE0#2",
+  "msg_2cabf77e5001PpBSkcnxToNTQy#0..msg_2cabf77e9001BNGUfXmj2wR8D8#2",
+  "msg_2cabf7887001sxJsmbQydhkf8a#0..msg_2cabf788e001EieW4jmGtBpGhG#2",
+  "msg_2cabf7909001rnYZJmp585k5FQ#0..msg_2cabf790e001q2D6F1tE0ysuPx#2",
+  "msg_2cabf8566001hUiT9lWwkwzTI5#0..msg_2cabf87220012hAmWSh5hUNzdV#2",
+  "msg_2cabf89840013FoyzXyfhn5MHL#0..msg_2cabf898c001zuIiHA4xgEKek5#2",
+  "msg_2cabf8a13001aIfNlQ3DGeSvKi#0..msg_2cabf8a18001RfNdg1YKGfgTvf#2",
+  "msg_2cabf8aa3001rNQc2SaZx4X875#0..msg_2cabf8aa8001OesSZEr5HGRLtF#2",
+  "msg_2cabf8b23001ZRUXQ6Z3C65pXE#0..msg_2cabf8b270011hPRpe9ntmVbvg#2",
+  "msg_2cabf8ba5001N3Wnba1OjDrrmW#0..msg_2cabf8baa001QnUXQTPkeNkbyV#2",
+  "msg_2cabf8c27001M7XGtrmzb7nKbY#0..msg_2cabf8c2c001lfRAQLsqnw3L21#2",
+  "msg_2cabf8cab001ARR4U6kydPzMHl#0..msg_2cabf8cb0001vyBxedHsLrgnCA#2",
+  "msg_2cabf9ac7001YweLAs8C7Hswo3#0..msg_2cabf9af9001wqsuKVXzkJsHTl#2",
+  "msg_2cabf9d630016znD1MLZVP6Lvc#0..msg_2cabf9d6b001KS432y7KlvwDoD#2",
+  "msg_2cabf9dfd0017P4BL5daTDIHZm#0..msg_2cabf9e02001xUU55o1wQKMJh7#2",
+  "msg_2cabf9e87001Km5ojmzW75LyH2#0..msg_2cabf9e8c001ptTwakG2DDyWu5#2",
+  "msg_2cabf9f1a001pQFWrQEEbtlZ5P#0..msg_2cabf9f1f001nlEpU5GurXCe92#2",
+  "msg_2cabf9fa1001Hu0aglEMHP7Rvx#0..msg_2cabf9fa60015zwy3gAWY86j7q#2",
+  "msg_2cabfa039001TLTb0d3h8KLKU9#0..msg_2cabfa03e001SLVmlSYFR347ue#2",
+  "msg_2cabfa0b7001i1GbzRRgL31B5t#0..msg_2cabfa0bd001Evrqpom8INNW54#2",
+  "msg_2cabfad6c001ApupHMk0SRhj42#0..msg_2cabfaf280016CAykJuh9Hx86X#2",
+  "msg_2cabfb18c001PkmAV0bext3144#0..msg_2cabfb1940015WThOqlJkF3OgY#2",
+  "msg_2cabfb214001TWJUuutZh1Mfn0#0..msg_2cabfb21a001gAslP0rxXsJRZz#2",
+  "msg_2cabfb29f001n8vE7lMWuSATLD#0..msg_2cabfb2a4001PcPaqYJldlxRYm#2"
+ ],
+ "edit_confirmation": {
+  "acked": 0,
+  "answers": 32,
+  "boundary_moves": 30,
+  "confirmed": 28,
+  "followed": 31,
+  "last_issued": "13e9c-18f6422e7fed95f2-32",
+  "last_issued_moved": true,
+  "moves_acked": 0,
+  "moves_confirmed": 26,
+  "moves_named_by_previous": 26,
+  "moves_unconfirmed": 3,
+  "named_another": 0,
+  "named_by_previous": 28,
+  "named_none": 3
+ },
+ "ledger": [
+  {
+   "answer": 1,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-1",
+   "boundary": "-",
+   "moved": false,
+   "before": "-",
+   "before_moved": false,
+   "applied_named": "-",
+   "previous_named": "-",
+   "verdict": "first",
+   "observe_us": 16
+  },
+  {
+   "answer": 2,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-2",
+   "boundary": "-",
+   "moved": false,
+   "before": "13e9c-18f6422e7fed95f2-1",
+   "before_moved": false,
+   "applied_named": "13e9c-18f6422e7fed95f2-1",
+   "previous_named": "13e9c-18f6422e7fed95f2-1",
+   "verdict": "confirmed",
+   "observe_us": 18
+  },
+  {
+   "answer": 3,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-3",
+   "boundary": "msg_2cabf72da001GolrTJuNqRg55A#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-2",
+   "before_moved": false,
+   "applied_named": "13e9c-18f6422e7fed95f2-2",
+   "previous_named": "13e9c-18f6422e7fed95f2-2",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 4,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-4",
+   "boundary": "msg_2cabf7547001AsMvqj7u5F404Y#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-3",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-3",
+   "previous_named": "13e9c-18f6422e7fed95f2-3",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 5,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-5",
+   "boundary": "msg_2cabf757c001hyjAxX9Wl1VMtJ#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-4",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-4",
+   "previous_named": "13e9c-18f6422e7fed95f2-4",
+   "verdict": "confirmed",
+   "observe_us": 21
+  },
+  {
+   "answer": 6,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-6",
+   "boundary": "msg_2cabf75f9001SgMV8zv5v49ouk#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-5",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-5",
+   "previous_named": "13e9c-18f6422e7fed95f2-5",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 7,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-7",
+   "boundary": "msg_2cabf766f001rIo72JH6PFkkZA#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-6",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-6",
+   "previous_named": "13e9c-18f6422e7fed95f2-6",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 8,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-8",
+   "boundary": "msg_2cabf76e9001f8562eOkGiD2IG#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-7",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-7",
+   "previous_named": "13e9c-18f6422e7fed95f2-7",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 9,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-9",
+   "boundary": "msg_2cabf776d001Qft1gpe6lWGNE0#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-8",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-8",
+   "previous_named": "13e9c-18f6422e7fed95f2-8",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 10,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-10",
+   "boundary": "msg_2cabf77e9001BNGUfXmj2wR8D8#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-9",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-9",
+   "previous_named": "13e9c-18f6422e7fed95f2-9",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 11,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-11",
+   "boundary": "msg_2cabf788e001EieW4jmGtBpGhG#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-10",
+   "before_moved": true,
+   "applied_named": "-",
+   "previous_named": "-",
+   "verdict": "named_none",
+   "observe_us": 18
+  },
+  {
+   "answer": 12,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-12",
+   "boundary": "msg_2cabf790e001q2D6F1tE0ysuPx#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-11",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-11",
+   "previous_named": "13e9c-18f6422e7fed95f2-11",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 13,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-13",
+   "boundary": "msg_2cabf87220012hAmWSh5hUNzdV#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-12",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-12",
+   "previous_named": "13e9c-18f6422e7fed95f2-12",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 14,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-14",
+   "boundary": "msg_2cabf898c001zuIiHA4xgEKek5#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-13",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-13",
+   "previous_named": "13e9c-18f6422e7fed95f2-13",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 15,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-15",
+   "boundary": "msg_2cabf8a18001RfNdg1YKGfgTvf#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-14",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-14",
+   "previous_named": "13e9c-18f6422e7fed95f2-14",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 16,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-16",
+   "boundary": "msg_2cabf8aa8001OesSZEr5HGRLtF#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-15",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-15",
+   "previous_named": "13e9c-18f6422e7fed95f2-15",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 17,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-17",
+   "boundary": "msg_2cabf8b270011hPRpe9ntmVbvg#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-16",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-16",
+   "previous_named": "13e9c-18f6422e7fed95f2-16",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 18,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-18",
+   "boundary": "msg_2cabf8baa001QnUXQTPkeNkbyV#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-17",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-17",
+   "previous_named": "13e9c-18f6422e7fed95f2-17",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 19,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-19",
+   "boundary": "msg_2cabf8c2c001lfRAQLsqnw3L21#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-18",
+   "before_moved": true,
+   "applied_named": "-",
+   "previous_named": "-",
+   "verdict": "named_none",
+   "observe_us": 18
+  },
+  {
+   "answer": 20,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-20",
+   "boundary": "msg_2cabf8cb0001vyBxedHsLrgnCA#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-19",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-19",
+   "previous_named": "13e9c-18f6422e7fed95f2-19",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 21,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-21",
+   "boundary": "msg_2cabf9af9001wqsuKVXzkJsHTl#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-20",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-20",
+   "previous_named": "13e9c-18f6422e7fed95f2-20",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 22,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-22",
+   "boundary": "msg_2cabf9d6b001KS432y7KlvwDoD#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-21",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-21",
+   "previous_named": "13e9c-18f6422e7fed95f2-21",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 23,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-23",
+   "boundary": "msg_2cabf9e02001xUU55o1wQKMJh7#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-22",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-22",
+   "previous_named": "13e9c-18f6422e7fed95f2-22",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 24,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-24",
+   "boundary": "msg_2cabf9e8c001ptTwakG2DDyWu5#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-23",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-23",
+   "previous_named": "13e9c-18f6422e7fed95f2-23",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 25,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-25",
+   "boundary": "msg_2cabf9f1f001nlEpU5GurXCe92#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-24",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-24",
+   "previous_named": "13e9c-18f6422e7fed95f2-24",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 26,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-26",
+   "boundary": "msg_2cabf9fa60015zwy3gAWY86j7q#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-25",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-25",
+   "previous_named": "13e9c-18f6422e7fed95f2-25",
+   "verdict": "confirmed",
+   "observe_us": 21
+  },
+  {
+   "answer": 27,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-27",
+   "boundary": "msg_2cabfa03e001SLVmlSYFR347ue#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-26",
+   "before_moved": true,
+   "applied_named": "-",
+   "previous_named": "-",
+   "verdict": "named_none",
+   "observe_us": 17
+  },
+  {
+   "answer": 28,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-28",
+   "boundary": "msg_2cabfa0bd001Evrqpom8INNW54#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-27",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-27",
+   "previous_named": "13e9c-18f6422e7fed95f2-27",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 29,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-29",
+   "boundary": "msg_2cabfaf280016CAykJuh9Hx86X#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-28",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-28",
+   "previous_named": "13e9c-18f6422e7fed95f2-28",
+   "verdict": "confirmed",
+   "observe_us": 19
+  },
+  {
+   "answer": 30,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-30",
+   "boundary": "msg_2cabfb1940015WThOqlJkF3OgY#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-29",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-29",
+   "previous_named": "13e9c-18f6422e7fed95f2-29",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 31,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-31",
+   "boundary": "msg_2cabfb21a001gAslP0rxXsJRZz#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-30",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-30",
+   "previous_named": "13e9c-18f6422e7fed95f2-30",
+   "verdict": "confirmed",
+   "observe_us": 20
+  },
+  {
+   "answer": 32,
+   "action": "HARD",
+   "issued": "13e9c-18f6422e7fed95f2-32",
+   "boundary": "msg_2cabfb2a4001PcPaqYJldlxRYm#2",
+   "moved": true,
+   "before": "13e9c-18f6422e7fed95f2-31",
+   "before_moved": true,
+   "applied_named": "13e9c-18f6422e7fed95f2-31",
+   "previous_named": "13e9c-18f6422e7fed95f2-31",
+   "verdict": "confirmed",
+   "observe_us": 19
+  }
+ ],
+ "passes": [
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "1",
+   "in": "1",
+   "out": "3"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "3",
+   "in": "3",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "11",
+   "in": "5",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "18",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "25",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "32",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "39",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "46",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "67",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "74",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "81",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "88",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "95",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "102",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "123",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "130",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "137",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "144",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "151",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "158",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "179",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "186",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "193",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "200",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "207",
+   "in": "6",
+   "out": "5"
+  },
+  {
+   "decision": "HARD",
+   "served_from": "transform",
+   "applied": true,
+   "row_version": "214",
+   "in": "6",
+   "out": "5"
+  }
+ ],
+ "summary": {
+  "answers": 32,
+  "moves": 30,
+  "followed": 31,
+  "named_by_previous": 28,
+  "named_by_applied": 28,
+  "previous_without_applied": 0,
+  "moves_followed": 29,
+  "moves_named_by_previous": 26,
+  "moves_named_by_applied": 26,
+  "passes": 26,
+  "passes_applied": 26
+ },
+ "provider_requests": 33,
+ "tool_calls": 0
+}

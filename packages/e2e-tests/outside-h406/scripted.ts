@@ -466,9 +466,84 @@ async function rawNothingApplied(name: string, turns: number): Promise<void> {
     console.log(`${name}: ledger=${JSON.stringify(record.edit_confirmation ?? record.failure)}`);
 }
 
+/**
+ * More sessions in one process than the pass client retains outputs for (64): each session gets one pass, then each a
+ * second one. Every answer is applied. The record says for each second request whether it names the session's first
+ * answer, by either member.
+ */
+async function manySessions(name: string, count: number): Promise<void> {
+    const root = join(SCRATCH, "d", name);
+    rmSync(root, { recursive: true, force: true });
+    const dataDir = join(root, "data");
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    mkdirSync(OUT, { recursive: true });
+    const stack = await HermeticHostStack.start({ dataDir, fixtureBin: await fixtureBin(), startTimeoutMs: 120_000 });
+    const tap = tapOn(stack.connectionFile);
+    const client = createTransformSessionClient({ moduleClient: tap.client });
+    const admission = new TransformCaptureAdmission();
+    const record: Json = { cell: name, sessions: count };
+    const hosts = new Map<string, Row[]>();
+    const first = new Map<string, string>();
+    const counts = { applied: 0, previous: { hit: 0, miss: 0 }, applied_output_revision: { hit: 0, miss: 0 } };
+    try {
+        await awaitStore(stack, root);
+        for (const round of [1, 2]) {
+            for (let k = 1; k <= count; k += 1) {
+                const session = `h406-${name}-${k}`;
+                const host = hosts.get(session) ?? [];
+                hosts.set(session, host);
+                for (let n = host.length + 1, to = host.length === 0 ? 21 : host.length + 2; n <= to; n += 1) host.push(row(n));
+                const hostLength = host.length;
+                const source: TransformPassSource = {
+                    serializerProfile: "pi",
+                    invocationProfile: "pi-heuristic",
+                    host: { length: hostLength, idAt: (index) => host[index]?.id },
+                    preflight: async () => root,
+                    readWindow: (start, end) => host.slice(start, end),
+                    idOf: (value) => (value as Row).id,
+                    liveWindow: (start, end) => host.slice(start, end),
+                    contextLimit: () => LIMIT,
+                    prepare: async () => ({ fields: { render_config: "h406" } }),
+                    publicationRejection: () => null,
+                    failOpen: false,
+                    publish: () => undefined,
+                };
+                const admitted = admission.admit(session);
+                if ("declined" in admitted) throw new Error(`not admitted: ${admitted.declined}`);
+                const before = tap.answers.length;
+                const outcome = await client.run(session, admitted.lease, source);
+                client.settle(session, true);
+                if (outcome.kind === "applied") counts.applied += 1;
+                const answer = tap.answers.length > before ? tap.answers.at(-1) : undefined;
+                const sent = tap.sent.at(-1);
+                if (round === 1 && typeof answer?.output_revision === "string") first.set(session, answer.output_revision);
+                if (round === 2) {
+                    const revision = first.get(session);
+                    counts.previous[sent?.previous_output_revision === revision ? "hit" : "miss"] += 1;
+                    counts.applied_output_revision[sent?.applied_output_revision === revision ? "hit" : "miss"] += 1;
+                }
+            }
+        }
+        record.counts = counts;
+    } catch (caught) {
+        record.failure = { message: (caught as Error).message, stack: (caught as Error).stack };
+    } finally {
+        writeFileSync(join(OUT, `scripted-${name}${SUFFIX}.json`), `${JSON.stringify(record, null, 1)}\n`);
+        tap.transport.disconnect();
+        await stack.stop().catch(() => undefined);
+        rmSync(root, { recursive: true, force: true });
+    }
+    console.log(`${name}: ${JSON.stringify(record.counts ?? record.failure)}`);
+}
+
 setHarness("pi");
 const asked = process.argv.slice(2);
 for (const name of asked.length > 0 ? asked : [...Object.keys(CASES), "raw-nothing-applied"]) {
+    const many = /^many-sessions-(\d+)$/.exec(name);
+    if (many) {
+        await manySessions(name, Number(many[1]));
+        continue;
+    }
     if (name === "raw-nothing-applied") {
         await rawNothingApplied(name, 6);
         continue;
