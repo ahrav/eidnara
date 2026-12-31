@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, StoreState, Stored};
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, Client, DEADLINE_MS, FindBody, FindRequest,
-    LIMIT, MemoryContent, Reply,
+    LIMIT, MemoryContent, ReadBody, ReadOutcome, ReadRequest, Reply,
 };
 use serde_json::{Value, json};
 
@@ -1217,7 +1217,8 @@ fn a_task_with_a_mark_names_what_was_made_behind_it_whatever_its_words() {
 /// where unset) that many records on other subjects stand behind the first halves. At each count the four second
 /// starts run by turns, `H447_TURNS` times (20 where unset): the tip's task twice, which gives the spread of the same
 /// arm against itself, the listing and the mark. Then, on one gateway that is bound once, a Find of the saved query and
-/// a Find of the mark are asked by turns, each call timed alone and the saved query's twice.
+/// a Find of the mark are asked by turns, each call timed alone and the saved query's twice, and behind them a Find of
+/// two words that each record made since holds and no other record does.
 #[test]
 #[ignore = "a measurement of outside seat h447: run it by name"]
 fn the_mark_s_cost_by_project_size_and_by_records_since() {
@@ -1300,14 +1301,19 @@ fn the_mark_s_cost_by_project_size_and_by_records_since() {
         }
         let mut bound = Bound::to(&data_root, &directory);
         let (mut words, mut words_again, mut by_mark) = (vec![], vec![], vec![]);
-        let mut results = (0, 0);
+        // A Find of two words that every record made since holds and no other record does, which names the same
+        // records as the mark does, were the words known.
+        let mut since_words = vec![];
+        let mut results = (0, 0, 0);
         for _ in 0..turns {
             let (found, _, micros) = bound.find(QUERY, LIMIT.1);
             words.push(micros);
             words_again.push(bound.find(QUERY, LIMIT.1).2);
             let (made, _, micros) = bound.find(&mark, LIMIT.1);
             by_mark.push(micros);
-            results = (found.len(), made.len());
+            let (same, _, micros) = bound.find("shelf tag", LIMIT.1);
+            since_words.push(micros);
+            results = (found.len(), made.len(), same.len());
         }
         bound.close();
         let line = json!({"cost": "by size and since", "records": fill + 1, "fill_ms": fill_millis,
@@ -1315,9 +1321,89 @@ fn the_mark_s_cost_by_project_size_and_by_records_since() {
             "plain_us": plain, "plain_again_us": again, "listed_us": listed, "marked_us": marked,
             "marked_made": named.0, "marked_cut": named.1,
             "find_words_us": words, "find_words_again_us": words_again, "find_mark_us": by_mark,
-            "find_words_results": results.0, "find_mark_results": results.1});
+            "find_since_words_us": since_words, "find_words_results": results.0,
+            "find_mark_results": results.1, "find_since_words_results": results.2});
         println!("H447 {line}");
         world.lines.push(line.to_string());
     }
+    world.close();
+}
+
+impl Bound {
+    /// How many microseconds a Read of the pair took, and whether it answered content.
+    fn read(&mut self, key: &str, revision: u64) -> (bool, u128) {
+        let read = ReadRequest {
+            request_id: String::new(),
+            handle: self.handle.clone(),
+            source: "memory".to_owned(),
+            key: key.to_owned(),
+            revision,
+            deadline_ms: DEADLINE_MS.1,
+        };
+        let began = Instant::now();
+        let reply = self.client.read(read);
+        let micros = began.elapsed().as_micros();
+        let Reply::Answer(answer) = reply else {
+            panic!("the Read got no answer");
+        };
+        let ReadBody::Answered(outcome) = answer.body else {
+            panic!("the Read was refused");
+        };
+        (matches!(outcome, ReadOutcome::Content { .. }), micros)
+    }
+}
+
+/// Where the time of a Find of a mark goes in a project of `H447_FILL` records (1,000 where unset) beside the decision:
+/// on one gateway that is bound once, `H447_TURNS` times (20 where unset) by turns, a Read of the decision's pair, the
+/// oldest record; a Read of the newest record's pair; a Find of the newest record's pair as a mark, behind which no
+/// record was made; and a Find of the query, which names the decision. With `H447_WAIT_MS`, the Find of the mark is
+/// asked that many times once more behind a wait of so many milliseconds: the daemon makes rows of its own behind a
+/// fill (observations of the memory domain, 452 of them within 20 s of 4,000 records in one run), which a page that
+/// read the surface down to the mark served and paid for, and which a page that walks the decisions passes by.
+#[test]
+#[ignore = "a measurement of outside seat h447: run it by name"]
+fn the_parts_of_a_find_of_a_mark_by_project_size() {
+    let count = |name: &str, unset: usize| {
+        std::env::var(name).map_or(unset, |count| count.parse().expect("a count"))
+    };
+    let (fill, turns) = (count("H447_FILL", 1_000), count("H447_TURNS", 20));
+    let mut world = World::open();
+    let (directory, head) = world.decided("parts", true);
+    let mut newest = head.clone();
+    for record in 0..fill {
+        let summary = format!(
+            "ledger entry {record} files the invoice under drawer {}",
+            record % 97
+        );
+        newest = put(&mut world.provider, "parts", &summary);
+    }
+    let data_root = world.build.data_root();
+    let mut bound = Bound::to(&data_root, &directory);
+    let (mut oldest_read, mut newest_read, mut by_mark, mut by_words) =
+        (vec![], vec![], vec![], vec![]);
+    for _ in 0..turns {
+        oldest_read.push(bound.read(&head.key, head.revision).1);
+        newest_read.push(bound.read(&newest.key, newest.revision).1);
+        by_mark.push(
+            bound
+                .find(&mark_query(&newest.key, newest.revision), LIMIT.1)
+                .2,
+        );
+        by_words.push(bound.find(QUERY, LIMIT.1).2);
+    }
+    let mut later = vec![];
+    if let Ok(wait) = std::env::var("H447_WAIT_MS") {
+        std::thread::sleep(Duration::from_millis(wait.parse().expect("milliseconds")));
+        for _ in 0..turns {
+            let mark = mark_query(&newest.key, newest.revision);
+            later.push(bound.find(&mark, LIMIT.1).2);
+        }
+    }
+    bound.close();
+    let line = json!({"parts": "of a Find of a mark", "records": fill + 1, "turns": turns,
+        "read_oldest_us": oldest_read, "read_newest_us": newest_read, "find_mark_us": by_mark,
+        "find_mark_later_us": later, "find_words_us": by_words});
+    println!("H447 {line}");
+    world.lines.push(line.to_string());
     world.close();
 }
