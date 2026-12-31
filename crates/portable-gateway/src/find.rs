@@ -1005,6 +1005,10 @@ enum RouteOrder {
     Append,
     /// The route's order whole, ahead of the scan's rows, as the plugins' `eidnara_search` renders it.
     Any,
+    /// The scan's rows in the order they have without the route, and behind them the rows that the route ranks and that
+    /// hold no term: a row that holds a term stands where the default branch's Find puts it, so a query by words that
+    /// the record holds is answered as before.
+    Behind,
 }
 
 impl RouteOrder {
@@ -1015,6 +1019,7 @@ impl RouteOrder {
                 Ok("matching") => Self::Matching,
                 Ok("append") => Self::Append,
                 Ok("any") => Self::Any,
+                Ok("behind") => Self::Behind,
                 _ => Self::Off,
             },
         )
@@ -1095,7 +1100,11 @@ async fn routed<D: Daemon>(
     for (position, id) in ids.iter().enumerate() {
         if let Some(at) = read.iter().position(|memory| &memory.object_id == id) {
             let mut memory = read.swap_remove(at);
-            let behind = order == RouteOrder::Append && memory.matched == 0;
+            // Under `Behind` a row that holds a term is the scan's to place, where the scan holds it.
+            if order == RouteOrder::Behind && memory.matched > 0 {
+                continue;
+            }
+            let behind = order != RouteOrder::Any && memory.matched == 0;
             memory.routed = Some((if behind { 2 } else { 0 }, position));
             ranked.push(memory);
         }
