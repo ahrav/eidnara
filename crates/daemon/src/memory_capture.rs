@@ -34,6 +34,8 @@ pub(crate) use native::CaptureWaits;
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
 #[cfg(test)]
+pub(crate) use native::ReferenceOrder;
+#[cfg(test)]
 pub(crate) use native::step_for_test;
 pub(crate) use queue_health::{CaptureQueueHealth, CaptureQueueSampler};
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
@@ -3502,6 +3504,17 @@ impl CaptureWork {
         messages: &[CaptureMessage],
         jobs: &[CaptureJob],
     ) -> Result<Vec<ExistingCaptureMemory>, &'static str> {
+        self.existing_memories_holding(messages, jobs, &[])
+    }
+
+    /// Outside seat h432, prototype: [`Self::existing_memories`] with the rows that `held` names kept among them
+    /// ([`select_existing_memories_holding`]).
+    fn existing_memories_holding(
+        &self,
+        messages: &[CaptureMessage],
+        jobs: &[CaptureJob],
+        held: &[String],
+    ) -> Result<Vec<ExistingCaptureMemory>, &'static str> {
         // Each session's delivery, and the plain newest window, which holds
         // the statements a session wrote itself.
         let mut sessions: Vec<Option<&str>> = jobs
@@ -3521,7 +3534,7 @@ impl CaptureWork {
                 "kernel_unavailable"
             }
         })?;
-        select_existing_memories(
+        select_existing_memories_holding(
             &kernel,
             &self.reader,
             messages,
@@ -3530,6 +3543,7 @@ impl CaptureWork {
                 kernel_routes::read::MAX_READ_ROWS,
                 kernel_routes::read::MAX_READ_ROW_BYTES,
             ),
+            held,
         )
     }
 
@@ -6126,12 +6140,28 @@ const BM25_B: f64 = 0.75;
 /// would lose what it says of the row. An earlier build stored such an id where a
 /// writer chose its own; this build's Kernel takes none, and the daemon's own ids are
 /// hashes.
+#[cfg(test)]
 fn select_existing_memories(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
     messages: &[CaptureMessage],
     sessions: &[Option<&str>],
     caps: (usize, usize),
+) -> Result<Vec<ExistingCaptureMemory>, &'static str> {
+    select_existing_memories_holding(kernel, project, messages, sessions, caps, &[])
+}
+
+/// Outside seat h432, prototype: [`select_existing_memories`], and a row whose id `holding` names is selected while the
+/// ranking leaves it out and the reads still hold it, in the place of the row that the ranking put last among those
+/// that `holding` does not name. `holding` holds at most half as many ids as a batch is offered rows, so no row of the
+/// first, per-message part of the ranking gives its place up.
+fn select_existing_memories_holding(
+    kernel: &kernel::KernelStore,
+    project: &ProjectBinding,
+    messages: &[CaptureMessage],
+    sessions: &[Option<&str>],
+    caps: (usize, usize),
+    holding: &[String],
 ) -> Result<Vec<ExistingCaptureMemory>, &'static str> {
     #[derive(Default)]
     struct BatchWord {
@@ -6335,6 +6365,20 @@ fn select_existing_memories(
         .take_while(|candidate| candidate.relevance > 0.0)
         .count();
     candidates[relevant..].sort_by(|a, b| b.shared.cmp(&a.shared).then_with(|| newest_first(a, b)));
+    if !holding.is_empty() && candidates.len() > MAX_EXISTING_CANDIDATES {
+        let is_held = |candidate: &Candidate<'_>| holding.contains(&candidate.row.object.object_id);
+        let left_out = candidates.split_off(MAX_EXISTING_CANDIDATES);
+        let kept: Vec<Candidate<'_>> = left_out.into_iter().filter(|c| is_held(c)).collect();
+        let (mut room, mut at) = (kept.len(), candidates.len());
+        while room > 0 && at > 0 {
+            at -= 1;
+            if !is_held(&candidates[at]) {
+                candidates.remove(at);
+                room -= 1;
+            }
+        }
+        candidates.extend(kept);
+    }
     Ok(candidates
         .into_iter()
         .take(MAX_EXISTING_CANDIDATES)

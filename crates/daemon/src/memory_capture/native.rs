@@ -20,6 +20,8 @@ const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
 mod compact_references;
 use compact_references::ReferenceIds;
+mod reference_order;
+pub(crate) use reference_order::ReferenceOrder;
 mod unanswered;
 /// The ends without an answer, and the quotations of the dropped links.
 pub(super) const RETAINED_BYTES_BOUND: u64 =
@@ -50,6 +52,10 @@ pub(crate) struct NativeCaptureState {
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
+    /// Outside seat h432, prototype: what the last extraction work of each queue offered ([`reference_order`]).
+    last_works: reference_order::LastWorks,
+    #[cfg(test)]
+    pub(crate) reference_order_for_test: Option<ReferenceOrder>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -107,6 +113,15 @@ impl CaptureWaits {
 }
 
 impl NativeCaptureState {
+    /// Outside seat h432, prototype: the order in which an extraction work lists the rows that it offers.
+    fn reference_order(&self) -> ReferenceOrder {
+        #[cfg(test)]
+        if let Some(order) = self.reference_order_for_test {
+            return order;
+        }
+        ReferenceOrder::of_environment()
+    }
+
     /// Releases what is held of a source that completed: its reading, its ends without an answer and its dropped links.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
@@ -909,6 +924,21 @@ impl HandlerCore {
                 "max_output_tokens":max_output_tokens,"max_output_bytes":MAX_CAPTURE_OUTPUT_BYTES,"max_duration_ms":90_000});
             if let Some(model) = &plan.model {
                 response["model"] = json!(model);
+            }
+            // Outside seat h432, prototype: where a host can cut the prompt for its prompt cache.
+            if plan.kind == PlanKind::Extraction {
+                let mut state = state.lock().expect("native capture leases mutex");
+                let cuts = (state.reference_order() != ReferenceOrder::Ranked)
+                    .then(|| response["prompt"].as_str().map(str::to_owned))
+                    .flatten()
+                    .and_then(|prompt| {
+                        let holds = state.reference_order() == ReferenceOrder::Held;
+                        state.last_works.cuts(&guard.key, &prompt, holds)
+                    });
+                if let Some((cuts, marks)) = cuts {
+                    response["prompt_cuts"] = json!(cuts);
+                    response["prompt_marks"] = json!(marks);
+                }
             }
             // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
             // them. That can last as well, and meanwhile a drop, a deletion, a restore or its age can take a source out of the queue.
@@ -2366,7 +2396,18 @@ impl CaptureWork {
             }
         }
         let mut messages = messages_for(&unprepared);
-        let mut existing = self.existing_memories(&messages, &unprepared)?;
+        // Outside seat h432, prototype: see `reference_order`.
+        let queue: LeaseKey = (project.clone(), harness.clone());
+        let (order, carried) = {
+            let state = self.native.lock().expect("native capture leases mutex");
+            (state.reference_order(), state.last_works.ids(&queue))
+        };
+        let held = if order == ReferenceOrder::Held {
+            &carried[..carried.len().min(reference_order::HELD_ROWS)]
+        } else {
+            &[]
+        };
+        let mut existing = self.existing_memories_holding(&messages, &unprepared, held)?;
         let mut withheld = None;
         if stage >= 2 {
             let (kept, mut left_out) = keep_replaceable(existing);
@@ -2375,7 +2416,7 @@ impl CaptureWork {
             left_out.retain(|row| row.can_replace || self.reader.principal().is_none());
             withheld = Some(left_out);
         }
-        let prompt = loop {
+        let mut prompt = loop {
             let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
             if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
                 break prompt;
@@ -2404,6 +2445,12 @@ impl CaptureWork {
                 messages = messages_for(&unprepared);
             }
         };
+        // The rows keep the places that the selection gave them where a correction's stage left some out: the rows left
+        // out stand in an order of their own behind them.
+        if order != ReferenceOrder::Ranked && withheld.is_none() && existing.len() > 1 {
+            reference_order::arrange(&mut existing, order, &carried);
+            prompt = render_capture_prompt_with_existing(&messages, &existing)?;
+        }
         // The statements a reading named apply while the statement reading
         // is on for the route that extracts the source. A change applies
         // when the extraction carries the statement it names, as a row a
@@ -2462,6 +2509,10 @@ impl CaptureWork {
         });
         let (reference_ids, prompt) =
             ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        if order != ReferenceOrder::Ranked && withheld.is_none() {
+            let mut state = self.native.lock().expect("native capture leases mutex");
+            state.last_works.remember_ids(&queue, &existing);
+        }
         Ok(Some((
             NativePlan {
                 reference_ids,
