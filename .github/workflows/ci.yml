@@ -1250,7 +1250,9 @@ jobs:
         # The package tests drive the setup handshake, ring geometry, buffer
         # bounds, and detachment through N-API. The plugin's real-host witness
         # dials the echo host example as a separate process and fails if it
-        # cannot.
+        # cannot. `test:native` runs the plugins' test files that ask for the
+        # addon; `gates` runs every file, and fails for one that asks and is
+        # missing in `native-tests.txt`.
         env:
           EIDNARA_REAL_HOST_BIN: "${{ github.workspace }}\
             /target/debug/examples/local_embeddings_host"
@@ -1263,8 +1265,8 @@ jobs:
           bun run --cwd packages/shm-native test:capability:bun
           bun run --cwd packages/shm-native test:node
           bun run --cwd packages/shm-native test:capability:node
-          bun run --cwd packages/opencode-plugin test
-          bun run --cwd packages/pi-plugin test
+          bun run --cwd packages/opencode-plugin test:native
+          bun run --cwd packages/pi-plugin test:native
 
       # actions/cache v6.1.0; entries are content-addressed by sha256, and
       # `inputs:fetch` re-verifies every restored entry against the lock.
