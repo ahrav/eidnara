@@ -1,0 +1,17 @@
+$ biome check .
+src/lib/prompts.ts:356:26 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    355 │ // `Option<T>` resolves differently for primitive and object values, so the wrapper casts the structurally correct option at the Clack boundary.
+  > 356 │ type ClackOptionsArray = any;
+        │                          ^^^
+    357 │ 
+    358 │ function toClackOption(opt: SelectOption): { label: string; value: string; hint?: string } {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+
+Checked 110 files in 229ms. No fixes applied.
+Found 1 warning.
+lint exit=0
