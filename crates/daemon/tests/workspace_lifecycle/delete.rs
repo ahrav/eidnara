@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::claims::{
-    NOW, behind, cite, evidence_of, kept_rows, live, materialize_within, others, put_back, traces,
+    NOW, behind, cite, erased_record, evidence_of, kept_rows, live, materialize_within, others,
+    put_back, traces,
 };
 use super::command::{SOON, Scripted, printed};
 use super::files::{commit, send, send_as, start};
@@ -850,6 +851,45 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
     assert_eq!(daemon.call(status).await, counts(0));
     assert_eq!(rows_holding(&memory, later), []);
+}
+
+/// An erase of one memory takes no message that waits, also not one that holds the memory's words: behind its `done` the
+/// message still counts and its text still stands in its row and in the store's files. The project's delete takes both.
+/// Rejects an erase that takes the queue, or the messages with the erased words or their text, and a delete that leaves
+/// them.
+#[tokio::test]
+async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let stored = payload(root, "note");
+    let said = stored["summary"].as_str().unwrap();
+    let job = capture(&daemon, "m-1", said).await;
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+
+    erased_record(&daemon, "note").await;
+    assert_eq!(payload(root, "note"), marker());
+    let waiting = daemon.call(status.clone()).await;
+    assert_eq!(waiting["pending"], 1, "{waiting}");
+    let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
+    let text = "SELECT text FROM memory_capture_jobs WHERE job_id=?1";
+    let text: String = memory.query_row(text, [&job], |row| row.get(0)).unwrap();
+    assert_eq!(text, said);
+    assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
+
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    let waiting = daemon.call(status).await;
+    assert_eq!(waiting["pending"], 0, "{waiting}");
+    assert_eq!(holding(root, &[said]), [Vec::<String>::new()]);
 }
 
 /// An abandoning write that fails, or that ends well and changes no row, leaves the message, and the call says so though

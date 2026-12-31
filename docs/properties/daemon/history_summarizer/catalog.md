@@ -476,7 +476,8 @@ Open questions:
   fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
   of a digest, in the stored row and in the selected range alike, so both sides
   stay equal over an edit. The summarizer is shown that result's status and size
-  beside the call that it answers, and none of its text
+  beside the call that it answers, the fixed words `output withheld` behind them
+  (#2491), and none of its text
   (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
   these stale: the status, the size and, where the result takes another call's
   id, which call the summary names it with. Where a pass under a changed list takes
@@ -488,6 +489,10 @@ Open questions:
   results of its calls has the fixed word, and so has the result of a to-do or
   `question` call in it, which repeats what the call was given. The summarizer is shown the size of its
   text and the name of each tool that it calls, so an edit can make these stale.
+- Update, 2026-12-29 (#2362): nor does it see an edit of a shell line that the
+  user ran in Pi where the list takes `bash`: its one block has the fixed word
+  (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,
+  how it ended and the output's size, so an edit can make these stale.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

@@ -143,9 +143,11 @@ pub struct FindRequest {
     pub limit: u32,
     pub deadline_ms: u32,
     /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
-    /// no candidates. A provider refuses a present member, an empty list among them, with `malformed_request` where
-    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is
-    /// listed so; the decoder holds no capabilities and leaves that check to the provider.
+    /// no candidates under version 1. Under version 2 it offers no record to search, and a source that takes candidates,
+    /// which the Find names and the binding serves, reports `unavailable`; an empty list is the host's word that it has
+    /// no record to rank. A provider refuses a present member, an empty list among them, with `malformed_request` where
+    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is listed
+    /// so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -610,7 +612,7 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one,
+    /// more than one, a `write` whose `category` is white space alone,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
@@ -1065,10 +1067,12 @@ impl CaptureForm {
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
+/// space.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
+        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }

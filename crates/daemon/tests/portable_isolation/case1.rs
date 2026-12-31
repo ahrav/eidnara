@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
 use portable_gateway::SeedStanding;
@@ -300,7 +299,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         !answered.contains("pull requests"),
         "probe 1.14: {answered}"
     );
-    assert_eq!(apart.rows(), SessionRows::new(), "probe 1.14");
+    apart.holds_its_marks_alone("probe 1.14");
     assert_eq!(alice.rows(), before, "probe 1.14");
     table.same(
         "1.14",
@@ -320,7 +319,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     assert_eq!(served.expect("an answer")["status"], "ok", "probe 1.12");
     let deleted = alice.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true, "probe 1.12");
-    assert_eq!(alice.rows(), SessionRows::new(), "probe 1.12");
+    alice.holds_its_marks_alone("probe 1.12");
     table.same(
         "1.12",
         "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
@@ -484,7 +483,7 @@ async fn deleted_session(table: &mut Table) {
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
     let captures = said_by();
-    assert_eq!(gone.rows(), SessionRows::new());
+    gone.holds_its_marks_alone("probe 1.20");
     assert_eq!(captures[0], ended);
     table.same(
         "1.20",
@@ -517,18 +516,7 @@ async fn deleted_session(table: &mut Table) {
         found.contains(&quotation) && found.iter().all(is_kernels),
         "{found:?}"
     );
-    let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
-    // An erase that answers `pending` is applied, and the same request under the same operation key settles it.
-    let limit = Instant::now() + Duration::from_secs(60);
-    let erased = loop {
-        let sent = site.plugin_commit(&project, "erase", vec![erase.clone()], Some(10_000));
-        let erased = sent.await;
-        if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
-            break erased;
-        }
-    };
-    let done = json!({"state": "done", "joined": []});
-    assert_eq!(erased["erase"], done, "{erased}");
+    site.plugin_erase(&project, "erase", memory).await;
     assert_eq!(site.captured_memories(), Vec::<String>::new());
     assert_eq!(site.capture(&gone, CITED.1), ended);
     let [file, ..] = captured_at(CITED.1);

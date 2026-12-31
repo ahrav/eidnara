@@ -180,6 +180,7 @@ impl WorkspaceImport {
             .await
             .map_err(|failed| refused(&not_opened(&failed)))?;
         // The daemon resolves the root again at each open, and a commit does not compare it with the one of the read above.
+        // The open's own read of it lets a store pass that does not answer; here it does not.
         for named in &routes {
             let shown = named.request(&named.body("kernel.project.show")).await;
             show::held(shown).map_err(|reason| refused(&worded(&reason)))?;
@@ -313,9 +314,11 @@ struct Unstored(String, bool);
 async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
     let row = line.row;
     let id = row.object_id.as_str();
-    let (parts, source_kind, operations): (&[&str], _, _) = if line.retires {
+    let parts: &[&str] = if line.retires { &[id, "retire"] } else { &[id] };
+    let key = tagged_digest(IMPORT_TAG, parts);
+    let (source_kind, operations) = if line.retires {
         let operation = json!({"op": "retire_decision", "object_id": id});
-        (&[id, "retire"], SOURCE_KIND, vec![operation])
+        (SOURCE_KIND, vec![operation])
     } else {
         let memory = SeedMemory {
             category: &row.category,
@@ -324,9 +327,10 @@ async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
             source_kind: &row.source_kind,
             lineage: &row.lineage,
         };
-        let ids = [id, &row.decision_id].map(str::to_owned);
         let revision = u64::try_from(row.revision).expect("a file's revision is 0 or more");
-        let (mut spec, _) = decision(ids, &memory, revision, row.own.is_some());
+        let (mut spec, _) = decision(&key, &memory, revision, row.own.is_some());
+        spec["object_id"] = json!(id);
+        spec["decision_id"] = json!(row.decision_id);
         spec["sensitivity"] = json!(line.class);
         let mut operations = vec![json!({"op": "insert_decision", "spec": spec})];
         if let Some(old) = &row.replaces {
@@ -335,11 +339,11 @@ async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
             let op = "supersede_decision";
             operations.push(json!({"op": op, "replaced_object_id": old, "spec": spec}));
         }
-        (&[id], memory.source_kind, operations)
+        (memory.source_kind, operations)
     };
     let intent = Intent {
         producer: PRODUCER,
-        operation_key: &format!("import-{}", tagged_digest(IMPORT_TAG, parts)),
+        operation_key: &format!("import-{key}"),
         actor: "operator",
         cause: CAUSE,
     };
