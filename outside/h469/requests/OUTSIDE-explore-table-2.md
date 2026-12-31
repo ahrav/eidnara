@@ -94,7 +94,7 @@ No cell's answer held a retired row. The cells below the full count are the ones
 | 80 | 0 live, 8 outdated | 0 live, 16 outdated | 0 live, 32 outdated |
 | 800 | 0 live, 8 outdated | 0 live, 16 outdated | 0 live, 32 outdated |
 
-Version 2 at 0, 8, 32 and 80: the same cells. Median times of the Find with limit 32: 1.87 ms at 32, 3.51 ms at 800.
+Version 2 at 0, 8, 32 and 80: the same cells. Median times of the Find with limit 32: 1.87 ms at 32, 3.51 ms at 800. The ranking has no prototype; the tool mode's words for such an answer have one (a tool server over one live and three newer stale records, `memory_find` with the limit 3: three `outdated` results in both, and with the prototype the second block says that a record that still holds may stand behind them, where the default branch's says only what fewer results than the limit would mean).
 
 **5. Roads read and not run.**
 
