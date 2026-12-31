@@ -111,24 +111,45 @@ describe("denyTaskRoutingToCallerAgents", () => {
     });
 });
 
+describe("denyTaskRoutingToCallerAgents on a primary agent that is denied every tool", () => {
+    const routed = (id: string, permission: object) =>
+        denyTaskRoutingToCallerAgents(
+            { [id]: { mode: "primary", permission: { "*": "deny", ...permission } } },
+            ["context-researcher"],
+        )[id]?.permission;
+    const own = { "context-researcher": "deny" };
+
+    it.each([
+        [{ eidnara_search: "allow" }],
+        [{ task: "deny" }],
+    ])("adds no rule on the task tool to the internal agent without that tool: %j", (given) => {
+        expect(routed("context-researcher", given)).toEqual({ "*": "deny", ...given });
+    });
+
+    it.each([
+        [{ task: "allow" }, { "*": "deny", task: { "*": "allow", ...own } }],
+        [{ "*": "allow" }, { "*": "allow", task: own }],
+    ])("keeps the internal agent that the user gave that tool from starting itself: %j", (given, expected) => {
+        expect(routed("context-researcher", given)).toEqual(expected);
+    });
+
+    it("adds the rule to an agent of the user's", () => {
+        expect(routed("reviewer", {})).toEqual({ "*": "deny", task: own });
+    });
+});
+
 describe("CONTEXT_RESEARCHER_ALLOWED_TOOLS", () => {
-    it("is exactly eidnara_search plus aft_outline/aft_zoom for navigation: no eidnara_memory, read, write, task, or web tools", () => {
-        expect([...CONTEXT_RESEARCHER_ALLOWED_TOOLS]).toEqual([
-            "eidnara_search",
-            "aft_outline",
-            "aft_zoom",
-        ]);
+    it("is exactly eidnara_search: no eidnara_memory, no tool that reads the project's files, no write, task, or web tools", () => {
+        expect([...CONTEXT_RESEARCHER_ALLOWED_TOOLS]).toEqual(["eidnara_search"]);
     });
 });
 
 describe("integration: full hidden-agent permission shape", () => {
-    it("context_researcher permission object: `*` denied + read-only retrieval/navigation allowed", () => {
+    it("context_researcher permission object: `*` denied + the search allowed", () => {
         const perm = buildAllowOnlyPermission(CONTEXT_RESEARCHER_ALLOWED_TOOLS);
         expect(perm).toEqual({
             "*": "deny",
             eidnara_search: "allow",
-            aft_outline: "allow",
-            aft_zoom: "allow",
         });
     });
 });
