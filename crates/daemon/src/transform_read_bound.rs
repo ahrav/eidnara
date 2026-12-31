@@ -1,7 +1,7 @@
 //! The per-pass read inventory (spec D15, property WP-P07): every statement a transform pass
 //! or a history_summarizer prepare and publish runs is recorded by the store's statement-work
 //! ledger, classified into one inventory row by its SQL text, and checked against that row's
-//! bound while the stored history, the overlays, and the active user memories grow, together
+//! bound while the stored history and the overlays grow, together
 //! and apart. The guard against a new full read is the H-independence check: its rows, VM
 //! steps, and decoded bytes would grow with the seeded tables. Classification only names the
 //! row; a statement no needle names fails the test, and history_segments reads are named by
@@ -40,8 +40,6 @@ const TAIL: u64 = 8;
 const MAX_K: u64 = crate::decay_render::MAX_RENDERABLE_INDEX as u64;
 /// The request's tool call id; one legacy tag row is keyed by it.
 const CALL: &str = "call-read-bound";
-/// Active user memories seeded when the axis holds them fixed.
-const MEMORIES: usize = 4;
 /// Most bytes one history_segments row read by m0 or m1 decodes: eleven text columns, each
 /// held to memory-store's `MAX_DURABLE_TEXT_BYTES` (512 KiB) by `prepare_history_segment`,
 /// and six integer columns at 8 bytes.
@@ -60,7 +58,6 @@ const ROWS: &[&str] = &[
     "publication set fence",
     "temporal marks, hints, appends",
     "tags",
-    "active user memories",
     "notes status version",
     "kernel project memory",
     "pass trace and ledgers",
@@ -118,7 +115,6 @@ const CLASSES: &[(&str, &str)] = &[
     ("user_hints", "temporal marks, hints, appends"),
     ("channel1_appends", "temporal marks, hints, appends"),
     ("overlay_frontiers", "temporal marks, hints, appends"),
-    ("user_memories", "active user memories"),
     (" notes ", "notes status version"),
     ("project_memory", "kernel project memory"),
     // The secret-scan ledger is part of the spec's "pass trace and ledgers" row, measured
@@ -286,6 +282,17 @@ fn first_request(h: usize, render_config: &str) -> TransformRequest {
     active_cc_req(SESSION, render_config, messages)
 }
 
+/// Lays a profile version that no m1 has rendered, as an earlier build's state sync left it. That build's next SOFT read
+/// `user_memories` for it, and no row of the inventory names such a read.
+fn lay_unrendered_profile_version(store: &MemoryStore) {
+    let loaded = store.load(SESSION).expect("load");
+    let mut meta = loaded.meta.clone();
+    meta.user_profile_version = meta.m1_user_profile_version + 1;
+    store
+        .commit(SESSION, loaded.row_version, &loaded.core, &meta)
+        .expect("lay the profile version");
+}
+
 fn pass(store: &MemoryStore, request: &TransformRequest) -> String {
     let dir = "/nonexistent-docs";
     let ctx = pctx("git:read-bound", dir, 1_700_000_000_000);
@@ -320,12 +327,12 @@ fn window_overlay_rows(work: &[StatementWork], table: &str) -> u64 {
 }
 
 /// Seeds a session of `h` segments, `overlays` overlay rows per table off the window plus
-/// one per table on a window block, `h` tag rows outside the window plus one legacy row keyed
-/// by the request's tool call id, and `memories` active user memories, then measures each
+/// one per table on a window block, and `h` tag rows outside the window plus one legacy row keyed
+/// by the request's tool call id, then measures each
 /// phase. The foreign tag ids sort below the window (`history-*`), between a window id and
 /// its `#` range (`m<end>!*`), and above the window (`zz-*`), so a range loose at either end
 /// reads rows that grow with `h`.
-fn measure(h: usize, overlays: usize, memories: usize) -> Measured {
+fn measure(h: usize, overlays: usize) -> Measured {
     let dir = tempfile::tempdir().expect("store dir");
     let store = Arc::new(store(dir.path()));
     let history = SyntheticHistory::mixed(h);
@@ -369,18 +376,6 @@ fn measure(h: usize, overlays: usize, memories: usize) -> Measured {
              VALUES ('{SESSION}', {h} + 1, '{CALL}', 'tool_call', 1, 1, X'61');"
         ))
         .expect("seed tags");
-    store
-        .with_fenced_conn_for_test(|tx| {
-            for id in 1..=memories as i64 {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (?1, ?2, 'active', ?1)",
-                    rusqlite::params![id, format!("profile line {id}")],
-                )?;
-            }
-            Ok(())
-        })
-        .expect("seed user memories");
 
     let empty = store.load(SESSION).expect("load empty");
     let mut meta = empty.meta.clone();
@@ -400,6 +395,7 @@ fn measure(h: usize, overlays: usize, memories: usize) -> Measured {
     seed_active_summarizer(&store, SESSION);
 
     let mut phases = Vec::new();
+    lay_unrendered_profile_version(&store);
     store.arm_soft_refresh(SESSION).expect("arm soft");
     store.start_statement_work_ledger();
     assert_eq!(pass(&store, &warm), "SOFT", "H={h}");
@@ -464,16 +460,6 @@ fn measure(h: usize, overlays: usize, memories: usize) -> Measured {
     pass(&store, &absent);
     let work = store.take_statement_work();
     phases.push(("after reset", totals("after reset", h, &work)));
-    for (phase, totals) in &phases {
-        // The bound of this row is the host profile's line count, not H: state sync replaces
-        // the active memories wholesale and a HARD pass reads every one.
-        let memory_rows = totals.get("active user memories").map(|(rows, ..)| *rows);
-        if phase.starts_with("HARD") {
-            assert_eq!(memory_rows, Some(memories as u64), "{phase} at H={h}");
-        } else if let Some(rows) = memory_rows {
-            assert_eq!(rows, memories as u64, "{phase} at H={h}");
-        }
-    }
     phases
 }
 
@@ -651,19 +637,15 @@ fn assert_bytes_bound(
 fn every_pass_read_is_bounded_independent_of_history_size() {
     let _serial = serial();
     let sizes = [100usize, 5_000, 50_000];
-    let together = sizes.map(|h| measure(h, h, MEMORIES));
-    let history_only = measure(50_000, 100, MEMORIES);
-    let overlays_only = measure(100, 5_000, 10 * MEMORIES);
+    let together = sizes.map(|h| measure(h, h));
+    let history_only = measure(50_000, 100);
+    let overlays_only = measure(100, 5_000);
     eprintln!("read-bound axis | size | phase | row | rows | vm_steps | bytes");
     for (h, phases) in sizes.iter().zip(&together) {
         report("together", &format!("H=overlays={h}"), phases);
     }
     report("H only", "H=50000 overlays=100", &history_only);
-    report(
-        "overlays and memories only",
-        "H=100 overlays=5000 memories=40",
-        &overlays_only,
-    );
+    report("overlays only", "H=100 overlays=5000", &overlays_only);
 
     let all = together.iter().chain([&history_only, &overlays_only]);
     let mut observed = std::collections::BTreeSet::new();
@@ -723,17 +705,11 @@ fn every_pass_read_is_bounded_independent_of_history_size() {
             );
         }
     }
-    let memories = |row: &str| row == "active user memories";
     assert_same("together", &together[0], &together[2], fold_row);
     assert_same("H only", &together[0], &history_only, fold_row);
     assert_bytes_bound("together", (100, &together[0]), (50_000, &together[2]));
     assert_bytes_bound("H only", (100, &together[0]), (50_000, &history_only));
-    assert_same(
-        "overlays and memories only",
-        &together[0],
-        &overlays_only,
-        memories,
-    );
+    assert_same("overlays only", &together[0], &overlays_only, |_| false);
 }
 
 fn measure_native(rows: usize) -> Measured {
@@ -769,8 +745,13 @@ fn measure_native(rows: usize) -> Measured {
     for (phase, request, action) in [
         ("native first", first_request(100, "cfg0"), "HARD"),
         ("native steady", first_request(100, "cfg0"), "SOFT+"),
+        ("native SOFT", first_request(100, "cfg0"), "SOFT"),
         ("native HARD", first_request(100, "cfg1"), "HARD"),
     ] {
+        if phase == "native SOFT" {
+            lay_unrendered_profile_version(&store);
+            store.arm_soft_refresh(SESSION).expect("arm soft");
+        }
         store.start_statement_work_ledger();
         assert_eq!(run(&request), action, "{phase} took another path");
         phases.push((phase, totals(phase, rows, &store.take_statement_work())));
@@ -792,7 +773,8 @@ fn native_pass_reads_are_bounded_independent_of_stored_rows() {
             "{phase} ran a statement no inventory row names"
         );
         for row in ["m0 segments", "m1 segments", "summarizer assembly"] {
-            assert!(!totals.contains_key(row), "{phase} read {row}");
+            let composes_m1 = (*phase, row) == ("native SOFT", "m1 segments");
+            assert_eq!(totals.contains_key(row), composes_m1, "{phase} read {row}");
         }
     }
     assert_same("native", &small, &large, |_| false);

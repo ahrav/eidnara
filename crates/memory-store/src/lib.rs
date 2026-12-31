@@ -2520,13 +2520,13 @@ pub struct ModuleMeta {
     pub project_memory_epoch: u64,
     #[serde(default)]
     pub project_memory_epoch_pending: bool,
-    /// Latest global user-profile version received from state-sync. It participates in the
-    /// in-session m1 signal and therefore defers until a genuine bust opportunity.
+    /// The user-profile version that an earlier build took from a state-sync. No call takes a new one. It stays an input of
+    /// the in-session m1 digest, since a digest without it renders the m1 of each stored session anew.
     #[serde(default)]
     pub user_profile_version: u64,
-    /// The profile version whose rows were actually rendered into m0 or m1. Keeping this
-    /// separate from the current state-sync version prevents an empty/budget-trimmed profile
-    /// delta from being acknowledged before its body reaches the provider.
+    /// `user_profile_version` as it stood when m0 was last composed, when a folding session's `SOFT` last stored its
+    /// digest, or when an earlier build rendered a delta of the profile. Where the two differ, the next `SOFT` of a
+    /// folding session stores its digest though its m1 shows nothing new.
     #[serde(default)]
     pub m1_user_profile_version: u64,
     /// Best-effort durable start of the currently pending in-session delta. It is populated
@@ -6816,15 +6816,11 @@ pub struct ModuleStateSyncRequest<'a> {
     pub strip_seed_skipped: usize,
     pub reasoning_cleared_through_tag: Option<u64>,
     pub history_segments: &'a [StoredHistorySegment],
-    pub user_profile: &'a [String],
-    /// False means the sender omitted the profile section; true includes Some(empty) clears.
-    pub user_profile_present: bool,
     pub workspace: Option<&'a ModuleWorkspaceRow>,
     /// False means the sender omitted the workspace section; true includes an explicit clear.
     pub workspace_present: bool,
     pub last_todo_state: Option<String>,
     pub project_memory_epoch: Option<u64>,
-    pub user_profile_version: Option<u64>,
     pub acked_watermarks: Value,
 }
 
@@ -7168,7 +7164,6 @@ struct PreparedStateSync {
     drop_seeds: Vec<ModuleDropSeedRow>,
     pending_agent_drops: Vec<PendingAgentDropSeedRow>,
     history_segments: Vec<StoredHistorySegment>,
-    user_profile: Vec<String>,
     user_hint_seeds: Vec<UserHintSeedRow>,
     workspace: Option<ModuleWorkspaceRow>,
     note_nudge_anchors: Option<Vec<NoteNudgeAnchorSeed>>,
@@ -7218,11 +7213,6 @@ fn prepare_state_sync(
         })
         .collect::<Result<Vec<_>, MemoryStoreError>>()?;
     let history_segments = prepare_history_segments(write, request.history_segments)?;
-    let user_profile = request
-        .user_profile
-        .iter()
-        .map(|line| write.content("user_profile", line))
-        .collect::<Result<Vec<_>, _>>()?;
     let user_hint_seeds = request
         .user_hint_seeds
         .iter()
@@ -7369,7 +7359,6 @@ fn prepare_state_sync(
         drop_seeds,
         pending_agent_drops,
         history_segments,
-        user_profile,
         user_hint_seeds,
         workspace,
         note_nudge_anchors,
@@ -13187,9 +13176,7 @@ impl MemoryStore {
         }
     }
 
-    /// Apply an authority state update atomically after validating its sequence. Authority
-    /// rows use the regular memory and profile tables read by real-session transforms, while
-    /// history_segment and cache-state tables are shared by both lanes.
+    /// Apply an authority state update atomically after validating its sequence.
     pub fn apply_authority_state_sync(
         &self,
         request: ModuleStateSyncRequest<'_>,
@@ -13206,7 +13193,6 @@ impl MemoryStore {
             drop_seeds,
             pending_agent_drops,
             history_segments,
-            user_profile,
             user_hint_seeds,
             workspace,
             note_nudge_anchors,
@@ -13481,9 +13467,6 @@ impl MemoryStore {
             if request.workspace_present {
                 replace_workspace_tx(tx, request.project_path, workspace.as_ref())?;
             }
-            if request.user_profile_present {
-                replace_authority_user_profile_tx(tx, &user_profile)?;
-            }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
             if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
@@ -13502,9 +13485,6 @@ impl MemoryStore {
                 }
                 meta.project_memory_epoch = epoch;
             }
-            if let Some(version) = request.user_profile_version {
-                meta.user_profile_version = version;
-            }
             if let Some(watermark) = request.reasoning_cleared_through_tag {
                 meta.reasoning_cleared_through_tag =
                     meta.reasoning_cleared_through_tag.max(watermark);
@@ -13522,8 +13502,8 @@ impl MemoryStore {
             ) {
                 Ok(core) => core,
                 // Fail the transaction rather than reporting a refusal through a successful
-                // disposition. Pending drops, hint seeds, history_segments, the workspace, and the
-                // user profile are already written by this point, and `Replay` commits them.
+                // disposition. Pending drops, hint seeds, history_segments, and the workspace are
+                // already written by this point, and `Replay` commits them.
                 Err(error) => {
                     return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
                 }
@@ -18134,24 +18114,6 @@ impl MemoryStore {
         Ok(notes.into_values().collect())
     }
 
-    /// Load active user-memory contents (the `<user-profile>` baseline source), ordered
-    /// `promoted_at ASC, id ASC`. The id tiebreaker is load-bearing: `promoted_at` can
-    /// tie at ms granularity and a non-deterministic order would drift the rendered
-    /// bytes between passes. Returns just the contents (the render is `- <content>`).
-    pub fn load_active_user_memories(&self) -> Result<Vec<String>, MemoryStoreError> {
-        let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT content FROM user_memories WHERE status = 'active'
-                 ORDER BY promoted_at ASC, id ASC",
-            )?;
-            let mapped = stmt
-                .query_map([], |r| r.get::<_, String>(0))?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(mapped)
-        })?;
-        Ok(rows)
-    }
-
     /// Register `project_path` as a member of `workspace`, creating the workspace when it is
     /// absent. Both writes are conflict-tolerant, so re-seeding an existing member is a no-op
     /// rather than an error.
@@ -19427,22 +19389,6 @@ fn replace_workspace_tx(
                 &member.display_name,
                 &member.display_path
             ],
-        )?;
-    }
-    Ok(())
-}
-
-fn replace_authority_user_profile_tx(
-    tx: &GuardedConn<'_>,
-    profile_lines: &[String],
-) -> rusqlite::Result<()> {
-    tx.execute("DELETE FROM user_memories", [])?;
-    for (index, content) in profile_lines.iter().enumerate() {
-        tx.execute(
-            "INSERT INTO user_memories
-                (content, status, promoted_at, source_candidate_ids, created_at, updated_at)
-             VALUES (?1, 'active', ?2, '[]', 0, 0)",
-            params![content, index as i64],
         )?;
     }
     Ok(())
@@ -27922,33 +27868,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn active_user_memories_ordered_promoted_then_id() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let insert = |id: i64, content: &str, status: &str, promoted: i64| {
-            store
-                .inner
-                .with_conn_fenced(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (?1, ?2, ?3, ?4)",
-                        params![id, content, status, promoted],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
-        };
-        // two share promoted_at=100 → id breaks the tie deterministically (3 before 4).
-        insert(1, "first", "active", 50);
-        insert(4, "tie-later-id", "active", 100);
-        insert(3, "tie-earlier-id", "active", 100);
-        insert(2, "archived", "archived", 10); // status != active → excluded from the result
-
-        let got = store.load_active_user_memories().unwrap();
-        assert_eq!(got, vec!["first", "tie-earlier-id", "tie-later-id"]);
-    }
-
     fn bounded_read_segment(sequence: i64, legacy: i32) -> StoredHistorySegment {
         StoredHistorySegment {
             sequence,
@@ -28698,13 +28617,10 @@ mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: rows,
-            user_profile: &[],
-            user_profile_present: false,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(format!("sync {expected_shadow_seq}")),
             project_memory_epoch: None,
-            user_profile_version: None,
             acked_watermarks: serde_json::json!({}),
         }
     }
@@ -36313,7 +36229,7 @@ mod shadow_tests {
     }
 
     /// A state sync whose metadata fails preparation must roll back. Pending drops, hint
-    /// seeds, history_segments, the workspace, and the profile are written before that scan runs,
+    /// seeds, history_segments, and the workspace are written before that scan runs,
     /// so reporting the refusal through a successful disposition commits them.
     #[test]
     fn state_sync_metadata_scan_failure_rolls_back_earlier_writes() {
@@ -36372,13 +36288,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: false,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 acked_watermarks: serde_json::json!({"section_seq": 0}),
             })
             .expect_err("oversized metadata must not be accepted");
@@ -36452,13 +36365,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: false,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 acked_watermarks: serde_json::json!({"section_seq": 0}),
             })
             .expect_err("a row version past i64::MAX must not be stored");
@@ -36801,10 +36711,9 @@ mod shadow_tests {
         assert!(listed > 0, "some scan received its own owner list");
     }
 
-    fn apply_state_sync_sections(
+    fn sync_workspace(
         store: &MemoryStore,
         expected_shadow_seq: u64,
-        user_profile: Option<&[String]>,
         workspace_present: bool,
         workspace: Option<&ModuleWorkspaceRow>,
     ) {
@@ -36833,44 +36742,17 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: user_profile.unwrap_or(&[]),
-                user_profile_present: user_profile.is_some(),
                 workspace,
                 workspace_present,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 acked_watermarks: serde_json::json!({"section_seq": expected_shadow_seq}),
             })
             .unwrap();
     }
 
-    type SectionSnapshot = (Vec<(i64, String)>, Vec<(i64, String, String)>);
-
-    fn section_snapshot(store: &MemoryStore) -> SectionSnapshot {
-        store
-            .inner
-            .with_conn(|conn| {
-                let profiles = conn
-                    .prepare("SELECT id, content FROM user_memories ORDER BY id")?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                    .collect::<Result<Vec<(i64, String)>, _>>()?;
-                let workspaces = conn
-                    .prepare(
-                        "SELECT workspace.id, member.project_path, member.display_name
-                           FROM workspaces workspace
-                           JOIN workspace_members member ON member.workspace_id = workspace.id
-                          ORDER BY workspace.id, member.project_path",
-                    )?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-                    .collect::<Result<Vec<(i64, String, String)>, _>>()?;
-                Ok((profiles, workspaces))
-            })
-            .unwrap()
-    }
-
     #[test]
-    fn state_sync_sections_distinguish_absent_empty_and_legacy_always_present() {
+    fn a_state_syncs_workspace_section_distinguishes_absent_empty_and_legacy_always_present() {
         let workspace_a = ModuleWorkspaceRow {
             name: "workspace-a".to_string(),
             share_categories: vec!["CONSTRAINTS".to_string()],
@@ -36884,55 +36766,33 @@ mod shadow_tests {
             name: "workspace-b".to_string(),
             ..workspace_a.clone()
         };
-        let profile_a = vec!["profile-a".to_string()];
-        let profile_b = vec!["profile-b".to_string()];
 
         let mixed_dir = tempfile::tempdir().unwrap();
         let mixed = store(mixed_dir.path());
-        apply_state_sync_sections(&mixed, 0, Some(&profile_a), true, Some(&workspace_a));
-        let before_absent = section_snapshot(&mixed);
-        apply_state_sync_sections(&mixed, 1, None, false, None);
+        let members = |store: &MemoryStore| {
+            ["workspace-a", "workspace-b"].map(|name| workspace_members_of(store, name).len())
+        };
+        sync_workspace(&mixed, 0, true, Some(&workspace_a));
+        assert_eq!(members(&mixed), [1, 0]);
+        sync_workspace(&mixed, 1, false, None);
         assert_eq!(
-            section_snapshot(&mixed),
-            before_absent,
-            "absent sections must be untouched"
+            members(&mixed),
+            [1, 0],
+            "an absent section must be untouched"
         );
-        apply_state_sync_sections(&mixed, 2, Some(&profile_b), true, Some(&workspace_b));
-        let mixed_final = section_snapshot(&mixed);
+        sync_workspace(&mixed, 2, true, Some(&workspace_b));
+        assert_eq!(members(&mixed), [0, 1]);
 
         let always_dir = tempfile::tempdir().unwrap();
         let always = store(always_dir.path());
-        apply_state_sync_sections(&always, 0, Some(&profile_a), true, Some(&workspace_a));
-        apply_state_sync_sections(&always, 1, Some(&profile_a), true, Some(&workspace_a));
-        apply_state_sync_sections(&always, 2, Some(&profile_b), true, Some(&workspace_b));
-        let always_final = section_snapshot(&always);
-        assert_eq!(
-            mixed_final.0.iter().map(|row| &row.1).collect::<Vec<_>>(),
-            vec![&"profile-b".to_string()]
-        );
-        assert_eq!(
-            mixed_final.1.iter().map(|row| &row.1).collect::<Vec<_>>(),
-            vec![&"project".to_string()]
-        );
-        assert_eq!(
-            mixed_final.0.iter().map(|row| &row.1).collect::<Vec<_>>(),
-            always_final.0.iter().map(|row| &row.1).collect::<Vec<_>>(),
-        );
-        assert_eq!(
-            mixed_final
-                .1
-                .iter()
-                .map(|row| (&row.1, &row.2))
-                .collect::<Vec<_>>(),
-            always_final
-                .1
-                .iter()
-                .map(|row| (&row.1, &row.2))
-                .collect::<Vec<_>>(),
-        );
+        sync_workspace(&always, 0, true, Some(&workspace_a));
+        sync_workspace(&always, 1, true, Some(&workspace_a));
+        assert_eq!(members(&always), [1, 0]);
+        sync_workspace(&always, 2, true, Some(&workspace_b));
+        assert_eq!(members(&always), [0, 1]);
 
-        apply_state_sync_sections(&mixed, 3, Some(&[]), true, None);
-        assert_eq!(section_snapshot(&mixed), (Vec::new(), Vec::new()));
+        sync_workspace(&mixed, 3, true, None);
+        assert_eq!(members(&mixed), [0, 0]);
     }
 
     #[test]
@@ -38011,13 +37871,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[comp(0, 0, "first#0")],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: Some("first".to_string()),
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],
@@ -38047,13 +37904,10 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[comp(1, 1, "second#0")],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: Some("second".to_string()),
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],
