@@ -689,8 +689,11 @@ async fn the_copy_behind_a_restart() {
             copy_tree(data.path(), &plain);
             empty(data.path());
         }
-        data = start_and_reconcile(data, Strategy::Marked, "first", &mut marked_host).await;
-        copy_tree(data.path(), &with_mark);
+        // The marked copy's first hand-in is made but where cells are named and none of them is `Marked`'s.
+        if only.is_none() || CASES.iter().any(|case| wanted(Strategy::Marked, case)) {
+            data = start_and_reconcile(data, Strategy::Marked, "first", &mut marked_host).await;
+            copy_tree(data.path(), &with_mark);
+        }
         for strategy in strategies {
             let (kept, first) = match strategy {
                 Strategy::Marked => (&with_mark, &marked_host),
