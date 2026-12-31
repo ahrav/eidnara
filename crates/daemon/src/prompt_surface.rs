@@ -223,6 +223,41 @@ pub fn guidance_asset(preset: PromptSurfacePreset, variant: GuidanceVariant) -> 
     }
 }
 
+/// The authored guidance for a route whose memory is off: that of [`guidance_asset`] less what it says of `eidnara_memory`, with no word that the other lacks. So a change of the one is a change of both.
+pub fn memory_off_guidance(preset: PromptSurfacePreset, variant: GuidanceVariant) -> &'static str {
+    use {GuidanceVariant as V, PromptSurfacePreset as P};
+    match (preset, variant) {
+        (P::Full, V::Full) => include_str!("../assets/guidance_primary_memory_off.txt"),
+        (P::Full, V::NoReduce) => include_str!("../assets/guidance_no_reduce_memory_off.txt"),
+        (P::Light, V::Full) => include_str!("../assets/guidance_light_primary_memory_off.txt"),
+        (P::Light, V::NoReduce) => {
+            include_str!("../assets/guidance_light_no_reduce_memory_off.txt")
+        }
+    }
+}
+
+/// What the guidance on `eidnara_reduce` says of summaries, in both presets. A model that believes it without them drops
+/// output that nothing keeps.
+const SUMMARY_PROMISES: [&str; 3] = [
+    " As the session grows, earlier turns are automatically compacted into `<session-history>`.",
+    " Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or \"let's come back to this later\" is never a reason to take a note — nothing is lost either way.",
+    "- ALL user messages and assistant conversation text — these are cheap and history_segmentalized automatically.\n",
+];
+
+/// A full window alone releases no marked output where no summary of the session stands: the plan of a pass asks for
+/// a fold, and none is there. While a summary that Eidnara made of the session still stands, a full window releases.
+const PRESSURE_PROMISE: &str = ", which stays fully visible until space is actually needed (as soon as the next turn if you're already under pressure, much later if not), so mark";
+const LIGHT_QUEUE: &str = "QUEUES release rather than deleting immediately.";
+const UNTIL_A_PAUSE: &str = "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out. While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request.";
+
+/// `guidance` for a session that Eidnara does not summarize.
+pub(crate) fn without_summaries(guidance: &str) -> String {
+    (SUMMARY_PROMISES.iter())
+        .fold(guidance.to_owned(), |text, said| text.replace(said, ""))
+        .replace(PRESSURE_PROMISE, &format!(". {UNTIL_A_PAUSE} So mark"))
+        .replace(LIGHT_QUEUE, &format!("{LIGHT_QUEUE} {UNTIL_A_PAUSE}"))
+}
+
 pub fn is_known_tool_id(tool_id: &str) -> bool {
     PROMPT_SURFACE_TOOL_IDS.contains(&tool_id)
 }
@@ -396,6 +431,22 @@ fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
         .collect()
 }
 
+/// The built-in guidance of each route, with memory on and off.
+#[cfg(test)]
+pub(crate) fn every_guidance() -> impl Iterator<Item = &'static str> {
+    let presets = [PromptSurfacePreset::Full, PromptSurfacePreset::Light];
+    presets.into_iter().flat_map(|preset| {
+        [GuidanceVariant::Full, GuidanceVariant::NoReduce]
+            .into_iter()
+            .flat_map(move |variant| {
+                [
+                    guidance_asset(preset, variant).bytes,
+                    memory_off_guidance(preset, variant),
+                ]
+            })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,7 +577,7 @@ mod tests {
         for guidance in BUILT_IN_GUIDANCE {
             assert!(
                 guidance.lines().any(|line| line
-                    == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
+                    == "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; where `eidnara_memory` has the argument `forProject`, set it for a fact of the project: one that you create without it in a session that has a name is kept for this user alone, no other user's search finds it, and this user's own may not. Each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated."),
                 "{guidance}"
             );
             assert!(
@@ -565,7 +616,7 @@ mod tests {
             shape("value", MarkerForm::Entry),
             shape("", MarkerForm::Entry),
         ]);
-        for guidance in BUILT_IN_GUIDANCE {
+        for guidance in every_guidance() {
             let paragraph = guidance
                 .lines()
                 .find(|line| line.contains(&shape("value", MarkerForm::Splice)))
@@ -595,7 +646,7 @@ mod tests {
     #[test]
     fn no_guidance_holds_text_the_secret_scanner_flags() {
         let redactor = context_core::redaction::Redactor::new().unwrap();
-        for guidance in BUILT_IN_GUIDANCE {
+        for guidance in every_guidance() {
             assert_eq!(redactor.redact(guidance).unwrap().detections, []);
         }
     }

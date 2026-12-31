@@ -32,6 +32,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as kernelTransport from "@eidnara/opencode/hooks/context/kernel-transport";
+import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
@@ -52,7 +53,7 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
-import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
+import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
@@ -244,6 +245,17 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         }
     });
 
+    // Rejects a start that leaves the tool without the name of the user's file.
+    it("shows forProject in the description and the schema where the user's file names a person", async () => {
+        for (const config of [{ principal: "alice" }, {}]) {
+            const { registrations } = await registeredHandlers(config);
+            const tool = registrations.toolDefinitions.get("eidnara_memory");
+            const surface = [String(tool?.description), JSON.stringify(tool?.parameters)];
+            const isNamed = "principal" in config;
+            expect(surface.map((text) => text.includes("forProject"))).toEqual([isNamed, isNamed]);
+        }
+    });
+
     it("says in an empty list when what waits can be dropped, where the user's file names no model", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-empty-"));
         tempRoots.push(root);
@@ -269,6 +281,41 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             expect(text).toContain(
                 " A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case;",
             );
+        } finally {
+            call.mockRestore();
+        }
+    });
+    it.each([
+        true,
+        false,
+    ])("tells a refused session of its refusal in an empty list while its settings have capture on: %p", async (auto_capture) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-refused-"));
+        tempRoots.push(root);
+        const connectionFile = join(root, "host.json");
+        writeFileSync(connectionFile, "{}");
+        const { registrations } = await registeredHandlers({
+            host: { connection_file: connectionFile },
+            memory: { auto_capture },
+        });
+        const kernel = new FakeKernel();
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) =>
+                request.method === "kernel.read"
+                    ? kernel.reply(request)
+                    : { result: { capture: "refused" } },
+        );
+        try {
+            await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
+                ...contextFor(`ses-refused-${auto_capture}`),
+                cwd: root,
+                hasUI: false,
+                mode: "json",
+            });
+            const { text } = answered.mock.calls[0]?.[1] as { text: string };
+            expect(text).toContain("has no memory to list.");
+            expect(text.includes("To save memory here, fork this session.")).toBe(auto_capture);
+            expect(text.includes("To store a rule, state it")).toBe(!auto_capture);
         } finally {
             call.mockRestore();
         }
@@ -599,12 +646,20 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(texts).toHaveLength(1);
             // The session stores this answer, so the file has no directory in it.
             expect(texts[0]).toContain(
-                `**Memory:** ${saidOf("eidnara.jsonc")} Memory is off for this project (eidnara.jsonc). What you say here can still be read`,
+                "**Memory:** Memory is off for this project (eidnara.jsonc). What you say here can still be read",
             );
+            // Rejects a status that says the same no twice, in sentences that part on what comes later.
+            expect(texts[0]).not.toContain("nothing you say in this session is stored as a memory");
+            // The daemon gave no answer, so only the plugin's own load tells that memory is off.
+            call.mockImplementationOnce(async () => {
+                throw new Error("the daemon is gone");
+            });
+            await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            expect(texts.pop()).toContain(`**Memory:** ${saidOf("eidnara.jsonc")}`);
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
-            await mark?.("mark_stale mem_a", ctx);
+            await mark?.(`mark_disputed mem_a --path src/a.ts@${"b".repeat(40)}`, ctx);
             expect(texts[1]).toContain(cause);
             for (const [name, params] of [
                 ["eidnara_memory", { action: "get", objectIds: ["mem_a"] }],
@@ -623,6 +678,163 @@ describe("Pi daemon transport across runtime teardown", () => {
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    // Rejects memory on under no name at a root that the run sees once the file names a person, also for a tool or the review's
+    // classifier alone, a cure that sets the name read last, memory off at every later root, also under a file that names
+    // nobody or behind a start that gave its person from a file that is no JSONC as written, a first later root that decides
+    // for the next, and a classifier that is stopped where the start read the file.
+    it("a run whose start could not read the user's file has memory off at each later root whose file names a person, until the extension runs anew", async () => {
+        const asked: string[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, projectRoot }) => {
+                asked.push(`${method} ${projectRoot}`);
+                return { state: "disabled" };
+            },
+        );
+        const names = spyOn(moduleTransport, "configurePrincipal");
+        // The process keeps one transport for the memory tools, which an earlier test can have made without a start.
+        kernelTransport.resetKernelClientsForTest();
+        isolateXdgEnv();
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        const userFile = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const write = (principal?: string) =>
+            writeFileSync(
+                userFile,
+                JSON.stringify({
+                    principal,
+                    memory_reviewer: { enabled: true, classifier: "a/b", review: "memory" },
+                }),
+            );
+        mkdirSync(join(process.env.XDG_CONFIG_HOME ?? "", "eidnara"), { recursive: true });
+        let isUnreadable = false;
+        const read = regularFile.readRegularFileBytesSync;
+        const reads = spyOn(regularFile, "readRegularFileBytesSync").mockImplementation(
+            (path, ...rest) => {
+                if (isUnreadable && path === userFile)
+                    throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+                return read(path, ...rest);
+            },
+        );
+        const modelRegistry = {
+            getModelOfType: () => ({}),
+            hasConfiguredAuth: () => true,
+            classify: async () => ({}),
+        };
+        const start = async (isUnread = false, text?: string) => {
+            write("alice");
+            if (text !== undefined) writeFileSync(userFile, text);
+            isUnreadable = isUnread;
+            const registrations = createCountingPi();
+            await eidnaraPiExtension(registrations.pi);
+            isUnreadable = false;
+            return registrations;
+        };
+        /** What a run says and asks at `cwd`, which it first sees once the user's file can be read and names `person`. */
+        const visit = async (
+            registrations: ReturnType<typeof createCountingPi>,
+            cwd: string,
+            person: string | undefined,
+        ) => {
+            write(person);
+            const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+            const ctx = { ...captureContext({ setStatus }), cwd, hasUI: false, modelRegistry };
+            const texts: string[] = [];
+            Object.assign(registrations.pi, {
+                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+            });
+            const run = (event: string, reason: string) =>
+                (registrations.handlers.get(event) as SessionHandler)({ reason }, ctx);
+            await run("session_start", "startup");
+            for (const handler of registrations.allHandlers.get("agent_end") ?? [])
+                await (handler as SessionHandler)({} as never, ctx);
+            await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            const answers: string[] = [];
+            for (const [name, params] of [
+                ["eidnara_memory", { action: "get", objectIds: ["mem_a"] }],
+                ["eidnara_search", { query: "clippy", sources: ["memory"] }],
+            ] as const) {
+                const tool = registrations.toolDefinitions.get(name);
+                const none = [undefined, undefined, ctx as never] as const;
+                answers.push(JSON.stringify(await tool?.execute("call", params, ...none)));
+            }
+            const footer = setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY);
+            const here = asked.splice(0).filter((call) => call.endsWith(` ${cwd}`));
+            const asks = (method: string) => here.includes(`${method} ${cwd}`);
+            return {
+                footer: footer.at(-1)?.[1],
+                status: texts[0]?.match(/Memory is off \(.*?\)/)?.[0],
+                refused: answers.map((answer) => answer.includes(userFile)),
+                asks: [
+                    "memory.capture",
+                    "kernel.read",
+                    "retrieval.query",
+                    "memory.review.classify.next",
+                ].filter(asks),
+            };
+        };
+        const end = async (registrations: ReturnType<typeof createCountingPi>) => {
+            const shutdown = registrations.handlers.get("session_shutdown") as SessionHandler;
+            await shutdown({ reason: "reload" }, captureContext({}));
+            asked.length = 0;
+            return names.mock.calls.splice(0).map(([person]) => person?.name);
+        };
+        try {
+            const cause = (file: string) =>
+                `Memory is off (Eidnara cannot read your own file ${file}; \`eidnara doctor\` says why)`;
+            const cwd = projectDirectory();
+            const held = {
+                footer: `${cause(userFile)}, and nothing you say in this session is stored as a memory while it is off.`,
+                status: cause("eidnara.jsonc"),
+                refused: [true, true],
+                asks: [],
+            };
+            const on = {
+                footer: MEMORY_EXTRACTION_WAITS_STATUS,
+                status: undefined,
+                refused: [false, false],
+                asks: [
+                    "memory.capture",
+                    "kernel.read",
+                    "retrieval.query",
+                    "memory.review.classify.next",
+                ],
+            };
+            const unread = await start(true);
+            // Each later root goes by the file as it stands when the run first sees it.
+            expect(await visit(unread, projectDirectory(), undefined)).toEqual(on);
+            expect(await visit(unread, cwd, "bob")).toEqual(held);
+            const atStart = resolveProjectRootDirectory(process.cwd());
+            expect(await visit(unread, atStart, undefined)).toEqual(held);
+            expect(await end(unread)).toEqual([undefined]);
+            const reading = await start();
+            expect(await visit(reading, cwd, "bob")).toEqual(on);
+            const off = projectDirectory();
+            // The daemon says for itself whether memory is on where a file that was read says no.
+            writeFileSync(
+                join(off, ".eidnara", "eidnara.jsonc"),
+                '{ "memory": { "enabled": false } }',
+            );
+            expect((await visit(reading, off, "bob")).asks).toEqual([
+                "memory.review.classify.next",
+            ]);
+            expect(await end(reading)).toEqual(["alice"]);
+            // The file parses once its token is replaced: memory is off at the start's root, and the routes name alice.
+            process.env.EIDNARA_TEST_TOAST_MS = "4000";
+            const written =
+                '{ "principal": "alice", "toast_duration_ms": {env:EIDNARA_TEST_TOAST_MS} }';
+            const replaced = await start(false, written);
+            const { footer } = await visit(replaced, atStart, "alice");
+            expect(footer).toStartWith(cause(userFile));
+            expect(await visit(replaced, projectDirectory(), "alice")).toEqual(on);
+            expect(await end(replaced)).toEqual(["alice"]);
+        } finally {
+            delete process.env.EIDNARA_TEST_TOAST_MS;
+            reads.mockRestore();
+            names.mockRestore();
+            call.mockRestore();
+            moduleTransport.configurePrincipal(undefined);
         }
     });
 
@@ -663,12 +875,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             const status = registrations.commandHandlers.get("eidnara-status");
             await status?.("", { ...ctx, hasUI: false });
             await status?.("", { ...ctx, hasUI: true });
-            // The session stores the text, so the file has no directory in it. The line on memory that a file turned off stays ahead.
+            // The session stores the text, so the file has no directory in it.
             expect(texts).toHaveLength(1);
-            expect(texts[0]?.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toEndWith(
-                ` ${files.said("eidnara.jsonc")}`,
+            const name = "eidnara.jsonc";
+            const stored = saidWhileOff(files, files.said(name), { user: name, project: name });
+            expect(texts[0]?.match(/^\*\*Memory:\*\* (.*)$/m)?.[1]).toBe(stored);
+            const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", name);
+            const shown = saidWhileOff(files, files.said(file), { user, project: file });
+            expect(drawn).toContain(` ${shown} `);
+            expect(drawn.includes("nothing you say in this session is stored")).toBe(
+                shown.includes("nothing you say in this session is stored"),
             );
-            expect(drawn).toContain(` ${files.said(file)} `);
             // In the home directory, which is no project here, nothing is ever taken.
             const home = projectDirectory();
             writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), readFileSync(file));
@@ -746,6 +963,42 @@ describe("Pi daemon transport across runtime teardown", () => {
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    it("the status says who compacts where the agent has its drops alone, and the flush stays off", async () => {
+        const said =
+            "Eidnara makes no summary here; the agent can drop tool output, and Pi compacts.";
+        const off = `**Compaction:** disabled (${NO_SUMMARIZER_CAUSE}).`;
+        const edits = { compaction: { edits: true } };
+        const named = { ...edits, history_summarizer: { model: "test/model" } };
+        for (const [applied, since, compaction] of [
+            ["eidnara", edits, said],
+            ["native", edits, off],
+            // The daemon folds by what the file names since Pi's start, and keeps to the key behind a refused one.
+            ["eidnara", named, off],
+            ["eidnara", { ...edits, mistyped: 1 }, said],
+        ] as const) {
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async () => ({ summary: `fold authority ${applied}; user config none; session s` }),
+            );
+            try {
+                const { registrations, shutdown } = await registeredHandlers(edits);
+                const file = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+                writeFileSync(file, JSON.stringify(since));
+                const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+                (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+                const ctx = captureContext({});
+                for (const command of ["eidnara-status", "eidnara-flush"])
+                    await registrations.commandHandlers.get(command)?.("", ctx);
+                expect(appendEntry.mock.calls.map(([, { text }]) => text)).toEqual([
+                    expect.stringContaining(`## Eidnara Status\n\n${compaction}`),
+                    `Unavailable: Eidnara compaction is disabled (${NO_SUMMARIZER_CAUSE}).`,
+                ]);
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
         }
     });
 
@@ -1547,6 +1800,72 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Rejects a notice in the session that the screen went on to, and one behind an answer that names no correction.
+    it("tells what became of a correction in the session where it was said, and in no other", async () => {
+        const [replaced, stands] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answer = { state: "ready", replaced: [replaced], not_replaced: [stands] };
+        const notice = [
+            "Memory replaced this rule with what you said:",
+            replaced,
+            "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+            stands,
+        ].join("\n");
+        const next = Promise.withResolvers<unknown>();
+        const replies: unknown[] = [next.promise];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method !== "memory.capture.next") return { state: "accepted" };
+                return replies.shift() ?? { state: "ready" };
+            },
+        );
+        const logged = everyLogCall(spyOn);
+        try {
+            const { agentEnd, registrations } = await agentEndHandler();
+            const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            const turn = async (context: typeof ctx) => {
+                await agentEnd({}, context);
+                await __test.settleMemoryCapture();
+            };
+            await sessionStart({ reason: "startup" }, ctx);
+            await agentEnd({}, ctx);
+            const { getSessionId } = ctx.sessionManager;
+            ctx.sessionManager.getSessionId = () => "another-session";
+            next.resolve(answer);
+            await __test.settleMemoryCapture();
+            ctx.sessionManager.getSessionId = getSessionId;
+            await turn(ctx);
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+
+            replies.push(answer);
+            await turn(ctx);
+            const shown = [[notice, "warning"]];
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // Print mode has no UI: the log alone has it.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            replies.push(answer);
+            await turn(headless);
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+
+            // An answer to a run without a UI is for the next terminal, and for none that came on meanwhile.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+            const line = [`[eidnara][pi] ${notice}`];
+            const lines = logged.calls.filter(([said]) => said === line[0]);
+            expect(lines).toEqual([line, line, line, line]);
+        } finally {
+            logged.restore();
+            call.mockRestore();
+        }
+    });
+
     it("tells a session of its own rejected rule alone where another one's work ends after its start", async () => {
         const left = `mem_${"a".repeat(32)}`;
         const own = `mem_${"b".repeat(32)}`;
@@ -1757,6 +2076,57 @@ describe("Pi daemon transport across runtime teardown", () => {
             ]);
         } finally {
             delete shown[UNREAD_NOTICE_SHOWN];
+            call.mockRestore();
+        }
+    });
+
+    // Rejects an extension that wraps the executor and keeps what it reports, which still compiles.
+    it("hands the daemon what Pi says an extraction took", async () => {
+        const submitted: unknown[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, body }) => {
+                if (method === "memory.capture") return { state: "accepted" };
+                if (method === "memory.capture.submit") {
+                    submitted.push(body);
+                    return { state: "processed" };
+                }
+                if (submitted.length > 0) return { state: "ready" };
+                return {
+                    state: "work",
+                    lease: "a".repeat(32),
+                    model: "openai/gpt-6",
+                    system: "Extract facts.",
+                    prompt: "A fact.",
+                    max_output_tokens: 8192,
+                    max_output_bytes: 131072,
+                    max_duration_ms: 90000,
+                };
+            },
+        );
+        const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+        const modelRegistry = {
+            find: () => model,
+            getApiKeyAndHeaders: async () => ({ ok: true }),
+            streamSimple: () => ({
+                async *[Symbol.asyncIterator]() {
+                    yield { type: "text_delta", delta: "{}" };
+                },
+                result: async () => ({
+                    provider: "openai",
+                    model: "gpt-6",
+                    stopReason: "stop",
+                    usage: { input: 31, output: 17, cacheRead: 5, cacheWrite: 2 },
+                }),
+            }),
+        };
+        try {
+            const { agentEnd } = await agentEndHandler();
+            await agentEnd({}, { ...captureContext({}), modelRegistry });
+            await __test.settleMemoryCapture();
+            expect(submitted).toMatchObject([
+                { output: "{}", usage: { input: 31, output: 17, cache_read: 5, cache_write: 2 } },
+            ]);
+        } finally {
             call.mockRestore();
         }
     });
@@ -6872,19 +7242,23 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers the prompt /eidnara-aug sends under no user role in a session with no interface", async () => {
+    it("sends, records and offers nothing for /eidnara-aug in a session with no interface", async () => {
         const { offered, call } = captureCalls();
-        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+        const { registrations, ctx, aug, records, runner } = await augExtension(
             { ok: true, assistantText: "Memory context.", durationMs: 1 },
             false,
         );
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
         try {
-            branch.push(userEntry("sent", await aug("tidy the README")));
+            await expect(aug("tidy the README")).rejects.toThrow("/eidnara-aug sent nothing");
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
-            expect(records()).toEqual([{ entry: "sent", at: expect.any(Number) }]);
+            expect(offered).toEqual([]);
+            expect(records()).toEqual([]);
         } finally {
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
             call.mockRestore();
             runner.mockRestore();
         }
@@ -7137,14 +7511,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                 // The drain that finds nothing pending keeps the status.
                 expect(setStatus).toHaveBeenLastCalledWith(
                     "eidnara-capture",
-                    "Memory capture: refused, session of another folder",
+                    "Memory capture: refused for this session",
                 );
             }
             const notified = ctx.ui.notify.mock.calls as unknown as Array<[string, string]>;
-            const told = notified.filter(([text]) => text.includes("belongs to another folder"));
+            const told = notified.filter(([text]) =>
+                text.includes("for another folder, or under another name"),
+            );
             expect(told).toEqual([
                 [
-                    "This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session.",
+                    "Eidnara took what was said in this session earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session.",
                     "warning",
                 ],
             ]);
@@ -7173,7 +7549,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await agentEnd({}, ctx);
                 await __test.settleMemoryCapture();
             };
-            const refused = "Memory capture: refused, session of another folder";
+            const refused = "Memory capture: refused for this session";
             await turn();
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
 
@@ -7211,7 +7587,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             ctx.sessionManager.getSessionId = () => session;
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            const refused = "Memory capture: refused, session of another folder";
+            const refused = "Memory capture: refused for this session";
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);
 
             // The next session's first drain ends before its first checkpoint.
@@ -7254,7 +7630,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             const home = captureContext({ model: { provider: "openai", id: "test" }, setStatus });
             const away = { ...home, cwd: elsewhere };
             const prompt = { prompt: "Go on.", systemPrompt: "", systemPromptOptions: {} };
-            const refused = "Memory capture: refused, session of another folder";
+            const refused = "Memory capture: refused for this session";
             await agentEnd({}, away);
             await __test.settleMemoryCapture();
             expect(setStatus).toHaveBeenLastCalledWith("eidnara-capture", refused);

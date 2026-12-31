@@ -10,16 +10,22 @@
 
 mod support;
 
+#[path = "portable_gateway/bytes_in_common.rs"]
+mod bytes_in_common;
 #[path = "portable_gateway/captured.rs"]
 mod captured;
 #[path = "portable_gateway/captures.rs"]
 mod captures;
+#[path = "portable_gateway/class_in_workspace.rs"]
+mod class_in_workspace;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/config_log.rs"]
 mod config_log;
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/data_root.rs"]
+mod data_root;
 #[path = "portable_gateway/dependency.rs"]
 mod dependency;
 #[path = "portable_gateway/draws.rs"]
@@ -58,6 +64,10 @@ mod read;
 mod recovery;
 #[path = "portable_gateway/reserved_rows.rs"]
 mod reserved_rows;
+#[path = "portable_gateway/resumed.rs"]
+mod resumed;
+#[path = "portable_gateway/resumed_task.rs"]
+mod resumed_task;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 #[path = "portable_gateway/seed_keys.rs"]
@@ -372,13 +382,17 @@ impl Daemon {
         assert_eq!(self.ended_connections().await, count);
     }
 
+    /// The kernel store's file.
+    fn kernel_file(&self) -> PathBuf {
+        let root = self.fixture.root();
+        root.join("eidnara/context/kernel/kernel.sqlite")
+    }
+
     /// The commit log's producer, actor and cause of the commit that created `object_id`, and the object that
     /// superseded it, read from the kernel's store.
     fn stored(&self, object_id: &str) -> (String, String, String, Option<String>) {
         let store = rusqlite::Connection::open_with_flags(
-            self.fixture
-                .root()
-                .join("eidnara/context/kernel/kernel.sqlite"),
+            self.kernel_file(),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .expect("the kernel's store opens");
@@ -608,16 +622,21 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 /// host of that version reads the line it read before version 2 named one.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
-fn served() -> Value {
-    serde_json::from_str(SERVED).expect("a list")
-}
-
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
         {"source": "memory", "operations": ["find", "read"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
+}
+
+/// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
+fn served_to_tools(version: u32) -> Value {
+    let mut memory = json!({"source": "memory", "operations": ["find", "read"]});
+    if version == 2 {
+        memory["retention"] = json!("durable");
+    }
+    json!([memory])
 }
 
 /// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an

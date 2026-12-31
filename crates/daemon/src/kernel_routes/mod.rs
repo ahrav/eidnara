@@ -13,8 +13,10 @@ pub mod dispute;
 pub mod egress;
 pub mod eligibility;
 pub(crate) mod erase;
+mod export;
 pub mod health;
 pub mod ingest;
+pub(crate) mod kept_lists;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
@@ -36,7 +38,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::{UnitOutcome, UnitRunner};
 use crate::{HandlerCore, SessionBinding, StoreOpenPolicy, jittered_store_open_delay};
-pub(crate) use project::ProjectBinding;
+pub(crate) use project::{ProjectBinding, root_digest};
 pub use state::{ConflictReason, InvalidReason, KernelOutcome, UnavailableReason};
 
 /// Directory under the managed data directory holding `kernel.sqlite` and
@@ -142,6 +144,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// hands: it follows the Kernel history of the store a lookup reads, and
     /// the first lookup under another history starts it empty.
     chain_memo: chain_memo::ChainMemo,
+    /// The lists of deliverable rows that passes read last. Nothing clears them when the slot changes hands: a list
+    /// answers for the Kernel history it was read from alone.
+    kept_lists: kept_lists::KeptLists,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -166,6 +171,7 @@ impl KernelOpenCoordinator {
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
             chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
+            kept_lists: kept_lists::KeptLists::default(),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             #[cfg(test)]
             page_stage_observer: Mutex::new(None),
@@ -230,6 +236,10 @@ impl KernelOpenCoordinator {
 
     pub(crate) fn chain_memo(&self) -> &chain_memo::ChainMemo {
         &self.chain_memo
+    }
+
+    pub(crate) fn kept_lists(&self) -> &kept_lists::KeptLists {
+        &self.kept_lists
     }
 
     /// The last published health block; reads one atomic pointer.
@@ -857,7 +867,8 @@ pub(crate) async fn write_unit(
 
 const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
 
-/// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
+/// Asks `try_lock` until it answers or `stopped` holds. A mutex keeps its poison policy, and a stop leaves no waiter or
+/// guard behind.
 pub(crate) fn wait_write_gate<T>(
     stopped: &dyn Fn() -> bool,
     mut try_lock: impl FnMut() -> Option<T>,
@@ -879,7 +890,7 @@ pub(crate) fn stopped_write() -> PreparedOutcome {
     }
 }
 
-/// `kernel.read`, `kernel.chain` and `kernel.project.show` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
+/// `kernel.read`, `kernel.chain`, `kernel.project.show` and `kernel.project.export` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
 /// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
 /// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
 /// requires a deadline.
@@ -889,7 +900,7 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// cancel signal and kept for the request's length. The host joins the unit at cancel, route close and shutdown; a cancel, or the drop
 /// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
 /// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
-/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup and a project's count), so each of those statements ends
+/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup, a project's count and its export), so each of those statements ends
 /// with the request. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
 /// the unit starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that wait's
 /// next check once the bridge raises the interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining

@@ -292,7 +292,7 @@
         {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
-            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
+            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing; and a note that the agent writes in a session that names a person is served to that person's sessions alone, while one whose call says that it is for the project is served to every session",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -509,6 +509,30 @@
             ]
         },
         {
+            "path": "tests/shell-delete-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer within the wait, the command ends all the same, the note stays, and the next OpenCode deletes the session",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/history-edits-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "history edits where nobody but Pi summarizes (#2431): the same as history-edits-opencode in the Pi process with the built extension",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/drop-waiting-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",
@@ -568,6 +592,38 @@
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a later Pi session is given as the user's statement only what the user typed (#2290): not what a shell command printed, a file or a rule file held, the model answered or wrote with eidnara_memory, also under capture's label; and what the user typed is given also where the same words came first by another road",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same roads in OpenCode's own server, with its own tools and its own plugin",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/two-people-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/two-people-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same two people in OpenCode, each on a server of her own with its own plugin",
             "contract_refs": [
                 "U5-PORT"
             ]

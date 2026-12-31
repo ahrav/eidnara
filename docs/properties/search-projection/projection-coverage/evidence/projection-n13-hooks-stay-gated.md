@@ -104,12 +104,12 @@ scheduler record rather than duplicating lease/receipt rules.
 
 [n1]: ../../../../../../commons/docs/plans/2026-09-08-1614-feat-eidnara-rust-product-state-ownership-plan.md#L156-L169
 [plan]: ../../../../../../commons/docs/plans/2026-09-10-feat-eidnara-rp2-1-projection-coverage-plan.md#L54-L59
-[handler]: ../../../../../crates/daemon/src/lib.rs#L15460-L15501
-[dispatch]: ../../../../../crates/daemon/src/lib.rs#L16533-L16711
-[config]: ../../../../../crates/daemon/src/config.rs#L5400-L5455
-[keys]: ../../../../../crates/daemon/src/config.rs#L2553-L2680
-[facade]: ../../../../../crates/daemon/src/lib.rs#L13974-L13989
-[routes]: ../../../../../crates/daemon/src/lib.rs#L51976-L52016
+[handler]: ../../../../../crates/daemon/src/lib.rs#handle
+[dispatch]: ../../../../../crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes
+[config]: ../../../../../crates/daemon/src/config.rs#no_tier_can_enable_indexing_embedding_git_or_mural
+[keys]: ../../../../../crates/daemon/src/config.rs#ConfigKey
+[facade]: ../../../../../crates/daemon/src/lib.rs#handle_facade_value
+[routes]: ../../../../../crates/daemon/src/lib.rs#indexing_embedding_git_and_mural_are_unreachable_from_every_route_shape
 [scheduler]: ../../../../../crates/daemon/src/memory_classifier_scheduler.rs#L30-L33
-[bridge]: ../../../../../crates/daemon/src/lib.rs#L17590-L17685
+[bridge]: ../../../../../crates/daemon/src/lib.rs#scheduled_projects
 [acceptance]: ../catalog.md#projection-acceptance-situations-witnessed

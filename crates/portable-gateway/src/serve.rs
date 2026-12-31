@@ -58,12 +58,14 @@ pub const ANOTHER_BUILD: &str =
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
 /// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `denied` or the
-/// refusal word for a `write` or a `capture`; the refusal word, or the least coverage word among the reports of the
-/// sources it searched (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
+/// refusal word for a `write` or a `capture`; the refusal word, or the least coverage word among the sources that a Find
+/// asks for and the binding serves (`unavailable`, `partial` or `complete`; `denied` where the binding serves none of
+/// those it asks for); the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
-/// request:
+/// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
+/// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
@@ -167,7 +169,10 @@ async fn respond<D: Daemon>(
     let written = (output.write_all(&answered.line)).and_then(|()| output.flush());
     if written.is_ok() {
         let took = (gateway.clock)().saturating_duration_since(received.at);
-        note(log, &Note::answered(&answered, took, waited));
+        let mut line = Note::answered(&answered, took, waited);
+        let root = gateway.config.data_root.as_deref();
+        line.data_root = root.filter(|_| answered.outcome == "bound");
+        note(log, &line);
         note_another_build(gateway, log);
     }
     gateway.close_ended().await;
@@ -445,7 +450,8 @@ pub(crate) fn refused(request_id: Option<String>, fault: Fault) -> io::Result<An
     })
 }
 
-/// The least coverage among the sources a Find searched, `denied` where it searched none.
+/// The least coverage among the sources that a Find asks for and the binding serves, `denied` where the binding serves
+/// none of those it asks for.
 fn least(sources: &[SourceReport]) -> Coverage {
     let rank = |coverage: &Coverage| match coverage {
         Coverage::Partial { .. } => 1,
@@ -586,6 +592,8 @@ pub(crate) struct Note<'a> {
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_root: Option<&'a str>,
 }
 
 impl<'a> Note<'a> {
@@ -600,6 +608,7 @@ impl<'a> Note<'a> {
             cause: answered.cause,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
+            data_root: None,
         }
     }
 
@@ -613,6 +622,7 @@ impl<'a> Note<'a> {
             cause: None,
             duration_us: None,
             wait_us: None,
+            data_root: None,
         }
     }
 }

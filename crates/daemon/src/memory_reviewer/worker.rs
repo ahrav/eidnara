@@ -42,7 +42,7 @@ use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
@@ -145,6 +145,8 @@ pub struct SwitchedReview {
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
     pub(crate) capture_consent: UserConsent<CaptureWord>,
+    /// The daemon's routes, which hold when each project was restored last from an archive.
+    bindings: Arc<Mutex<RouteBindings>>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
@@ -172,6 +174,7 @@ impl SwitchedReview {
     pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,
+        bindings: Arc<Mutex<RouteBindings>>,
         review_reads: UserConsent<ReviewReads>,
         memory_by_root: MemoryByRoot,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
@@ -180,6 +183,7 @@ impl SwitchedReview {
         Self {
             producers: Some(producers),
             capture_consent,
+            bindings,
             review_reads,
             memory_by_root: Some(memory_by_root),
             claims_published,
@@ -854,6 +858,10 @@ impl Worker {
                 // A session review waits on up to four requests and a pass reviews one project after another, so the pass outlasts one evaluation's lifetime: each review restates that a switched project is under review and evaluates the owner's record again, which is what admits fact sets meanwhile.
                 self.status.set_switched_review(true);
                 let _ = self.recorded_gate(&kernel).await;
+                let last_restore = LastRestore {
+                    bindings: Arc::clone(&self.switched.bindings),
+                    digest: root.project_digest.clone(),
+                };
                 let detected = super::change_detection::pass(
                     &kernel,
                     &self.store,
@@ -863,6 +871,7 @@ impl Worker {
                     super::change_detection::PassSettings {
                         moment,
                         consent: &self.switched.capture_consent,
+                        last_restore: &last_restore,
                         review_reads: &self.switched.review_reads,
                         status: &self.status,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),

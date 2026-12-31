@@ -39,11 +39,16 @@ import {
 export interface MemoryContest {
     memory: string;
     excerpt?: string;
+    /** Present where the excerpt ends in the ellipsis of its own cut. */
+    isCut?: true;
 }
 
 export interface MemorySearchResult {
     source: "memory";
+    /** The memory's stored text. */
     content: string;
+    /** Decision rationale served alongside the stored text; lexical ranking scores it, so renderers that show ranked text include it. That of a finding is its evidence. */
+    rationale?: string;
     score: number;
     /** Kernel object id of the memory (`mem_<32hex>`). */
     objectId: string;
@@ -66,8 +71,6 @@ export interface MemorySearchResult {
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
     changedBy?: MemoryChange;
-    /** The rationale of a finding, which `content` then leaves out. */
-    evidence?: string;
 }
 
 /** A labeled row whose `changed_by` holds `effect` `replaced` or `moot`, a string `session`, and a string `message` supplies `effect`, and `memory` when the record names the row of the user's later sentence as a string. */
@@ -202,7 +205,7 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 }
 
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
-export const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+export const CAPTURE_LABEL = /^(?:(?<typed>User stated)|Relayed text|Assistant reported): /;
 
 /** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
 export const PASTED_LABEL = /^From a user message: /;
@@ -260,6 +263,13 @@ export function contestExcerpt(text: string): string {
         const quoted = JSON.stringify(shown);
         if (Buffer.byteLength(quoted, "utf8") <= CONTEST_EXCERPT_BYTES || kept === 0) return quoted;
     }
+}
+
+/** The excerpt of a contesting text, and whether it lacks a part of it. A text can end in an ellipsis of its writer's, so the excerpt's own end does not tell. */
+function excerptOf(text: string): Pick<MemoryContest, "excerpt" | "isCut"> {
+    const excerpt = contestExcerpt(text);
+    const whole = text.split(UNICODE_WHITESPACE).filter(Boolean).join(" ");
+    return JSON.parse(excerpt) === whole ? { excerpt } : { excerpt, isCut: true };
 }
 
 /** The longest ID of a memory named by a row's record that is shown verbatim (host wire protocol, section 7.9). */
@@ -323,6 +333,27 @@ export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefin
     } catch {
         return undefined;
     }
+}
+
+/**
+ * The commit that first stored the statement of the row, where a person typed it and it is served with no label;
+ * `undefined` for any other row. It is the row's own commit but where capture wrote the statement anew under another id,
+ * since a contest was recorded or lifted, or the words were typed again (`rewrite_statement` of the daemon's
+ * `memory_capture.rs`): that record names it, and one that names no earlier commit tells nothing.
+ * An agent's revision can keep capture's lineage, record and words, and always has the label, as does a statement that
+ * capture wrote anew because it ended or no longer applies.
+ */
+export function typedStatementSeq(row: ReadRow): number | undefined {
+    const record = row.labeled ? undefined : captureRecordOf(row);
+    if (!record || !row.decision?.payload.summary.match(CAPTURE_LABEL)?.groups?.typed)
+        return undefined;
+    const own = row.object.created_commit_seq;
+    const { contested_by: contest, stated_seq } = record;
+    if (contest == null && stated_seq == null) return own;
+    const holder = contest ?? record;
+    const seq = isRecord(holder) ? holder.stated_seq : undefined;
+    const isEarlier = typeof seq === "number" && Number.isSafeInteger(seq) && seq > 0 && seq < own;
+    return isEarlier ? seq : undefined;
 }
 
 /** Reads `record`, the row's `captureRecordOf`: the state of the work that it classes `current_work`. A rationale that does not name capture as its source is no such record. */
@@ -460,7 +491,7 @@ export async function resolveContests(args: {
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {
             result.contestedBy = {
                 memory: result.contestingMemoryId,
-                excerpt: contestExcerpt(row.decision.payload.summary),
+                ...excerptOf(row.decision.payload.summary),
             };
         }
     }
@@ -503,15 +534,11 @@ export function memoryResultFromRow(
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
     const work = workInProgressOf(row, captureRecordOf(row));
     const changedBy = decision ? changeOf(row, decision) : undefined;
-    const evidence =
-        decision?.decision_kind === FINDING_CATEGORY ? decision.payload.rationale : undefined;
     return {
         source: "memory",
+        content: decision?.payload.summary ?? "",
         // A hit can match in the rationale alone, or in what a capture's record says there, so the rationale renders too; the hit would otherwise display none of the matched terms and read as unrelated.
-        content:
-            decision?.payload.rationale && evidence === undefined
-                ? `${decision.payload.summary}\n${decision.payload.rationale}`
-                : (decision?.payload.summary ?? ""),
+        ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
@@ -524,7 +551,6 @@ export function memoryResultFromRow(
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
-        ...(evidence ? { evidence } : {}),
     };
 }
 

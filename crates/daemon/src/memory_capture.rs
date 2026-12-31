@@ -9,6 +9,7 @@ pub(crate) mod cite;
 mod deleted;
 mod failures;
 mod head;
+mod held;
 mod native;
 mod queue_health;
 mod reading;
@@ -17,13 +18,16 @@ pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
+pub(crate) use deleted::RETAINED_BYTES_BOUND as DELETED_SESSIONS_BYTES_BOUND;
+pub(crate) use deleted::{CommitGate, DeletedSessions};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
-pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
+pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
+pub(crate) use held::{Hold, RouteHold, Shown, hold_budget, lock_hold};
+use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
 #[cfg(test)]
@@ -51,7 +55,7 @@ use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
-    ToldGivenUp,
+    ToldGivenUp, queue_project,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -60,7 +64,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::served_text::served;
+use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
@@ -91,12 +95,14 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, the quotations of dropped links, the ids of deleted sessions,
+/// and what waits for a pass.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
-    + native::RETAINED_BYTES_BOUND;
+    + native::RETAINED_BYTES_BOUND
+    + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
 /// was counted for. Within one process a later message always stands above it.
@@ -750,7 +756,12 @@ pub struct CapturedMessage {
     pub given_way: Vec<(String, String)>,
     /// The validated repeat targets that were matched to only part of the final quotation.
     repeated_parts: Vec<RepeatPart>,
+    /// The targets that quotations would replace or retire if they were whole statements with standing.
+    unlinked: Vec<Unlinked>,
 }
+
+/// A quotation, and a memory that it names as replaced and cannot replace.
+type Unlinked = (String, String);
 
 #[derive(Clone)]
 struct RepeatPart {
@@ -1154,10 +1165,16 @@ fn parse_capture_batch(
             let evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
+            let mut unlinked = Vec::new();
             if message.role == CaptureRole::User {
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
-                    if !has_standing(message.own_id, &prose, memory) {
+                    let has_standing = has_standing(message.own_id, &prose, memory);
+                    // The release below turns what other words than a whole statement replace into contests.
+                    if !(has_standing && states(index, memory)) {
+                        unlinked.extend(dropped_links(memory, message, &prose, existing));
+                    }
+                    if !has_standing {
                         clear_links(memory, existing);
                     }
                 }
@@ -1206,6 +1223,7 @@ fn parse_capture_batch(
                 evidence,
                 given_way,
                 repeated_parts,
+                unlinked,
             })
         })
         .collect())
@@ -1806,6 +1824,69 @@ fn release_unsupported_targets(
     released
 }
 
+/// The replacements that `memory`, a quotation that is no whole statement with standing, would make if it were one. Words that are not the user's
+/// own correct nothing, nor does a question, and a link that fails another check of a replacement is that of no
+/// correction. The links are checked on a copy, which claims no target.
+fn dropped_links(
+    memory: &CapturedMemory,
+    source: &CaptureMessage,
+    prose: &Prose<'_>,
+    existing: &[ExistingCaptureMemory],
+) -> Vec<Unlinked> {
+    let is_users = speaks_for_user(memory) && prose.holds_in_user_prose(&memory.quote);
+    if memory.replaces.is_none() || !is_users || !states_on(&source.text, memory.quote.trim()) {
+        return Vec::new();
+    }
+    let mut checked = memory.clone();
+    release_unsupported_targets(
+        std::slice::from_mut(&mut checked),
+        source,
+        existing,
+        &BTreeSet::new(),
+        &|_| true,
+        &mut Vec::new(),
+    );
+    let targets = checked.replaces.into_iter().chain(checked.also_replaces);
+    targets.map(|id| (memory.quote.clone(), id)).collect()
+}
+
+/// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
+/// next word that ends one says whether the sentence asks: a word that closes on a terminator, with any marks behind that.
+/// A dot in a version, a name or an abbreviation that [`is_abbreviation`] knows ends none, but behind a dotted
+/// abbreviation a capital letter opens a new sentence, so the proper noun of "5 p.m. Tuesday?" is read as one. A line feed
+/// ends a sentence where the next line is blank, is a list item or opens with a capital letter; ahead of another line it
+/// wraps one in its middle. An ellipsis reads as an end, and so does a dot that ends a word of code.
+fn states_on(text: &str, quote: &str) -> bool {
+    let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
+    let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
+    let ends = |word: &str, behind: &str| {
+        let is_new = behind.trim_start().starts_with(char::is_uppercase);
+        let is_dotted = word.matches('.').count() > 1;
+        word.trim_end_matches(is_mark).ends_with(is_terminator)
+            && (asks(word) || (is_new && is_dotted) || !is_abbreviation(word, behind))
+    };
+    let opens = |line: &str| {
+        let line = line.trim_start();
+        line.is_empty() || is_list_item(line) || line.starts_with(char::is_uppercase)
+    };
+    let last = quote.split_whitespace().next_back().unwrap_or_default();
+    let asks_on = |(at, _): (usize, &str)| {
+        let behind = &text[at + quote.len()..];
+        let is_end =
+            |&(at, _): &(usize, &str)| opens(behind[at + 1..].lines().next().unwrap_or_default());
+        let end = behind.match_indices('\n').take(1024).find(is_end);
+        let behind = &behind[..end.map_or(behind.len(), |(at, _)| at)];
+        let mut read = 0;
+        let mut words = behind.split_inclusive(parts).take(1024);
+        let closes = words.find(|word| {
+            read += word.len();
+            ends(word, &behind[read..])
+        });
+        !ends(last, behind) && closes.is_some_and(asks)
+    };
+    paragraph_reads_as_statement(quote) && !text.match_indices(quote).any(asks_on)
+}
+
 /// The target shapes one memory may carry: further targets only beside a
 /// replacement, and a duplicate target beside neither. Extraction and
 /// publication of a stored plan apply this one rule.
@@ -2112,11 +2193,12 @@ fn source_digest(message: &crate::wire::IngressMessage) -> [u8; 32] {
 
 /// `id` names the fragment by its place in a source with the digest `source`. What is stored of
 /// a fragment depends on the text beside it, so a change anywhere in the source offers each of
-/// its fragments again; the store answers an unchanged one as a replay.
-fn fragment_digest(id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
+/// its fragments again; the store answers an unchanged one as a replay. What one project passes over behind its restore
+/// another one takes, so the digest is of the queue `project` too.
+fn fragment_digest(project: &str, id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
-    for part in [id.as_bytes(), role.as_bytes(), source] {
+    for part in [project.as_bytes(), id.as_bytes(), role.as_bytes(), source] {
         hash.update((part.len() as u64).to_le_bytes());
         hash.update(part);
     }
@@ -2134,10 +2216,18 @@ struct SessionCaptureMemo {
     order: VecDeque<FragmentDigest>,
 }
 
+/// A session by its project too, as what the process holds for capture names it, but for the memo of failed commands and
+/// the named files: another project's session of the same id is another conversation, which a deletion that was not for it
+/// leaves. The project's part holds no `:` ([`queue_project`]), so no two sessions have one name.
+fn session_in(queue: &str, session: &str) -> String {
+    format!("{}:{session}", queue_project(queue))
+}
+
 /// The memo suppresses replayed fragments already accepted by the store.
 /// Evicted digests replay if they reappear.
 #[derive(Default)]
 pub(crate) struct CaptureCheckpointMemo {
+    /// By [`session_in`], as is each `session` that names one of them alone.
     sessions: HashMap<String, SessionCaptureMemo>,
     order: VecDeque<String>,
     next_epoch: u64,
@@ -2244,15 +2334,23 @@ impl CaptureCheckpointMemo {
         }
     }
 
-    pub(crate) fn remove_session(&mut self, session: &str) {
-        if self.sessions.remove(session).is_some() {
-            self.order.retain(|kept| kept != session);
+    /// Lets go of the session's memo in each of `projects`.
+    pub(crate) fn remove_session(&mut self, session: &str, projects: &BTreeSet<String>) {
+        for project in projects {
+            let session = session_in(project, session);
+            self.sessions.remove(&session);
+            self.order.retain(|kept| *kept != session);
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn session_len(&self, session: &str) -> usize {
-        self.sessions.get(session).map_or(0, |memo| memo.seen.len())
+    pub(crate) fn session_len(&self, project: &str, session: &str) -> usize {
+        (self.sessions.get(&session_in(project, session))).map_or(0, |memo| memo.seen.len())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pins_for_test(&self) -> Vec<u32> {
+        self.sessions.values().map(|memo| memo.pinned).collect()
     }
 }
 
@@ -2269,7 +2367,7 @@ impl Drop for MemoPin {
     /// Runs also while a holder that met the poisoned memo unwinds, where a second panic would end the process.
     fn drop(&mut self) {
         let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
-        memo.release(&self.session, self.epoch);
+        memo.release(&session_in(&self.project, &self.session), self.epoch);
         memo.settle(&self.project);
     }
 }
@@ -2382,6 +2480,15 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
+/// The queues that hold what the route's session captured: [`capture_project`], and for a root that was gone at its bind
+/// the queue of the directory's own name, which took the messages while the directory stood.
+pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
+    let named = binding.kernel_project.named.as_deref().cloned();
+    let mut queues = vec![capture_project(binding)];
+    queues.extend(named.map(|named| named.read_by(binding.principal.as_deref()).reader_key()));
+    queues
+}
+
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
 /// together. The plugins give the whole call 15 seconds.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
@@ -2410,9 +2517,11 @@ pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
     consent: UserConsent<CaptureWord>,
+    last_restore: switch::LastRestore,
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
+    queues: Vec<String>,
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
@@ -2424,9 +2533,11 @@ impl CaptureCheckpoint {
     pub(crate) async fn run(self) -> usize {
         let Self {
             consent,
+            last_restore,
             store,
             commit_gate,
             project,
+            queues,
             harness,
             pin,
             fragments,
@@ -2443,17 +2554,21 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
+            let kept = session_in(&project, &session);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
             // behind it. Its passes offer the same again, at the price of their copies.
-            if deleted.contains(&session)
+            if deleted.contains_in(&session, &queues)
                 || !memo
                     .lock()
                     .expect("capture memo mutex")
-                    .matches(&session, epoch)
+                    .matches(&kept, epoch)
             {
                 return 0;
             }
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return 0;
+            };
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
@@ -2485,7 +2600,7 @@ impl CaptureCheckpoint {
             }
             let mut memo = memo.lock().expect("capture memo mutex");
             for digest in accepted {
-                memo.insert(&session, epoch, digest);
+                memo.insert(&kept, epoch, digest);
             }
             enqueued
         })
@@ -2495,6 +2610,13 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
+    /// The last restore of the project that the route of `binding` serves.
+    pub(crate) fn last_restore(&self, binding: &SessionBinding) -> switch::LastRestore {
+        let digest = binding.kernel_project.digest().to_owned();
+        let bindings = Arc::clone(&self.bindings);
+        switch::LastRestore { bindings, digest }
+    }
+
     /// Checkpoints admitted raw text before any transform can fold it away.
     /// Reasoning/tool blocks and synthetic summaries never enter extraction.
     ///
@@ -2517,6 +2639,8 @@ impl HandlerCore {
     /// plugin's own derivation is authoritative there; a daemon copy would
     /// enqueue different text for the same message id and store scaffolding as
     /// user statements.
+    ///
+    /// A transient answer ([`crate::transient`]) is no source.
     ///
     /// Each retained fragment, headers and buffers included, and the text it is cut
     /// from are charged to `reserve` before they are copied, so detached checkpoints
@@ -2549,12 +2673,14 @@ impl HandlerCore {
             )
         };
         let project = capture_project(binding);
+        let session = session_in(&project, &binding.session);
         let mut fragments = Vec::new();
         let mut refused = false;
         let epoch = {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             for (index, message) in request.messages.iter().enumerate().skip(start) {
                 if message.ck.role != "assistant"
+                    || request.transient_answers.include(&message.mid)
                     || !native_role_is_a_source(index)
                     || message.ck.meta.synthetic
                     || message.ck.meta.summary
@@ -2573,8 +2699,9 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    let digest = fragment_digest(id, role, &revision);
-                    if memo.contains(&binding.session, &digest) {
+                    // By the queue too: another person's session of the same id can hold an equal message here.
+                    let digest = fragment_digest(&project, id, role, &revision);
+                    if memo.contains(&session, &digest) {
                         return Ok(());
                     }
                     let charge = reserve
@@ -2612,15 +2739,17 @@ impl HandlerCore {
                 return None;
             }
             memo.admit(&project);
-            memo.epoch(&binding.session)
+            memo.epoch(&session)
         };
         Some(CaptureCheckpoint {
             consent: self
                 .capture_consent
                 .for_session(&binding.config.session_keys),
+            last_restore: self.last_restore(binding),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
+            queues: capture_queues(binding),
             harness: binding.harness.clone(),
             pin: MemoPin {
                 memo: Arc::clone(&self.capture_memo),
@@ -2738,14 +2867,19 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let project = capture_project(&binding);
-        let harness = binding.harness.clone();
+        let queue = Arc::new(Queue {
+            project: capture_project(&binding),
+            queues: capture_queues(&binding),
+            harness: binding.harness.clone(),
+            session,
+            consent: (self.capture_consent).for_session(&binding.config.session_keys),
+        });
         let gate = Arc::clone(&self.capture_commit_gate);
-        let consent = self
-            .capture_consent
-            .for_session(&binding.config.session_keys);
-        // Session deletion sweeps under the same gate and leaves the session's id there. So none
-        // comes between two messages of a batch, and a batch behind one stores nothing.
+        let last_restore = self.last_restore(&binding);
+        let hold = self.route_hold(channel).unwrap_or_default();
+        let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
+        // Session deletion sweeps under the same gate and leaves the session's id there, with the projects it was for. So
+        // none comes between two messages of a batch, and a batch behind one of the route's project stores nothing.
         //
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
@@ -2755,9 +2889,9 @@ impl HandlerCore {
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = word_for_a_hand_in(&consent);
+            let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains(&session) {
+            if deleted.contains_in(&queue.session, &queue.queues) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2767,29 +2901,24 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return respond(json!({"state":"disabled"}));
+            };
+            let mut offered: Vec<Offered> = offered
+                .map(|(message, beside)| Offered {
+                    queue: Arc::clone(&queue),
+                    message,
+                    beside,
+                    charge: None,
+                })
+                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
+                .collect();
+            if !tools.is_empty() {
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+            }
             let mut accepted = Vec::new();
-            for (message, beside) in offered {
-                if !read_from.takes(beside.said_at_ms) {
-                    continue;
-                }
-                match store.enqueue_memory_capture_fragment(
-                    CaptureSource {
-                        project: &project,
-                        harness: &harness,
-                        session_id: &session,
-                        message_id: &message.id,
-                        role: match message.role {
-                            CaptureRole::User => "user",
-                            CaptureRole::Assistant => "assistant",
-                        },
-                        text: &message.text,
-                    },
-                    BesideFragment {
-                        lead: &beside.lead,
-                        tail: &beside.tail,
-                    },
-                    now_ms(),
-                ) {
+            for offered in &offered {
+                match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -2926,8 +3055,9 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
-    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// What the user's file says of capture now, for a status that they asked for. There is no word for a session whose id
+    /// was deleted, for whichever project, whatever the file says: capture takes nothing of it there, and the status does
+    /// not tell a session of another project apart, which is captured. The look can wait for a disk, and the gate for a
     /// writer, so both run off the workers.
     pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
         let session = request.get("session_id").and_then(Value::as_str);
@@ -2945,12 +3075,19 @@ impl HandlerCore {
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
-    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"refused"`,
+    /// with a look or without, where the store keeps a capture identity of the session that keeps its messages out here: under
+    /// another project where the store holds transform lineage of the session on that other project or holds no transform
+    /// lineage row for the session, under a principal the route does not name, or under none where the route names one. It
+    /// is nothing where the store does not answer that. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
-    /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// took no look says neither, and neither does one of a deleted session, which is told none of the words but `"off"`,
+    /// `"refused"` among them, where the gate names it as deleted for the route's project: the gate is asked ahead of the
+    /// store, off the workers, since it can wait for a writer. A session with other keys than the daemon's, or whose
+    /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so it is told neither that capture is on nor that nobody could tell. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
-    pub(crate) fn capture_says(
+    pub(crate) async fn capture_says(
+        &self,
         looked: Option<CaptureWord>,
         store: &MemoryStore,
         binding: &SessionBinding,
@@ -2961,6 +3098,17 @@ impl HandlerCore {
             || !capture_enabled(binding);
         if is_off {
             return Some("off");
+        }
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let (session, queues) = (binding.session.clone(), capture_queues(binding));
+        let not_deleted = move || {
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            (!deleted.contains_in(&session, &queues)).then_some(())
+        };
+        kernel_routes::blocking(not_deleted).await.ok().flatten()?;
+        let project = capture_project(binding);
+        if store.refuses_capture_of(&binding.session, &project).ok()? {
+            return Some("refused");
         }
         match looked? {
             CaptureWord::Yes { models, .. } => {
@@ -3448,7 +3596,11 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
+        let native = self.native.lock().expect("native capture leases mutex");
+        let erases = native.erases;
+        let links = native.unlinked.iter().filter(|held| held.0 == job.rowid);
+        let unlinked: Vec<_> = links.map(|held| held.2.clone()).collect();
+        drop(native);
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -3495,6 +3647,7 @@ impl CaptureWork {
             self.pasted_text.enabled(),
             time,
             &mut reasons,
+            &unlinked,
         );
         #[cfg(test)]
         step_for_test(&self.native, "hold");
@@ -3510,18 +3663,18 @@ impl CaptureWork {
                 .forget_reading(job.rowid);
             return Ok(Published::Recovered);
         }
-        let (receipt, repeated) = match committed {
+        let (receipt, told) = match committed {
             Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
         }
-        if !repeated.is_empty() {
+        if !told.is_empty() {
             self.native
                 .lock()
                 .expect("native capture leases mutex")
-                .hold_repeats(job, repeated, erases);
+                .hold(job, told, erases);
         }
         if self
             .store
@@ -5179,9 +5332,9 @@ fn is_terminator(ch: char) -> bool {
     closes_sentence(ch) || OTHER_TERMINATORS.contains(&ch)
 }
 
-/// A character that breaks a line: the line feed and carriage return a
-/// paragraph's lines are joined by, and the other vertical separators.
-fn is_line_break(ch: char) -> bool {
+/// A character that breaks a line, in a paragraph and for the history's guard on
+/// headings (`decay_render`). `as_served` of `eval-core` holds a copy of the set.
+pub(crate) fn is_line_break(ch: char) -> bool {
     matches!(
         ch,
         '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
@@ -5884,6 +6037,13 @@ const BM25_B: f64 = 0.75;
 /// the reads that look alike are ranked alike, whatever secret they hold.
 /// `caps` counts stored bytes, so a longer secret can keep an older row out
 /// of a read.
+///
+/// A row whose id this build's scanner finds a secret in, or cannot read, is left
+/// out of every request, ahead of the ranking. A canonical request shows the id as
+/// stored, and the store refuses a plan that names it, so an answer to a compact one
+/// would lose what it says of the row. An earlier build stored such an id where a
+/// writer chose its own; this build's Kernel takes none, and the daemon's own ids are
+/// hashes.
 fn select_existing_memories(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -5985,8 +6145,10 @@ fn select_existing_memories(
         .filter_map(|row| Some((row, read.decisions.get(&row.object.object_id)?)))
         .chain(older)
         .filter(|(row, decision)| {
+            let id = &row.object.object_id;
             row.object.sensitivity == kernel::Sensitivity::Normal
                 && MEMORY_CATEGORY_ORDER.contains(&decision.decision_kind.as_str())
+                && served_or_none(id).is_some_and(|served| served == id.as_str())
         })
         .map(|(row, decision)| (row, decision, served(&decision.payload.summary)))
         .filter(|(_, _, summary)| summary.len() <= MAX_CAPTURE_MEMORY_BYTES + 32)
@@ -6213,7 +6375,7 @@ pub(crate) struct CaptureRationale {
     /// The writer of the row: capture's own source id on a capture row.
     #[serde(default)]
     source: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "wire_name")]
     lifetime: Option<Lifetime>,
     /// The span of the source message delivery shows before the statement.
     #[serde(default)]
@@ -7953,8 +8115,9 @@ fn capture_intent(
 /// on explicit search and the refusal is counted. Both commits wait for the
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 ///
-/// Beside the receipt it returns the rejected memories that a statement of the
-/// user in this commit repeats, once for each statement; a replayed receipt names none.
+/// Beside the receipt it returns the memories that the session of the source is
+/// to be told of ([`NamedMemory`]), once for each statement; a replayed receipt names none.
+/// `unlinked` holds the links that the parse of the source dropped.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7967,7 +8130,8 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<(kernel::CommitReceipt, Vec<RepeatedRule>), kernel::KernelError> {
+    unlinked: &[Unlinked],
+) -> Result<(kernel::CommitReceipt, Vec<NamedMemory>), kernel::KernelError> {
     let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
@@ -8062,6 +8226,7 @@ fn publish_captured_memories(
                 earlier: &earlier,
                 behind,
                 recorded,
+                unlinked,
                 notes: &notes,
             };
             write_captured_memories(envelope, &plan, reasons)
@@ -8080,13 +8245,13 @@ fn publish_captured_memories(
     if receipt.replayed {
         return Ok((receipt, Vec::new()));
     }
-    let CommitNotes { lines, repeated } = notes.into_inner();
+    let CommitNotes { lines, told } = notes.into_inner();
     for note in lines {
         reportln!("daemon: memory capture {note}");
         #[cfg(test)]
         LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
     }
-    Ok((receipt, repeated))
+    Ok((receipt, told))
 }
 
 /// What a commit tells beside its receipt.
@@ -8094,17 +8259,21 @@ fn publish_captured_memories(
 struct CommitNotes {
     /// Lines for the daemon's log.
     lines: Vec<String>,
-    /// The rejected memories a statement of the user repeats.
-    repeated: Vec<RepeatedRule>,
+    /// The memories that the session is told of.
+    told: Vec<NamedMemory>,
 }
 
-/// A rejected memory that a statement of the user repeats.
-struct RepeatedRule {
+/// A memory that a statement of the user names, and that its session is told of.
+struct NamedMemory {
+    /// The member of the answer that names it: `rejected_repeats` for a rejected memory that the statement repeats,
+    /// `replaced` for one that the commit superseded or retired, and `not_replaced` for one that a correction left as it was.
+    /// Whether that one still stands is asked when the session is answered ([`CaptureWork::look_at_left`]).
+    member: &'static str,
     memory: String,
-    /// The row that holds the statement.
+    /// The row that holds the repeat, empty in another member.
     row: String,
-    /// The first characters of the statement's quotation, as the Kernel stored it after redaction. The rejected memory
-    /// gives none of its own text.
+    /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
+    /// rejected memory gives none of its own text.
     start: Option<String>,
 }
 
@@ -8159,6 +8328,8 @@ struct Publication<'a> {
     behind: Option<&'a HashMap<(String, String), i64>>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
+    /// The links that the parse of the source dropped.
+    unlinked: &'a [Unlinked],
     notes: &'a std::cell::RefCell<CommitNotes>,
 }
 
@@ -8183,6 +8354,7 @@ fn write_captured_memories(
         earlier,
         behind,
         recorded,
+        unlinked,
         notes,
     } = plan;
     // The version is judged inside the commit, so a plan of another
@@ -8225,13 +8397,28 @@ fn write_captured_memories(
     // replaces, retires, or settles, and those the route's capture may not change.
     let mut passed_over = fixed.clone();
     // The statements this plan's replacements remove that were recorded
-    // beside a note, and the contested statements the user states again.
+    // beside a note, and the statements the user states again.
     let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
     }
+    let tell = |member, memory: &str, row: &str, start| {
+        notes.borrow_mut().told.push(NamedMemory {
+            member,
+            memory: memory.to_owned(),
+            row: row.to_owned(),
+            start,
+        });
+    };
+    // The memory that each quotation of a dropped link is stored as: settlement can have widened it, so it is the shortest
+    // one that holds the words, whether the loop writes that one or not.
+    let owner = |quote: &str| {
+        let holds = (output.memories.iter().enumerate()).filter(|(_, it)| it.quote.contains(quote));
+        let closest = holds.min_by_key(|(_, it)| it.quote.len());
+        closest.map(|(index, _)| index)
+    };
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -8268,6 +8455,7 @@ fn write_captured_memories(
         // the admission that rests on it.
         let attributed = stated && has_eligible_lifetime(memory);
         let standing = stated && outlives_its_task(memory);
+        let states_plan = attributed && memory.lifetime == Some(Lifetime::CurrentWork);
         // Validation at extraction refuses a duplicate that also replaces
         // and further targets beside no replacement; a stored plan of either
         // shape is refused here the same way.
@@ -8326,8 +8514,13 @@ fn write_captured_memories(
                     });
                 }
                 // `reaffirmed` queues a standing statement to settle a
-                // contest of the fact it repeats.
-                if standing {
+                // contest of the fact it repeats, or to be recorded as its
+                // newest. A plan settles no contest, so its repeat is queued
+                // only for live work in progress that holds none.
+                let repeats_plan = states_plan
+                    && (earlier.get(target))
+                        .is_some_and(|held| states_current_work(held) && !is_contested(held));
+                if standing || repeats_plan {
                     reaffirmed.push((target, &memory.content));
                 }
                 continue;
@@ -8356,9 +8549,11 @@ fn write_captured_memories(
         // rejected, and words no scan could tell from those, contest nothing and
         // are not approved.
         let cleared = rejected.is_none() && !unread;
-        // Each target with the live work in progress it names, which a
-        // whole statement of any class may end. Every target is judged
-        // before any is written.
+        let approves = attributed && cleared;
+        let records_approval = approves && approval == Approval::Record;
+        // Each target with the live work in progress it names, which only a
+        // whole statement may supersede, retire, or end. Every target is
+        // judged before any is written.
         let mut named = Vec::new();
         for (target, primary) in memory
             .replaces
@@ -8379,6 +8574,10 @@ fn write_captured_memories(
         }
         // A correction whose approval the Kernel refused is stored labeled.
         let labeled = attributed && approval == Approval::Refused;
+        // An approved statement classed `current_work` is a newer plan of the
+        // work it names and replaces it as a correction replaces a rule, so
+        // the earlier plan keeps no row that explicit search serves.
+        let newer_plan = states_plan && records_approval;
         // The approved targets a labeled correction leaves live. Each is
         // contested by the correction, so its line shows the user's newer
         // words.
@@ -8393,7 +8592,7 @@ fn write_captured_memories(
         for (target, primary, work, live) in named {
             let revision = checked_capture_target(envelope, project, output, target, true)?;
             match (work, revision) {
-                (Some(statement), Some(revision)) => {
+                (Some(statement), Some(revision)) if !newer_plan => {
                     ended.push((target, statement, revision));
                     captured.push(target);
                 }
@@ -8508,6 +8707,10 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
+            // A session is told which rule its user replaced, and work in progress is none, live or labeled.
+            if !earlier.get(target).is_some_and(states_current_work) {
+                tell("replaced", target, "", None);
+            }
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -8545,10 +8748,17 @@ fn write_captured_memories(
             });
         }
         for target in kept {
+            tell("not_replaced", target, "", None);
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
                 observation: id.to_owned(),
             });
+        }
+        // One that is kept out of memory corrects nothing.
+        for (quote, target) in unlinked {
+            if rejected.is_none() && owner(quote) == Some(index) {
+                tell("not_replaced", target, "", None);
+            }
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
@@ -8557,8 +8767,7 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let approves = attributed && cleared;
-        let statement = if approves && approval == Approval::Record {
+        let statement = if records_approval {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
                     .map_err(on_approval)?,
@@ -8570,11 +8779,19 @@ fn write_captured_memories(
             None
         };
         match &statement {
+            // The Kernel can also deny the approval without an error, under
+            // a mark on the record's source. The row would then be served
+            // labeled in the place of what it replaces.
             Some(statement) => {
-                kernel_routes::commit::admit_capture(envelope, id, Some(statement))
+                let outcome = kernel_routes::commit::admit_capture(envelope, id, Some(statement))
                     .map_err(on_approval)?;
+                if outcome == kernel::Outcome::Deny {
+                    return Err(on_approval(kernel::KernelError::AdmissionPolicy));
+                }
             }
-            None => kernel_routes::commit::admit_capture(envelope, id, None)?,
+            None => {
+                kernel_routes::commit::admit_capture(envelope, id, None)?;
+            }
         }
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
@@ -8582,8 +8799,7 @@ fn write_captured_memories(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
             if attributed {
-                let (memory, row) = (row.clone(), id.to_owned());
-                (notes.borrow_mut().repeated).push(RepeatedRule { memory, row, start });
+                tell("rejected_repeats", row, id, start);
             }
         }
         if unread {
@@ -8722,6 +8938,43 @@ mod tests {
         assert!(!is_settled(&contested));
     }
 
+    /// The class of a stored record is one of the wire names as a string, or
+    /// absent. An object that holds a name as its key, which the derived reader
+    /// of the class takes for it, is no live work in progress, so no newer plan
+    /// supersedes the row and no remark ends it.
+    #[test]
+    fn a_stored_class_of_another_type_is_no_live_work_in_progress() {
+        let stored = |rationale: Value| kernel::DecisionRow {
+            decision_id: "decision".to_string(),
+            object_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: None,
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "PROJECT_RULES".to_string(),
+            payload: kernel::DecisionPayload {
+                summary: "User stated: Deploy from main.".to_string(),
+                rationale: rationale.to_string(),
+            },
+            attribution: Default::default(),
+            created_commit_seq: 9,
+            sensitivity: kernel::Sensitivity::Normal,
+        };
+        let named = json!({"lifetime": "current_work"});
+        assert!(states_current_work(&stored(named)));
+        let keyed = json!({"lifetime": {"current_work": null}});
+        assert!(!states_current_work(&stored(keyed)));
+        // A record that does not parse has no class either, so each of these
+        // is read for another of its fields too.
+        for record in [
+            json!({"stated_seq": 3}),
+            json!({"stated_seq": 3, "lifetime": null}),
+        ] {
+            let read = capture_rationale(&stored(record));
+            assert_eq!((read.lifetime, read.stated_seq), (None, Some(3)));
+        }
+    }
+
     /// A parse in which every user quotation counts as a statement.
     /// [`parse_capture_batch`] for an extractor's answer alone, with no
     /// statement reading.
@@ -8768,8 +9021,9 @@ mod tests {
                 statement_scan: STATEMENT_SCAN,
             },
             reasons,
+            &[],
         )
-        .map(|(receipt, _)| receipt)
+        .map(|(receipt, ..)| receipt)
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
@@ -12356,8 +12610,8 @@ mod tests {
                 replaced("mem_plan", &[], &[]),
                 "{lifetime:?}"
             );
-            // A further target that is live work in progress ends with a
-            // replacement the statement keeps.
+            // A further target that is live work in progress stays named
+            // beside a replacement the statement keeps.
             assert_eq!(
                 parse(lifetime, "mem_plan", &["mem_plan_copy"], true),
                 replaced("mem_plan", &["mem_plan_copy"], &[]),
@@ -12391,7 +12645,7 @@ mod tests {
 
     /// Work in progress whose settled links contest a memory served
     /// automatically is an instruction for one occasion and takes the class
-    /// `request`, whatever else it names. Work in progress that ends a
+    /// `request`, whatever else it names. Work in progress that replaces a
     /// plan, contests only labeled memories, or names nothing keeps its
     /// class, and so does a statement of another class.
     #[test]
@@ -16204,6 +16458,18 @@ mod tests {
         );
     }
 
+    /// A project's name and a session's id stand apart in the key of the checkpoints' memo, whatever white space either
+    /// holds: a deletion for a project whose name begins another's leaves the checkpoint that the other's session has
+    /// admitted. Fails for a key that joins the two by a space.
+    #[test]
+    fn a_deletion_takes_no_memo_of_a_project_whose_name_begins_with_its_own() {
+        let mut memo = CaptureCheckpointMemo::default();
+        let [own, theirs] = [("p", "q s"), ("p q", "s")].map(|(queue, id)| session_in(queue, id));
+        let [of_own, of_theirs] = [&own, &theirs].map(|session| memo.epoch(session));
+        memo.remove_session("q s", &["p".to_owned()].into());
+        assert!(!memo.matches(&own, of_own) && memo.matches(&theirs, of_theirs));
+    }
+
     #[test]
     fn an_outstanding_checkpoint_pins_its_session_memo_against_capacity_eviction() {
         let mut memo = CaptureCheckpointMemo::default();
@@ -16223,6 +16489,10 @@ mod tests {
             !memo.matches("ses", epoch),
             "once released, the oldest session is ordinary eviction fodder again"
         );
+        let gone = session_in("p", "gone");
+        memo.epoch(&gone);
+        memo.remove_session("gone", &["p".to_owned()].into());
+        assert!(!memo.sessions.contains_key(&gone) && !memo.order.contains(&gone));
     }
 
     #[test]
@@ -16438,6 +16708,25 @@ mod tests {
             );
             assert_eq!(joined.len(), 1, "{target}");
         }
+
+        let left_out = ExistingCaptureMemory {
+            id: "mem_left_out".into(),
+            ..approved.clone()
+        };
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            Vec::new(),
+            vec![read("ship on Fridays")],
+            [
+                std::slice::from_ref(&approved),
+                std::slice::from_ref(&left_out),
+            ],
+            &[],
+        );
+        assert_eq!(joined.len(), 1);
+        assert_eq!(joined[0].duplicate_of.as_deref(), Some("mem_fridays"));
 
         // A lasting memory that the sentence rule leaves on search, here a
         // clause after a colon, delivers nothing either: the words read
@@ -17393,7 +17682,23 @@ mod tests {
             .map(|index| format!("Worker {index} listens on port {}.", 5000 + index))
             .collect();
         let (source, output) = stated_job("job-refused", &refused);
-        let lineage = statement_source_id(&source);
+        fill_lineage(&kernel, &project, &source);
+        let (parses, reasons) = publish(&source, &output);
+        assert_eq!(parses, 1, "the labeled commit reuses the parse");
+        assert_eq!(
+            reasons
+                .iter()
+                .filter(|reason| **reason == crate::source_capture::Count::DecisionsApprovalRefused)
+                .count(),
+            2,
+            "both statements of the refused plan are counted"
+        );
+    }
+
+    /// Fills the lineage of `source`'s statement records with 64 accepted
+    /// ones, the Kernel's bound, so that it refuses the source's own.
+    fn fill_lineage(kernel: &kernel::KernelStore, project: &ProjectBinding, source: &CaptureJob) {
+        let lineage = statement_source_id(source);
         kernel
             .commit_before(
                 Instant::now() + COMMIT_WAIT,
@@ -17413,7 +17718,7 @@ mod tests {
                     )?;
                     kernel_routes::commit::ensure_scope(
                         envelope,
-                        &project,
+                        project,
                         &mut ready,
                         &mut domains,
                         &mut refusal,
@@ -17444,16 +17749,68 @@ mod tests {
                 },
             )
             .unwrap();
-        let (parses, reasons) = publish(&source, &output);
-        assert_eq!(parses, 1, "the labeled commit reuses the parse");
-        assert_eq!(
-            reasons
-                .iter()
-                .filter(|reason| **reason == crate::source_capture::Count::DecisionsApprovalRefused)
-                .count(),
-            2,
-            "both statements of the refused plan are counted"
-        );
+    }
+
+    /// The Kernel refuses the approval of a stored plan's first statement, so
+    /// the plan commits again with its statements labeled. Its second memory,
+    /// a clause cut out of a sentence, names a live plan. That is a conflict
+    /// in the second attempt as in the first: nothing is written, and the plan
+    /// stays approved. A commit that asks for a whole statement in the first
+    /// attempt alone ends the plan on a clause that can say the opposite.
+    #[test]
+    fn a_clause_ends_no_work_in_the_labeled_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let publish = |source: &CaptureJob, output: &PreparedCapture| {
+            let frozen = serde_json::to_string(output).unwrap();
+            let (settled, reasons) = (SettlementOutcome::Settled, &mut Vec::new());
+            publish_now(&kernel, &project, source, output, &frozen, settled, reasons)
+        };
+        let plan = "Next, move the retry budget into the client config.";
+        let (source, mut output) = stated_job("job-plan", &[plan.to_string()]);
+        output.memories[0].lifetime = Some(Lifetime::CurrentWork);
+        publish(&source, &output).unwrap();
+        let stored = || surface_rows(&kernel, &project, kernel::Surface::ExplicitSearch);
+        let live = [(
+            format!("{USER_STATED}: {plan}"),
+            kernel::SurfaceVisibility::Visible,
+        )];
+        assert_eq!(stored(), live);
+
+        let rule = "Always run the linter before a commit.";
+        let clause = "the retry budget is in the client config now";
+        let (mut source, mut output) =
+            stated_job("job-clause", &[rule.to_string(), clause.to_string()]);
+        source.text = format!("{rule} I doubt that {clause}.");
+        let named: ExistingCaptureMemory = serde_json::from_value(json!({
+            "id": published_id(&job("job-plan"), 0),
+            "category": "CONFIG_VALUES",
+            "content": live[0].0,
+            "can_replace": true,
+            "source_revision": 1,
+            "created_commit_seq": kernel.tip().unwrap(),
+            "user_statement": true,
+        }))
+        .unwrap();
+        output.memories[1].lifetime = Some(Lifetime::Status);
+        output.memories[1].replaces = Some(named.id.clone());
+        output.existing = vec![named];
+        fill_lineage(&kernel, &project, &source);
+        let tip = kernel.tip().unwrap();
+        assert!(matches!(
+            publish(&source, &output),
+            Err(kernel::KernelError::Conflict)
+        ));
+        assert_eq!(kernel.tip().unwrap(), tip);
+        assert_eq!(stored(), live);
+
+        // The rule alone commits labeled, so the refusal is what the plan met.
+        output.memories.truncate(1);
+        output.existing.clear();
+        publish(&source, &output).unwrap();
+        let rule = format!("{USER_STATED}: {rule}");
+        assert!(stored().contains(&(rule, kernel::SurfaceVisibility::Labeled)));
     }
 
     fn published_id(job: &CaptureJob, index: usize) -> String {
@@ -18323,6 +18680,7 @@ mod tests {
                     statement_scan: STATEMENT_SCAN,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             let repeated: Vec<String> = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -18383,6 +18741,7 @@ mod tests {
                         statement_scan: STATEMENT_SCAN,
                     },
                     &mut Vec::new(),
+                    &[],
                 )
                 .unwrap();
                 let id = published_id(&source, 0);
@@ -18414,14 +18773,76 @@ mod tests {
         let mut state = native::NativeCaptureState::default();
         let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
         for named in [&ids[..], &ids[64..]] {
-            let repeated = named.iter().map(|id| RepeatedRule {
+            let repeated = named.iter().map(|id| NamedMemory {
+                member: "rejected_repeats",
                 memory: id.clone(),
                 row: String::new(),
                 start: None,
             });
-            state.hold_repeats(&job("job-a"), repeated.collect(), 0);
+            state.hold(&job("job-a"), repeated.collect(), 0);
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
+    }
+
+    /// Each member is bounded by itself: past 64 ids of one the oldest of that one goes, and what waits in another
+    /// stays, also where it is the oldest of all.
+    #[test]
+    fn the_ids_held_of_one_member_push_out_none_of_another() {
+        for member in ["replaced", "not_replaced"] {
+            let mut state = native::NativeCaptureState::default();
+            let hold = |state: &mut native::NativeCaptureState, member, id: &str| {
+                let named = NamedMemory {
+                    member,
+                    memory: id.to_owned(),
+                    row: String::new(),
+                    start: None,
+                };
+                state.hold(&job("job-a"), vec![named], 0);
+            };
+            hold(&mut state, "rejected_repeats", "waits");
+            let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
+            for id in &ids {
+                hold(&mut state, member, id);
+            }
+            // One memory can wait in two members, each for its own notice.
+            hold(&mut state, "rejected_repeats", &ids[64]);
+            assert_eq!(state.held_ids_for_test(member), ids[1..]);
+            assert_eq!(state.held_repeats_for_test(), ["waits", ids[64].as_str()]);
+        }
+    }
+
+    /// The dropped links are bounded as the ids are: past 64 the oldest go. Those of a later parse of a source take the
+    /// place of the earlier ones, and those of a deleted session go with it, for the projects that its deletion was for.
+    #[test]
+    fn the_held_links_keep_the_newest() {
+        let mut state = native::NativeCaptureState::default();
+        let source = |rowid| CaptureJob {
+            rowid,
+            session_id: format!("s{}", rowid % 2),
+            ..job("job-a")
+        };
+        let link = |target: String| vec![("Use tabs.".to_owned(), target)];
+        for rowid in 0..65 {
+            state.hold_unlinked(&source(rowid), link(format!("m{rowid}")));
+        }
+        state.hold_unlinked(&source(3), link("again".to_owned()));
+        let kept = (1..65).filter(|rowid| *rowid != 3);
+        let mut targets: Vec<String> = kept.map(|rowid| format!("m{rowid}")).collect();
+        targets.push("again".to_owned());
+        let held = |state: &native::NativeCaptureState| -> Vec<String> {
+            let links = state.unlinked.iter();
+            links.map(|(.., (_, target))| target.clone()).collect()
+        };
+        assert_eq!(held(&state), targets);
+        state.forget_session("s1", &["/another".to_owned()].into());
+        assert_eq!(held(&state).len(), 64);
+        state.forget_session("s1", &["/project".to_owned()].into());
+        assert_eq!(held(&state).len(), 32);
+        state.forget_reading(64);
+        assert_eq!(held(&state).len(), 31);
+        // An erase drops the quotations.
+        state.drop_starts("another project", |_| false);
+        assert!(held(&state).is_empty());
     }
 
     /// The records of one text are read in batches, so a rejected statement is
@@ -18539,7 +18960,7 @@ mod tests {
         let state = |key: &str, statement_scan: Duration| {
             let (mut source, plan) = stated_job(key, &[rule.to_string()]);
             source.session_id = key.into();
-            let (receipt, _) = publish_captured_memories(
+            let (receipt, ..) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,
@@ -18553,6 +18974,7 @@ mod tests {
                     statement_scan,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             (published_id(&source, 0), receipt.result)
@@ -18615,6 +19037,7 @@ mod tests {
             false,
             time,
             &mut Vec::new(),
+            &[],
         )
         .unwrap();
         assert!(repeated.is_empty(), "no session is told of a report");
@@ -19323,7 +19746,17 @@ mod tests {
             let settled = SettlementOutcome::Settled;
             let reasons = &mut Vec::new();
             publish_captured_memories(
-                &kernel, &project, &source, plan, &frozen, None, settled, false, time, reasons,
+                &kernel,
+                &project,
+                &source,
+                plan,
+                &frozen,
+                None,
+                settled,
+                false,
+                time,
+                reasons,
+                &[],
             )
             .unwrap();
             let case = format!("{beside:?}, {statement_scan:?}, a report: {is_report}");
@@ -19353,7 +19786,17 @@ mod tests {
         let settled = SettlementOutcome::Settled;
         let reasons = &mut Vec::new();
         let (receipt, repeated) = publish_captured_memories(
-            kernel, project, &source, plan, &frozen, None, settled, false, time, reasons,
+            kernel,
+            project,
+            &source,
+            plan,
+            &frozen,
+            None,
+            settled,
+            false,
+            time,
+            reasons,
+            &[],
         )
         .unwrap();
         let repeated = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -20531,10 +20974,11 @@ mod tests {
 
     /// Publication applies the parser's replacement rule to a stored plan.
     /// A statement that ends with its task and names an approved statement
-    /// that outlives its task meets a conflict and writes nothing. The same
-    /// statement that names live work in progress ends it, with or without
-    /// lines appended to its text, and a clause cut out of a sentence meets
-    /// a conflict.
+    /// that outlives its task meets a conflict and writes nothing. A remark
+    /// that names live work in progress ends it, also with a line appended
+    /// to its text, and a clause cut out of a sentence meets a conflict. A
+    /// newer plan with such a line is no approved statement, so it ends the
+    /// live plan it names and does not supersede it.
     #[test]
     fn a_stored_plan_ends_work_in_progress_and_conflicts_on_a_standing_statement() {
         let dir = tempfile::tempdir().unwrap();
@@ -20709,6 +21153,27 @@ mod tests {
                 .any(|row| row.0 == stated(rule) && row.1 == kernel::SurfaceVisibility::Visible)
         );
         assert_eq!(after.len(), 3);
+
+        let open = "Then move the retry budget into the importer config.";
+        let (source, output) = classed("job-open", open, Lifetime::CurrentWork);
+        publish(&source, &output).unwrap();
+        let newer = "Put the retry budget in the server config instead.";
+        let (source, mut output) = classed("job-newer", newer, Lifetime::CurrentWork);
+        let with_line = format!("{}\nat the registry step.", stated(newer));
+        output.memories[0].content.clone_from(&with_line);
+        let named = target(&stated(open));
+        output.memories[0].replaces = Some(named.id.clone());
+        output.existing = vec![named];
+        publish(&source, &output).unwrap();
+        let after = rows();
+        let ended = after.iter().find(|row| row.0 == stated(open)).unwrap();
+        assert_eq!(ended.1, kernel::SurfaceVisibility::Labeled);
+        assert_eq!(
+            ended.2["ended_by"]["memory"],
+            target(&with_line).id.as_str()
+        );
+        let newer = after.iter().find(|row| row.0 == with_line).unwrap();
+        assert_eq!(newer.1, kernel::SurfaceVisibility::Labeled);
     }
 
     /// Four stored statements of the user (a rule, a restatement of it, work
@@ -25594,5 +26059,74 @@ mod tests {
             let kept = record["lead"] == lead && record["quote"] == quote;
             assert!(led || quoted || kept, "{record:?}");
         });
+    }
+
+    /// A contradiction holds back no words, and another copy of them that was rejected does, whichever of the two was
+    /// stored first: the rule that is stated again behind both is stored rejected.
+    #[test]
+    fn a_contradicted_statement_stays_out_when_stated_again_beside_a_rejected_copy() {
+        use kernel::{Disposition, EventKind};
+        let rule = "Deploys go out on Thursdays.";
+        for is_rejected_first in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let stated_again = |job_id: &str| {
+                let (mut source, plan) = stated_job(job_id, &[rule.to_string()]);
+                source.session_id = format!("session-of-{job_id}");
+                let frozen = serde_json::to_string(&plan).unwrap();
+                // A lookup that its time cuts short ahead of a match stores the statement for explicit search.
+                let time = PublicationTime {
+                    deadline: Instant::now() + 12 * COMMIT_WAIT,
+                    statement_scan: 12 * COMMIT_WAIT,
+                };
+                publish_captured_memories(
+                    &kernel,
+                    &project,
+                    &source,
+                    plan,
+                    &frozen,
+                    None,
+                    SettlementOutcome::Settled,
+                    false,
+                    time,
+                    &mut Vec::new(),
+                    &[],
+                )
+                .unwrap();
+                published_id(&source, 0)
+            };
+            let mark = |id: &str, kind| dispose(&kernel, &project, id, &format!("{kind:?}"), kind);
+            let first = stated_again("job-first");
+            // Neither holds the words back, so the second copy is stored and delivered.
+            mark(
+                &first,
+                if is_rejected_first {
+                    EventKind::MarkStale
+                } else {
+                    EventKind::Contradict
+                },
+            );
+            let second = stated_again("job-second");
+            assert_eq!(delivered_rows(&kernel, &project).len(), 1);
+            let (contradicted, rejected) = if is_rejected_first {
+                mark(&second, EventKind::Contradict);
+                (&second, &first)
+            } else {
+                (&first, &second)
+            };
+            mark(rejected, EventKind::ExplicitReject);
+            let again = stated_again("job-third");
+            assert_eq!(
+                dispositions(&kernel, &[contradicted, rejected, &again]),
+                [
+                    Some(Disposition::Contradicted),
+                    Some(Disposition::Rejected),
+                    Some(Disposition::Rejected),
+                ],
+                "the rejected copy is the first one: {is_rejected_first}"
+            );
+            assert!(delivered_rows(&kernel, &project).is_empty());
+        }
     }
 }

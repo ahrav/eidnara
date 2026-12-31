@@ -127,6 +127,7 @@ jobs:
       native: ${{ steps.filter.outputs.native || 'true' }}
       ts: ${{ steps.filter.outputs.ts || 'true' }}
       stable: ${{ steps.stable.outputs.version }}
+      gated: ${{ steps.gate.outputs.gated }}
     steps:
       # dorny/paths-filter v4.0.3
       # Pull requests read the file list from the API; no checkout needed.
@@ -216,6 +217,25 @@ jobs:
           echo "stable: $version"
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Landing gate
+        # The landing gate of the campaign eid-1 runs the three shares of the
+        # tests on the pinned compiler on the tree that lands, and a branch of
+        # the campaign merges only behind that run, so its pull requests leave
+        # them out. A pull request of any other branch merges from its page, so
+        # its tests run here. `startsWith` of an expression passes over case,
+        # and a branch name does not. Goes when the campaign closes, with the
+        # three conditions that read `gated`.
+        id: gate
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          case "$BRANCH" in
+            eid/eid-1/*) echo "gated=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   gates:
     name: gates
@@ -677,7 +697,8 @@ jobs:
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.result != 'success' ||
-      needs.changes.outputs.test == 'true') }}
+      (needs.changes.outputs.test == 'true' &&
+      needs.changes.outputs.gated != 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -823,10 +844,24 @@ jobs:
 
       - name: Tests
         # A failed campaign hides no failure of these.
-        if: ${{ !cancelled() }}
+        if: >-
+          ${{ !cancelled() && (needs.changes.result != 'success' ||
+          needs.changes.outputs.gated != 'true') }}
         run: >
           cargo +1.98 nextest run --profile ci --workspace
           --all-features --locked --test '[l-r]*'
+
+      - name: Kernel storage-exhaustion staging cells
+        # Shard 2 runs these, and the landing gate has no such step.
+        if: >-
+          ${{ !cancelled() && needs.changes.result == 'success' &&
+          needs.changes.outputs.gated == 'true' }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -Urm true
+          cargo +1.98 nextest run --profile ci --workspace \
+            --all-features --locked --test vector_staging_kernel_faults \
+            --run-ignored only
 
   stable:
     name: lint and test (stable)
@@ -1133,8 +1168,8 @@ jobs:
             }
           done
 
-  # Two parts, each on a runner of its own. The end-to-end files run one after
-  # another, since a second file beside them breaks their deadlines.
+  # Two parts, each on a runner of its own. The script `test:rust` of
+  # `packages/e2e-tests` says how many end-to-end files run at once there.
   # `payload` tests the addon, the plugins, and the built payload, with the
   # end-to-end files that dial that payload and the mutation drills. `fixture`
   # runs every other end-to-end file on the daemon examples, which it builds
@@ -1215,7 +1250,10 @@ jobs:
         # The package tests drive the setup handshake, ring geometry, buffer
         # bounds, and detachment through N-API. The plugin's real-host witness
         # dials the echo host example as a separate process and fails if it
-        # cannot.
+        # cannot. `test:native` runs the plugins' test files that ask for the
+        # addon, by `native-tests.txt`; `gates` runs every file, and its preload
+        # fails for one that makes one of three watched calls in the test
+        # process and is missing in the list.
         env:
           EIDNARA_REAL_HOST_BIN: "${{ github.workspace }}\
             /target/debug/examples/local_embeddings_host"
@@ -1228,8 +1266,8 @@ jobs:
           bun run --cwd packages/shm-native test:capability:bun
           bun run --cwd packages/shm-native test:node
           bun run --cwd packages/shm-native test:capability:node
-          bun run --cwd packages/opencode-plugin test
-          bun run --cwd packages/pi-plugin test
+          bun run --cwd packages/opencode-plugin test:native
+          bun run --cwd packages/pi-plugin test:native
 
       # actions/cache v6.1.0; entries are content-addressed by sha256, and
       # `inputs:fetch` re-verifies every restored entry against the lock.

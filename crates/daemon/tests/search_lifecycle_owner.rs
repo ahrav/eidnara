@@ -2,8 +2,9 @@
 
 mod support;
 
+use std::io::BufRead as _;
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt as _};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -27,6 +28,7 @@ use daemon::search_replacement::BuildError;
 use daemon::search_replacement::selection::SearchReader;
 use daemon::search_replacement::selection::disable::DisableEvent;
 use daemon::search_replacement::selection::recovery::RecoveryProgress;
+use daemon::search_replacement::selection::retirement::RetirementEvent;
 use daemon::search_writer::QuarantineKind;
 use host_runtime::SecondaryComponent;
 use host_runtime::lifecycle::LifecycleTransactionLock;
@@ -2502,6 +2504,18 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
         .unwrap()
 }
 
+/// The bounds of a lexical probe over a few rows.
+fn probe_bounds() -> RetrievalBounds {
+    RetrievalBounds {
+        max_probes: NonZeroUsize::new(4).unwrap(),
+        scan_rows: NonZeroUsize::new(8).unwrap(),
+        max_accepted: NonZeroUsize::new(8).unwrap(),
+        batch_rows: NonZeroUsize::new(8).unwrap(),
+        qualifying_matches: NonZeroUsize::new(8).unwrap(),
+        rank_budget: NonZeroUsize::new(16).unwrap(),
+    }
+}
+
 /// AC8: once a recorded rebuild reaches Current, a direct FTS5 probe through the real engine over the selected family returns exactly the authored rows whose text holds the term, within the declared bound. The family certifies its inventory at the tip under its epoch; a restart moves that epoch, and a later commit withholds the certificate until the family covers the new tip.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_current_family_answers_direct_fts_probes_with_the_authored_rows() {
@@ -2520,14 +2534,7 @@ async fn a_current_family_answers_direct_fts_probes_with_the_authored_rows() {
     let slices = drive(&owner, 20, || current_attempt(home).is_some()).await;
     assert!(slices < 20, "the rebuild reached Current");
     let reader = owner.pin(&slice_budget()).unwrap();
-    let bounds = RetrievalBounds {
-        max_probes: NonZeroUsize::new(4).unwrap(),
-        scan_rows: NonZeroUsize::new(8).unwrap(),
-        max_accepted: NonZeroUsize::new(8).unwrap(),
-        batch_rows: NonZeroUsize::new(8).unwrap(),
-        qualifying_matches: NonZeroUsize::new(8).unwrap(),
-        rank_budget: NonZeroUsize::new(16).unwrap(),
-    };
+    let bounds = probe_bounds();
     assert_eq!(
         lexical_objects(&reader, "alpha", bounds),
         vec![alpha.clone()]
@@ -8227,6 +8234,333 @@ async fn an_unselected_rebuild_behind_the_tip_releases_its_target_and_completes(
         None
     );
     owner.shutdown().await.unwrap();
+}
+
+/// The directory of the store's generations, the replaced seeds and the staging temps among them.
+const SEEDS: &str = "eidnara/lifecycle/generations";
+const TEMP: &str = "tmp-0123456789abcdef";
+
+fn seeds(home: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(home.join(SEEDS)).unwrap();
+    let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let mut names: Vec<String> = names.collect();
+    names.sort();
+    names
+}
+
+fn selected_seed(home: &Path) -> String {
+    match control(home) {
+        ControlState::Current(intent) => intent.staged_seed_digest.unwrap(),
+        state => panic!("not Current: {state:?}"),
+    }
+}
+
+/// Runs one slice, which has to bring the recorded attempt to `progress`. A slice that hands a supervisor back is run
+/// again once that is joined.
+async fn advance(owner: &SearchLifecycleOwner, progress: RecoveryProgress) {
+    loop {
+        match owner.run_slice(&slice_budget()) {
+            SliceOutcome::RotateMaintenance(handle) => {
+                owner.stop_maintenance(&handle).await.unwrap();
+            }
+            SliceOutcome::Advanced(reached) if reached == progress => return,
+            outcome => panic!("no {progress:?}: {outcome:?}"),
+        }
+    }
+}
+
+/// A rebuild, and an authorized recovery behind a disable, that were killed twice: a stager's temp stands ahead of the
+/// attempt, and goes with its stage. Then the process ends inside the removal of the replaced seed, with the replaced
+/// family's database gone: the seed stands under a temp's name without its report, and the record is an intent. The next
+/// start's first slice brings the record to Current, no temp is left, and the family answers for each published row. It
+/// rejects a stage that leaves a temp, and a replay that finds the digest gone and leaves the temp, which holds every
+/// later erase at `pending`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_rebuild_cut_at_the_removal_of_the_replaced_seed_goes_on_at_the_next_start() {
+    for recovered in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let owner = Arc::new(current_owner(home, &corpus));
+        let mut published = indexed_objects(&owner);
+        let later = corpus.publish("later", "later text");
+        published.push(later.clone());
+        published.sort();
+        let replaced = selected_seed(home);
+        let temp = home.join(SEEDS).join(TEMP);
+        std::fs::create_dir(&temp).unwrap();
+        std::fs::write(temp.join("search.sqlite"), b"").unwrap();
+        let recorded = if recovered {
+            // The family passes the last commit, so that the disable releases its consumer.
+            let caught_up = owner.run_slice(&slice_budget());
+            assert!(
+                matches!(caught_up, SliceOutcome::CaughtUp(_)),
+                "{caught_up:?}"
+            );
+            if let Some(handle) = owner.maintenance() {
+                owner.stop_maintenance(&handle).await.unwrap();
+            }
+            owner.disable(&slice_budget(), &mut |_| {}).await.unwrap();
+            owner.request_authorized_recovery("operator:recovery-ticket", now(), &slice_budget())
+        } else {
+            owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget())
+        };
+        recorded.unwrap().expect("the attempt is recorded");
+        advance(&owner, RecoveryProgress::Selected).await;
+        assert!(!temp.exists(), "recovered: {recovered}");
+        owner.shutdown().await.unwrap();
+        // The slice that was cut charged its episode ahead of the removal, and the next start renews none.
+        let cut = rewrite_record(home, |intent| intent.episodes.consumed += 1);
+        assert_eq!(cut.episodes.consumed, 2);
+        drop((owner, corpus));
+        std::fs::rename(home.join(SEEDS).join(&replaced), &temp).unwrap();
+        std::fs::remove_file(temp.join("seed-report.json")).unwrap();
+        let family = home.join("search-families").join(&replaced);
+        std::fs::remove_file(family.join("search/search.sqlite")).unwrap();
+
+        let corpus = Corpus::open(home);
+        let restarted = SearchLifecycleOwner::for_home(home, Arc::clone(&corpus.kernel), lane());
+        advance(&restarted, RecoveryProgress::Current).await;
+        let selected = selected_seed(home);
+        assert_ne!(selected, replaced);
+        assert_eq!(seeds(home), [selected], "recovered: {recovered}");
+        assert_eq!(indexed_objects(&restarted), published);
+        let reader = restarted.pin(&slice_budget()).unwrap();
+        assert_eq!(lexical_objects(&reader, "later", probe_bounds()), [later]);
+        drop(reader);
+        restarted.shutdown().await.unwrap();
+    }
+}
+
+/// The last line of the child's standard error.
+const REBUILT: &str = "the child's rebuild is current";
+/// Names the child role in the environment of the process that its parent starts.
+const STUCK_TEMP_CHILD: &str = "EIDNARA_STUCK_TEMP_TEST_CHILD";
+
+/// Rebuilds a Current family beside a staging temp that cannot be removed, and reports the end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "a role of a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it"]
+async fn child_rebuilds_beside_a_temp_that_cannot_be_removed() {
+    if std::env::var_os(STUCK_TEMP_CHILD).is_none() {
+        return;
+    }
+    // A rebuild that stalls, or a last line that is lost, ends the child and so its parent's read.
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(90));
+        std::process::exit(1);
+    });
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let owner = current_owner(home, &corpus);
+    let replaced = selected_seed(home);
+    let inner = home.join(SEEDS).join(TEMP).join("in");
+    std::fs::create_dir_all(&inner).unwrap();
+    std::fs::write(inner.join("file"), b"").unwrap();
+    let mode = |mode| std::fs::Permissions::from_mode(mode);
+    std::fs::set_permissions(&inner, mode(0o500)).unwrap();
+
+    let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+    recorded
+        .unwrap()
+        .expect("a Current record takes the rebuild");
+    advance(&owner, RecoveryProgress::Selected).await;
+    advance(&owner, RecoveryProgress::Current).await;
+    let selected = selected_seed(home);
+    assert_ne!(selected, replaced);
+    assert_eq!(seeds(home), [selected, TEMP.to_owned()]);
+    owner.shutdown().await.unwrap();
+    std::fs::set_permissions(&inner, mode(0o700)).unwrap();
+    host_runtime::reportln!("{REBUILT}");
+    // The lines are written on a thread of their own, which ends with the process.
+    let _ = std::io::stdin().read_line(&mut String::new());
+}
+
+/// A temp that cannot be removed stops no rebuild, and each of the rebuild's two sweeps, the stage's and the one behind
+/// the replaced seed, reports it in one line that names the temp and no path. A sweep that left nothing, as those of the
+/// first build, reports nothing. It rejects a `?` on the removal of a temp, a sweep whose failure nobody is told, and a
+/// report of no failure.
+#[test]
+fn a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "child_rebuilds_beside_a_temp_that_cannot_be_removed",
+        ])
+        .args(["--ignored", "--nocapture"])
+        .env(STUCK_TEMP_CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = child.stdin.take().unwrap();
+    let lines = std::io::BufReader::new(child.stderr.take().unwrap()).lines();
+    let mut lines = lines.map(Result::unwrap);
+    let reports: Vec<String> = (lines.by_ref())
+        .take_while(|line| !line.ends_with(REBUILT))
+        .collect();
+    drop(input);
+    let rest: Vec<String> = lines.collect();
+    assert!(child.wait().unwrap().success(), "{reports:#?} {rest:#?}");
+    let line = format!(
+        "search rebuild: a leftover staging directory could not be removed and is left; an erase can answer pending \
+         until it is gone ({TEMP})"
+    );
+    // Behind the time at the head of each line.
+    let is_the_line = |report: &&String| report.split_once(' ').is_some_and(|it| it.1 == line);
+    assert_eq!(
+        reports.iter().filter(is_the_line).count(),
+        2,
+        "{reports:#?}"
+    );
+    let leftover = |report: &&String| report.contains("leftover");
+    assert_eq!(reports.iter().filter(leftover).count(), 2, "{reports:#?}");
+}
+
+/// A disable beside a temp that cannot be removed: the replaced seed, whose removal met such a file, or a stager's, with
+/// the seed removed well; and the seed's again, behind a rebuild that went on beside it to Current. Each sending is
+/// refused behind the removal, with no receipt but the rebuild's own and no deregistration. Once the temp can go, a disable
+/// retires the replaced family, and ends where its own consumer stands at the tip. It rejects a disable that goes on beside
+/// a temp as a rebuild does, one that is refused at its first sending alone, and one that takes the rebuild's receipt for
+/// a removal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_disable_is_refused_while_a_temp_that_cannot_be_removed_stands() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    for (case, stagers, rebuilt) in [
+        ("the seed's", false, false),
+        ("a stager's", true, false),
+        ("the seed's, behind the rebuild", false, true),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let owner = current_owner(home, &corpus);
+        let replaced = home.join(SEEDS).join(selected_seed(home));
+        let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+        recorded.unwrap().expect("the attempt is recorded");
+        advance(&owner, RecoveryProgress::Selected).await;
+        let temp = home.join(SEEDS).join(TEMP);
+        if stagers {
+            std::fs::create_dir(&temp).unwrap();
+        } else {
+            std::fs::rename(&replaced, &temp).unwrap();
+        }
+        std::fs::create_dir(temp.join("in")).unwrap();
+        std::fs::write(temp.join("in/file"), b"").unwrap();
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(temp.join("in"), mode).unwrap();
+        };
+        mode(0o500);
+        let own = "search-projection-1";
+        let consumer = |id| corpus.kernel.outbox_consumer_checkpoint(id).unwrap();
+        if rebuilt {
+            advance(&owner, RecoveryProgress::Current).await;
+            drive(&owner, 20, || consumer(own) == Some(corpus.tip())).await;
+        }
+        let families = home.join("search-families");
+        let receipts = || {
+            let family = match control(home) {
+                ControlState::Disabled(disabled) => disabled.handoff.unwrap(),
+                state => panic!("{case}: {state:?}"),
+            };
+            let family = families.join(family.staged_seed_digest.unwrap());
+            let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+            let family = family.join("search/search.sqlite");
+            let family = rusqlite::Connection::open_with_flags(family, flags).unwrap();
+            let count = "SELECT COUNT(*) FROM retirement_receipts";
+            let count = family.query_row(count, [], |row| row.get::<_, i64>(0));
+            count.unwrap()
+        };
+
+        for _ in 0..2 {
+            let mut events = Vec::new();
+            let (budget, mut note) = (slice_budget(), |event| events.push(event));
+            let ended = owner.disable(&budget, &mut note).await;
+            assert!(
+                matches!(ended, Err(BuildError::Invalid(_))),
+                "{case}: {ended:?}"
+            );
+            let last = match rebuilt {
+                true => RetirementEvent::LocalReleased,
+                false => RetirementEvent::Removed,
+            };
+            let last = DisableEvent::Retirement(last);
+            assert_eq!(events.last(), Some(&last), "{case}: {ended:?}");
+            assert_eq!(receipts(), i64::from(rebuilt), "{case}");
+            // The selected seed and the temp: a seed that was removed beside it left no temp of its own.
+            assert_eq!(seeds(home).len(), 2, "{case}");
+        }
+        mode(0o700);
+        let ended = owner.disable(&slice_budget(), &mut |_| {}).await;
+        if rebuilt {
+            ended.unwrap();
+            assert_eq!(consumer(own), None);
+        } else {
+            // It releases the replaced family's consumer in a commit, behind which its own consumer trails the tip.
+            let pending = kernel::KernelError::ConsumerPending;
+            assert!(matches!(ended, Err(BuildError::Kernel(error)) if error == pending));
+        }
+        assert_eq!(receipts(), 1, "{case}");
+        assert_eq!((consumer(CONSUMER), temp.exists()), (None, false), "{case}");
+        owner.shutdown().await.unwrap();
+    }
+}
+
+/// Where a disable sweeps: behind the look at its budget, so that one that is cancelled at the removal leaves a temp that
+/// comes to stand there, and not inside the receipt's transaction, so that a temp which comes to stand ahead of the
+/// receipt's commit is met by the sweep behind it. Each temp can be removed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_disable_sweeps_behind_its_look_at_the_budget_and_outside_the_receipts_transaction() {
+    for cancelled in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let owner = current_owner(home, &corpus);
+        let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+        recorded.unwrap().expect("the attempt is recorded");
+        advance(&owner, RecoveryProgress::Selected).await;
+        let temp = home.join(SEEDS).join(TEMP);
+        let budget = slice_budget();
+        let mut behind_the_receipt = None;
+        let mut note = |event| match event {
+            DisableEvent::Retirement(RetirementEvent::Removed) if cancelled => {
+                std::fs::create_dir(&temp).unwrap();
+                budget.cancel();
+            }
+            DisableEvent::Retirement(RetirementEvent::BeforeReceiptCommit) => {
+                std::fs::create_dir(&temp).unwrap();
+            }
+            DisableEvent::Retirement(RetirementEvent::LocalReleased) => {
+                behind_the_receipt = Some(temp.exists());
+            }
+            _ => {}
+        };
+        let ended = owner.disable(&budget, &mut note).await;
+        let expected = match cancelled {
+            true => matches!(ended, Err(BuildError::Expired)),
+            // Its own consumer trails the commit that released the replaced family's.
+            false => {
+                matches!(&ended, Err(BuildError::Kernel(error)) if *error == kernel::KernelError::ConsumerPending)
+            }
+        };
+        assert!(expected, "cancelled: {cancelled}, {ended:?}");
+        assert_eq!(behind_the_receipt, (!cancelled).then_some(true));
+        assert_eq!(temp.exists(), cancelled);
+        owner.shutdown().await.unwrap();
+    }
 }
 
 /// An expired rebuild persisted across a daemon restart is renewed by the restarted daemon's slice loop, which drives it to Current with its consumer at the kernel tip.

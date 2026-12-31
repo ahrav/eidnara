@@ -320,6 +320,18 @@ interface NamedFailure {
 
 const wordsOf = (cause: string) => own(WORDS, cause) ?? UNKNOWN_CAUSE;
 
+/**
+ * Whether waiting does not end a failure of the last run in `status`, a whole `session.status`: the words on its cause
+ * tell the user what to do, and not that Eidnara tries again by itself. Of a cause that nobody knows nothing is said.
+ */
+export function waitsForUser(status: unknown): boolean {
+    const { model_failures } = Object(Object(status).history_summarizer);
+    return parseFailures(model_failures).some(({ cause }) => {
+        const words = wordsOf(cause);
+        return words !== UNKNOWN_CAUSE && !words.step("Pi", "").includes(TRIES_AGAIN);
+    });
+}
+
 /** A model's name for a sentence that holds it between backticks. */
 const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").trim();
 

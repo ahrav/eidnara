@@ -136,7 +136,7 @@ fn is_left_out(message: &Value) -> bool {
 /// the user ran a command: a user message whose parts are all synthetic text. A message with no
 /// `info.id` is none, whatever id stands beside its parts, since Eidnara's own synthetic messages
 /// reach OpenCode without one.
-fn host_line_id(message: &Value) -> Option<&str> {
+pub(crate) fn host_line_id(message: &Value) -> Option<&str> {
     let info = message.get("info")?;
     let id = own_id(info).filter(|id| !id.starts_with(RESERVED_ID_PREFIX))?;
     let parts = message.get("parts").and_then(Value::as_array)?;
@@ -151,7 +151,7 @@ fn own_id(value: &Value) -> Option<&str> {
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
 /// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
-fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
+pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
