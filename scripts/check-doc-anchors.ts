@@ -215,6 +215,26 @@ function bareMatches(paths: Set<string>, path: string): string[] {
     return [...paths].filter((candidate) => candidate.endsWith(suffix));
 }
 
+/**
+ * The bare citations, in the tracked Markdown files, of a file that no tracked path is or ends with.
+ * The change that takes a file away reports its citations once, and no later run names them, so the
+ * count is all that tells a reader how many citations lead nowhere.
+ */
+export function goneCitations(repo: Pick<Repository, "tracked" | "text">): number {
+    const stands = new Map<string, boolean>();
+    let gone = 0;
+    for (const doc of repo.tracked) {
+        if (!doc.endsWith(".md")) continue;
+        for (const anchor of findAnchors(repo.text(doc))) {
+            if (anchor.form !== "bare") continue;
+            const known = stands.get(anchor.path) ?? bareMatches(repo.tracked, anchor.path).length > 0;
+            stands.set(anchor.path, known);
+            if (!known) gone += 1;
+        }
+    }
+    return gone;
+}
+
 export interface Entry {
     doc: string;
     line: number;
@@ -439,8 +459,11 @@ if (import.meta.main) {
         process.exit(2);
     }
     let report: Report;
+    let gone: number;
     try {
-        report = checkAnchors(gitRepository(base));
+        const repo = gitRepository(base);
+        report = checkAnchors(repo);
+        gone = goneCitations(repo);
     } catch (error) {
         console.error(String(error));
         process.exit(2);
@@ -451,5 +474,6 @@ if (import.meta.main) {
         for (const finding of report.findings) console.log(annotation("error", finding));
         process.exit(1);
     }
-    console.log(`doc anchors: no citation fails (${report.notices.length} notices)`);
+    const leadNowhere = gone > 0 ? `, ${gone} citations name a file that the tree does not hold` : "";
+    console.log(`doc anchors: no citation fails (${report.notices.length} notices${leadNowhere})`);
 }

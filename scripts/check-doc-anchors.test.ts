@@ -12,6 +12,7 @@ import {
     findAnchors,
     findDefinitionCitations,
     gitRepository,
+    goneCitations,
     type Hunk,
     mapRange,
     parseHunks,
@@ -470,6 +471,25 @@ describe("checkAnchors", () => {
             "docs/p/catalog.md:2: src/old.rs:20 cites lines that moved to src/new.rs:21-21",
             "docs/p/catalog.md:3: src/gone.rs:3 cites a file this change deletes",
         ]);
+    });
+});
+
+describe("goneCitations", () => {
+    // Counted by hand: `gone.rs:3`, the range `:5` that follows it, and `gone.rs:9` in the second document. A count
+    // that asks for the whole path takes `x.rs:2` as well, one that counts a file name once gives 1, and one that
+    // reads links or other files than Markdown gives more.
+    test("counts each bare citation of a file that no tracked path is or ends with", () => {
+        const repo = repository(
+            {
+                "docs/a.md": "See `gone.rs:3` and `:5`, `a/x.rs:2`, x.rs:2 and [a link](../a/missing.rs#L3).\n",
+                "docs/b.md": "gone.rs:9\n",
+                "notes.txt": "old.rs:1\n",
+                "a/x.rs": SOURCE,
+            },
+            {},
+            {},
+        );
+        expect(goneCitations(repo)).toBe(3);
     });
 });
 
