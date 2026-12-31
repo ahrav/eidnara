@@ -663,9 +663,16 @@ async fn the_copy_behind_a_restart() {
         let (plain, with_mark) = (kept.path().join("plain"), kept.path().join("marked"));
         let mut data = tempfile::tempdir().unwrap();
         let (mut plain_host, mut marked_host) = (Host::new(records), Host::new(records));
-        data = start_and_reconcile(data, Strategy::Replay, "first", &mut plain_host).await;
-        copy_tree(data.path(), &plain);
-        empty(data.path());
+        // The first hand-in of the plain copy is left out where every wanted cell is `Marked`'s.
+        let others = strategies
+            .iter()
+            .filter(|strategy| **strategy != Strategy::Marked);
+        let mut others = others.flat_map(|strategy| CASES.map(|case| (*strategy, case)));
+        if others.any(|(strategy, case)| wanted(strategy, case)) {
+            data = start_and_reconcile(data, Strategy::Replay, "first", &mut plain_host).await;
+            copy_tree(data.path(), &plain);
+            empty(data.path());
+        }
         data = start_and_reconcile(data, Strategy::Marked, "first", &mut marked_host).await;
         copy_tree(data.path(), &with_mark);
         for strategy in strategies {
