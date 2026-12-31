@@ -4233,12 +4233,19 @@ fn walk_one_scope<'a>(
     const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
+    // Prototype of the outside seat h469: the rows that stand at the walk's commit come from two partial indexes, one of
+    // a scope's live rows and one of its ended rows by the commit that ended them, so the walk steps over no row that
+    // ended at or before the commit it reads at. The compound's third column is the rowid, which orders it.
     const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
                 CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
-         FROM decisions INDEXED BY idx_decisions_scope_fk
-         WHERE scope_id=:scope AND rowid<=:last_row
-           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-         ORDER BY rowid DESC";
+         FROM decisions INDEXED BY idx_decisions_scope_live
+         WHERE scope_id=:scope AND rowid<=:last_row AND invalidated_commit_seq IS NULL
+         UNION ALL
+         SELECT created_commit_seq,object_id,rowid,length(decision_payload),
+                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
+         FROM decisions INDEXED BY idx_decisions_scope_ended
+         WHERE scope_id=:scope AND invalidated_commit_seq>:requested AND rowid<=:last_row
+         ORDER BY 3 DESC";
     let newest: Option<i64> = tx
         .query_row_cached(
             NEWEST_COMMIT_SQL,
