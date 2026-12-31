@@ -445,6 +445,8 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     let deleted = send(&daemon, alice, "delete", delete()).await;
     assert_eq!(erased(&deleted), &done());
     assert_eq!(places(root, &words), BTreeSet::new());
+    let again = send(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
+    assert_eq!(state_reason(&again), Some("operation_key_reused"));
     assert_eq!(
         served(&daemon, alice, "cobaltmooring lanternquay").await,
         []
@@ -794,10 +796,9 @@ async fn a_text_that_another_build_left_in_a_retired_row_goes() {
     assert_eq!(served(&daemon, alice, "ambertiller").await.len(), 1);
 }
 
-/// One principal's references in two projects are two rows under one key, and a member that an operation does not take is
-/// refused as a body that does not parse, with nothing written.
+/// One principal's references in two projects are two rows under one key.
 #[tokio::test]
-async fn a_reference_is_its_projects_own_and_takes_no_other_member() {
+async fn a_reference_is_its_projects_own() {
     let daemon = KernelDaemon::start().await;
     let alice = alice(&daemon).await;
     let elsewhere = tempfile::tempdir().unwrap();
@@ -819,14 +820,159 @@ async fn a_reference_is_its_projects_own_and_takes_no_other_member() {
         assert_eq!(answer["reference"], expected, "{key}: {answer}");
     }
     assert_eq!(served(&daemon, alice, "cobaltmooring").await.len(), 1);
+}
+
+/// A member that an operation does not take, a missing one, one of another type and an integer outside the signed 64-bit
+/// range are refused as a body that does not parse, with nothing written.
+#[tokio::test]
+async fn an_operation_of_another_shape_does_not_parse() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    let whole = refer("lanternquay", 3, 8, &["cobaltmooring"]);
+    let with = |operation: &Value, member: &str, value: Value| {
+        let mut operation = operation.clone();
+        operation[member] = value;
+        operation
+    };
+    let mut fewer = whole.clone();
+    fewer.as_object_mut().unwrap().remove("fields");
     let tip = daemon.tip();
-    for (mut operation, member) in [(quay(8), "label"), (retire("lanternquay", 3), "order")] {
-        operation[member] = json!(8);
-        let request = commit_request(daemon.project(), member, member, vec![operation]);
+    for (what, operation) in [
+        ("a further member", with(&whole, "label", json!(8))),
+        (
+            "an order of a retirement",
+            with(&retire("lanternquay", 3), "order", json!(8)),
+        ),
+        ("no fields", fewer),
+        ("a string", with(&whole, "order", json!("8"))),
+        ("2^63", with(&whole, "order", json!(1_u64 << 63))),
+    ] {
+        let request = commit_request(daemon.project(), what, what, vec![operation]);
         let PreparedOutcome::Error { code, .. } = daemon.outcome_on(alice, request).await else {
-            panic!("a {member} is taken");
+            panic!("{what} is taken");
         };
-        assert_eq!(code, "invalid_params");
+        assert_eq!(code, "invalid_params", "{what}");
     }
+    assert_eq!(daemon.tip(), tip);
+}
+
+/// A live row names its principal twice. Behind a newer hand-in a plain page at the first snapshot serves that revision
+/// with the marker, an empty rationale and neither name, and a matching page there finds no row by the old field.
+#[tokio::test]
+async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
+    let daemon = KernelDaemon::start().await;
+    let alice = alice(&daemon).await;
+    told(
+        &daemon,
+        alice,
+        "first",
+        refer("lanternquay", 3, 7, &["cobaltmooring"]),
+    )
+    .await;
+    let first = daemon.tip();
+    let plain = read_request(daemon.project(), SESSION, "explicit_search", Some(first));
+    let mut matching = plain.clone();
+    matching["matching"] = json!("cobaltmooring");
+    matching["decisions_of"] = json!(REFERENCES);
+    let read = async |request: &Value| {
+        let mut answer = daemon.call_on(alice, request.clone()).await;
+        assert_eq!(state_kind(&answer), "available", "{answer}");
+        let rows = answer["rows"].as_array_mut().unwrap().iter_mut();
+        let payloads = rows.map(|row| row["decision"]["payload"].take());
+        payloads.collect::<Vec<_>>()
+    };
+    let live = json!({
+        "summary": "lanternquay", "rationale": r#"[3,["cobaltmooring"]]"#, "author": "alice", "applies_to": "alice",
+    });
+    assert_eq!(read(&plain).await, [live.clone()]);
+    assert_eq!(read(&matching).await, [live]);
+    told(
+        &daemon,
+        alice,
+        "newer",
+        refer("lanternquay", 4, 8, &["ambertiller"]),
+    )
+    .await;
+    assert_eq!(read(&plain).await, [marker()]);
+    assert_eq!(read(&matching).await, [] as [Value; 0]);
+}
+
+/// Where memory is off a plugin's route refuses both operations as it does every write, and a `cli` route takes both.
+#[tokio::test]
+async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
+    let off = json!({"memory": {"enabled": false}});
+    let daemon = KernelDaemon::start_with_project_config(Some(off)).await;
+    let route = async |channel, harness| {
+        bind_as(
+            &daemon,
+            channel,
+            daemon.project(),
+            harness,
+            SESSION,
+            Some("alice"),
+        )
+        .await
+    };
+    let (plugin, cli) = (route(8, "pi").await, route(9, "cli").await);
+    let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
+    assert_eq!(
+        told(&daemon, cli, "refer", first.clone()).await,
+        taken(3, 7)
+    );
+    let tip = daemon.tip();
+    for operation in [
+        first,
+        refer("lanternquay", 4, 8, &[]),
+        retire("lanternquay", 3),
+    ] {
+        let refused = send(&daemon, plugin, "plugin", operation).await;
+        assert_eq!(state_reason(&refused), Some("admission_policy"));
+    }
+    assert_eq!(daemon.tip(), tip);
+    assert_eq!(
+        told(&daemon, cli, "retire", retire("lanternquay", 3)).await,
+        gone(7)
+    );
+}
+
+/// A reader that stands on the hand-in's snapshot holds the checkpoint back, and the retirement is answered all the same.
+/// An earlier checkpoint had moved the hand-in into the store's file, so its words stand there until a checkpoint behind
+/// the reader's end.
+#[tokio::test]
+async fn a_reader_that_holds_the_checkpoint_back_leaves_the_text_in_the_stores_file() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let alice = alice(&daemon).await;
+    let words = ["lanternquay", "cobaltmooring"];
+    told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
+    let soon = || Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.checkpoint_truncate(soon()), Ok(true));
+    let reader = kernel(root);
+    reader.execute_batch("BEGIN").unwrap();
+    let held = reader.query_row("SELECT COUNT(*) FROM decisions", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    assert_eq!(held, Ok(1));
+    assert_eq!(
+        told(&daemon, alice, "retire", retire(words[0], 3)).await,
+        gone(7)
+    );
+    let left = words.map(|word| (KERNEL_STORE.to_owned(), word.to_owned()));
+    assert_eq!(places(root, &words), BTreeSet::from(left));
+    drop(reader);
+    assert_eq!(store.checkpoint_truncate(soon()), Ok(true));
+    assert_eq!(places(root, &words), BTreeSet::new());
+}
+
+/// A principal's name in which the store's scan finds a secret is refused as an author, so a hand-in on its route is
+/// refused and writes nothing. The secret is made up and put together here.
+#[tokio::test]
+async fn a_principal_whose_name_holds_a_secret_hands_nothing_in() {
+    let daemon = KernelDaemon::start().await;
+    let name = ["alice GPG_PASSPHRASE=lantern", "!kq7-9"].concat();
+    let route = bind_as(&daemon, 8, daemon.project(), "test", SESSION, Some(&name)).await;
+    let tip = daemon.tip();
+    let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
+    assert_eq!(send(&daemon, route, "refer", first).await, invalid());
     assert_eq!(daemon.tip(), tip);
 }
