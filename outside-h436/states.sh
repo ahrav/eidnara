@@ -131,3 +131,40 @@ for n in 2 3 4; do edit_line "$REC/a-fresh-eidnara.jsonl" "$n" '.answer=null|.ce
 both "$D"; finish
 
 echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
+
+# ---- further states (added 12:15 UTC) -------------------------------------------------------------------
+begin 39-means-not-asked-and-absent "the manifest asks cell c, fresh for none, keyed, eidnara; no record of eidnara_off stands there"
+edit_json "$REC/manifest.json" '(.asked[]|select(.harness=="h436-own-c" and .age=="fresh")|.means)=["none","keyed","eidnara"]'; rm "$REC/c-fresh-eidnara_off.jsonl"; both "$D"; finish
+begin 40-staged-file-left "a stopped scoring step left scores.json.staged"
+: > "$D/scores.json.staged"; both "$D"; finish
+begin 41-scores-named-jsonl "compare-score told to write scores.jsonl"
+score "$D" "$D/records" "$D/scores.jsonl"; echo - > "$RES/$STATE/report.status"; : > "$RES/$STATE/report.out"; echo "not run" > "$RES/$STATE/report.err"; finish
+begin 42-flag-misspelt "compare-score --runs in the place of --run"
+"$RUNNER" compare-score --runs "$D/records" --labels "$D/labels.json" --out "$D/scores.json" > "$RES/$STATE/score.out" 2> "$RES/$STATE/score.err"; echo $? > "$RES/$STATE/score.status"
+echo - > "$RES/$STATE/report.status"; : > "$RES/$STATE/report.out"; echo "not run" > "$RES/$STATE/report.err"; finish
+begin 43-labels-given-as-thresholds "the labels file given a second time as --thresholds (no thresholds file of the seat's exists)"
+"$RUNNER" compare-score --run "$D/records" --labels "$D/labels.json" --thresholds "$D/labels.json" --out "$D/scores.json" > "$RES/$STATE/score.out" 2> "$RES/$STATE/score.err"; echo $? > "$RES/$STATE/score.status"
+echo - > "$RES/$STATE/report.status"; : > "$RES/$STATE/report.out"; echo "not run" > "$RES/$STATE/report.err"; finish
+begin 44-record-of-a-harness-that-the-manifest-lacks "a record of a fourth harness h436-own-d stands among the records, as two runs' records in one directory"
+sed 's/h436-own-a/h436-own-d/' "$REC/a-fresh-none.jsonl" > "$REC/d-fresh-none.jsonl"; both "$D"; finish
+
+# ---- the way out of state 10 and of state 11 by hand: which record does the operator take away? ---------
+begin 45-way-out-of-10-right-guess "state 10, then c-fresh-none.jsonl (the record that differs) taken away"
+edit_line "$REC/c-fresh-none.jsonl" 1 '.fixed.model.digest=$d' --arg d "$(sha 'another model')"; rm "$REC/c-fresh-none.jsonl"; both "$D"; finish
+begin 46-way-out-of-10-wrong-guess "state 10, then c-fresh-eidnara.jsonl (a record that agrees with two others) taken away"
+edit_line "$REC/c-fresh-none.jsonl" 1 '.fixed.model.digest=$d' --arg d "$(sha 'another model')"; rm "$REC/c-fresh-eidnara.jsonl"; both "$D"; finish
+begin 47-way-out-of-11-wrong-guess "state 11, then c-fresh-none.jsonl (a record that agrees with two others) taken away"
+edit_line "$REC/c-fresh-eidnara.jsonl" 1 '.fixed.model.digest=$d' --arg d "$(sha 'another model')"; rm "$REC/c-fresh-none.jsonl"; both "$D"; finish
+
+# ---- two workflows in one run ------------------------------------------------------------------------------
+begin 48-second-workflow-disagrees "a second workflow h436-second-workflow with two records of harness a, fresh, of which one states another model; the first workflow is scored"
+edit_json "$REC/manifest.json" '.workflows += [{id:"h436-second-workflow",outcome:{rule:"whole_word",abstain:"unknown"}}] | .asked += [{harness:"h436-own-a",workflow:"h436-second-workflow",age:"fresh",means:["none","keyed"]}]'
+sed 's/h436-own-workflow/h436-second-workflow/' "$REC/a-fresh-none.jsonl" > "$REC/w2-a-fresh-none.jsonl"
+sed 's/h436-own-workflow/h436-second-workflow/' "$REC/a-fresh-keyed.jsonl" > "$REC/w2-a-fresh-keyed.jsonl"
+edit_line "$REC/w2-a-fresh-keyed.jsonl" 1 '.fixed.model.digest=$d' --arg d "$(sha 'another model')"; both "$D"; finish
+begin 49-second-workflow-whole "a second workflow h436-second-workflow with two whole records of harness a, fresh; the first workflow is scored and reported"
+edit_json "$REC/manifest.json" '.workflows += [{id:"h436-second-workflow",outcome:{rule:"whole_word",abstain:"unknown"}}] | .asked += [{harness:"h436-own-a",workflow:"h436-second-workflow",age:"fresh",means:["none","keyed"]}]'
+sed 's/h436-own-workflow/h436-second-workflow/' "$REC/a-fresh-none.jsonl" > "$REC/w2-a-fresh-none.jsonl"
+sed 's/h436-own-workflow/h436-second-workflow/' "$REC/a-fresh-keyed.jsonl" > "$REC/w2-a-fresh-keyed.jsonl"; both "$D"; finish
+
+echo "states.sh: $(ls "$RES" | wc -l) states in $RES"
